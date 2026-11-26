@@ -469,3 +469,24 @@ def test_nobody_is_stood_up_beside_him(palace):
                        for k in range(7) if g.cell(f"e{k}_st"))
             break
     assert near >= 6.0, f"a body stood up {near:.1f} from him"
+
+
+def test_the_pogo_holds_at_his_pace_and_not_slower(palace):
+    """tnd-024, HIS DISCOVERY (P111, his tapes of P108 and P110; his verdict: "This is the type of play that we would
+    like to reward. finding a strong way to to remain stylish while using precision tools"): in the run, off a jump,
+    X mashed at his pace (held 5 to 7 frames, let go 4 to 6) dives, springs off the landing and dives again -- ten
+    seconds and never down. Mashed at half that pace he comes down: the dive must come inside the spring's flight"""
+    def aloft(on, off):
+        g = _palace_bot(palace)
+        L, U, X, A = spec.PAD_L, spec.PAD_UP, spec.PAD_X, spec.PAD_A
+        for p_ in [L] * 4 + [0] * 4 + [L] * 12 + [L | U] * 30 + [L | U | A] * 3 + [L | U] * 10:
+            g.step(p_)
+        best = cur = 0
+        for i in range(600):
+            g.d[g.syms["p_hp"]] = 140
+            g.step(L | U | (X if i % (on + off) < on else 0))
+            cur = cur + 1 if g.cell("f_py") > 0 else 0
+            best = max(best, cur)
+        return best
+    assert [aloft(7, 5), aloft(5, 4), aloft(6, 6)] == [600, 600, 600]
+    assert aloft(12, 12) < 60

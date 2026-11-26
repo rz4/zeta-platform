@@ -4187,3 +4187,26 @@ him stands its body at the mark's other side of the middle instead, sixteen from
 (Checked: the build before stood it 0.04 from him.)
 
 Tests: the palace's 8. Layers 0 to 14 and the full cart byte-identical.
+
+## P111: the pogo -- his discovery, kept (2026-11-26)
+
+No change to the game. Two tapes read on their own builds:
+
+- **20261125-235536, P108, 36.7 minutes**: nine deaths, floor 15 at best; the rank D half the time, SSS never. Tank
+  49%, run 24, boxer 27. Of 2,130 ways 1,208 paid nothing (the tank's jab 783 times, 569 of them spent); the next way
+  the same as the last 70% of the time, the style changed between ways 5%.
+- **20261126-001809, P110, 9.8 minutes**: one death, floor 15; **SSS 23% of the time**, floors 11 to 14. Run 51%,
+  boxer 41, tank 7. 20 blows slipped in P109's untouchable frames, 25 landed; 21 of his 24 blows taken were in the
+  boxer.
+
+**THE POGO** (observed, both tapes): in the run, off a jump, a way held and X mashed -- the air dive drives him
+down, its landing is P90's handspring (up again), X in the handspring is a dive again, and so on: his longest 40
+springs, 901 frames off the floor; on a body each dive and spring strikes, and the hitstop holds him in the air.
+No blow landed on him in any chain (2.8 to 5.2 a minute otherwise). At SS and SSS the ways that paid were mostly the
+run's four -- its gun 19, the slam 17, the handspring 16, the dive 14 -- so the spent rule, which counts WAYS, never
+caught it.
+
+His verdict: "This is the type of play that we would like to reward. finding a strong way to to remain stylish
+while using precision tools." It is imprint **tnd-024**. Measured: it holds while the dive comes inside the spring's
+flight -- X at a cycle of 12 frames or less (his: held 5 to 10, let go 4 to 7) is ten seconds and never down; at 17
+or 24 he is down inside half a second. `test_the_pogo_holds_at_his_pace_and_not_slower` holds it.
