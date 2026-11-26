@@ -3466,6 +3466,50 @@ STR_RETRY = cart.data(Table(glyphs("RETRY")), "str_retry", borrow="auto")
 WORDMARK = [(cart.data(Table(glyphs(c)), "str_wm_" + c, borrow="auto"), x, col)
             for c, x, col in (("T", 9, 0xD8CFC1), ("N", 17, 0xD63A36), ("D", 25, 0xD8CFC1))]
 S_STRS = cart.data(Table([int(x) for x in STR_RANK]), "str_ranks", borrow="auto")
+# P113: THE PALACE'S START SCREEN (the player: "cool footage from this as the thing that plays behind the title screen"
+# -- "then make the new start screen"). A stretch of HIS play, cut from a tape by tools/tnd_title_film.py into
+# assets/tnd/title_film.npz (his, untracked; without it the start is P101's plate). From the first frame the game is
+# THAT STRETCH, played by the game's own code: the fight's state as it stood (CRAM, laid over this build's own boot
+# image by NAME, so new cells and moved ones do not matter) is moved in over two frames, and then every frame his pad
+# is the one he pressed. Over it TND, large, the N in blood, a blood rule, START; Start or A puts the boot image back
+# and the title takes the press -- a run from the first floor. At its end the stretch begins again.
+FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
+FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
+if FILM:
+    _film = np.load(FILMF, allow_pickle=True)
+
+    def _above(name_, words_):
+        """a resource in the gap above the loader's mirror -- which the film's state does NOT cover"""
+        reg_ = cart._spill[0]
+        assert reg_[0] + len(words_) <= reg_[1], "the gap above the mirror is full"
+        from zeta.forge import Sym as _Sym
+        t_ = Table(words_)
+        sym_ = _Sym(reg_[0], name_, len(words_))
+        reg_[0] += len(words_)
+        cart._data.append((sym_, t_))
+        return sym_
+    FILM_LO = cart._lo                                        # the state moved: [FILM_LO, the mirror)
+    FILM_N = spec.LOADER_SIG2 - FILM_LO
+    assert 2 * spec.DMA_MAX < FILM_N <= 3 * spec.DMA_MAX
+    _FILM_T, _BOOT_T = Table([0] * FILM_N), Table([0] * FILM_N)
+    FILM_IMG, BOOT_IMG = cart.cram(_FILM_T, "title_film_img"), cart.cram(_BOOT_T, "title_boot_img")
+    FRUNS = _above("film_runs", [int(w) for w in _film["runs"]])
+    FILM_FRAMES = int(sum(int(w) >> 16 for w in _film["runs"]))
+    # FLM: 0 off; 1, 2 the stretch's state moving in; 3 playing; 4, 5 the boot image moving in. FIMG the image moving;
+    # FT frames played; FP the run being read, FR its frames left, FPD its pad; FRP the REAL pad last frame; FOFS what
+    # the minds take off the frame counter, so that they see the tape's frames (0 in play)
+    FLM = _above("film_state", [1])
+    FIMG = _above("film_img", [int(FILM_IMG)])
+    FT, FP, FR, FPD, FRP, FOFS = (_above("film_" + k_, [0]) for k_ in ("t", "p", "r", "pad", "real", "fofs"))
+    STR_START = cart.data(Table(glyphs("START")), "str_start", borrow="auto")
+
+
+def frame_of(g):
+    """( -- frame ): the frame counter as the minds read it -- in the palace's start screen, the tape's (P113)"""
+    g.load(spec.REG_FRAME)
+    if FILM:
+        g.load(FOFS).emit("sub")
+    return g
 if LAYER in (10, 11, 12, 13):
     # P56: THE COURSE'S CLOCK (his tapes: the north wall's structures run as a route again and again, the climb
     # from the first step timed by him in his head -- 1.9 s to the ledge at best, 3.8 to the slider, 9.4 to the
@@ -4341,6 +4385,11 @@ if LAB:
             if PALACE:
                 YTEL = cart.var("yard_tell", len(ENEMY))
                 YSPX, YSPZ = cart.var("palace_at_x"), cart.var("palace_at_z")     # P110: where a body is stood up
+                # P112: THE RHYTHM -- the fight's clock (frames the world moved), when the last jab or round landed, the
+                # gap before it, how many have landed in tempo, of which kind (1 a jab, 2 a round); this one's kind and
+                # gap; the factor a way is paid by
+                RHC, RHT, RHG, RHN, RHK, RHX, RHD, YRF = (cart.var("yard_rhythm_" + k_) for k_ in (
+                    "clock", "at", "gap", "n", "kind", "this", "this_gap", "factor"))
                 IFR, IFE, IFY = cart.var("p_iframes"), cart.var("p_iframe_evf"), cart.var("p_iframe_py")
                 I_FR = 14
                 # P100: THE FLOORS. Which floor; the white light's frames; who comes on a floor, in the order they are
@@ -4452,6 +4501,16 @@ if LAB:
         YP = cart.var("yard_step", 4)
         L_YAI = p.label("yardai")
     L_HITR = p.label("hitr")
+
+
+def _cut_at():
+    """(P112) where each program the frame is being emitted into stands now -- to take back what follows"""
+    return [len(g_._out) for g_ in getattr(p, "progs", None) or (p,)]
+
+
+def _cut_off(at_):
+    for g_, n_ in zip(getattr(p, "progs", None) or (p,), at_):
+        del g_._out[n_:]
 
 
 def item_exists(g):
@@ -4656,6 +4715,42 @@ p.set(spec.SD_SLOT, SAVE_SLOT).set(spec.SD_OFF, 0)
 p.set(spec.SD_DST, int(CARDV)).set(spec.SD_LEN, 2)
 p.store(spec.SD_GO)
 p.mark(cd)
+if FILM:
+    L_HALT = p.label("halt")
+    fh_ = p.label("film")
+    SA_ = spec.PAD_START | spec.PAD_A
+    p.load(FLM).emit(f"jz {fh_}")
+    p.load(FLM).push(3).emit("eq", f"jz {fh_}_mv")
+    p.emit("load 1").push(SA_).emit("and").push(0).emit("eq")                  # a FRESH Start or A (his, real)
+    p.load(FRP).push(SA_).emit("and").push(0).emit("eq", "push 1", "xor", "or")
+    p.emit("load 1").store(FRP)
+    p.emit(f"jz {fh_}_go")
+    p.load(FR).emit(f"jz {fh_}_r", f"jmp {fh_}_p")                              # his pad, from the runs
+    p.mark(f"{fh_}_r")
+    p.load(FP).emit("loadi", "dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
+    p.mark(f"{fh_}_p")
+    p.addi(FR, -1).load(FPD).store(spec.REG_PAD)
+    p.addi(FT, 1).load(FT).push(FILM_FRAMES).emit("eq", f"jz {fh_}")
+    p.set(FLM, 1).push(int(FILM_IMG)).store(FIMG).emit(f"jmp {fh_}")           # (its end: from the top, next frame)
+    p.mark(f"{fh_}_go")
+    p.set(FLM, 4).push(int(BOOT_IMG)).store(FIMG)
+    p.mark(f"{fh_}_mv")                                                         # MOVING an image in: nothing else
+    p.load(FLM).push(1).emit("eq").load(FLM).push(4).emit("eq", "or", f"jz {fh_}_m2")
+    for k_, (s_, d_, n_, g_) in enumerate(((spec.DMA_SRC, spec.DMA_DST, spec.DMA_LEN, spec.DMA_GO),
+                                           (spec.DMA2_SRC, spec.DMA2_DST, spec.DMA2_LEN, spec.DMA2_GO))):
+        p.load(FIMG)
+        if k_:
+            p.push(spec.DMA_MAX).emit("add")
+        p.store(s_).set(d_, FILM_LO + k_ * spec.DMA_MAX).set(n_, spec.DMA_MAX).set(g_, 1)
+    p.addi(FLM, 1).emit(f"jmp {L_HALT}")
+    p.mark(f"{fh_}_m2")
+    p.load(FIMG).push(2 * spec.DMA_MAX).emit("add").store(spec.DMA_SRC)
+    p.set(spec.DMA_DST, FILM_LO + 2 * spec.DMA_MAX).set(spec.DMA_LEN, FILM_N - 2 * spec.DMA_MAX).set(spec.DMA_GO, 1)
+    p.set(FOFS, 0).set(FLM, 0)
+    p.load(FIMG).push(int(FILM_IMG)).emit("eq", f"jz {L_HALT}")                 # (the boot image: the title is next)
+    p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP)
+    p.load(spec.REG_FRAME).push(1 - int(_film["frame0"])).emit("add").store(FOFS).emit(f"jmp {L_HALT}")
+    p.mark(fh_)
 p.load(int(MODE)).emit(f"jz {tl}", f"jmp {tl}_fight")
 p.mark(tl)
 p.set(PX, 0).set(PZ, 0)          # (P19: on the title he stands where the intro films)
@@ -4664,9 +4759,8 @@ p.set(spec.OL_BASE, 0).set(spec.DL_BASE, 0)
 # P14: BEST and the rank, once the card has one to show (a word outside
 # 1..7 is not a rank: a card this cart never wrote says nothing)
 tb = p.label("tbest")
-if PALACE:                                        # (P103: the card's best is the full game's rank: not the palace's)
-    p.emit(f"jmp {tb}")
-p.load(CARDV).emit(f"jz {tb}")
+_cut = _cut_at()                                # (P103: the card's best is the full game's rank: not the palace's;
+p.load(CARDV).emit(f"jz {tb}")                    #  P112: in the palace not emitted at all -- IMEM)
 p.push(7).load(CARDV).emit("lt", f"jz {tb}_ok", f"jmp {tb}")
 p.mark(f"{tb}_ok")
 p.set(TX["n"], 0)
@@ -4679,10 +4773,16 @@ p.push(int(S_STRS) - 1).load(CARDV).emit("add", "loadi").store(TX["str"])
 p.set(TX["x"], BEST_X + 5 * 8).set(TX["y"], BEST_Y).set(TX["sc"], 2)
 p.emit(f"call {L_TEXT}")
 p.load(TX["n"]).store(spec.DL_BASE)
+if PALACE:
+    _cut_off(_cut)
 p.mark(tb)
 # PRESS START breathes as the archive's does (bright, then dim, on a
 # 60-frame beat): one compositor rectangle dims it on the off beat
 p.addi(TT, 1)
+if FILM:                                          # (P113: five seconds on the title and the stretch plays again)
+    p.push(299).load(TT).emit("lt", f"jz {tl}_nf")
+    p.set(FLM, 1).push(int(FILM_IMG)).store(FIMG)
+    p.mark(f"{tl}_nf")
 p.set(spec.CO_BASE, 1)
 # (P103, the player: "title screen has a blinking bar at the bottom" -- the dimmer was the archive's prompt's place;
 # the palace's PRESS START is higher, and its dimmer is laid over it, in the dark it stands on)
@@ -4790,6 +4890,7 @@ p.emit(f"jmp {L_MUSIC}")
 p.mark(gi)
 if PALACE:                                        # (P101: the palace has no flight: the start is the menu)
     p.emit(f"jmp {L_MUSIC}")
+_cut = _cut_at()
 p.push(ATTRACT - 1).load(TT).emit("lt", f"jz {L_MUSIC}")   # TT >= ATTRACT
 p.set(TT, 0)
 p.set(spec.DMA_SRC, int(END_INTRO)).set(spec.DMA_DST, END_LO)
@@ -4800,6 +4901,8 @@ p.set(spec.OVL_GO, 1)
 p.set(spec.BG_SRC, 0).set(spec.CO_BASE, 1)
 p.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
 p.emit(f"jmp {L_MUSIC}")
+if PALACE:
+    _cut_off(_cut)
 p.mark(f"{tl}_fight")
 if L8:
     def two_digits(cell_, at_):
@@ -5806,6 +5909,35 @@ p.load(F["stop"]).emit(f"jz {L['frozen']}_no")
 p.addi(F["stop"], -1).emit(f"call {GEST}")
 p.set(GT["jump"], 0).emit(f"jmp {L['frozen']}")
 p.mark(f"{L['frozen']}_no")
+if PALACE:
+    # P109: HIS UNTOUCHABLE FRAMES -- I_FR of them from the frame an evade begins (its frames rose) or he leaves the
+    # ground (his height was nothing a frame ago), on the world's clock (P112: here, where every frame the world moves comes -- a blow
+    # jumped round where it was)
+    if_ = p.label("iframes")
+    p.load(IFR).emit(f"jz {if_}_z")
+    p.addi(IFR, -1)
+    p.mark(f"{if_}_z")
+    p.load(IFE).load(F["evf"]).emit("lt", f"jz {if_}_e")          # (what it was < what it is)
+    p.set(IFR, I_FR)
+    p.mark(f"{if_}_e")
+    p.load(IFY).emit(f"jz {if_}_y", f"jmp {if_}_n")
+    p.mark(f"{if_}_y")
+    p.load(F["py"]).emit(f"jz {if_}_n")
+    p.set(IFR, I_FR)
+    p.mark(f"{if_}_n")
+    p.load(F["evf"]).store(IFE).load(F["py"]).store(IFY)
+    # P112: the fight's clock; and A JAB WHOSE LIVE FRAMES ARE OVER WITH NOTHING STRUCK ends the rhythm
+    p.addi(RHC, 1)
+    p.load(ANIM).push(2).emit("eq", f"jz {if_}_j")
+    p.load(F["mv"]).emit(f"jz {if_}_jj", f"jmp {if_}_j")
+    p.mark(f"{if_}_jj")
+    p.load(YCON).emit(f"jz {if_}_jm", f"jmp {if_}_j")
+    p.mark(f"{if_}_jm")
+    p.load(AF)
+    row(PMT, F["mv"], "endact")
+    p.push(2).emit("add", "eq", f"jz {if_}_j")
+    p.set(RHN, 0)
+    p.mark(f"{if_}_j")
 if L2:
     # P34: THE GUN IS DRAWN WHILE B IS DOWN (the player: "next we work on the
     # gunplay, make it feel more tactical too"). The shot is B's release, as
@@ -6052,7 +6184,7 @@ if L2:
             p.emit(f"call {L_YAW}")                                # (...and it has come round to its side: a sixteenth
             p.load(F["brg"]).push(512).emit("add").load(HEAD).emit("sub").push(512).emit("add").push(1023).emit("and")   # of a turn off his line)
             p.push(512).emit("sub", "abs").push(63).emit("swap", "lt", f"jz {ya}_nodo")
-            p.emit(f"load {spec.REG_FRAME}").push(13).emit("mul").load(YK).push(5).emit("mul", "add", "shr 2").push(3).emit("and")
+            frame_of(p).push(13).emit("mul").load(YK).push(5).emit("mul", "add", "shr 2").push(3).emit("and")
             tp(5)
             p.emit("add", "loadi")
             as_(YSP)
@@ -6070,7 +6202,7 @@ if L2:
             p.mark(f"{ya}_rdy")
             af(YSEEN)
             p.emit(f"jz {ya}_nodo")
-            p.emit(f"load {spec.REG_FRAME}", "shr 2").load(YK).emit("add").push(7).emit("and", f"jz {ya}_mine", f"jmp {ya}_nodo")
+            frame_of(p).emit("shr 2").load(YK).emit("add").push(7).emit("and", f"jz {ya}_mine", f"jmp {ya}_nodo")
             p.mark(f"{ya}_mine")
             p.load(YSD).load(YSC).emit("or").store(YST)
             p.push(1).load(YST).push(1).emit("and", f"jz {ya}_side")                    # (side 1 free; else side 2, if it is)
@@ -6090,7 +6222,7 @@ if L2:
             p.mark(f"{ya}_nd")
             p.load(ANIM).push(2).emit("eq").load(AF).push(2).emit("eq", "and", f"jz {ya}_close")
             p.load(YD2).push32(int(2.4 ** 2 * ONE)).emit("lt", f"jz {ya}_close")
-            p.emit(f"load {spec.REG_FRAME}").push(29).emit("mul").load(YK).push(11).emit("mul", "add", "shr 1").push(255).emit("and")
+            frame_of(p).push(29).emit("mul").load(YK).push(11).emit("mul", "add", "shr 1").push(255).emit("and")
             tp(3)
             p.emit("lt", f"jz {ya}_close")
             aset(YACT, Y_DODGE)
@@ -6431,8 +6563,47 @@ if L2:
                 # nothing had landed (it is remembered, so it stays spent until he has done other things). The
                 # archive's floor was a quarter, with the combo a half: MEASURED on his 47 minutes of P83, one way --
                 # 116 rounds of the run's into a body's middle, of 131 blows -- took that meter to SSS.
-                g_.load(SY["cnt"]).push(3).emit("lt", f"jz {yp}_spent")
-                g_.push(int(S_MULTY)).load(SY["cnt"]).emit("add", "loadi")                     # (20, 12, 4 of 20)
+                g_.set(YRF, 0)
+                g_.load(SY["cnt"]).push(3).emit("lt", f"jz {yp}_r0")
+                g_.push(int(S_MULTY)).load(SY["cnt"]).emit("add", "loadi").store(YRF)           # (20, 12, 4 of 20)
+                g_.mark(f"{yp}_r0")
+                # P112 (the player: "jab spams and gun spams should be valued based on dealing out damage at a rhythm
+                # without missing or not landing a hit" -- and, asked what a rhythm is: his own steady tempo). A JAB
+                # (any stance, any part) or A ROUND (any stance, charged or not) that lands in TEMPO -- the same kind as
+                # the last, its gap from the last within a fifth and four frames of the gap before (the world's frames:
+                # a hitstop is not his), and inside a second and a half -- adds one to the run; else a run begins. One
+                # that misses (below) ends it. Paid 4 of 20 for each in the run, to 24 at the sixth: the spent rule's
+                # pay, or the run's, whichever is more.
+                g_.load(YWAY).push(0x1000).emit("and", f"jz {yp}_rj")
+                g_.push(2).emit(f"jmp {yp}_rk")
+                g_.mark(f"{yp}_rj")
+                g_.load(YWAY).push(15).emit("and", f"jz {yp}_rjj", f"jmp {yp}_rd")
+                g_.mark(f"{yp}_rjj")
+                g_.push(1)
+                g_.mark(f"{yp}_rk")
+                g_.store(RHX)
+                g_.load(RHC).load(RHT).emit("sub").store(RHD)
+                g_.load(RHX).load(RHK).emit("eq", f"jz {yp}_rn")
+                g_.load(RHN).emit(f"jz {yp}_rn")
+                g_.push(90).load(RHD).emit("lt", f"jz {yp}_r1", f"jmp {yp}_rn")              # (90 < the gap: too long)
+                g_.mark(f"{yp}_r1")
+                g_.load(RHN).push(1).emit("eq", f"jz {yp}_rt", f"jmp {yp}_rm")               # (the second sets the tempo)
+                g_.mark(f"{yp}_rt")
+                g_.load(RHD).load(RHG).emit("sub", "abs").load(RHG).push(int(ONE // 5)).emit("mulq").push(4).emit("add")
+                g_.emit("swap", "lt", f"jz {yp}_rm", f"jmp {yp}_rn")                         # (out of tempo: a fifth and 4 < it)
+                g_.mark(f"{yp}_rm")
+                g_.addi(RHN, 1).emit(f"jmp {yp}_rs")
+                g_.mark(f"{yp}_rn")
+                g_.set(RHN, 1)
+                g_.mark(f"{yp}_rs")
+                g_.load(RHX).store(RHK).load(RHD).store(RHG).load(RHC).store(RHT)
+                g_.load(RHN).emit("mini 6", "shl 2", "dup").load(YRF).emit("lt", f"jz {yp}_ru")
+                g_.emit("drop", f"jmp {yp}_rd")
+                g_.mark(f"{yp}_ru")
+                g_.store(YRF)
+                g_.mark(f"{yp}_rd")
+                g_.load(YRF).emit(f"jz {yp}_spent")
+                g_.load(YRF)
                 g_.load(YSV).emit("mul")
                 g_.load(SY["combo"]).emit("mini 20").push(20).emit("add", "mul").push(int(round(ONE / 25))).emit("mulq")   # (x16/400)
                 g_.store(YPV)
@@ -6586,7 +6757,7 @@ if L2:
             p.push(int(EVX)).load(YK).emit("add", "loadi", "abs").push(int(EVZ)).load(YK).emit("add", "loadi", "abs", "add")
             p.push(BUMP_V).emit("lt", f"jz {ys_}_bf", "ret")
             p.mark(f"{ys_}_bf")
-            p.load(spec.REG_FRAME).push(int(YBMP)).load(YK).emit("add", "loadi", "lt", f"jz {ys_}_bg", "ret")   # (frame < its count)
+            frame_of(p).push(int(YBMP)).load(YK).emit("add", "loadi", "lt", f"jz {ys_}_bg", "ret")   # (frame < its count)
             p.mark(f"{ys_}_bg")
             p.set(YBJ, 0)
             p.mark(f"{ys_}_bl")
@@ -6594,7 +6765,7 @@ if L2:
             p.mark(f"{ys_}_bo")
             p.push(int(YREC)).load(YBJ).emit("add", "loadi").store(YBR)
             p.load(YBR).push(5).emit("add", "loadi").push(1).emit("eq", f"jz {ys_}_bn")
-            p.load(spec.REG_FRAME).push(int(YBMP)).load(YBJ).emit("add", "loadi", "lt", f"jz {ys_}_bc", f"jmp {ys_}_bn")
+            frame_of(p).push(int(YBMP)).load(YBJ).emit("add", "loadi", "lt", f"jz {ys_}_bc", f"jmp {ys_}_bn")
             p.mark(f"{ys_}_bc")
             p.load(YBR).emit("loadi").load(YAB).emit("loadi", "sub", "abs").push(BUMP_R).emit("lt", f"jz {ys_}_bn")
             p.load(YBR).push(1).emit("add", "loadi").load(YAB).push(1).emit("add", "loadi", "sub", "abs").push(BUMP_R).emit("lt", f"jz {ys_}_bn")
@@ -6615,7 +6786,7 @@ if L2:
             p.push(DOWN_FOR - TRIP).push(int(YF0)).load(YBJ).emit("add", "storei")
             p.mark(f"{ys_}_bd")
             for i_ in (YBJ, YK):
-                p.load(spec.REG_FRAME).push(30).emit("add").push(int(YBMP)).load(i_).emit("add", "storei")
+                frame_of(p).push(30).emit("add").push(int(YBMP)).load(i_).emit("add", "storei")
             p.load(F["stop"]).emit("maxi 2").store(F["stop"])
             p.load(F["shake"]).emit("maxi 7").store(F["shake"])
             p.set(SFX_T, 0).set(SFX_H, 0)
@@ -8102,6 +8273,15 @@ if L3:
         p.push(SUPER_V).emit("mulq").store(F["vz"])
         p.mark(rs_)
 # LAUNCH: the buffered move, and its lunge as ONE impulse (tear.py _launch)
+if PALACE:                                        # (P112: a jab cut into by the next move, having struck nothing: a miss)
+    la_ = p.label("rhylaunch")
+    p.load(ANIM).push(2).emit("eq", f"jz {la_}")
+    p.load(F["mv"]).emit(f"jz {la_}_j", f"jmp {la_}")
+    p.mark(f"{la_}_j")
+    p.load(YCON).emit(f"jz {la_}_m", f"jmp {la_}")
+    p.mark(f"{la_}_m")
+    p.set(RHN, 0)
+    p.mark(la_)
 p.load(F["bmv"]).store(F["mv"])
 p.set(ANIM, 2).set(AF, 0).set(F["con"], 0).set(F["buf"], 0)
 if YARD:
@@ -8315,22 +8495,6 @@ if L2:
     p.mark(tn_)
 else:
     p.load(YAW).store(HEAD)                   # no strike: he faces his steering
-if PALACE:
-    # P109: HIS UNTOUCHABLE FRAMES -- I_FR of them from the frame an evade begins (its frames rose) or he leaves the
-    # ground (his height was nothing a frame ago), on the evade's own clock
-    if_ = p.label("iframes")
-    p.load(IFR).emit(f"jz {if_}_z")
-    p.addi(IFR, -1)
-    p.mark(f"{if_}_z")
-    p.load(IFE).load(F["evf"]).emit("lt", f"jz {if_}_e")          # (what it was < what it is)
-    p.set(IFR, I_FR)
-    p.mark(f"{if_}_e")
-    p.load(IFY).emit(f"jz {if_}_y", f"jmp {if_}_n")
-    p.mark(f"{if_}_y")
-    p.load(F["py"]).emit(f"jz {if_}_n")
-    p.set(IFR, I_FR)
-    p.mark(f"{if_}_n")
-    p.load(F["evf"]).store(IFE).load(F["py"]).store(IFY)
 # P10: a flip owns the frame; else the style's own step
 ev = p.label("evade")
 p.load(F["evf"]).emit(f"jz {ev}_n")
@@ -10293,7 +10457,7 @@ if STYLE:                                         # (P98: the stomp's "fist" is 
 if PARK:
     p.mark(f"{nf_}_land")
 p.set(F["act"], 1)
-if L3:
+if L3 and not PALACE:                             # (P112: the palace has no key)
     # P36: A FIST LANDS ON THE KEY (the superman punch has to LAND on
     # something): a blow whose fist comes within a unit of it, each way, has
     # struck it -- the blow's own hitstop and shake, the burst on the key,
@@ -12577,8 +12741,7 @@ if BASE:
         p.mark(f"{kd_}_s")
         p.load(BESTK).push32(int(60 * ONE)).emit("lt", f"jz {kd_}")
     else:
-        if PALACE:                                   # (P102: no key in the palace's plaza)
-            p.emit(f"jmp {kd_}")
+        _cut = _cut_at()                           # (P102: no key in the palace's plaza; P112: not emitted)
         p.load(KEY).emit(f"jz {kd_}_s", f"jmp {kd_}")
         p.mark(f"{kd_}_s")
         p.load(LVL).push(len(GATES)).emit("lt", f"jz {kd_}")
@@ -12597,6 +12760,8 @@ if BASE:
              + (f"push {spec.OBJ_EDGE}", "mul",                                       # outlined)
               f"push {spec.OBJ_CULL}", "or"))
     p.object(NOBJ, SHADOW_M, (f"load {int(KDX)}",), 0, (f"load {int(KDZ)}",), 0, spec.OBJ_BLEND)
+    if PALACE:
+        _cut_off(_cut)
     p.mark(kd_)
     p.object(NOBJ, SHADOW_M, (f"load {int(PX)}",), (f"load {int(GYC)}",), (f"load {int(PZ)}",),
              (f"load {int(HEAD)}",), spec.OBJ_BLEND)
@@ -12884,6 +13049,22 @@ if LAB and PLATS:
     p.emit("drop").set(CRST, 999)
     p.mark(cl_)
 hk = p.label("hudk")
+if FILM:
+    # P113: over his stretch, the start's words: TND large (T and D bone, the N blood), START under it
+    p.load(FLM).push(3).emit("eq", f"jz {hk}_fm")
+    p.set(TX["n"], 0)
+    for k_, (str_, x_, y_, sc_, rgb_) in enumerate([(WORDMARK[0][0], 94, 52, 12, 0xD8CFC1), (WORDMARK[1][0], 142, 52, 12, 0xD63A36),
+                                                     (WORDMARK[2][0], 190, 52, 12, 0xD8CFC1), (STR_START, 131, 200, 3, 0xD8CFC1)]):
+        if k_ == 3:                                                             # (START on the beat: 32 lit, 32 not)
+            p.load(FT).push(32).emit("and", f"jz {hk}_fl", f"jmp {hk}_fs")
+            p.mark(f"{hk}_fl")
+        for kk_, v_ in (("str", int(str_)), ("x", x_), ("y", y_), ("sc", sc_)):
+            p.set(TX[kk_], v_)
+        p.push32(rgb_).store(TX["rgb"]).emit(f"call {L_TEXT}")
+    p.mark(f"{hk}_fs")
+    p.load(TX["n"]).store(spec.DL_BASE)
+    p.push(255).push(int(S_SHOWN)).emit("storei", f"jmp {hk}")                  # (the HUD draws afresh after)
+    p.mark(f"{hk}_fm")
 p.set(SY["g"], 0)                                     # (the key, building)
 p.push(DEATH_BEAT - 1).load(F["dead"]).emit("lt", f"jz {hk}_f")
 p.set(SY["g"], 1).emit(f"jmp {hk}_c")
@@ -13343,8 +13524,7 @@ p.mark(dk)
 # in the district (to 150). On the darken rectangle -- alive and unstruck
 # it is free; the fall and the hit flash, below, take it back.
 hbr = p.label("hbar")
-if PALACE:                                        # (P107: the palace has no horde to count)
-    p.emit(f"jmp {hbr}")
+_cut = _cut_at()                                # (P107: the palace has no horde to count; P112: not emitted)
 p.load(F["dead"]).emit(f"jz {hbr}_a", f"jmp {hbr}")
 p.mark(f"{hbr}_a")
 p.load(RES).emit("dup").push(150).emit("lt", f"jz {hbr}_c", f"jmp {hbr}_k")
@@ -13358,6 +13538,8 @@ p.mark(f"{hbr}_0")
 p.emit("drop").push(0)
 p.mark(f"{hbr}_1")
 p.emit("shl 24").push32(0xB01818).emit("or").store(HB + 8)
+if PALACE:
+    _cut_off(_cut)
 p.mark(hbr)
 # P13: THE HIT FLASH (tear.py self.flash): struck, the frame washes red
 # through his hitstop -- on the darken rectangle, which only the fallen use
@@ -13373,6 +13555,16 @@ p.mark(f"{fl_}_c")
 p.set(HB + 6, 0 | (319 << 10)).set(HB + 7, 0 | (287 << 10))
 p.emit("shl 24").push32(0xC01010).emit("or").store(HB + 8)
 p.mark(fl_)
+if FILM:
+    # P113: the blood rule under TND, in place of his gauge; the meter's bar off -- the floor's white light kept
+    fo_ = p.label("filmco")
+    p.load(FLM).push(3).emit("eq", f"jz {fo_}")
+    p.rect(0, 96, 124, 225, 125, 0xD63A36, 16)
+    p.set(spec.CO_BASE + 1 + spec.CO_STRIDE + 2, 0)
+    p.load(YFL).emit(f"jz {fo_}_w", f"jmp {fo_}")
+    p.mark(f"{fo_}_w")
+    p.set(spec.CO_BASE + 1 + 3 * spec.CO_STRIDE + 2, 0)
+    p.mark(fo_)
 # ---- the music's frame (stems as one loop over a table: IMEM is 4,096) ----------
 p = Tee(p_main, q, pz)               # the music and the sounds: in all three
 p.mark(L_MUSIC)
@@ -13917,6 +14109,8 @@ if L2:
     p.mark(pvf)
 
 # ---- subroutines (after the halt) -------------------------------------------
+if FILM:
+    p.mark(L_HALT)
 p.emit("halt")
 
 # VIS: ( -- seen? ). The sphere (vis_cx, vis_cy relative to the eye,
@@ -14828,6 +15022,7 @@ if L2:
     p.mark(f"{ry}_d")
     # THE KEY (the player: "we can use the item as a target"): lying in its
     # plaza, on the line and nearer than the wall, it is what the shot meets
+    _cut = _cut_at()                                       # (P112: the palace has no key: not emitted)
     p.load(KEY).emit(f"jz {ry}_k", f"jmp {ry}_e")
     p.mark(f"{ry}_k")
     item_exists(p).emit(f"jz {ry}_e")
@@ -14845,6 +15040,8 @@ if L2:
     p.emit(f"jmp {ry}_e")
     p.mark(f"{ry}_x")
     p.emit("drop")
+    if PALACE:
+        _cut_off(_cut)
     p.mark(f"{ry}_e")
     if L4:
         # P37: ...or AN ENEMY that is up: on the line, within its body's
@@ -14995,6 +15192,11 @@ if L2:
 
     def bf(name):
         p.load(W["k"]).push(BK[name]).emit("add", "loadi")
+    if PALACE:                                    # (P112: a round come to the end of its line on no body: a miss)
+        bf("hit")
+        p.push(15).emit("and").push(3).emit("lt", f"jz {ld}_rb")
+        p.set(RHN, 0)
+        p.mark(f"{ld}_rb")
     if L4:
         bf("hit")
         p.push(15).emit("and", f"jz {ld}")
@@ -15454,6 +15656,28 @@ for k, v in (("INTRO_PROG", INTRO_PROG), ("MAIN_PROG", MAIN_PROG), ("INTRO_LEN",
     cart.const(k, int(v))                       # (for the gates: tests/test_tnd.py)
 for k, v in (_lens or {}).items():               # (P57: the lab's page swaps, by length)
     cart.const(f"PAGE_{k}", int(v))
+if FILM:
+    # P113: THE TWO IMAGES of [FILM_LO, the mirror): this build's boot (the title's clock at nothing, so the press
+    # that ended the stretch is the title's), and his stretch's state -- every symbol of his build's laid over it by
+    # name, as much of it as this build's has room for
+    _img = [0] * FILM_N
+    _mine = {}
+    for sym_, res_ in cart._data:
+        a_ = int(sym_)
+        if FILM_LO <= a_ < spec.LOADER_SIG2:
+            w_ = res_.words()
+            _img[a_ - FILM_LO:a_ - FILM_LO + len(w_)] = w_
+            _mine.setdefault(sym_.name, (a_, len(w_)))
+    _boot = list(_img)
+    _boot[int(TT) - FILM_LO] = 0
+    _off, _val, _bt = _film["offsets"], _film["values"], _film["boot"]
+    for i_, n_ in enumerate(_film["names"]):                          # (only what play changed: a word at its boot
+        if str(n_) in _mine:                                           #  value may be an address in HIS build's layout)
+            a_, ln_ = _mine[str(n_)]
+            for j_ in range(min(ln_, int(_off[i_ + 1] - _off[i_]))):
+                if _val[_off[i_] + j_] != _bt[_off[i_] + j_]:
+                    _img[a_ - FILM_LO + j_] = int(_val[_off[i_] + j_])
+    _FILM_T._w, _BOOT_T._w = _img[:FILM_N], _boot[:FILM_N]
 out = cart.write(OUT)
 print(cart.report())
 print(f"programs: the game {len(_main_w)} words, the intro {len(_intro_w)}, "

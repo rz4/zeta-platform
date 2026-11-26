@@ -4210,3 +4210,52 @@ His verdict: "This is the type of play that we would like to reward. finding a s
 while using precision tools." It is imprint **tnd-024**. Measured: it holds while the dive comes inside the spring's
 flight -- X at a cycle of 12 frames or less (his: held 5 to 10, let go 4 to 7) is ten seconds and never down; at 17
 or 24 he is down inside half a second. `test_the_pogo_holds_at_his_pace_and_not_slower` holds it.
+
+## P112: layer 15 -- the jab and the gun paid by rhythm (2026-11-26)
+
+The player: "jab spams and gun spams should be valued based on dealing out damage at a rhythm without missing or not
+landing a hit"; asked what a rhythm is (his own steady tempo, a clean streak, or the music's beat): **his own steady
+tempo**.
+
+- **THE RUN.** A jab (any stance, any part) or a round (any stance, charged or not) that lands IN TEMPO -- the same
+  kind as the last, its gap from the last within a fifth and four frames of the gap before, and inside a second and a
+  half -- adds one to the run; otherwise a run begins. The gap is counted in the world's frames: a hitstop is not his.
+- **A MISS ENDS IT.** A jab whose live frames end having struck nothing, a jab cut into by the next move having struck
+  nothing, a round that comes to the end of its line on no body.
+- **THE PAY.** 4 of 20 for each blow in the run, to 24 at the sixth: whichever is more, that or the spent rule's
+  (20, 12, 4, then nothing) -- so a steady sixth jab pays more than a fresh way, and ragged spam still pays nothing.
+  (The numbers are mine.)
+- Measured (scripted): rounds locked every 30 frames build a run of six; the same rounds 10 frames early or late at
+  random top out at four. A reload is a gap: it begins a new run. His tapes: tank jabs about 29% landed on P108, the
+  boxer's gun 92% -- the rule asks what the boxer's gun already does.
+- **The meter does not feed the fight**: his P110 session replays on this build position for position, health for
+  health, all 35,188 frames.
+
+IMEM: the palace was 49 words over. Code the palace never runs is no longer emitted in it (the card's best on the
+title, the attract flight, the key's draw, its fist and its ray, the horde's bar): about 360 words back. P109's
+untouchable count, and the rhythm's clock, now run at the top of every frame the world moves (a blow jumped round
+where they were).
+
+## P113: layer 15 -- the start screen is his play (2026-11-26)
+
+The player: "cool footage from this as the thing that plays behind the title screen" -- "then make the new start
+screen". From power-on the palace IS a stretch of his own play -- his P110 tape, floor 12 at SSS, 25 seconds
+(20261126-001809, frames 22,440 to 23,940) -- played by the game's own code, with his pad every frame. Over it TND
+large (the T and D in bone, the N in blood), a blood rule under it, START on the beat. Start or A: a run from the
+first floor. At its end it plays again; five seconds idle on the title and it plays again.
+
+- **How.** `tools/tnd_title_film.py` replays the tape to the stretch and writes `assets/tnd/title_film.npz` (his
+  play: untracked): every DMEM symbol by name, the same words as that build boots them, his pads as 275 runs, and
+  where he stood each frame. The generator lays the symbols over this build's own boot image BY NAME -- only words
+  play has changed: a word still at its boot value may be an ADDRESS in the other build's layout (a size's row points
+  at its strings; carrying it over sent the elite down the wrong string 1,281 frames in). Two images in CRAM, the
+  stretch's and the boot's, each moved in over two frames by both movers; the film's own cells and his runs sit in
+  the gap above the loader's mirror, which the images do not cover. The minds read the frame counter: in the stretch
+  they read the tape's (`frame_of`).
+- **The gate.** `test_the_start_screen_is_his_stretch_as_he_played_it`: from power-on, where he stands each frame is
+  where he stood on the tape (all 1,500 frames on both builds). A change to the game that makes the stretch play
+  otherwise fails there: cut it again on the new build (one command). The other palace tests now enter the game
+  through Start, as he does.
+- IMEM: 24 words free (the song build: 199).
+
+Tests: the palace's 21. Layers 0 to 14 and the full cart byte-identical.

@@ -287,6 +287,7 @@ def test_the_palaces_floors(palace):
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
     import bot
     g = bot.Park(palace)
+    _into_the_game(g)
     for _ in range(8):
         g.step(0)
     up = lambda: [g.cell(f"e{k}_st") for k in range(7)]
@@ -310,10 +311,19 @@ def test_the_palaces_floors(palace):
         assert white == 16, f"the light at its most {white} of 16"
 
 
+def _into_the_game(g):
+    """P113: a palace with his stretch boots into it; Start, as he would press it, is the game"""
+    if "film_state" in g.syms and g.cell("film_state"):
+        for p_ in [spec.PAD_START] * 6 + [0] * 4:
+            g.step(p_)
+        assert not g.cell("film_state") and g.cell("mode") == 1
+
+
 def _palace_bot(palace):
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
     import bot
     g = bot.Park(palace)
+    _into_the_game(g)
     for _ in range(8):
         g.step(0)
     return g
@@ -411,7 +421,8 @@ def test_a_tell_is_yellow_and_quickens(palace):
 def test_dodges_and_jumps_are_untouchable_and_a_blow_slipped_is_spent(palace):
     """P109 ("The player should have some involnerability frames during the dodges and jumps"): a dodge or leaving the
     ground gives him fourteen frames nothing lands in; a blow that finds him in them is spent, not landed after"""
-    g = _palace_bot(palace)
+    g = _palace_bot(palace)                      # (P112: seen at the top of the frame after it began)
+    g.step(spec.PAD_A | spec.PAD_LEFT)
     g.step(spec.PAD_A | spec.PAD_LEFT)
     assert g.cell("p_iframes") == 14, g.cell("p_iframes")
     for _ in range(30):
@@ -490,3 +501,61 @@ def test_the_pogo_holds_at_his_pace_and_not_slower(palace):
         return best
     assert [aloft(7, 5), aloft(5, 4), aloft(6, 6)] == [600, 600, 600]
     assert aloft(12, 12) < 60
+
+
+def test_rounds_in_his_own_steady_tempo_build_a_run(palace):
+    """P112 ("jab spams and gun spams should be valued based on dealing out damage at a rhythm without missing or not
+    landing a hit" -- a rhythm: his own steady tempo): locked rounds every 30 frames build a run to six; the same
+    rounds thrown ten frames early or late at random do not get past four"""
+    def most(jit):
+        g = _palace_bot(palace)
+        for _ in range(900):
+            g.d[g.syms["p_hp"]] = 140
+            g.step(0)
+            if any(g.cell(f"e{k}_st") and ((g.cell(f"e{k}_pos") - g.cell("px")) ** 2 + (g.cell(f"e{k}_pos", 1) - g.cell("pz")) ** 2)
+                   < (6 << 16) ** 2 for k in range(7)):
+                break
+        rng = np.random.default_rng(1)
+        at, best = 0, 0
+        for i in range(330):
+            g.d[g.syms["p_hp"]] = 140
+            for k in range(7):
+                if g.cell(f"e{k}_st"):
+                    g.d[g.syms[f"e{k}_hp"]] = 99
+            if i == at + 30 + (int(rng.integers(-jit, jit + 1)) if jit else 0) or i == 0:
+                at = i
+            g.step(spec.PAD_R | (spec.PAD_B if i - at < 3 else 0))
+            best = max(best, g.cell("yard_rhythm_n"))
+        return best
+    assert most(0) >= 6 and most(10) <= 4, (most(0), most(10))
+
+
+FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
+
+
+@pytest.mark.skipif(not FILMF.is_file(), reason="no stretch of his play cut (tools/tnd_title_film.py)")
+def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
+    """P113 ("cool footage from this as the thing that plays behind the title screen" -- "then make the new start
+    screen"): from power-on, no hand on the pad, the game is his stretch -- where he stands every frame of it is where
+    he stood on the tape (a change to the game that makes it play otherwise fails HERE: cut it again on the new build);
+    then Start puts a run on its first floor"""
+    film = np.load(FILMF, allow_pickle=True)
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    from zeta import cabinet, experience as X
+    sy = X.symbols(palace.read_text())
+    m = cabinet.VirtualMachine(cabinet.load_cart(palace))
+    d = m.vm.dmem
+    for _ in range(4):
+        m.frame(0)
+        if d[sy["film_state"][0]] == 3:
+            break
+    assert d[sy["film_state"][0]] == 3, "the stretch did not begin"
+    n = min(len(film["px"]), 600)
+    for i in range(n):
+        m.frame(0)
+        got = (spec.s32(d[sy["px"][0]]), spec.s32(d[sy["pz"][0]]))
+        assert got == (int(film["px"][i]), int(film["pz"][i])), f"the stretch plays otherwise from its frame {i}"
+    for p_ in [spec.PAD_START] * 6 + [0] * 10:
+        m.frame(p_)
+    assert d[sy["film_state"][0]] == 0 and d[sy["mode"][0]] == 1 and spec.s32(d[sy["palace_floor"][0]]) == 1
+    assert spec.s32(d[sy["p_hp"][0]]) == 140 and spec.s32(d[sy["s_pts"][0]]) == 0
