@@ -2424,6 +2424,7 @@ if LAB:
         if PALACE:
             # (P100: the palace's marks: an arc before him, eight units from the room's middle -- he begins 8.5 south of it)
             LAB_MARK = [lab_xz(8.0 * float(np.cos(np.radians(a_))), 8.0 * float(np.sin(np.radians(a_)))) for a_ in (90, 20, 55, 125, 160, 37, 143)]
+            PAL_MID, PAL_CLEAR = lab_xz(0.0, 0.0), 6.0
     elif PARK:
         # he begins at the corridor's west, facing east down it; anybody the knob places stands along its south side
         LAB_START = lab_xz(-30.0, 0.0)
@@ -4333,7 +4334,15 @@ if LAB:
             # with nothing left goes DARK where it falls, has one last spasm, lies OUT_FOR frames and is then AT ITS
             # MARK again, whole; a body only off its feet keeps its colour and gets up where it lies, as it did.
             YOUT = cart.var("yard_out", len(ENEMY))
+            # P109 (the player: "When enemies are telegraphing their attacks, there they should use the color yellow and
+            # blink the more quickly as they get close to hitting"; "The player should have some involnerability frames
+            # during the dodges and jumps"): YTEL a body's tell, lit this frame (its mind writes it; nonzero is lit);
+            # IFR his frames still untouchable, and the evade's frames and his height a frame ago (to see one begin)
             if PALACE:
+                YTEL = cart.var("yard_tell", len(ENEMY))
+                YSPX, YSPZ = cart.var("palace_at_x"), cart.var("palace_at_z")     # P110: where a body is stood up
+                IFR, IFE, IFY = cart.var("p_iframes"), cart.var("p_iframe_evf"), cart.var("p_iframe_py")
+                I_FR = 14
                 # P100: THE FLOORS. Which floor; the white light's frames; who comes on a floor, in the order they are
                 # added (the four of the horde, the common, the elite, his double); and every array a body has, to be
                 # cleared when it is stood up
@@ -5929,6 +5938,8 @@ if L2:
             F_YAW, F_ST, F_STUN, F_FL, F_PH, F_WALK = 4, 5, 7, 8, 9, 11
             p.emit(f"jmp {ya}_over")
             p.mark(ya)
+            if PALACE:
+                aset(YTEL, 0)                                      # (P109: unlit, unless it is telling this frame)
             # down, held, or in the air: out of it (and struck, awake)
             ef(F_ST)
             p.push(1).emit("eq", f"jz {ya}_off")
@@ -6151,17 +6162,24 @@ if L2:
             af(YTM)
             p.push(1).emit("add", "dup").store(YTT)
             as_(YTM)
-            p.load(YTT).push(7).emit("and", f"jz {ya}_bl", f"jmp {ya}_nb")
-            p.mark(f"{ya}_bl")
-            p.push(4)
-            es(F_FL)
-            p.mark(f"{ya}_nb")
+            if not PALACE:
+                p.load(YTT).push(7).emit("and", f"jz {ya}_bl", f"jmp {ya}_nb")
+                p.mark(f"{ya}_bl")
+                p.push(4)
+                es(F_FL)
+                p.mark(f"{ya}_nb")
             p.load(YTT)
             tp(1)
             af(YDZ)                                                # (dazed, its tell is twice as long)
             p.emit(f"jz {ya}_t1")
             p.emit("shl 1")
             p.mark(f"{ya}_t1")
+            if PALACE:
+                # P109: THE TELL IS YELLOW, AND QUICKENS. r, its frames still to go: lit while r's bit is -- eight on,
+                # eight off while 16 or more are left, four and four from 8, two and two at the last (bit 8, 4, 2)
+                p.emit("over", "over", "swap", "sub", "dup").push(7).emit("swap", "lt", "shl 1").push(2).emit("add")
+                p.emit("over").push(15).emit("swap", "lt", "shl 2", "add", "and")
+                as_(YTEL)
             p.emit("lt", f"jz {ya}_go", f"jmp {ya}_close")
             p.mark(f"{ya}_go")
             aset(YACT, Y_BLOW)
@@ -6191,7 +6209,16 @@ if L2:
             ef(F_YAW)
             p.emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "abs")
             p.push(128).emit("lt", f"jz {ya}_adv")                 # (he is before it, an eighth of a turn either side)
-            p.load(F["evf"]).load(F["dead"]).emit("or", f"jz {ya}_hh", f"jmp {ya}_adv")
+            if PALACE:
+                # P109: IN HIS UNTOUCHABLE FRAMES (a dodge's, a flip's, a roll's, or a jump's first) THE BLOW IS SLIPPED
+                # -- and spent: it does not land on him as they end
+                p.load(F["dead"]).emit(f"jz {ya}_ok", f"jmp {ya}_adv")
+                p.mark(f"{ya}_ok")
+                p.load(F["evf"]).load(IFR).emit("or", f"jz {ya}_hh")
+                aset(YHIT, 1)
+                p.emit(f"jmp {ya}_adv")
+            else:
+                p.load(F["evf"]).load(F["dead"]).emit("or", f"jz {ya}_hh", f"jmp {ya}_adv")
             p.mark(f"{ya}_hh")
             p.push(int(0.9 * ONE)).load(F["py"]).emit("lt", f"jz {ya}_dn3", f"jmp {ya}_adv")
             p.mark(f"{ya}_dn3")
@@ -6666,9 +6693,19 @@ if L2:
             p.mark(f"{pf_}_s")
             p.push(int(YORD)).load(YBJ).emit("add", "loadi", "dup").store(YK).push(int(YREC)).emit("add", "loadi").store(YAB)
             # (its place and where it was: its mark; standing; facing south; whole; not held; every array of its cleared)
+            # P110 (the player: "enemies should not spawn right next to you"): a mark within PAL_CLEAR of him stands
+            # its body at the mark's other side of the room's middle instead -- the arc's radius is eight, so that is
+            # sixteen from the mark and at least ten from him
+            p.push(int(YMK)).load(YK).emit("shl 1", "add", "loadi").store(YSPX)
+            p.push(int(YMK) + 1).load(YK).emit("shl 1", "add", "loadi").store(YSPZ)
+            p.load(YSPX).load(PX).emit("sub", "dup", "mulq").load(YSPZ).load(PZ).emit("sub", "dup", "mulq", "add")
+            p.push32(int(PAL_CLEAR ** 2 * ONE)).emit("lt", f"jz {pf_}_far")
+            for c_, m_ in ((YSPX, PAL_MID[0]), (YSPZ, PAL_MID[1])):
+                p.push32(2 * m_).load(c_).emit("sub").store(c_)
+            p.mark(f"{pf_}_far")
             for o_ in (0, 2):
-                p.push(int(YMK)).load(YK).emit("shl 1", "add", "loadi").load(YAB).push(o_).emit("add", "storei")
-                p.push(int(YMK) + 1).load(YK).emit("shl 1", "add", "loadi").load(YAB).push(o_ + 1).emit("add", "storei")
+                p.load(YSPX).load(YAB).push(o_).emit("add", "storei")
+                p.load(YSPZ).load(YAB).push(o_ + 1).emit("add", "storei")
             for o_, v_ in ((4, LAB_FACE), (5, 1), (7, 0), (12, 0)):
                 p.push(v_).load(YAB).push(o_).emit("add", "storei")
             p.push(int(YHPF)).load(YK).emit("add", "loadi").load(YFLR).push(3).emit("sub", "maxi 0")   # (whole, and a quarter
@@ -8186,6 +8223,9 @@ if L2:
     p.emit(f"jz {gf}_pa")
     p.set(AIMED, 0).emit(f"jmp {gf}_g")
     p.mark(f"{gf}_pa")
+    if PALACE:                                    # (P109, the player: "The player boxing should have remove the directional
+        p.load(F["sty"]).push(2).emit("eq", f"jz {gf}_pb", f"jmp {gf}_g")   # gun firing. that way strafe gunning is a
+        p.mark(f"{gf}_pb")                        # thing": the boxer's round goes where he faces; the pad is his feet)
     held(15)
     p.emit(f"jz {gf}_g")
 p.push(int(OCTANT)).emit("load 1").push(15).emit("and", "add", "loadi")
@@ -8245,6 +8285,10 @@ if L2:
     p.load(F["sty"]).push(1).emit("eq").load(F["evf"]).emit("or", f"jz {dr_}_t", f"jmp {dr_}")
     p.mark(f"{dr_}_t")
     p.load(HEAD).store(PIVT)
+    if PALACE:                                # (P109: the boxer, B down, comes round to his steering, the pad his steps)
+        p.load(F["sty"]).push(2).emit("eq", f"jz {dr_}_x")
+        p.load(YAW).store(PIVT).emit(f"jmp {dr_}_n")
+        p.mark(f"{dr_}_x")
     held(15)
     p.emit(f"jz {dr_}_n")
     p.push(int(OCTANT)).emit("load 1").push(15).emit("and", "add", "loadi")
@@ -8271,6 +8315,22 @@ if L2:
     p.mark(tn_)
 else:
     p.load(YAW).store(HEAD)                   # no strike: he faces his steering
+if PALACE:
+    # P109: HIS UNTOUCHABLE FRAMES -- I_FR of them from the frame an evade begins (its frames rose) or he leaves the
+    # ground (his height was nothing a frame ago), on the evade's own clock
+    if_ = p.label("iframes")
+    p.load(IFR).emit(f"jz {if_}_z")
+    p.addi(IFR, -1)
+    p.mark(f"{if_}_z")
+    p.load(IFE).load(F["evf"]).emit("lt", f"jz {if_}_e")          # (what it was < what it is)
+    p.set(IFR, I_FR)
+    p.mark(f"{if_}_e")
+    p.load(IFY).emit(f"jz {if_}_y", f"jmp {if_}_n")
+    p.mark(f"{if_}_y")
+    p.load(F["py"]).emit(f"jz {if_}_n")
+    p.set(IFR, I_FR)
+    p.mark(f"{if_}_n")
+    p.load(F["evf"]).store(IFE).load(F["py"]).store(IFY)
 # P10: a flip owns the frame; else the style's own step
 ev = p.label("evade")
 p.load(F["evf"]).emit(f"jz {ev}_n")
@@ -11725,6 +11785,8 @@ FLASH_FOR = 8                  # while more than this much stun is left
 # the red lock already use, tinted, so it costs no mesh and no object.
 # (OTINT can only darken: gold x (31, 19, 9) is the amber.)
 AMBER = spec.OBJ_CULL | spec.OBJ_OTINT | (31 << 27) | (19 << 22) | (9 << 17)
+# P109: a body TELLING is cast yellow while its tell is lit (blue cut away: OTINT darkens, so a cast, as the flash)
+TELL_TINT = spec.OBJ_CULL | spec.OBJ_OTINT | (31 << 27) | (29 << 22) | (3 << 17)
 LENS2 = int(1.3 ** 2 * ONE)
 
 
@@ -12340,6 +12402,10 @@ if LAB:
             h.push32(spec.OBJ_CART | spec.OBJ_CULL | ((spec.OBJ_OTINT | 13 << 27 | 13 << 22 | 17 << 17) if YARD and e_["k"] == len(ENEMY) - 1 else 0))
             if STYLE and e_["k"] != len(ENEMY) - 1:              # (P99: OUT, it is dark -- the double is dark already)
                 h.load(int(YOUT) + e_["k"]).emit("or")
+            if PALACE:
+                h.load(int(YTEL) + e_["k"]).emit(f"jz {tf}_y")    # (P109: its tell lit: yellow; a blow's flash over it)
+                h.emit("drop").push32(TELL_TINT | spec.OBJ_CART)
+                h.mark(f"{tf}_y")
             h.load(e_["fl"]).emit(f"jz {tf}")
             h.emit("drop").push32(FLASH | spec.OBJ_CART)
             h.mark(tf)

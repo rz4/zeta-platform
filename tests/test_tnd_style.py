@@ -385,3 +385,87 @@ def test_the_palace_pays_the_rank(palace):
         g.step(spec.PAD_X if (i // 4) % 6 == 0 else 0)
         paid = max(paid, g.cell("s_pts"))
     assert paid > 0, "nothing paid the meter in fifteen seconds of jabs"
+
+
+def test_a_tell_is_yellow_and_quickens(palace):
+    """P109 ("When enemies are telegraphing their attacks, there they should use the color yellow and blink the more
+    quickly as they get close to hitting"): a body telling is lit and dark by turns, eight frames, then four, then two"""
+    g = _palace_bot(palace)
+    seen, cur = [], {}
+    for _ in range(900):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        for k in range(7):
+            if g.cell("yard_act", k) == 1:
+                cur.setdefault(k, []).append(1 if g.cell("yard_tell", k) else 0)
+            elif k in cur:
+                seen.append(cur.pop(k))
+        if seen:
+            break
+    assert seen, "nobody told a blow in fifteen seconds"
+    s = "".join(map(str, seen[0]))
+    runs = [len(r) for r in s.strip("0").replace("10", "1 0").replace("01", "0 1").split()]
+    assert runs[0] == 8 and runs[-1] == 2 and runs == sorted(runs, reverse=True), s
+
+
+def test_dodges_and_jumps_are_untouchable_and_a_blow_slipped_is_spent(palace):
+    """P109 ("The player should have some involnerability frames during the dodges and jumps"): a dodge or leaving the
+    ground gives him fourteen frames nothing lands in; a blow that finds him in them is spent, not landed after"""
+    g = _palace_bot(palace)
+    g.step(spec.PAD_A | spec.PAD_LEFT)
+    assert g.cell("p_iframes") == 14, g.cell("p_iframes")
+    for _ in range(30):
+        g.step(0)
+    g.d[g.syms["f_py"]] = 1
+    g.step(0)
+    assert g.cell("p_iframes") == 14, "leaving the ground was not untouchable"
+    g = _palace_bot(palace)
+    first = None
+    for f in range(1500):
+        g.step(0)
+        if g.cell("p_hp") < 140:
+            first = f
+            break
+    assert first is not None
+    g = _palace_bot(palace)
+    for f in range(first + 40):
+        if first - 4 <= f <= first + 2:
+            g.d[g.syms["p_iframes"]] = 5
+        g.step(0)
+    assert g.cell("p_hp") == 140 and any(g.cell("yard_landed", k) for k in range(7))
+
+
+def test_the_boxers_shot_goes_where_he_faces(palace):
+    """P109 ("The player boxing should have remove the directional gun firing. that way strafe gunning is a thing"):
+    in the boxer, B tapped with Right held fires ahead while he steps right"""
+    g = _palace_bot(palace)
+    for _ in range(10):
+        g.step(spec.PAD_L)
+    yaw, z0, shots = g.cell("yaw"), g.cell("pz"), 0
+    for i in range(60):
+        g.step(spec.PAD_L | spec.PAD_RIGHT | (spec.PAD_B if i % 20 < 3 else 0))
+        if g.cell("f_mv") >= 7:
+            shots += 1
+            assert g.cell("head") == yaw, (i, g.cell("head"), yaw)
+    assert shots and abs(g.cell("pz") - z0) > 1 << 16, (shots, g.cell("pz") - z0)
+
+
+def test_nobody_is_stood_up_beside_him(palace):
+    """P110 ("enemies should not spawn right next to you"): a floor begun with him on a body's mark stands that body at
+    the mark's other side of the room, not at his shoulder"""
+    g = _palace_bot(palace)
+    mk = g.syms["yard_marks"] + 2 * g.d[g.syms["palace_order"]]
+    for k in range(7):                           # (everybody out, and him on the mark of the first a floor stands)
+        if g.cell(f"e{k}_st"):
+            g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_st"]], g.d[g.syms[f"e{k}_t"]] = 0, 2, 0
+    near = 99.0
+    for _ in range(200):
+        g.d[g.syms["p_hp"]] = 140
+        g.d[g.syms["px"]], g.d[g.syms["pz"]] = g.d[mk], g.d[mk + 1]
+        was = g.cell("palace_floor")
+        g.step(0)
+        if g.cell("palace_floor") != was:
+            near = min(((g.cell(f"e{k}_pos") - g.cell("px")) ** 2 + (g.cell(f"e{k}_pos", 1) - g.cell("pz")) ** 2) ** 0.5 / (1 << 16)
+                       for k in range(7) if g.cell(f"e{k}_st"))
+            break
+    assert near >= 6.0, f"a body stood up {near:.1f} from him"

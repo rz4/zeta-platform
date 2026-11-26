@@ -4156,3 +4156,34 @@ so the record above the verse was never heard. Tank 22%, run 37, boxer 41.
   (A reading: his 482 would have been SS. The way, the spent rule and the link are as they were.)
 
 Tests: the palace's 4. Layers 0 to 14 and the full cart byte-identical.
+
+## P109: layer 15 -- the boxer's gun ahead, a yellow tell that quickens, untouchable frames (2026-11-25)
+
+The player: "The player boxing should have remove the directional gun firing. that way strafe gunning is a thing.
+When enemies are telegraphing their attacks, there they should use the color yellow and blink the more quickly as
+they get close to hitting. The player should have some involnerability frames during the dodges and jumps."
+
+- **THE BOXER'S GUN GOES AHEAD.** B tapped with a way held turned his body and the round to the pad's way; held, B
+  turned him to it until the aim came in. In the boxer now the round goes where he faces and B down brings him round
+  to his steering: the pad is only his steps, so he strafes under the gun. (The held, aimed shot already went ahead.
+  The tank, the run and the lock are as they were.) Checked against the build before: the same steps, every round
+  -256 off his steering there, 0 here.
+- **THE TELL IS YELLOW, AND QUICKENS.** A body telling a string is cast yellow while its tell is lit (OTINT darkens,
+  so it is a cast, as the red flash is), not the red flash every eighth frame: eight lit and eight dark while 16 or
+  more frames are left, four and four from 8, two and two at the last. The double's tell is 12, so it is all quick.
+  (Only the tell before a string: the blows inside a string are not told again.)
+- **UNTOUCHABLE FRAMES.** Fourteen from the frame a dodge, a flip or a roll begins, or he leaves the ground (the
+  frames the evade already had are kept, and a jump's high part, as before). A blow that finds him in them, in reach
+  and before it, is SLIPPED and spent: it does not land as they end. Fourteen is my number (the tank's dodge was
+  six frames long, the jump is about thirty).
+
+Layer 14 is not changed: these cost 107 words and its program had 88 fewer than that left.
+
+## P110: layer 15 -- nobody stood up beside him (2026-11-25)
+
+The player: "enemies should not spawn right next to you". A floor's bodies stand at their marks, an arc eight from
+the room's middle; a floor begun with him on or by one stood a body at his shoulder. Now a mark within six units of
+him stands its body at the mark's other side of the middle instead, sixteen from the mark and at least ten from him.
+(Checked: the build before stood it 0.04 from him.)
+
+Tests: the palace's 8. Layers 0 to 14 and the full cart byte-identical.
