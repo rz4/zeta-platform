@@ -4259,3 +4259,42 @@ first floor. At its end it plays again; five seconds idle on the title and it pl
 - IMEM: 24 words free (the song build: 199).
 
 Tests: the palace's 21. Layers 0 to 14 and the full cart byte-identical.
+
+## P114-P116: layer 15 -- the chessboard: the Tyrant's rounds, the counter's silver sting, the ranks' ways (2026-11-26)
+
+His 41 minutes of P113 (20261126-024254): floor 25, five deaths, **SSS 53% of the time**; run 69%, boxer 19, tank
+11. The rhythm (P112) paid the gun: the run's round into a head 790 ways and charged 332, the boxer's 353 -- spent 40
+of 2,193 ways in all; a run of 23 at the longest, a fifth of his time in a run of three or more. The pogo 56 seconds,
+no blow taken. (Observed; whether the run's gun is now too much the game is his.)
+
+The player: "lets move on to the enemies ... it looks like things are getting demonic on its own. the players
+resemble zomebies at times. We want the shadow man to be the Tyrant. some more zombie is than others, tyrant is the
+head, and theres underlings and under the pawns." Then: "DMC3 chessboard. we have all the peices. but here we have
+ways of movement . tHe goal is to be able to resond to their attack with a quicker response, it cancels out, leaving
+a silver sting, yellow must be brighter like neon. The meta game is picking which specific piece to take out. Killing
+the tyrant ends the round, but the enemies that weren't killed remain." Asked: each rank moves its own way; the
+Tyrant every round; the counter is a blow landing while they tell or wind up.
+
+- **P114 THE TYRANT'S ROUNDS.** His double -- the shadow man -- is in every round, and only his going ends it: the
+  white light, the next floor. Who is left stays where they are, as they are; the floor's new pieces (as many as its
+  number, to six) take the free places. The first floor: the Tyrant and a pawn. Put out the Tyrant alone there and
+  the second floor is that pawn, two new ones, and the Tyrant again; by the third the board is full.
+- **P115 THE COUNTER.** A body struck while it tells, or in its blow's wind-up (before the blow is live, and not
+  after it has landed), is COUNTERED: its string is lost (as any struck body's is), and the SILVER STING -- the body
+  silver and outlined in silver for 24 frames, a silver burst on it, the ring -- and the meter pays the counter as a
+  way of its own (40). **THE NEON TELL**: a body telling is outlined, and while any tell is lit the outline is neon
+  yellow (the outline is a colour, not a darkening, so it can be bright). The outline's colour is one a frame: silver
+  while a sting lasts, neon while a tell is lit, else the lock's red -- a locked body's outline takes them too.
+- **P116 THE RANKS' WAYS** (mine, for him to judge). THE TYRANT GLIDES: no stride -- in his guard -- and twice the pace
+  more than four units off. THE UNDERLINGS (the elite, the common) come like KNIGHTS: three units off and more, half a
+  second across his line at half as much again, then half a second at him. THE PAWNS LURCH: a step and a drag. And in
+  their skins: the pawns pallid -- ash and green -- the underlings a little of it, the Tyrant his shadow.
+- The start screen plays his stretch by the rules it was played under: the rounds' rule and the ranks' ways stand
+  aside while it plays (it matches the tape all 1,500 frames, on both builds). The counter and the outline change
+  only what is seen and paid.
+- IMEM: the imps' four placing routines (996 words in every program of the page) are called by nothing when there is
+  no swarm: not emitted in the palace. 687 words free.
+
+Tests: the palace's 23 (the Tyrant's rounds and the counter new; the tell's and the untouchable frames' ask for a
+pawn's tell and look while the blow is slipped -- the Tyrant is on the first floor now). Layers 0 to 14 and the full
+cart byte-identical.

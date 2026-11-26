@@ -401,21 +401,22 @@ def test_a_tell_is_yellow_and_quickens(palace):
     """P109 ("When enemies are telegraphing their attacks, there they should use the color yellow and blink the more
     quickly as they get close to hitting"): a body telling is lit and dark by turns, eight frames, then four, then two"""
     g = _palace_bot(palace)
-    seen, cur = [], {}
-    for _ in range(900):
+    seen, cur = {}, {}                           # (P114: the Tyrant is on the first floor -- his tell is twelve frames, all quick)
+    for _ in range(1800):
         g.d[g.syms["p_hp"]] = 140
         g.step(0)
         for k in range(7):
             if g.cell("yard_act", k) == 1:
                 cur.setdefault(k, []).append(1 if g.cell("yard_tell", k) else 0)
             elif k in cur:
-                seen.append(cur.pop(k))
-        if seen:
+                seen.setdefault(k < 6, cur.pop(k))
+        if len(seen) == 2:
             break
-    assert seen, "nobody told a blow in fifteen seconds"
-    s = "".join(map(str, seen[0]))
-    runs = [len(r) for r in s.strip("0").replace("10", "1 0").replace("01", "0 1").split()]
-    assert runs[0] == 8 and runs[-1] == 2 and runs == sorted(runs, reverse=True), s
+    assert True in seen and False in seen, f"tells seen: {list(seen)}"
+    runs = lambda t_: [len(r) for r in "".join(map(str, t_)).strip("0").replace("10", "1 0").replace("01", "0 1").split()]
+    pawn, tyrant = runs(seen[True]), runs(seen[False])
+    assert pawn[0] >= 8 and max(pawn[-3:]) <= 2 and all(b_ <= a_ + 1 for a_, b_ in zip(pawn, pawn[1:])), seen[True]   # (a hitstop holds a frame)
+    assert max(tyrant) <= 2, seen[False]
 
 
 def test_dodges_and_jumps_are_untouchable_and_a_blow_slipped_is_spent(palace):
@@ -439,11 +440,14 @@ def test_dodges_and_jumps_are_untouchable_and_a_blow_slipped_is_spent(palace):
             break
     assert first is not None
     g = _palace_bot(palace)
+    slipped = False
     for f in range(first + 40):
         if first - 4 <= f <= first + 2:
             g.d[g.syms["p_iframes"]] = 5
         g.step(0)
-    assert g.cell("p_hp") == 140 and any(g.cell("yard_landed", k) for k in range(7))
+        if first - 4 <= f <= first + 2:          # (P114: the Tyrant's strings move on quickly -- look while it is slipped)
+            slipped |= any(g.cell("yard_landed", k) for k in range(7))
+    assert g.cell("p_hp") == 140 and slipped
 
 
 def test_the_boxers_shot_goes_where_he_faces(palace):
@@ -559,3 +563,46 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
         m.frame(p_)
     assert d[sy["film_state"][0]] == 0 and d[sy["mode"][0]] == 1 and spec.s32(d[sy["palace_floor"][0]]) == 1
     assert spec.s32(d[sy["p_hp"][0]]) == 140 and spec.s32(d[sy["s_pts"][0]]) == 0
+
+
+def test_only_the_tyrants_going_ends_the_round_and_the_rest_remain(palace):
+    """P114 ("Killing the tyrant ends the round, but the enemies that weren't killed remain"; asked: the Tyrant every
+    round): the first floor is the Tyrant and a pawn; put out the Tyrant alone and the pawn is still there on the second,
+    with the floor's new pieces; put out all but the Tyrant and the round goes on"""
+    g = _palace_bot(palace)
+    up = lambda: [g.cell(f"e{k}_st") for k in range(7)]
+    assert g.cell("palace_floor") == 1 and up()[6] and sum(1 for s_ in up() if s_) == 2, up()
+    pawn = next(k for k in range(6) if up()[k])
+    g.d[g.syms["e6_hp"]], g.d[g.syms["e6_st"]], g.d[g.syms["e6_t"]] = 0, 2, 0
+    for _ in range(200):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        if g.cell("palace_floor") == 2 and not g.cell("palace_light"):
+            break
+    assert g.cell("palace_floor") == 2 and up()[pawn] and up()[6] and sum(1 for s_ in up() if s_) == 4, up()
+    for k in range(6):
+        if up()[k]:
+            g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_st"]], g.d[g.syms[f"e{k}_t"]] = 0, 2, 0
+    for _ in range(300):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+    assert g.cell("palace_floor") == 2 and up()[6], "the round ended with the Tyrant still on the board"
+
+
+def test_a_blow_in_their_tell_counters_with_a_silver_sting(palace):
+    """P115 ("respond to their attack with a quicker response, it cancels out, leaving a silver sting, yellow must be
+    brighter like neon"): while a tell is lit the outline is neon yellow; a locked jab that lands in a tell stings --
+    silver outline, the counter paid as its own way -- and the string is lost"""
+    g = _palace_bot(palace)
+    neon = stung = 0
+    for f in range(2400):
+        g.d[g.syms["p_hp"]] = 140
+        telling = any(g.cell("yard_act", k) == 1 for k in range(7))
+        g.step(spec.PAD_R | (spec.PAD_X if telling and f % 6 < 3 else 0))
+        neon += g.d[spec.EDGE_RGB] == 0xF4FF1C
+        k = next((k for k in range(7) if g.cell("yard_stung", k)), None)
+        if k is not None:
+            stung = 1
+            assert g.d[spec.EDGE_RGB] == 0xE8F0FF and g.cell("yard_way") == 0x200F and g.cell("yard_act", k) != 1
+            break
+    assert neon and stung, (neon, stung)

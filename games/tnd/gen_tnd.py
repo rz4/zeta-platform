@@ -4385,6 +4385,24 @@ if LAB:
             if PALACE:
                 YTEL = cart.var("yard_tell", len(ENEMY))
                 YSPX, YSPZ = cart.var("palace_at_x"), cart.var("palace_at_z")     # P110: where a body is stood up
+                YRQ = cart.var("palace_new")                                       # P114: new pieces still to stand
+                # P115: THE COUNTER'S SILVER STING -- a body's frames still stung, and the burst's own silver
+                YSTT = cart.var("yard_stung", len(ENEMY))
+                SILVER_M = int(cart.data(tetra_mesh(0.30, (236, 240, 250)), "silver_m"))
+                STING_F, STING_WORTH = 24, 40
+                YGL = cart.var("yard_glide")                                       # P116: this step is the Tyrant's glide
+                # P116 (the player: "some more zombie is than others, tyrant is the head, and theres underlings and under the
+                # pawns"): THE RANKS IN THEIR SKIN -- the pawns pallid, ash and green; the underlings a little of it; the
+                # Tyrant his shadow
+                PAWN_TINT = spec.OBJ_OTINT | 21 << 27 | 24 << 22 | 17 << 17
+                UNDER_TINT = spec.OBJ_OTINT | 27 << 27 | 27 << 22 | 23 << 17
+                # P109: a body TELLING is cast yellow while its tell is lit (blue cut away: OTINT darkens, so a cast, as the flash)
+                TELL_TINT = spec.OBJ_CULL | spec.OBJ_OTINT | (31 << 27) | (29 << 22) | (3 << 17)
+                # P115 (the player: "yellow must be brighter like neon"): a body telling is OUTLINED too -- the outline is a colour of
+                # its own (EDGE_RGB), not a darkening, and it is neon yellow while a tell is lit; a body COUNTERED is silver, outlined
+                TELL_WORD = TELL_TINT | spec.OBJ_CART | spec.OBJ_EDGE
+                STING_WORD = spec.OBJ_CULL | spec.OBJ_OTINT | (27 << 27) | (28 << 22) | (31 << 17) | spec.OBJ_CART | spec.OBJ_EDGE
+                NEON_RGB, SILVER_RGB = 0xF4FF1C, 0xE8F0FF
                 # P112: THE RHYTHM -- the fight's clock (frames the world moved), when the last jab or round landed, the
                 # gap before it, how many have landed in tempo, of which kind (1 a jab, 2 a round); this one's kind and
                 # gap; the factor a way is paid by
@@ -6072,12 +6090,49 @@ if L2:
             p.mark(ya)
             if PALACE:
                 aset(YTEL, 0)                                      # (P109: unlit, unless it is telling this frame)
+                af(YSTT)                                           # (P115: stung, it is silver while the sting lasts)
+                p.emit(f"jz {ya}_ns0")
+                af(YSTT)
+                p.push(1).emit("sub")
+                as_(YSTT)
+                p.push32(STING_WORD)
+                as_(YTEL)
+                p.mark(f"{ya}_ns0")
             # down, held, or in the air: out of it (and struck, awake)
             ef(F_ST)
             p.push(1).emit("eq", f"jz {ya}_off")
             ef(F_STUN)
             p.emit(f"jz {ya}_ns")
             aset(YAWK, 1)
+            if PALACE:
+                # P115 (the player: "The goal is to be able to resond to their attack with a quicker response, it
+                # cancels out, leaving a silver sting"; asked, a blow that lands while they tell or wind up): STRUCK
+                # WHILE IT TELLS, OR IN ITS BLOW'S WIND-UP (before the blow is live, and not after it has landed), IT IS
+                # COUNTERED -- the string is lost as ever, and the sting: silver on the body and a silver burst on it,
+                # the ring, and the meter paid for the counter as a way of its own.
+                af(YACT)
+                p.push(Y_TELL).emit("eq", f"jz {ya}_kc1", f"jmp {ya}_kct")
+                p.mark(f"{ya}_kc1")
+                af(YACT)
+                p.push(Y_BLOW).emit("eq", f"jz {ya}_kcn")
+                af(YHIT)
+                p.emit(f"jz {ya}_kc2", f"jmp {ya}_kcn")
+                p.mark(f"{ya}_kc2")
+                af(YTM)
+                p.push(int(PMT) + MR["start"])
+                af(YSP)
+                p.push(15).emit("and").push(NMR).emit("mul", "add", "loadi", "lt", f"jz {ya}_kcn")
+                p.mark(f"{ya}_kct")
+                aset(YSTT, STING_F)
+                ef(0)
+                p.store(int(SPK))
+                af(EY)
+                p.push(int(1.2 * ONE)).emit("add").store(int(SPK) + 1)
+                ef(1)
+                p.store(int(SPK) + 2)
+                p.set(int(SPK) + 3, SPARK_FOR * 3).set(SPKM, SILVER_M).emit(f"call {L_RING}")
+                p.push(0x200F).store(YWAY).set(YSV, STING_WORTH).emit(f"call {L_YPAY}")
+                p.mark(f"{ya}_kcn")
             # P76 (the player: "tank targeting gives the head shot body shot leg shot choice. thats important. those
             # should have specfic effects on the enemy"): WHERE IT WAS STRUCK STAYS WITH IT. (A fist or a round already
             # takes more off the head and holds the legs longer.)
@@ -6273,6 +6328,33 @@ if L2:
             p.emit("shr 1")
             p.mark(f"{ya}_p1")
             p.store(YRAD)
+            if PALACE:
+                # P116 (the player: "DMC3 chessboard. we have all the peices. but here we have ways of movement"; asked,
+                # each rank moves its own way -- the ways mine to propose, his to judge): THE TYRANT GLIDES -- no stride,
+                # in his guard, and twice the pace more than four units off; THE UNDERLINGS (the elite, the common) come
+                # like KNIGHTS -- three units off and more, half a second across his line at half as much again, half a
+                # second at him; THE PAWNS LURCH -- a step and a drag, faster and slower by turns. (Not while the start
+                # screen plays his stretch: it is played by the rules it was played under.)
+                p.load(FLM).push(3).emit("eq", f"jz {ya}_gk", f"jmp {ya}_gs") if FILM else p.emit(f"jmp {ya}_gk")
+                p.mark(f"{ya}_gk")
+                p.load(YK).push(ENEMY[-1]["k"]).emit("eq", f"jz {ya}_gu")
+                p.push32(int(16 * ONE)).load(YD2).emit("lt", f"jz {ya}_gt")
+                p.load(YRAD).emit("shl 1").store(YRAD)
+                p.mark(f"{ya}_gt")
+                p.set(YGL, 1).emit(f"jmp {ya}_gs")
+                p.mark(f"{ya}_gu")
+                p.load(YK).push(2).emit("lt", f"jz {ya}_gp")
+                p.push32(int(9 * ONE)).load(YD2).emit("lt", f"jz {ya}_gs")
+                frame_of(p).emit("shr 5").load(YK).emit("add").push(1).emit("and", f"jz {ya}_gs")
+                frame_of(p).emit("shr 6").push(1).emit("and").push(512).emit("mul").push(256).emit("sub")   # (+256 or -256)
+                p.load(YBR).emit("add").push(1023).emit("and").store(YBR)
+                p.load(YRAD).emit("dup", "shr 1", "add").store(YRAD).emit(f"jmp {ya}_gs")
+                p.mark(f"{ya}_gp")
+                frame_of(p).load(YK).push(7).emit("mul", "add").push(31).emit("and").push(12).emit("lt", f"jz {ya}_gd")
+                p.load(YRAD).emit("dup", "shr 1", "add").store(YRAD).emit(f"jmp {ya}_gs")   # (the step: half as much again)
+                p.mark(f"{ya}_gd")
+                p.load(YRAD).push(int(0.6 * ONE)).emit("mulq").store(YRAD)                 # (the drag)
+                p.mark(f"{ya}_gs")
             sin_of(p, cell=YBR)
             p.load(YRAD).emit("mulq")
             ef(0)
@@ -6282,6 +6364,10 @@ if L2:
             ef(1)
             p.emit("add").store(int(YP) + 1)
             step_and_keep()
+            if PALACE:                                             # (P116: the Tyrant's glide -- his legs still, in guard)
+                p.load(YGL).emit(f"jz {ya}_gw")
+                p.set(YGL, 0).emit("ret")
+                p.mark(f"{ya}_gw")
             ef(F_PH)
             p.load(YRAD).push(E_LEGS).emit("mul", "add")
             es(F_PH)
@@ -6310,8 +6396,10 @@ if L2:
                 # P109: THE TELL IS YELLOW, AND QUICKENS. r, its frames still to go: lit while r's bit is -- eight on,
                 # eight off while 16 or more are left, four and four from 8, two and two at the last (bit 8, 4, 2)
                 p.emit("over", "over", "swap", "sub", "dup").push(7).emit("swap", "lt", "shl 1").push(2).emit("add")
-                p.emit("over").push(15).emit("swap", "lt", "shl 2", "add", "and")
+                p.emit("over").push(15).emit("swap", "lt", "shl 2", "add", "and", f"jz {ya}_tu")
+                p.push32(TELL_WORD)                                # (P115: lit, the word its flags take)
                 as_(YTEL)
+                p.mark(f"{ya}_tu")
             p.emit("lt", f"jz {ya}_go", f"jmp {ya}_close")
             p.mark(f"{ya}_go")
             aset(YACT, Y_BLOW)
@@ -6821,12 +6909,20 @@ if L2:
             del p._out[_wh0:]
             pf_ = p.label("floor")
             YARRS = cart.data(Table([int(a_) for a_ in (EVX, EVZ, EY, EVY, ETL, YACT, YTM, YCD, YAWK, YHIT, YDZ, YHB, YOUT, YFALL, YJOLT)]), "palace_arrays")
+            # P114 (the player: "DMC3 chessboard ... Killing the tyrant ends the round, but the enemies that weren't
+            # killed remain"; asked, "Tyrant every round"): THE TYRANT -- his double, the shadow man -- IS IN EVERY ROUND,
+            # AND ONLY HIS GOING ENDS IT. Who else is left stays where they are, as they are; the next floor's new
+            # pieces take the free places.
             p.load(YFLR).emit(f"jz {pf_}_go")                                # (the start: the first floor)
-            p.set(YBJ, 0)
-            p.mark(f"{pf_}_q")
-            p.push(int(YREC)).load(YBJ).emit("add", "loadi").push(5).emit("add", "loadi", f"jz {pf_}_n", f"jmp {pf_}")   # (one is left)
-            p.mark(f"{pf_}_n")
-            p.addi(YBJ, 1).load(YBJ).push(len(ENEMY)).emit("lt", f"jz {pf_}_go", f"jmp {pf_}_q")
+            if FILM:                                                         # (the start screen: P100's rule, as he played it)
+                p.load(FLM).push(3).emit("eq", f"jz {pf_}_ty")
+                p.set(YBJ, 0)
+                p.mark(f"{pf_}_q")
+                p.push(int(YREC)).load(YBJ).emit("add", "loadi").push(5).emit("add", "loadi", f"jz {pf_}_n", f"jmp {pf_}")
+                p.mark(f"{pf_}_n")
+                p.addi(YBJ, 1).load(YBJ).push(len(ENEMY)).emit("lt", f"jz {pf_}_go", f"jmp {pf_}_q")
+                p.mark(f"{pf_}_ty")
+            p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
             p.mark(f"{pf_}_go")
             p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
             # (P107: the floor cleared, he gets a quarter of himself back -- the light is a breath)
@@ -6838,6 +6934,8 @@ if L2:
             p.load(YFLR).push(1).emit("eq", f"jz {pf_}_nr")                  # (a run's first: the rows as they were)
             p.push(int(YTP0)).store(CP["src"]).push(int(YTP)).store(CP["dst"]).push(len(YTP_WORDS)).store(CP["n"])
             p.emit(f"call {L_COPY}").set(YBRK, 0)
+            for e_ in ENEMY:                                                 # (...and an empty board: P114)
+                p.set(e_["st"], 0)
             p.mark(f"{pf_}_nr")
             p.load(YBEST).load(YFLR).emit("lt", f"jz {pf_}_nb")
             p.load(YFLR).store(YBEST)
@@ -6858,11 +6956,18 @@ if L2:
                 p.load(YBR).push(o_).emit("add", "loadi").emit(*ops_).load(YBR).push(o_).emit("add", "storei")
             p.addi(YBR, YTPW).load(YBR).push(int(YTP) + len(YTP_WORDS)).emit("lt", f"jz {pf_}_nh", f"jmp {pf_}_h")
             p.mark(f"{pf_}_nh")
-            for e_ in ENEMY:                                                 # (nobody, but who the floor stands up)
-                p.set(e_["st"], 0)
-            p.set(YBJ, 0)
+            # (P114: in the order the pieces come, one standing is passed over; the Tyrant is stood again; of the rest,
+            #  as many as the floor's number, to six -- the places the left-over hold are not anybody's new)
+            p.set(YBJ, 0).load(YFLR).emit("mini 6").store(YRQ)
             p.mark(f"{pf_}_s")
             p.push(int(YORD)).load(YBJ).emit("add", "loadi", "dup").store(YK).push(int(YREC)).emit("add", "loadi").store(YAB)
+            p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr", f"jmp {pf_}_nx")
+            p.mark(f"{pf_}_fr")
+            p.load(YK).push(ENEMY[-1]["k"]).emit("eq", f"jz {pf_}_qq", f"jmp {pf_}_st")
+            p.mark(f"{pf_}_qq")
+            p.load(YRQ).emit(f"jz {pf_}_nx")
+            p.addi(YRQ, -1)
+            p.mark(f"{pf_}_st")
             # (its place and where it was: its mark; standing; facing south; whole; not held; every array of its cleared)
             # P110 (the player: "enemies should not spawn right next to you"): a mark within PAL_CLEAR of him stands
             # its body at the mark's other side of the room's middle instead -- the arc's radius is eight, so that is
@@ -6888,8 +6993,9 @@ if L2:
             p.addi(YBR, 1).load(YBR).push(15).emit("lt", f"jz {pf_}_ad", f"jmp {pf_}_a")
             p.mark(f"{pf_}_ad")
             p.push(1).push(int(YAWK)).load(YK).emit("add", "storei")         # (awake: it comes for him from its mark)
+            p.mark(f"{pf_}_nx")
             p.addi(YBJ, 1)
-            p.load(YBJ).load(YFLR).push(1).emit("add", f"mini {len(ENEMY)}", "lt", f"jz {pf_}", f"jmp {pf_}_s")
+            p.load(YBJ).push(len(ENEMY)).emit("lt", f"jz {pf_}", f"jmp {pf_}_s")
             p.mark(pf_)
         if YARD:
             p.set(YSC, 0).set(YHC, 0)
@@ -11949,8 +12055,6 @@ FLASH_FOR = 8                  # while more than this much stun is left
 # the red lock already use, tinted, so it costs no mesh and no object.
 # (OTINT can only darken: gold x (31, 19, 9) is the amber.)
 AMBER = spec.OBJ_CULL | spec.OBJ_OTINT | (31 << 27) | (19 << 22) | (9 << 17)
-# P109: a body TELLING is cast yellow while its tell is lit (blue cut away: OTINT darkens, so a cast, as the flash)
-TELL_TINT = spec.OBJ_CULL | spec.OBJ_OTINT | (31 << 27) | (29 << 22) | (3 << 17)
 LENS2 = int(1.3 ** 2 * ONE)
 
 
@@ -12563,12 +12667,21 @@ if LAB:
         def flags(h, e_=e_):
             tf = h.label("efl")
             # (P73: THE DOUBLE IS HIS SHADOW -- his body, dark: in his own skin, before him, it could not be told from him)
-            h.push32(spec.OBJ_CART | spec.OBJ_CULL | ((spec.OBJ_OTINT | 13 << 27 | 13 << 22 | 17 << 17) if YARD and e_["k"] == len(ENEMY) - 1 else 0))
-            if STYLE and e_["k"] != len(ENEMY) - 1:              # (P99: OUT, it is dark -- the double is dark already)
+            h.push32(spec.OBJ_CART | spec.OBJ_CULL | ((spec.OBJ_OTINT | 13 << 27 | 13 << 22 | 17 << 17) if YARD and e_["k"] == len(ENEMY) - 1 else
+                                                      PAWN_TINT if PALACE and e_["k"] >= 2 else UNDER_TINT if PALACE else 0))
+            if PALACE and e_["k"] != len(ENEMY) - 1:             # (P116: OUT, its own dark -- in place of its rank's)
+                h.load(int(YOUT) + e_["k"]).emit("dup", f"jz {tf}_o0")
+                h.push32(spec.OBJ_CART | spec.OBJ_CULL).emit("or", "swap", "drop", f"jmp {tf}_o1")
+                h.mark(f"{tf}_o0")
+                h.emit("drop")
+                h.mark(f"{tf}_o1")
+            elif STYLE and e_["k"] != len(ENEMY) - 1:            # (P99: OUT, it is dark -- the double is dark already)
                 h.load(int(YOUT) + e_["k"]).emit("or")
             if PALACE:
-                h.load(int(YTEL) + e_["k"]).emit(f"jz {tf}_y")    # (P109: its tell lit: yellow; a blow's flash over it)
-                h.emit("drop").push32(TELL_TINT | spec.OBJ_CART)
+                h.load(int(YTEL) + e_["k"]).emit("dup", f"jz {tf}_y0")   # (P109/P115: telling or stung: its word;
+                h.emit("swap", "drop", f"jmp {tf}_y")                      #  a blow's flash over it)
+                h.mark(f"{tf}_y0")
+                h.emit("drop")
                 h.mark(f"{tf}_y")
             h.load(e_["fl"]).emit(f"jz {tf}")
             h.emit("drop").push32(FLASH | spec.OBJ_CART)
@@ -13555,6 +13668,24 @@ p.mark(f"{fl_}_c")
 p.set(HB + 6, 0 | (319 << 10)).set(HB + 7, 0 | (287 << 10))
 p.emit("shl 24").push32(0xC01010).emit("or").store(HB + 8)
 p.mark(fl_)
+if PALACE:
+    # P115: THE OUTLINE'S COLOUR, each frame: silver while a counter stings, neon yellow while a tell is lit, else red
+    eg_ = p.label("edgecol")
+    p.push(0)
+    for k_ in range(len(ENEMY)):
+        p.load(int(YSTT) + k_).emit("or")
+    p.emit(f"jz {eg_}_t")
+    p.push32(SILVER_RGB).emit(f"jmp {eg_}")
+    p.mark(f"{eg_}_t")
+    p.push(0)
+    for k_ in range(len(ENEMY)):
+        p.load(int(YTEL) + k_).emit("or")
+    p.emit(f"jz {eg_}_r")
+    p.push32(NEON_RGB).emit(f"jmp {eg_}")
+    p.mark(f"{eg_}_r")
+    p.push32(0xE01818)
+    p.mark(eg_)
+    p.store(spec.EDGE_RGB)
 if FILM:
     # P113: the blood rule under TND, in place of his gauge; the meter's bar off -- the floor's white light kept
     fo_ = p.label("filmco")
@@ -14870,7 +15001,7 @@ p.emit("drop", "ret")
 # ISP: (P20b) where a lesser demon comes from -- two streets on from his
 # node, trying side s first: on down the street if it goes on, else round
 # its corner -> (w_bx, w_bz)
-for s0 in range(4):
+for s0 in range(0 if PALACE and not N_IMP else 4):         # (P114: nothing calls them with no swarm: IMEM)
     p.mark(L_ISP[s0])
     for t_ in range(4):
         k = (s0 + t_) % 4
