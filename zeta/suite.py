@@ -105,6 +105,8 @@ class Observed:
         self.grade_chans: set = set()   # channels it moved
         self._sh_prev = None
         self.dl_tris = 0
+        self.faces_listed = 0           # the most faces a frame listed, and
+        self.bin_landed = False         # whether a running total hit 4,096
         self.long_seen = 0              # spec.OLX_PTR: objects past the
         self.long_px = 0                # 255th on the glass, and pixels
                                         # that move if the list is short
@@ -127,6 +129,14 @@ class Observed:
             d = m.vm.dmem
             ol, n = spec.object_list(d)       # the short list or the long
             self.objects = max(self.objects, n)
+            run = 0                           # faces, as the silicon's bin
+            for k in range(n):                # counts them: every listed one
+                mb = d[ol + 1 + k * spec.OL_STRIDE]
+                if 0 <= mb < spec.DMEM_WORDS - 2 and \
+                        not d[ol + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_CART:
+                    run += d[mb + 1]
+                    self.bin_landed |= run == 4096
+            self.faces_listed = max(self.faces_listed, run)
             if ol != spec.OL_BASE:
                 self.long_seen = max(self.long_seen, sum(
                     1 for k in range(256, spec.OLX_MAX)
@@ -572,6 +582,16 @@ CLAIMS: list[Claim] = [
     # pixel. The era's answer was an occlusion query a frame late off a
     # separate pass; here it is a LUTRAM read-add-write riding the walk
     # that was carrying the band out anyway, and it costs no clocks.
+    # THE FACE BIN, EXACTLY FULL. Nothing in the law to switch off -- the
+    # bin is the silicon's own -- so the claim is the frame's SHAPE and the
+    # cross does the rest: a running total of faces that lands on 4,096
+    # with more objects after it. That shape wrapped a twelve-bit cursor
+    # and drew 9,227 wrong pixels on a machine every other cart passed.
+    Claim("binfull", "zseq's face bin exactly full, and objects after it",
+          lambda o: o.bin_landed and o.faces_listed > 4096,
+          "no frame's running total of faces lands on 4,096 with more "
+          "listed after it -- the one shape that wrapped the bin's cursor",
+          frames=12),
     # FIVE HUNDRED AND ELEVEN OBJECTS. The list where the cart put it,
     # objects past the 255th on the glass (the ninth bit of an owner),
     # the front row through the clipper, the count clamped at the law's

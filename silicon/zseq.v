@@ -229,8 +229,19 @@ module zseq (
                      && ((fb_q[17:9] > fb_q[8:0])          // culled
                       || (fb_q[8:0] < tile_y0)             // above the band
                       || (fb_q[17:9] > tile_y1));          // below it
+  // STRICTLY LESS, AND A FRAME OF EXACTLY 4,096 FACES IS WHY (2026-11-28).
+  // This read "<= FB_MAX" and the cursor is twelve bits: an object that
+  // brought the running total to 4,096 exactly was admitted, the cursor
+  // stepped to 4,096 and became 0, and every object after it "fitted"
+  // from the bottom again, writing its rows over the first objects'.
+  // Later bands then skipped faces by another object's rows. The law has
+  // no bin, so it drew them: 22,596 pixels on a crowd of 280 cubes and
+  // 229 tetrahedra (3,360 + 4 x 184 = 4,096). It needs the total to land
+  // on the number, which sixty-four objects seldom did and five hundred
+  // small ones do. The last slot is given up: the cursor never reaches
+  // the top.
   wire        fb_fits = ({1'b0, fb_base} + {2'd0, nf[10:0]})
-                        <= {1'b0, FB_MAX[12:0]};
+                        < {1'b0, FB_MAX[12:0]};
   // the face's own verdict, named so the bin and the branch cannot drift
   wire        f_reject = !idx_ok || !pa[48] || !pb[48] || !pc[48]
                       || cull_box || (oflags[0] && (area[36] || area == 0));
