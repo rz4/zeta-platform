@@ -108,6 +108,9 @@ class Observed:
         self.ortho_px = 0               # spec.CAM_ORTHO: pixels that move
         self.ortho_dropped = 0          # as perspective; faces not drawn
         self.ortho_hid = 0              # at the lens; depth still depth
+        self.ev_pitch = 0               # events that set a page voice's step,
+        self.ev_top_run = 0             # and frames running with one of them
+        self.ev_top_runs = 0            # on sample 0
         self.faces_listed = 0           # the most faces a frame listed, and
         self.bin_landed = False         # whether a running total hit 4,096
         self.long_seen = 0              # spec.OLX_PTR: objects past the
@@ -417,6 +420,16 @@ class Observed:
             nev = d[spec.AU_EV_BASE]
             if 0 <= nev <= spec.AU_EV_MAX:
                 self.events = max(self.events, nev)
+                tops = 0                    # pitch events on page voices,
+                for e in range(nev):        # and how many sit on sample 0
+                    w0 = d[spec.AU_EV_BASE + 1 + 2 * e]
+                    pitch = not w0 & spec.AU_EV_CTRL_BIT
+                    if pitch and ((w0 >> spec.AU_EV_CH_SHIFT) & 15) >= \
+                            spec.AU_TONE_CHANNELS:
+                        self.ev_pitch += 1
+                        tops += (w0 & spec.AU_EV_OFF_MASK) == 0
+                self.ev_top_run = self.ev_top_run + 1 if tops else 0
+                self.ev_top_runs = max(self.ev_top_runs, self.ev_top_run)
             for c in range(spec.AU_CHANNELS):
                 ctrl = d[spec.AU_BASE + 2 * c + 1]
                 if d[spec.AU_BASE + 2 * c] and ctrl & 0xF:
@@ -619,6 +632,19 @@ CLAIMS: list[Claim] = [
           "is never hidden by a cube in front of it, or no face ever "
           "reaches the lens to be declined",
           frames=90),
+    # PITCH MOVED INSIDE A FRAME. Nothing in the law to switch off: an
+    # event is an event. The claim is the list's SHAPE -- events that set
+    # the step of voices reading a page, one of them on sample 0 frame
+    # after frame, and a burst on one sample -- and the cross does the
+    # rest. That shape lost its first event every frame on a machine
+    # every other cart passed (794 samples of 800).
+    Claim("glide", "events that set a page voice's step, from sample 0",
+          lambda o: o.ev_pitch > 1000 and o.ev_top_runs >= 30
+          and o.events >= 50 and o.audio_peak > 1000,
+          "no page voice's step is set by events, or none sits on sample "
+          "0 in frames running, or the frame carries no burst -- or the "
+          "cart is silent",
+          frames=40),
     # THE FACE BIN, EXACTLY FULL. Nothing in the law to switch off -- the
     # bin is the silicon's own -- so the claim is the frame's SHAPE and the
     # cross does the rest: a running total of faces that lands on 4,096

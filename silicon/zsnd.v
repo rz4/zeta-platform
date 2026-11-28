@@ -393,6 +393,17 @@ module zsnd (
         lfsr <= lnext;
         tick_d <= 1'b1;             // the partial sums are being captured NOW
       end
+      // A NEW LIST STARTS AT ITS FIRST EVENT (2026-11-28). frame_go zeroes
+      // the pointer, but the list it then points into is still the LAST
+      // frame's: this frame's is loaded after the draw. Any of the old
+      // list's events stamped for sample 0 fire again at once and step
+      // the pointer past them -- and when the new list was armed, the
+      // pointer stayed there. The first events of a frame were skipped,
+      // as many as the frame before had at sample 0. A voice whose pitch
+      // is set by an event at the top of every frame lost it every frame:
+      // glide.zol, 794 samples of 800, on exp/yard as it stood. Envelopes
+      // hid it -- pulse.zol's hits seldom land on sample 0 twice running.
+      if (ev_we && ev_a == 2 * AU_EV_MAX) ev_p <= 7'd0;
     end
   end
 
