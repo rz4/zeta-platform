@@ -75,6 +75,7 @@ def gen_params() -> str:
         f"localparam OLX_PTR = {spec.OLX_PTR}, OLX_MAX = {spec.OLX_MAX}, "
         f"VISX_BASE = {spec.VISX_BASE}, "
         f"OLX_LIM = {spec.DMEM_WORDS - 1 - spec.OLX_MAX * spec.OL_STRIDE};",
+        f"localparam CAM_ORTHO = {spec.CAM_ORTHO};",
         f"localparam SD_SLOT = {spec.SD_SLOT}, SD_OFF = {spec.SD_OFF}, "
         f"SD_DST = {spec.SD_DST};",
         f"localparam SD_LEN = {spec.SD_LEN}, SD_GO = {spec.SD_GO}, "

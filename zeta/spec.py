@@ -198,6 +198,39 @@ def object_list(dmem) -> tuple[int, int]:
     return OL_BASE, min(dmem[OL_BASE], OL_MAX)
 
 
+# ---- THE ORTHOGRAPHIC CAMERA (spec.CAM_ORTHO) ---------------------------
+# A perspective divide is x * FOCAL / z. Hold the z it divides by still --
+# one depth for the whole frame -- and nothing shrinks with distance: an
+# orthographic view, FOCAL / CAM_ORTHO pixels to the world unit. That is
+# all this is, and it is why it costs the silicon one multiplexer: the
+# three divides of a vertex (the crown's w, x, y) take CAM_ORTHO as their
+# divisor where they took the vertex's own depth.
+#
+#   CAM_ORTHO    0, or anything below ZNEAR or with its top bit set = the
+#                perspective camera, as ever. Otherwise the depth, Q16.16,
+#                that every vertex is projected AS IF it stood at.
+#
+# What does not change: the depth a pixel STORES is the vertex's own, so
+# bodies still hide each other, the fog still thickens, and the gaze
+# still answers with real depth. The camera's turn and place apply first,
+# as they always did.
+#
+# What does: w is the same at every corner, so a texture is laid on flat
+# -- which is exact, for a view with no perspective in it. And THE
+# CLIPPER IS NOT ASKED. Its planes are a perspective frustum's; this view
+# has none. A face with a corner nearer than ZNEAR, or one that lands
+# outside the guard band, is not drawn. A cart that looks down on a world
+# stands its camera back from it, and lists what is near the glass.
+CAM_ORTHO = 14758
+
+
+def ortho_depth(dmem) -> int:
+    """The depth every vertex is projected at this frame, or 0 for the
+    perspective camera. The one definition of the cell's rule."""
+    z = dmem[CAM_ORTHO]
+    return z if ZNEAR <= z < (1 << 31) else 0
+
+
 # ---- THE GAZE (spec.GAZE_BASE): eight pixels, answered at the flush -----
 # The pick register watches ONE pixel and hears every depth commit to it,
 # which is why there is one: an ear a pixel. But the flush already walks

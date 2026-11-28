@@ -52,6 +52,10 @@ module zseq (
     // pointer alone.
     input  wire [13:0] ol_base,
     input  wire        ol_long,
+    // THE ORTHOGRAPHIC CAMERA (spec.CAM_ORTHO): the one depth every vertex
+    // is projected at, and whether there is one. Judged by zeta_top.
+    input  wire [30:0] ortho_z,
+    input  wire        ortho,
     input  wire        cm_ok,
     // ...and DMEM's own word, unmuxed, for the one long path a read feeds:
     // the lit normal's three multiplies. A cart mesh is never lit, so that
@@ -820,7 +824,11 @@ module zseq (
   // vertex failed to project, which is the same test that used to drop it.
   // ...minus the ones the clipper would only empty. Those fall through to
   // f_reject below, which already writes their empty bin entry.
-  wire f_clip = idx_ok && (!pa[48] || !pb[48] || !pc[48]) && !f_allnear;
+  // ...AND NOT IN AN ORTHOGRAPHIC VIEW (spec.CAM_ORTHO): the clipper's
+  // planes are a frustum's. Such a face takes the path it took before
+  // there was a clipper -- f_reject, an empty bin entry, the next face.
+  wire f_clip = idx_ok && (!pa[48] || !pb[48] || !pc[48]) && !f_allnear
+                && !ortho;
 
   localparam [6:0]     // 7 bits since the bank: at [5:0] the new
                        // states 64.. truncated silently to S_IDLE and
@@ -1162,7 +1170,10 @@ module zseq (
       S_NEAR:
         if (vz < ZNEAR) begin vinv_near <= 1'b1; st <= S_VINV; end
         else begin
-          dvs <= {5'd0, vz[30:0]};
+          // spec.CAM_ORTHO, whole: the divisor of this vertex's three
+          // divides is the frame's one depth and not its own. The depth
+          // it STORES (vz16, below) stays its own.
+          dvs <= {5'd0, ortho ? ortho_z : vz[30:0]};
           rem <= 37'd8192;            // the crown divide first: dividend
           low <= 25'd0;               // 2^30, head 2^30>>17, tail zero --
           q <= 0; k <= 5'd4;         // no precheck needed (8192 < ZNEAR)
@@ -1205,7 +1216,11 @@ module zseq (
           begin vinv_near <= 1'b0; st <= S_VINV; end
         else begin
           sx16 <= sxr[15:0];
-          dvs <= {5'd0, vz[30:0]};
+          // ...AND HERE, for y. The divisor is loaded again before the
+          // third divide, and the first cut of spec.CAM_ORTHO changed only
+          // the load above: x came out flat and y in perspective, 46,306
+          // pixels of the witness's first frame.
+          dvs <= {5'd0, ortho ? ortho_z : vz[30:0]};
           rem <= {10'd0, naby[31:5]};
           low <= {naby[4:0], 12'd0, 8'd0};
           sgn <= vy[31];

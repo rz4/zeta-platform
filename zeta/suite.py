@@ -105,6 +105,9 @@ class Observed:
         self.grade_chans: set = set()   # channels it moved
         self._sh_prev = None
         self.dl_tris = 0
+        self.ortho_px = 0               # spec.CAM_ORTHO: pixels that move
+        self.ortho_dropped = 0          # as perspective; faces not drawn
+        self.ortho_hid = 0              # at the lens; depth still depth
         self.faces_listed = 0           # the most faces a frame listed, and
         self.bin_landed = False         # whether a running total hit 4,096
         self.long_seen = 0              # spec.OLX_PTR: objects past the
@@ -375,6 +378,29 @@ class Observed:
                     want = np.array(spec.display_rgb(
                         spec.s32(d[spec.EDGE_RGB])), np.uint8)
                     self.edge_pure &= bool((real[drew] == want).all())
+            if spec.ortho_depth(d):
+                from . import gpu as _gpu
+                d0 = list(d)
+                d0[spec.CAM_ORTHO] = 0          # the perspective camera
+                persp = np.asarray(_gpu.render(d0, m._cram, m._tex))
+                again = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                self.ortho_dropped = max(self.ortho_dropped,
+                                         _gpu.LAST["ortho_dropped"])
+                self.ortho_px = max(self.ortho_px,
+                                    int((persp != again).any(axis=2).sum()))
+                # how much of a body the others hide: its count with
+                # them against its count alone (every eighth frame)
+                ol_, n_ = spec.object_list(d)
+                if len(self.shots) % 8 == 0:
+                    for j in range(1, min(n_, spec.OL_MAX)):
+                        d1 = list(d)
+                        for k in range(1, n_):
+                            if k != j:
+                                d1[ol_ + 1 + k * spec.OL_STRIDE] = 0
+                        _gpu.render(d1, m._cram, m._tex)
+                        self.ortho_hid = max(
+                            self.ortho_hid,
+                            d1[spec.VIS_BASE + j] - d[spec.VIS_BASE + j])
             self.dl_tris = max(self.dl_tris, d[spec.DL_BASE])
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
@@ -582,6 +608,17 @@ CLAIMS: list[Claim] = [
     # pixel. The era's answer was an occlusion query a frame late off a
     # separate pass; here it is a LUTRAM read-add-write riding the walk
     # that was carrying the band out anyway, and it costs no clocks.
+    # A VIEW WITH NO PERSPECTIVE. Most of the glass moves if the cell is
+    # read as zero; a body is hidden by what really stands in front of
+    # it (depth is still the vertex's own); and faces reaching the lens
+    # are NOT DRAWN rather than clipped, which is this view's law.
+    Claim("ortho", "spec.CAM_ORTHO: one depth divides every vertex",
+          lambda o: o.ortho_px > 20000 and o.ortho_hid > 300
+          and o.ortho_dropped > 0,
+          "read as perspective the picture barely moves, or the traveller "
+          "is never hidden by a cube in front of it, or no face ever "
+          "reaches the lens to be declined",
+          frames=90),
     # THE FACE BIN, EXACTLY FULL. Nothing in the law to switch off -- the
     # bin is the silicon's own -- so the claim is the frame's SHAPE and the
     # cross does the rest: a running total of faces that lands on 4,096

@@ -253,7 +253,7 @@ def _cart_mesh(dmem, cram, mb, used):
 
 
 def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
-           cx, cy, cz, cyaw, cpit, crol):
+           cx, cy, cz, cyaw, cpit, crol, zo=0):
     """The per-vertex transform chain for one object: model rotations,
     placement, the camera, projection and the guard band -- exactly the
     walk the scalar loop performed, returned as (pts, vws)."""
@@ -270,6 +270,8 @@ def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
     vws = [(int(a), int(b), int(c)) for a, b, c in zip(vx, vy, vz)]
     near = vz < spec.ZNEAR
     vzs = np.where(near, 1, vz)                # placeholder; masked out
+    if zo:                                     # spec.CAM_ORTHO: one depth
+        vzs = np.full_like(vz, zo)             # divides every vertex
     sx = (spec.W // 2 << spec.SUB) + \
         _tdivv(vx * (spec.FOCAL << spec.SUB), vzs)
     sy = (spec.H // 2 << spec.SUB) - \
@@ -308,9 +310,15 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
             for p, q, r in clip.fan(poly)]
 
 
+# What the last render did that leaves no mark on the glass, for the
+# suite's witnesses to read (faces spec.CAM_ORTHO declined to draw).
+LAST = {"ortho_dropped": 0}
+
+
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
           lod_flat=0, idbuf=None, cram=None) -> None:
     ol, n = spec.object_list(dmem)
+    zo = spec.ortho_depth(dmem)
     cx, cy, cz = (s32(dmem[c]) for c in (spec.CAM_X, spec.CAM_Y, spec.CAM_Z))
     cyaw = dmem[spec.CAM_YAW] & 1023
     cpit = dmem[spec.CAM_PITCH] & 1023
@@ -348,7 +356,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         # it a bank and not a yaw -- with the gates holding it to the
         # scalar arithmetic bit for bit
         pts, vws = _verts(V, nv, yaw, pit, rol, ox, oy, oz,
-                          cx, cy, cz, cyaw, cpit, crol)
+                          cx, cy, cz, cyaw, cpit, crol, zo)
         cbase = mb + 2 + nv * 3
         fbase = cbase + vcw
 
@@ -440,6 +448,12 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                     and pts[c] is not None:
                 tris = [(pts[a], pts[b], pts[c],
                          vattr(a, rgb), vattr(b, rgb), vattr(c, rgb))]
+            elif zo:
+                # spec.CAM_ORTHO: the clipper's planes are a frustum's and
+                # this view has none. A face with a corner the machine
+                # cannot place is not drawn.
+                LAST["ortho_dropped"] += 1
+                tris = []
             else:
                 tris = _clipped(vws, a, b, c, vattr, rgb)
             hit = False
@@ -667,6 +681,7 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     of a flat color (spec.BG_SRC)."""
     fb, zbuf, shade = seed(dmem, cram)
     fog = fog_of(dmem)
+    LAST["ortho_dropped"] = 0
     # the pick register: watch one pixel through the whole paint
     px, py = s32(dmem[spec.PICK_X]), s32(dmem[spec.PICK_Y])
     in_rng = 0 <= px < spec.W and 0 <= py < spec.H
