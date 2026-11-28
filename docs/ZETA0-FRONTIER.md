@@ -1259,3 +1259,101 @@ were +0.9 setup and +0.09 hold). The store is the block RAM's shape now --
 (spec.CM_VMAX, CM_FMAX). Nine blocks are left: the 2,048-vertex frame
 store cannot be doubled beside this (it is about 17) without finding
 blocks elsewhere. Not yet on glass.
+
+## 21. The gaze, the long list, and where the logic was (retina/law, 2026-11-28)
+
+Written from outside the discovery tree, on `exp/yard` at `1401a7a`. Every
+figure is a CI run of `fit.yml` or a count on the law; nothing here has
+been on the Pocket.
+
+**What was asked for.** Two things the mocks in `experiments/` had argued
+for: more than one watched pixel a frame (`experiments/loop`: eight a
+frame account for 92.6% of what TND's tour showed, one for under half),
+and a longer object list (TND lists 62 of 64 on a scripted walk).
+
+**What was built.**
+
+- **The gaze** (`spec.GAZE_BASE`). Up to eight pixels, in scan order; each
+  answered with the identity plane's owner and the depth standing there
+  when the frame is finished. The flush already walks the frame in screen
+  order with the owner in hand, so it is a row counter, a pointer and one
+  comparator -- not eight of the pick register's ears. The first entry out
+  of order ends the list: that rule is the price of the one comparator.
+- **The long list** (`spec.OLX_PTR`). One cell says where the object list
+  is. If a list of 511 would fit there, it is read from there; otherwise
+  the list is the one at `OL_BASE` and every cart means what it meant.
+  Counts past the 64th object go to `VISX_BASE`. An owner is nine bits.
+- **B6 again** (section 13): `exp/div16`'s change, unaltered.
+
+**Witnessed and crossed.** `gaze.zol` and `crowd.zol` (520 objects listed,
+511 drawn, the front row through the clipper), each spending its answers
+on the picture. Eleven mutants of the silicon convicted between them;
+three found holes in the carts first (no watched pixel in the last band;
+no two owners differing only in the ninth bit touching; a front row that
+crossed the near plane below the glass, where the clipper cut nothing
+anyone could see). One mutant survives and is equivalent.
+
+**Fitted** (four corners; ALMs needed of 18,480, M10K of 308, worst setup
+and hold in ns):
+
+| build | run | ALMs | M10K | setup | hold | |
+|---|---|---:|---:|---:|---:|---|
+| `exp/yard`, untouched | 46179672261 | 18,194 | 299 | +0.706 | +0.123 | pass |
+| + the gaze | 46181451262 | 18,451 | -- | -- | -- | **no fit**: 1,858 LABs of 1,848 |
+| + the gaze, its tables as MLABs | 46185319621 | 18,336 | 299 | -- | -- | **no fit**: cannot place |
+| + the long list | 46185364784 | **15,865** | **308** | +0.230 | +0.107 | pass |
+| + B6, seed 3 | 46189745199 | 16,040 | 308 | **-0.133** | +0.068 | fail |
+| + B6, seed 19 | 46191606421 | 16,006 | 308 | +0.407 | +0.042 | pass |
+| + B6, seed 11 | 46191610176 | 16,026 | 308 | +0.297 | +0.008 | pass |
+| + B6, seed 7 | 46191608241 | 16,038 | 308 | +0.126 | **-0.004** | fail |
+| + B6, five blocks back, seed 3 | 46191878393 | 16,326 | 303 | +0.302 | +0.019 | pass |
+
+**What it found.**
+
+- **The gaze did not fit, twice, and should not be read as cheap.** First
+  its two tables were built from 328 flip-flops: a table read the clock it
+  is asked needs `no_rw_check` to become an MLAB, as the cart-mesh table
+  already had. With that mended it wanted 142 ALMs on a device with 286
+  free and the fitter could not place it. It fits only beside the long
+  list, which made the room.
+- **2,329 ALMs were the sequencer's notes about objects.** Five small
+  tables and two 64-bit registers, read the clock they were asked, had
+  been built as flip-flops: zseq held 7,959 registers before and 5,356
+  after. As one 55-bit record an object in block RAM, written once when
+  the object ends, they are three blocks. The device went from 98% to 86%
+  by a change made for another reason. Section 17's headline -- fuller
+  than it looked -- had a second half: emptier than it looked, in logic.
+- **B6 costs 175 ALMs here, not 986.** Section 13 rejected it at a
+  thousand and asked what the reports did not show. On this sequencer it
+  is 175. Why the old one paid five times that is still not known.
+- **B6's failed fit was not B6.** At seed 3 the divider met timing and
+  five paths from `cram0_dq` into `cram_burst` missed by 0.133 ns: the
+  frame memory's pin path, which section 19 already found moves with the
+  seed. Two seeds of four pass; the fifth build passes at seed 3 again.
+  A fit can now be dispatched with a seed (`-f seed=N`).
+- **Block RAM was spent on shape, not bits.** The fit now prints every
+  memory and its blocks. The identity plane held fifteen blocks for ten
+  blocks' worth (cut 4,096 deep and two wide, for a small multiplexer);
+  `max_depth = 1024` makes it eleven. `wpg`, forty-eight bits, held a
+  block; it is registers. Not taken: the sixteen wave tables, a block
+  each for 2 Kbit -- `zsnd.v` asks for MLABs and does not get them, and
+  getting them makes a read during a write undefined on the device while
+  the mixer reads every clock. That needs a design, not an attribute.
+- **The lint ratchet was passing on nothing.** It never wrote
+  `silicon/gen/params.vh`; in a fresh checkout Verilator stopped at the
+  include and reported no warnings. The true count on `exp/yard` is 116,
+  not 111. It now generates the parameters and refuses a lint that errors.
+
+**On the budget's frames** (`zeta budget`, clocks of 864,000): tnd 399,806
+before B6 and 369,243 after; crowd 507,410 and 479,203.
+
+**Not done, not known.**
+
+- Nothing has run on the Pocket. `LOADER_BUILD` is not bumped.
+- A cart mesh (`OBJ_CART`) past the 64th object is not witnessed; the
+  cart-mesh table moved to block RAM with a late read and only
+  `cartmesh.zol`, on the short list, crosses it.
+- The setup margin is +0.302 where it was +0.706.
+- Why the default seed fails with B6 alone and passes with five blocks
+  moved is placement, and is not understood beyond that.
+- Real play. Every frame count here is a script.
