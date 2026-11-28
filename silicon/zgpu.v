@@ -488,7 +488,15 @@ module zgpu (
   // band is 10,304 deep, which the fitter builds from 1,024 x 10 blocks
   // whether eight of the ten are used or all of them. Nine of owner,
   // one for the outline.
-  (* ramstyle = "M10K" *) reg [9:0] idmem [0:(ZW + 2) * TH - 1];
+  //
+  // max_depth, AND THE LEDGER IS WHY. The fitter cut this plane into
+  // slices 4,096 deep and two bits wide -- three deep, five across,
+  // FIFTEEN blocks for ten blocks' worth of bits (CI run 46189365470),
+  // because a shallow stack of slices needs the smallest multiplexer on
+  // the way out. This plane's way out is the flush and the outline, a
+  // clock from anything urgent, so it is told to stack 1,024 deep: ten
+  // bits across in one block, eleven of them.
+  (* ramstyle = "M10K", max_depth = 1024 *) reg [9:0] idmem [0:(ZW + 2) * TH - 1];
   // ...and ONE ROW of it, delayed. The band is already walked pixel by
   // pixel on its way out (the previous band's flush rides the next
   // band's clear), and that walk is continuous in SCREEN order across

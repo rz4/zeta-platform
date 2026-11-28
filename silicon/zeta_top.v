@@ -367,6 +367,9 @@ module zeta_top (
   reg [13:0] w_src;                  // the wave BANK's DMEM base
   reg [5:0]  w_i;                    // word cursor, 0..WAV_WORDS-1
   reg [3:0]  w_ch;                   // which voice is being filled
+  // FORTY-EIGHT BITS IN A TEN-THOUSAND-BIT BLOCK: the fitter gave this
+  // table a whole M10K (CI run 46189365470's ledger). It is registers.
+  (* ramstyle = "logic" *)
   reg [2:0]  wpg [0:AU_CHANNELS-1];  // each voice's chosen page, latched
   reg        wav_we;                 // from its ctrl word during I_AUC
   // spec.AU_RESET, read after the event list: a ONE-CLOCK pulse into the
