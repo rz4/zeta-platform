@@ -99,11 +99,101 @@ if not rbf.exists() or rbf.stat().st_mtime < started:
 
 # the ledger
 fitsum = (template / "output_files/ap_core.fit.summary").read_text()
+
+
+def blocks_ledger():
+    """WHERE THE BLOCK RAM IS. The fitter's own table of every memory it
+    placed: its name, its shape, and how many M10K it took. Printed on a
+    PASS as well, because the chip's last free block is spent and the
+    next thing that wants one has to know what to ask to move over."""
+    f = template / "output_files/ap_core.fit.rpt"
+    if not f.exists():
+        return
+    lines = f.read_text(errors="replace").splitlines()
+    hits = [i for i, l in enumerate(lines)
+            if l.startswith(";") and "Fitter RAM Summary" in l]
+    if not hits:
+        return
+    head = None
+    rows = []
+    for l in lines[hits[-1] + 1:]:
+        if l.strip() == "" and rows:
+            break
+        if not l.startswith(";"):
+            continue
+        cells = [c.strip() for c in l.strip(";").split(";")]
+        if head is None:
+            if "Name" in cells[0]:
+                head = cells
+            continue
+        rows.append(cells)
+    if not head:
+        return
+    col = {n: i for i, n in enumerate(head)}
+    need = ["Name", "Type", "Port A Depth", "Port A Width", "M10K blocks", "MLAB cells"]
+    if any(n not in col for n in need[:5]):
+        print("(fit.rpt's RAM summary has columns this gate does not know: "
+              + ", ".join(head[:12]) + ")")
+        return
+    out = []
+    for r in rows:
+        name = r[col["Name"]].split("zeta_top:u_top|")[-1].split("|altsyncram")[0]
+        name = name.split("|altdpram")[0].split(":auto_generated")[0][-46:]
+        try:
+            blk = int(r[col["M10K blocks"]])
+        except ValueError:
+            blk = 0
+        out.append((blk, name, r[col["Port A Depth"]], r[col["Port A Width"]],
+                    r[col["Type"]]))
+    print("\n---- block RAM, by memory (M10K blocks, name, depth x width) ----")
+    for blk, name, d, w, t in sorted(out, reverse=True):
+        if blk:
+            print(f"{blk:4d}  {name:<46} {d:>6} x {w:<4} {t}")
+    print(f"{sum(b for b, *_ in out):4d}  in all")
+
+
+def logic_ledger():
+    """...and where the logic is: the fitter's count by module."""
+    f = template / "output_files/ap_core.fit.rpt"
+    if not f.exists():
+        return
+    lines = f.read_text(errors="replace").splitlines()
+    hits = [i for i, l in enumerate(lines)
+            if l.startswith(";") and "Fitter Resource Utilization by Entity" in l]
+    if not hits:
+        return
+    print("\n---- logic, by module (ALMs needed, registers, M10Ks, DSP) ----")
+    head = None
+    for l in lines[hits[-1] + 1:]:
+        if l.strip() == "" and head:
+            break
+        if not l.startswith(";"):
+            continue
+        cells = [c.strip() for c in l.strip(";").split(";")]
+        if head is None:
+            if "Compilation Hierarchy Node" in cells[0]:
+                head = {n: i for i, n in enumerate(cells)}
+            continue
+        node = cells[0]
+        depth = len(l.split(";")[1]) - len(l.split(";")[1].lstrip())
+        if depth > 16 or "|" not in node:
+            continue
+        if any(k in node for k in ("altsyncram", "altdpram", "lpm_", "dpram",
+                                   "auto_generated", "mult", "scfifo")):
+            continue
+        g = lambda n: cells[head[n]] if n in head else "?"
+        print(f"{node:<34} {g('ALMs needed [=A-B+C]'):>16} "
+              f"{g('Dedicated Logic Registers'):>14} {g('M10Ks'):>6} {g('DSP Blocks'):>4}")
 for key in ("Logic utilization", "Total block memory bits",
             "Total RAM Blocks", "Total DSP Blocks", "Total PLLs"):
     for line in fitsum.splitlines():
         if key in line:
             print(line.strip())
+for ledger in (blocks_ledger, logic_ledger):
+    try:
+        ledger()
+    except Exception as e:          # a ledger that cannot be read is said so,
+        print(f"({ledger.__name__} could not read the report: {e})")   # not fatal
 
 # ALL FOUR CORNERS. ap_core.sta.rpt carries one summary per timing
 # model; every worst-case setup/hold slack in every model must be met.
