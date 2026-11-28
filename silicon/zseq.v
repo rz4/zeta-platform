@@ -133,12 +133,20 @@ module zseq (
   // needs 1,833); 2048..2303 are SCRATCH for an object that does not fit,
   // which then behaves exactly as it did before -- re-transformed every
   // band, correct but slow. Overflow degrades, it does not break.
-  localparam VB_CACHE = 2048, VB_SCRATCH = 2048;
+  //
+  // 3,832 NOW, AND THE RAM WAS ALREADY THERE (2026-11-28). The fitter
+  // places this memory 4,096 deep whatever is declared (36 blocks: its
+  // 72-bit word in slices 512 deep, eight of them a column) and 2,312
+  // of those were used. The cache takes the rest: 3,832, then the same
+  // 256 of scratch and the clipper's eight, to the last word. A frame
+  // of more vertices than 2,048 no longer re-transforms what overflows
+  // in every band it touches.
+  localparam VB_CACHE = 3832, VB_SCRATCH = 3832;
   // ...plus eight slots above the scratch for THE CLIPPER's own vertices
   // (CL_SLOT), so a clipped face and an overflowed object cannot collide
   // 72 AND NOT 66: bits 71:66 are spec.OBJ_LIT's LEVEL for this
   // vertex, PREPENDED so that every existing field keeps its place.
-  (* ramstyle = "M10K" *) reg [71:0] vc [0:2311];
+  (* ramstyle = "M10K" *) reg [71:0] vc [0:4095];
   reg [11:0] vc_wa, vc_ra;
   reg [71:0] vc_wd, vc_q;
   // VERTEX C, REGISTERED (build 101). At 51.84 MHz the worst path on
@@ -632,7 +640,7 @@ module zseq (
   // take the re-transform. The rotate chain (S_VW..S_R2C) is re-entered
   // with cl_xf set, which is the whole "second path" the fork feared and it
   // is four lines.
-  localparam CL_SLOT = 2304;        // 8 cache slots for clipped vertices,
+  localparam CL_SLOT = 4088;        // 8 cache slots for clipped vertices,
                                     // clear of VB_SCRATCH so an overflowed
                                     // object can still be clipped
   // MLAB: three sixteen-word tables were three M10K blocks (build 98),
