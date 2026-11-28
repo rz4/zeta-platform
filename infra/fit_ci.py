@@ -33,6 +33,22 @@ sil_gen.mkdir(exist_ok=True)
 (sil_gen / "sinq_init.vh").write_text(silicon.gen_sinq())
 
 template = ROOT / "pocket/template"
+# A SEED TO TRY (ZETA_FIT_SEED). The frame memory's pin path meets or
+# misses by a tenth of a nanosecond with the placement (FRONTIER 19:
+# seeds 3 and 19 met every corner, 7 and 11 did not). A fit dispatched
+# with a seed rewrites the one line for this run only; the seed that is
+# KEPT is still a commit to ap_core.qsf, with its reason.
+import os  # noqa: E402
+
+seed = os.environ.get("ZETA_FIT_SEED", "").strip()
+if seed:
+    qsf = template / "ap_core.qsf"
+    text, n = re.subn(r"(set_global_assignment -name SEED )\d+",
+                      lambda m: m.group(1) + str(int(seed)), qsf.read_text())
+    if n != 1:
+        sys.exit(f"FIT FAIL: expected one SEED line in ap_core.qsf, found {n}")
+    qsf.write_text(text)
+    print(f"seed {int(seed)} (ZETA_FIT_SEED), in place of the file's")
 rbf = template / "output_files/ap_core.rbf"
 started = time.time()
 r = subprocess.run(["quartus_sh", "--flow", "compile", "ap_core"],

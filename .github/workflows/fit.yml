@@ -18,6 +18,11 @@ on:
       - "infra/fit_ci.py"
       - ".github/workflows/fit.yml"
   workflow_dispatch:
+    inputs:
+      seed:
+        description: "fitter seed to try instead of ap_core.qsf's (blank = the file's)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
       - name: the fit, four corners quoted
         run: |
           docker run --rm -v "$PWD":/work -w /work \
+            -e ZETA_FIT_SEED="${{ inputs.seed }}" \
             ghcr.io/rz4/zeta-quartus:25.1std \
             python3 infra/fit_ci.py carts/system/face.zol
       - name: stage the SD layout
