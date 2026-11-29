@@ -125,7 +125,9 @@ module zsnd (
   // the readback takes the port whenever it asks and the walk simply
   // waits, which costs nothing: av[] does not move between ticks, and
   // seventeen clocks of the ~900 available is not a shortage
-  wire        aw_go = walking && !aud_rd && !ev_due;
+  // ...and it waits for the wave tables' round (below): the samples it
+  // adds up are the ones that round is fetching
+  wire        aw_go = walking && !aud_rd && !ev_due && !rounding;
   wire [4:0]  ar_a  = aud_rd ? {~abank, aud_a} : {abank, wi[3:0]};
   wire signed [15:0] asel = av[wi[3:0]];
   wire [15:0] amag = asel[15] ? (~asel + 16'd1) : asel;
@@ -199,7 +201,7 @@ module zsnd (
   assign aud_q = aq;
 
   // the walk holds the harness the same way a pending event does
-  assign busy = ev_due || walking;
+  assign busy = ev_due || walking || rounding;
   reg        wmode [0:AU_CHANNELS-1];   // ctrl bit 6 (channels 0..3 only:
                                         // 4..15 are voices unconditionally)
 
@@ -235,24 +237,53 @@ module zsnd (
       assign pn[gv] = (cold ? 24'd0 : ph[gv]) + inc[gv];
     end
   endgenerate
-  genvar gw;
-  generate for (gw = 0; gw < AU_CHANNELS; gw = gw + 1) begin : wch
-    // MLAB, not M10K: 2 Kbit in a 10 Kbit block, four times over, is
-    // four blocks this device cannot spare. LUT RAM is built from the
-    // resource we still have plenty of.
-    (* ramstyle = "MLAB" *) reg [31:0] mem [0:WAV_WORDS-1];
-    reg [31:0] q;
-    reg [1:0]  b;
-    wire [23:0] na = pn[gw] + (tick ? inc[gw] : 24'd0);
-    always @(posedge clk) begin
-      if (wav_we && wav_ch == gw[3:0]) mem[wav_a] <= wav_d;
-      q <= mem[na[23:18]];          // the word holding the next sample
-      b <= na[17:16];               // ...and which byte of it
-    end
-    wire signed [7:0] smp = (b == 2'd0) ? q[7:0]   :
-                            (b == 2'd1) ? q[15:8]  :
-                            (b == 2'd2) ? q[23:16] : q[31:24];
-  end endgenerate
+  // ---- SIXTEEN TABLES, ONE MEMORY, READ IN TURN (2026-11-28) ------------
+  // Each voice had its own copy of its page and its own read port, and
+  // the note above asked for them in LUT RAM: "2 Kbit in a 10 Kbit block
+  // ... is four blocks this device cannot spare". The fitter did not
+  // oblige. Its ledger (CI run 46189365470) shows sixteen M10K, one a
+  // voice, for four blocks' worth of bits -- a table read every clock
+  // while it may be written cannot be an MLAB without leaving that
+  // collision undefined on the device.
+  //
+  // So the tables are one memory, 1,024 words, and the voices take turns
+  // at its one port. Nothing is lost by the wait: a voice's address moves
+  // only when its phase or its step does -- on a tick, an event, a
+  // register write, a reset -- and its table only on a page load. Any of
+  // those starts a ROUND: sixteen clocks presenting each voice's word,
+  // one more for the last to land in its sample register. `busy` is held
+  // through it, exactly as it is through the amplitude walk, and that
+  // walk waits for the round, because it reads these same samples.
+  //
+  // On glass the ticks are a thousand clocks apart and a round is
+  // seventeen. In the cross the harness waits, as it already does.
+  (* ramstyle = "M10K" *) reg [31:0] wmem [0:AU_CHANNELS * WAV_WORDS - 1];
+  reg  [31:0] wq;                    // the port's answer, a clock late
+  reg  [4:0]  ri;                    // 0..15 presenting; 16 the last landing
+  localparam [4:0] R_DONE = 5'd17;
+  reg  [3:0]  rv;                    // whose word is on its way
+  reg  [1:0]  rb;                    // ...and which byte of it
+  reg         rl;                    // ...and whether one is
+  reg  signed [7:0] smpv [0:AU_CHANNELS-1];
+  wire [23:0] rpn = pn[ri[3:0]];
+  wire        round_go = frame_go || reg_we || wav_we || phase_rst
+                      || ev_due || tick;
+  wire        rounding = (ri != R_DONE);
+  wire [7:0]  wbyte = (rb == 2'd0) ? wq[7:0]   :
+                      (rb == 2'd1) ? wq[15:8]  :
+                      (rb == 2'd2) ? wq[23:16] : wq[31:24];
+  always @(posedge clk) begin
+    if (wav_we) wmem[{wav_ch, wav_a}] <= wav_d;
+    wq <= wmem[{ri[3:0], rpn[23:18]}];
+    // a word presented on one clock is in wq, with its owner's name
+    // beside it, on the next -- and in that voice's sample the clock after
+    // (the first cut carried the name a stage further than the word, and
+    // gave every voice its neighbour's sample)
+    rv <= ri[3:0];  rb <= rpn[17:16];  rl <= rst_n && !ri[4] && !round_go;
+    if (rl && !round_go) smpv[rv] <= wbyte;
+    if (!rst_n || round_go) ri <= 5'd0;
+    else if (rounding) ri <= ri + 5'd1;
+  end
 
   function [2:0] duty_th(input [1:0] d);
     duty_th = (d == 2'd0) ? 3'd1 : (d == 2'd1) ? 3'd2 :
@@ -280,10 +311,10 @@ module zsnd (
   endfunction
 
   // wave output shares the triangle's scale, so the mix still fits int16
-  wire signed [15:0] wm0 = vmul(wch[0].smp, vol[0]);
-  wire signed [15:0] wm1 = vmul(wch[1].smp, vol[1]);
-  wire signed [15:0] wm2 = vmul(wch[2].smp, vol[2]);
-  wire signed [15:0] wm3 = vmul(wch[3].smp, vol[3]);
+  wire signed [15:0] wm0 = vmul(smpv[0], vol[0]);
+  wire signed [15:0] wm1 = vmul(smpv[1], vol[1]);
+  wire signed [15:0] wm2 = vmul(smpv[2], vol[2]);
+  wire signed [15:0] wm3 = vmul(smpv[3], vol[3]);
   wire signed [15:0] a0 = wmode[0] ? (wm0 <<< 3)
                         : (p0[23:21] < duty_th(duty[0]))
                           ? {2'd0, vol[0], 10'd0} : -{2'd0, vol[0], 10'd0};
@@ -310,7 +341,7 @@ module zsnd (
   genvar gm;
   generate for (gm = AU_TONE_CHANNELS; gm < AU_CHANNELS; gm = gm + 1)
     begin : vmix
-      assign av[gm] = vmul(wch[gm].smp, vol[gm]) <<< 3;
+      assign av[gm] = vmul(smpv[gm], vol[gm]) <<< 3;
     end
   endgenerate
   assign av[0] = a0; assign av[1] = a1;

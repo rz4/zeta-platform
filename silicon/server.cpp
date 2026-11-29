@@ -62,7 +62,6 @@ static void boot(const char* path, int kind) {
 // the state (tests/test_rewind.py, the silicon half). The same fields, by
 // the same names, are what the Pocket's save-state hand-over must reach.
 #define ZSND(x) dut->rootp->zeta_sim__DOT__u_top__DOT__u_snd__DOT__##x
-#define ZWCH(i) ZSND(wch__BRA__##i##__KET____DOT__mem)
 static void load_state(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "no state %s\n", path); exit(6); }
@@ -101,9 +100,13 @@ static void load_state(const char* path) {
         ZSND(amem)[((ZSND(abank) ? 0 : 1) << 4) | c] = u32(o) & 0xFFFFFF;
     for (int i = 0; i < Z_TEX; i++, o += 2)
         r->zeta_sim__DOT__u_top__DOT__u_gpu__DOT__tmem[i] = (b[o] | b[o+1] << 8) & 0x7FFF;
-#define ZW1(i) for (int w = 0; w < 64; w++) ZWCH(i)[w] = u32(o + 256 * i + 4 * w);
-    ZW1(0) ZW1(1) ZW1(2) ZW1(3) ZW1(4) ZW1(5) ZW1(6) ZW1(7)
-    ZW1(8) ZW1(9) ZW1(10) ZW1(11) ZW1(12) ZW1(13) ZW1(14) ZW1(15)
+    // the sixteen wave tables: one memory now, a voice's 64 words together.
+    // The samples the mixer holds are FETCHED from it, so a round is asked
+    // for (ri = 0) and runs before the first tick, as after any page load.
+    for (int i = 0; i < 16; i++)
+        for (int w = 0; w < 64; w++)
+            ZSND(wmem)[64 * i + w] = u32(o + 256 * i + 4 * w);
+    ZSND(ri) = 0;
     dut->eval();
 }
 
