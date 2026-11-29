@@ -689,6 +689,14 @@ CLAIMS: list[Claim] = [
           "no frame's running total of faces lands on 4,096 with more "
           "listed after it -- the one shape that wrapped the bin's cursor",
           frames=12),
+    # CART MESHES ON THE LONG LIST: the store's table of objects, 512 deep
+    # and read a clock late, asked about objects past the 64th and the
+    # 256th. The mutation is OBJ_CART's own.
+    Claim("cartcrowd", "spec.OBJ_CART past the 64th and the 256th object",
+          lambda o: o.objects > 256 and o.cart_px > 3000 and o.long_seen > 20,
+          "the list is not long, or switching OBJ_CART off moves little -- "
+          "no cart mesh past the short list's end reaches the glass",
+          frames=30),
     # FIVE HUNDRED AND ELEVEN OBJECTS. The list where the cart put it,
     # objects past the 255th on the glass (the ninth bit of an owner),
     # the front row through the clipper, the count clamped at the law's

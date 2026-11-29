@@ -108,6 +108,6 @@ def test_no_cart_in_the_tree_already_uses_these_cells():
     for name in carts.names():
         cart = cabinet.load_cart(carts.path(name))
         m = cabinet.VirtualMachine(cart)
-        if name != "crowd":
+        if name not in ("crowd", "cartcrowd"):        # the two that ask
             assert m.vm.dmem[spec.OLX_PTR] == 0, f"{name} boots a long-list pointer"
         assert not any(m.vm.dmem[lo:hi]), f"{name} boots data into the long counts"
