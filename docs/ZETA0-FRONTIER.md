@@ -1488,3 +1488,30 @@ Continuing section 22 on `retina/law`. Nothing has been on the Pocket.
   one block of the two that are free -- because no save-state hand-over
   to the Pocket exists for any field yet.
 - `LOADER_BUILD` still says 107, and the silicon is not build 107's.
+
+## 24. Pages aimed out of the far memory (2026-11-29)
+
+**Built, witnessed, crossed; the fit is asked for.** `spec.TEXF_BASE`: a
+list of up to twenty AIMS, each a slot and a far address, read every
+frame after `TEX_SRC`'s page and before the paint. Each copies a page's
+680 words out of the far memory into its slot. The loader moved one page
+a frame, out of DMEM; this moves twenty, out of memory the program
+cannot see.
+
+- `aimed.zol`: six pages sent far in six frames, then four cubes
+  re-dressed every frame, with an aim off the far end (passed over), an
+  aim at a slot that does not exist (page 0, and after another aim at
+  page 0), and a count past the list (read as twenty).
+- Five Verilog mutants, all caught by the cross: no clamp, no pass-over,
+  the slot rule, the last word of a page, and a count of 25 read as none.
+- **About 5,600 clocks a page** on the silicon's meter -- eight a word,
+  where the part needs four. Nineteen pages in a frame cost 78,000
+  clocks, 9% of the frame. The hand-over between the controller and the
+  loader is a request and an answer a word; a run of words would halve
+  it and is not built.
+- In silicon it is eight states in `zeta_top.v` on the far mover's port
+  and no memory.
+
+**Not this.** The design asked for slots re-aimed A BAND -- 180 pages a
+frame. This is a frame's worth, 20. Loads between bands mean the paint
+waits on the far memory, and that is a change to the paint.

@@ -84,6 +84,15 @@ class VirtualMachine:
             slot = spec.tex_page(self.vm.dmem[spec.TEX_PAGE])
             self._tex[slot * spec.TEX_STRIDE:
                       slot * spec.TEX_STRIDE + len(halves)] = halves
+        # ...and the aims (spec.TEXF_BASE): pages straight from the far
+        # memory, as many as the cart lists, after the one from DMEM
+        for slot, at in spec.tex_aims(self.vm.dmem):
+            far = self.vm.far
+            words = np.array([far.get(at + i, 0)
+                              for i in range(spec.TEX_WORDS)], np.int64)
+            o = slot * spec.TEX_STRIDE
+            self._tex[o:o + 2 * spec.TEX_WORDS:2] = words & 0xFFFF
+            self._tex[o + 1:o + 2 * spec.TEX_WORDS:2] = (words >> 16) & 0xFFFF
         # THE WAVE BANK: the same bounded window, at the other rate, and
         # now each voice may aim it somewhere different. The page is read
         # from the REGISTER ctrl word (spec: a page is a load-time

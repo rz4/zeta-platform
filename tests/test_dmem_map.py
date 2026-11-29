@@ -44,6 +44,7 @@ def regions():
         ("the light table's pointer", spec.LIGHT_TAB, 1),
         ("the centre window", spec.FOV_WIN, 1),
         ("the far mover's request", spec.FAR_ADDR, 4),
+        ("the aims", spec.TEXF_BASE, 1 + spec.TEXF_MAX),
         ("where on the glass", spec.PERC_BASE, 2 * spec.OLX_MAX),
         ("the long list's counts", spec.VISX_BASE, spec.OLX_MAX - spec.OL_MAX),
         ("compositor", spec.CO_BASE, 1 + spec.CO_MAX * spec.CO_STRIDE),

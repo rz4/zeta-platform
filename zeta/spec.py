@@ -234,6 +234,44 @@ FAR_FETCH, FAR_STORE = 1, 2
 FAR_PAGE = 4096                  # words a page of the state image
 FAR_PAGES = FAR_WORDS // FAR_PAGE
 
+# ---- TEXTURE PAGES FROM THE FAR MEMORY (spec.TEXF_BASE): the aim ---------
+# The loader moved ONE page a frame, out of DMEM, and a cart with more
+# textures than slots paged them through 680 words of its own state. The
+# far memory holds twenty-four thousand pages. So a list:
+#
+#   TEXF_BASE        n, read as min(n, TEXF_MAX)
+#   TEXF_BASE+1..n   an AIM each:  (slot << 24) | far word address
+#
+# Each aim copies TEX_WORDS far words -- a page's whole chain, laid out as
+# TEX_SRC's is -- into its slot, in list order, AFTER the page TEX_SRC
+# loads and before the paint. The slot is read as an object's is
+# (spec.tex_page: five bits, out of range is page 0). An aim whose page
+# would run off the end of the far memory is passed over; the rest load.
+#
+# IT IS READ EVERY FRAME, as TEX_SRC is: the list is where the slots are
+# aimed, and a cart that wants them left alone writes n = 0. The cart
+# pays for each aim it lists: about 5,600 clocks a page on the silicon's
+# meter (aimed.zol: eight a word -- four in the part, four handing the
+# word over), so TEXF_MAX of them, one for every slot the machine has, is
+# an eighth of a frame.
+TEXF_BASE = 16233
+TEXF_MAX = 20                    # aims a frame: TEX_PAGES
+TEXF_ON = True                   # the suite's switch: off, no aim loads
+
+
+def tex_aims(dmem) -> list[tuple[int, int]]:
+    """The aims the law accepts this frame, as (slot, far address), in
+    order. The one definition: both machines load exactly these."""
+    out = []
+    if not TEXF_ON:
+        return out
+    for i in range(min(dmem[TEXF_BASE], TEXF_MAX)):
+        w = dmem[TEXF_BASE + 1 + i]
+        a = w & (FAR_WORDS - 1)
+        if a + TEX_WORDS <= FAR_WORDS:
+            out.append((tex_page(w >> 24), a))
+    return out
+
 
 # ---- WHERE ON THE GLASS (spec.PERC_BASE) --------------------------------
 # VIS_BASE says how MUCH of an object the glass showed. The same walk

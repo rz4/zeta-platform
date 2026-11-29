@@ -110,6 +110,10 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.aim_most = 0               # spec.TEXF_BASE: aims loaded in one
+        self.aim_pages: set = set()     # frame, far pages aimed at, aims the
+        self.aim_passed = 0             # law passed over or clamped away,
+        self.aim_px = 0                 # and pixels that move with it off
         self.perc_px = 0                # spec.PERC_BASE: pixels that move if
         self.perc_boxes: set = set()    # nothing is answered; boxes seen;
         self.perc_split = 0             # objects part in and part out of
@@ -438,6 +442,11 @@ class Observed:
             self.dl_tris = max(self.dl_tris, d[spec.DL_BASE])
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
+            if d[spec.TEXF_BASE]:
+                aims_ = spec.tex_aims(d)
+                self.aim_most = max(self.aim_most, len(aims_))
+                self.aim_pages |= {a_ for _, a_ in aims_}
+                self.aim_passed += d[spec.TEXF_BASE] - len(aims_)
             if m.vm.far:
                 self.far_words = len(m.vm.far)
                 self.far_banks = {a_ >> 22 for a_ in m.vm.far}
@@ -533,6 +542,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.aim_most:
+            spec.TEXF_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.aim_px = max(self.aim_px,
+                                      int((m2.framebuffer() != self.shots[k])
+                                          .any(axis=2).sum()))
+            finally:
+                spec.TEXF_ON = True
+
         if self.far_words:
             _fm, spec.FAR_MAX = spec.FAR_MAX, 0
             try:
@@ -694,6 +716,16 @@ CLAIMS: list[Claim] = [
     # part and across rows' ends, fetched back, fetched from where
     # nothing was written, and refused -- and all of it spent on the
     # picture: a machine that refuses every request draws another one.
+    # PAGES FROM THE FAR MEMORY, AS MANY A FRAME AS LISTED. More in one
+    # frame than the loader ever moved, from six places, with aims the
+    # law passes over -- and a machine that loads none draws another
+    # picture.
+    Claim("aimed", "spec.TEXF_BASE: texture pages aimed out of the far memory",
+          lambda o: o.aim_most >= 19 and len(o.aim_pages) >= 6
+          and o.aim_passed >= 3 and o.aim_px > 4000,
+          "few aims in a frame, or few far pages, or none passed over -- or "
+          "a machine that loads no aim draws the same picture",
+          frames=24),
     Claim("far", "spec.FAR_GO: the far memory, stored and fetched by the mover",
           lambda o: o.far_words >= 512 and len(o.far_banks) == 4
           and len(o.far_rows) > 8 and o.far_px > 500,

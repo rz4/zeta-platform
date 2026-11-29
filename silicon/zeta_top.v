@@ -166,7 +166,12 @@ module zeta_top #(
              // SEVEN BITS NOW (2026-11-29): all sixty-four of the six were
              // taken, and the far mover (spec.FAR_GO) needs states of its own
              I_FRD = 7'd64, I_FCK = 7'd65, I_FGO = 7'd66, I_FRUN = 7'd67,
-             I_FCLR = 7'd68;
+             I_FCLR = 7'd68,
+             // the aims (spec.TEXF_BASE): pages from the far memory, after
+             // TEX_SRC's and before the paint
+             I_TFN = 7'd69, I_TFN2 = 7'd70, I_TFN3 = 7'd71,
+             I_TFE = 7'd72, I_TFE2 = 7'd73, I_TFE3 = 7'd74,
+             I_TFR = 7'd75, I_TFH = 7'd76;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -229,6 +234,15 @@ module zeta_top #(
                   && (d_fa[31:24] == 8'd0) && (f_aend <= 25'h1000000)
                   && (d_fm[31:14] == 18'd0) && (f_mend <= DMEM_WORDS[14:0]);
   wire [13:0] f_dm = d_fm[13:0] + {1'b0, f_i};
+  // ---- THE AIMS (spec.TEXF_BASE) -----------------------------------------
+  // n, then (slot << 24) | far address. Each aim is 680 far words into its
+  // slot, a word a request: the low texel as the word arrives, the high
+  // one the clock after. The far mover's port, borrowed while it is idle.
+  reg  [4:0]  tf_n, tf_k;
+  reg  [23:0] tf_a;
+  reg  [14:0] tf_hi;
+  wire        tf_on = (st == I_TFR || st == I_TFH);
+  wire [24:0] tf_end = {1'b0, dl_data[23:0]} + 25'd680;
   wire        perc_on = (d_fwin != 32'd0);
   wire [48:0] per_q;
   reg         pwalk;
@@ -679,6 +693,9 @@ module zeta_top #(
                           (st == I_DRD || st == I_DCK) ? dreq_addr :
                           (st == I_TXP || st == I_TXP2) ? TEX_PAGE[13:0] :
                           (st == I_TXC || st == I_TXC2) ? TEX_SRC[13:0] :
+                          (st == I_TFN || st == I_TFN2) ? TEXF_BASE[13:0] :
+                          (st == I_TFE || st == I_TFE2)
+                              ? TEXF_BASE[13:0] + 14'd1 + {9'd0, tf_k} :
                           (st == I_TXW || st == I_TXD) ? t_src + {4'd0, t_i} :
                           (st == I_CSV || st == I_CSV2)
                               ? c_dst_r + {1'b0, c_j} :
@@ -842,7 +859,8 @@ module zeta_top #(
 
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
     .clk(clk), .rst_n(rst_n),
-    .req(f_req), .wr(f_store), .addr(d_fa[23:0] + {11'd0, f_i}),
+    .req(f_req), .wr(f_store && !tf_on),
+    .addr(tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
     .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
     .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
     .sd_dq_oe(dram_dq_oe), .sd_dq_i(dram_dq_i),
@@ -1370,7 +1388,7 @@ module zeta_top #(
       I_TXC2: st <= I_TXR;
       I_TXR:
         if (dl_data == 32'd0 || dl_data[31] ||
-            dl_data[30:0] + 31'd680 > DMEM_WORDS[30:0]) st <= I_GK;
+            dl_data[30:0] + 31'd680 > DMEM_WORDS[30:0]) st <= I_TFN;
         else begin
           t_src <= dl_data[13:0]; t_i <= 10'd0; st <= I_TXW;
         end
@@ -1384,7 +1402,41 @@ module zeta_top #(
         tex_we <= 1'b1; tex_a <= tslot_base + {4'd0, t_i, 1'b1};
         tex_d <= dl_data[30:16];
         t_i <= t_i + 10'd1;
-        st <= (t_i == 10'd679) ? I_GK : I_TXW;
+        st <= (t_i == 10'd679) ? I_TFN : I_TXW;
+      end
+      // ---- the aims (spec.TEXF_BASE): pages out of the far memory -------
+      I_TFN: st <= I_TFN2;              // present the count
+      I_TFN2: st <= I_TFN3;
+      I_TFN3: begin
+        tf_n <= (dl_data > TEXF_MAX) ? TEXF_MAX[4:0] : dl_data[4:0];
+        tf_k <= 5'd0;
+        st <= (dl_data == 32'd0) ? I_GK : I_TFE;
+      end
+      I_TFE: st <= I_TFE2;              // present aim tf_k
+      I_TFE2: st <= I_TFE3;
+      I_TFE3:
+        if (tf_end > 25'h1000000) begin         // off the far end: passed over
+          tf_k <= tf_k + 5'd1;
+          st <= (tf_k + 5'd1 == tf_n) ? I_GK : I_TFE;
+        end else begin
+          t_slot <= (dl_data[28:24] < TEX_PAGES[4:0]) ? dl_data[28:24] : 5'd0;
+          tf_a <= dl_data[23:0]; t_i <= 10'd0;
+          f_req <= 1'b1; st <= I_TFR;
+        end
+      I_TFR: if (f_ack) begin           // the word: its low texel now...
+        tex_we <= 1'b1; tex_a <= tslot_base + {4'd0, t_i, 1'b0};
+        tex_d <= f_rd[14:0]; tf_hi <= f_rd[30:16];
+        st <= I_TFH;
+      end
+      I_TFH: begin                      // ...the high one, and the next word
+        tex_we <= 1'b1; tex_a <= tslot_base + {4'd0, t_i, 1'b1};
+        tex_d <= tf_hi;
+        t_i <= t_i + 10'd1;
+        if (t_i != 10'd679) begin f_req <= 1'b1; st <= I_TFR; end
+        else begin
+          tf_k <= tf_k + 5'd1;
+          st <= (tf_k + 5'd1 == tf_n) ? I_GK : I_TFE;
+        end
       end
       I_GK: begin
         seq_ran <= 1'b0; gpu_flushed <= 1'b0;
