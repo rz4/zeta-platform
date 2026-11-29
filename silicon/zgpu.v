@@ -995,9 +995,12 @@ module zgpu (
   wire signed [6:0] bm_10 = s2_add ? $signed({2'b0, s2_col[14:10]}) : bd_10;
   wire signed [6:0] bm_5  = s2_add ? $signed({2'b0, s2_col[9:5]})   : bd_5;
   wire signed [6:0] bm_0  = s2_add ? $signed({2'b0, s2_col[4:0]})   : bd_0;
-  (* multstyle = "dsp" *) wire signed [12:0] bmul_10 = bm_10 * $signed({1'b0, s2_alpha});
-  (* multstyle = "dsp" *) wire signed [12:0] bmul_5  = bm_5  * $signed({1'b0, s2_alpha});
-  (* multstyle = "dsp" *) wire signed [12:0] bmul_0  = bm_0  * $signed({1'b0, s2_alpha});
+  // (the blend's three STAY in logic: as DSP multiplies s2_col -> s3_c
+  // missed setup by 0.968 ns at seed 19 and 1.041 at seed 3, the only
+  // family violated -- CI runs 46244047067, 46244049393)
+  wire signed [12:0] bmul_10 = tmul(bm_10, s2_alpha);
+  wire signed [12:0] bmul_5  = tmul(bm_5,  s2_alpha);
+  wire signed [12:0] bmul_0  = tmul(bm_0,  s2_alpha);
   wire signed [12:0] bacc_10 = ($signed({2'b0, s2_dst[14:10]}) <<< 4) + bmul_10;
   wire signed [12:0] bacc_5  = ($signed({2'b0, s2_dst[9:5]}) <<< 4) + bmul_5;
   wire signed [12:0] bacc_0  = ($signed({2'b0, s2_dst[4:0]}) <<< 4) + bmul_0;
