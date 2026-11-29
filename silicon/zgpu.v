@@ -765,9 +765,11 @@ module zgpu (
   // flag costs three multiplexers, not three more multipliers.
   wire [14:0] tsrc = s1_tex ? tq : s1_d;
   wire        tlit = s1_tex ? s1_tinton : s1_otint;
-  wire [14:0] tsrc_lit = {tmod(tsrc[14:10], s1_tintv[14:10]),
-                          tmod(tsrc[9:5],   s1_tintv[9:5]),
-                          tmod(tsrc[4:0],   s1_tintv[4:0])};
+  // (a * (b + 1)) >> 5, each channel
+  (* multstyle = "dsp" *) wire [10:0] tm_10 = {6'd0, tsrc[14:10]} * ({6'd0, s1_tintv[14:10]} + 11'd1);
+  (* multstyle = "dsp" *) wire [10:0] tm_5  = {6'd0, tsrc[9:5]}   * ({6'd0, s1_tintv[9:5]}   + 11'd1);
+  (* multstyle = "dsp" *) wire [10:0] tm_0  = {6'd0, tsrc[4:0]}   * ({6'd0, s1_tintv[4:0]}   + 11'd1);
+  wire [14:0] tsrc_lit = {tm_10[9:5], tm_5[9:5], tm_0[9:5]};
   wire [14:0] wq_raw = tlit ? tsrc_lit : tsrc;
   // c*(16-t) + f*t is 16c + t*(f-c): ONE multiply per channel, not two.
   // Written the first way it took 78 of the 66 DSPs this die has -- the
@@ -793,9 +795,14 @@ module zgpu (
            + (t[4] ? {{2{d[6]}}, d, 4'b0}  : 13'sd0);
     end
   endfunction
-  wire signed [12:0] fmul_10 = tmul(fdif_10, fg_t);
-  wire signed [12:0] fmul_5  = tmul(fdif_5,  fg_t);
-  wire signed [12:0] fmul_0  = tmul(fdif_0,  fg_t);
+  // THE SMALL MULTIPLIES GO TO THE DSPs THAT ARE FREE (FRONTIER 34). Four
+  // blocks have stood empty since the light table gave them back, and a
+  // block is three 9 x 9s: the fog's three, the blend's three and the
+  // tint's three were about 180 ALMs of conditional adds on a device that
+  // had 65 left. The products are the same numbers.
+  (* multstyle = "dsp" *) wire signed [12:0] fmul_10 = fdif_10 * $signed({1'b0, fg_t});
+  (* multstyle = "dsp" *) wire signed [12:0] fmul_5  = fdif_5  * $signed({1'b0, fg_t});
+  (* multstyle = "dsp" *) wire signed [12:0] fmul_0  = fdif_0  * $signed({1'b0, fg_t});
   wire signed [12:0] facc_10 = ($signed({2'b0, wq_raw[14:10]}) <<< 4)
                              + fmul_10;
   wire signed [12:0] facc_5  = ($signed({2'b0, wq_raw[9:5]}) <<< 4)
@@ -988,12 +995,12 @@ module zgpu (
   wire signed [6:0] bm_10 = s2_add ? $signed({2'b0, s2_col[14:10]}) : bd_10;
   wire signed [6:0] bm_5  = s2_add ? $signed({2'b0, s2_col[9:5]})   : bd_5;
   wire signed [6:0] bm_0  = s2_add ? $signed({2'b0, s2_col[4:0]})   : bd_0;
-  wire signed [12:0] bacc_10 = ($signed({2'b0, s2_dst[14:10]}) <<< 4)
-                             + tmul(bm_10, s2_alpha);
-  wire signed [12:0] bacc_5  = ($signed({2'b0, s2_dst[9:5]}) <<< 4)
-                             + tmul(bm_5,  s2_alpha);
-  wire signed [12:0] bacc_0  = ($signed({2'b0, s2_dst[4:0]}) <<< 4)
-                             + tmul(bm_0,  s2_alpha);
+  (* multstyle = "dsp" *) wire signed [12:0] bmul_10 = bm_10 * $signed({1'b0, s2_alpha});
+  (* multstyle = "dsp" *) wire signed [12:0] bmul_5  = bm_5  * $signed({1'b0, s2_alpha});
+  (* multstyle = "dsp" *) wire signed [12:0] bmul_0  = bm_0  * $signed({1'b0, s2_alpha});
+  wire signed [12:0] bacc_10 = ($signed({2'b0, s2_dst[14:10]}) <<< 4) + bmul_10;
+  wire signed [12:0] bacc_5  = ($signed({2'b0, s2_dst[9:5]}) <<< 4) + bmul_5;
+  wire signed [12:0] bacc_0  = ($signed({2'b0, s2_dst[4:0]}) <<< 4) + bmul_0;
   // The lerp lands in [0, 496] and never needed this; additive reaches
   // 992, so bit 9 is the overflow and the clamp is what stops a bright
   // glow from wrapping to black. bsat is EXACTLY a[8:4] whenever the

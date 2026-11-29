@@ -338,11 +338,11 @@ module zeta_top #(
   wire        as_can = !o_v || pump_take;
   wire        pff_pop = (pff_n != 5'd0)
                      && ((as_ph == 2'd0 && as_can) || as_ph == 2'd1);
-  function [4:0] lit5(input [4:0] c, input [5:0] lv);
-    reg [10:0] m;
-    begin m = {6'd0, c} * {5'd0, lv}; lit5 = m[9:5]; end
-  endfunction
   wire [5:0]  as_l = lt_on ? as_lev : 6'd32;
+  // (the three channels' levels: three 9 x 9s, one DSP block)
+  (* multstyle = "dsp" *) wire [10:0] lm_10 = {6'd0, as_w0[14:10]} * {5'd0, as_l};
+  (* multstyle = "dsp" *) wire [10:0] lm_5  = {6'd0, as_w0[9:5]}   * {5'd0, as_l};
+  (* multstyle = "dsp" *) wire [10:0] lm_0  = {6'd0, as_w0[4:0]}   * {5'd0, as_l};
   wire [9:0]  band_bot = {1'b0, tile_y0} + TH[9:0];
   wire signed [11:0] c_rgt = $signed({c_x[10], c_x}) + $signed({2'b00, c_w});
   wire [8:0]  c_xs  = c_x[10] ? 9'd0 : c_x[8:0];
@@ -375,8 +375,7 @@ module zeta_top #(
         2'd1: if (pff_pop) begin as_idx <= pff_q[7:0]; as_ph <= 2'd2; end
         2'd2: begin as_lev <= plt[as_idx]; as_ph <= 2'd3; end
         default: if (as_can) begin
-          o_word <= {as_w0[31:15], lit5(as_w0[14:10], as_l),
-                     lit5(as_w0[9:5], as_l), lit5(as_w0[4:0], as_l)};
+          o_word <= {as_w0[31:15], lm_10[9:5], lm_5[9:5], lm_0[9:5]};
           o_v <= 1'b1; as_ph <= 2'd0;
         end
       endcase
