@@ -331,33 +331,6 @@ PLATE_ON = True                  # the suite's switch
 PLATE_LIT = 1 << 31
 PLATE_LIT_ON = True              # the suite's switch: off, lit plates are unlit
 
-# ---- THE CROWN AT ANCHORS (spec.TEX_ANCHOR): a textured pixel in a beat ---
-# Every textured pixel recovers its own u, v by a divide, and that divide
-# is the whole of the fill rate: six beats a pixel under OBJ_LODSPAN,
-# thirteen without. A span is a straight line across a plane; the true
-# coordinate along it is a curve, but a gentle one.
-#
-# With TEX_ANCHOR nonzero, every OBJ_LODSPAN textured object that is not
-# joined takes the divide only at ANCHORS: the row's first covered pixel
-# and every ANCHOR_STEP pixels after it, the last one standing past the
-# row's end. An anchor's u, v are the divide's own answer, kept SIGNED
-# and unclipped (to +-2^19) so that the line to an anchor beyond the edge
-# runs true. Between two anchors A and B, j pixels on from A:
-#
-#     u = clip((A * ANCHOR_STEP + (B - A) * j) >> ANCHOR_SHIFT, 0, top)
-#
-# and the same for v -- top being 31 and 255/256ths, or 127 and 255/256ths
-# under OBJ_WRAP -- and the level is the span's, as OBJ_LODSPAN's already
-# is. At an anchor itself (j = 0) the pixel is exactly the one the divide
-# gives. It is a different picture from the divide a pixel, by a fraction
-# of a texel where the plane is steep; the cart chooses it by the cell.
-TEX_ANCHOR = 16277               # (16273..16276 are left: placed.zol writes a
-                                 #  fifth plate there, to stand past the count)
-ANCHOR_SHIFT = 4
-ANCHOR_STEP = 1 << ANCHOR_SHIFT
-ANCHOR_CLIP = 1 << 19
-ANCHOR_ON = True                 # the suite's switch: off, the cell is not read
-
 
 def plates(dmem) -> list[tuple[int, int, int, int, int, int, bool]]:
     """The plates the law draws this frame, in order, as

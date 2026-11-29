@@ -134,8 +134,6 @@ class VirtualMachine:
                               self._tex if self._tex_bands is None
                               else self._tex_bands, far=self._far_words)
         self.plate_px = gpu.LAST["plate_px"]   # (the suite's: pixels plates wrote)
-        self.anchor_px = gpu.LAST["anchor_px"]  # (...and pixels under anchors)
-        self.anchor_n = gpu.LAST["anchor_n"]
         self._panel = gpu.grade(
             gpu.compose(self._fb, self.vm.dmem), self.vm.dmem)
 

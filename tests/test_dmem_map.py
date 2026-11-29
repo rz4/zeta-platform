@@ -47,7 +47,6 @@ def regions():
         ("the aims", spec.TEXF_BASE, 1 + spec.TEXF_MAX),
         ("the aims a band, their pointer", spec.TEXB_PTR, 1),
         ("the plates", spec.PLATE_BASE, 1 + spec.PLATE_MAX * spec.PLATE_WORDS),
-        ("the crown at anchors", spec.TEX_ANCHOR, 1),
         ("where on the glass", spec.PERC_BASE, 2 * spec.OLX_MAX),
         ("the long list's counts", spec.VISX_BASE, spec.OLX_MAX - spec.OL_MAX),
         ("compositor", spec.CO_BASE, 1 + spec.CO_MAX * spec.CO_STRIDE),
