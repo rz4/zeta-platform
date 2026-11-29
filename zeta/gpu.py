@@ -157,9 +157,13 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
             page = (page + ((ucfp[0] >> (spec.CFP + 5)) & 3)
                     + spec.JOIN_ROW * ((ucfp[1] >> (spec.CFP + 5)) & 3))
             page = np.where(page < spec.TEX_PAGES, page, 0)
-        texel = tex[page * spec.TEX_STRIDE
-                    + np.asarray(spec.TEX_MIP_OFF, dtype=np.int64)[lod]
-                    + (v5 >> lod) * (spec.TEX_W >> lod) + (u5 >> lod)]
+        tadr = (page * spec.TEX_STRIDE
+                + np.asarray(spec.TEX_MIP_OFF, dtype=np.int64)[lod]
+                + (v5 >> lod) * (spec.TEX_W >> lod) + (u5 >> lod))
+        if tex.ndim == 2:      # spec.TEXB_PTR: the pages of this row's band
+            texel = tex[(yy // spec.TILE_H)[:, None], tadr]
+        else:
+            texel = tex[tadr]
         for ch, sh in enumerate((10, 5, 0)):
             t5 = (texel >> sh) & 0x1F
             if tint is not None:              # THE TINT: a lit texture.

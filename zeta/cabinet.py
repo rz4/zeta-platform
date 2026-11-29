@@ -53,6 +53,7 @@ class VirtualMachine:
         # just points objects at them. One slot is loaded per frame, from
         # TEX_SRC into TEX_PAGE.
         self._tex = np.zeros(spec.TEX_PAGES * spec.TEX_STRIDE, np.int64)
+        self._tex_bands = None          # spec.TEXB_PTR: a row of pages a band
         self._wav = [[0] * spec.WAV_W       # one table per voice, resolved
                      for _ in range(spec.AU_CHANNELS)]   # from the bank
         if self.vm.cram:
@@ -87,12 +88,19 @@ class VirtualMachine:
         # ...and the aims (spec.TEXF_BASE): pages straight from the far
         # memory, as many as the cart lists, after the one from DMEM
         for slot, at in spec.tex_aims(self.vm.dmem):
-            far = self.vm.far
-            words = np.array([far.get(at + i, 0)
-                              for i in range(spec.TEX_WORDS)], np.int64)
-            o = slot * spec.TEX_STRIDE
-            self._tex[o:o + 2 * spec.TEX_WORDS:2] = words & 0xFFFF
-            self._tex[o + 1:o + 2 * spec.TEX_WORDS:2] = (words >> 16) & 0xFFFF
+            self._aim(slot, at)
+        # ...and the aims a band (spec.TEXB_PTR): the pages each band of the
+        # picture is painted from. One row of pages a band when the cart
+        # lists any; the slots end the frame as the last band left them.
+        self._tex_bands = None
+        bands = spec.tex_band_aims(self.vm.dmem)
+        if any(bands):
+            rows = [self._tex.copy()]
+            for aims in bands:
+                for slot, at in aims:
+                    self._aim(slot, at)
+                rows.append(self._tex.copy())
+            self._tex_bands = np.stack(rows)
         # THE WAVE BANK: the same bounded window, at the other rate, and
         # now each voice may aim it somewhere different. The page is read
         # from the REGISTER ctrl word (spec: a page is a load-time
@@ -122,9 +130,20 @@ class VirtualMachine:
         # pick register's answer back into DMEM (spec.PICK_*), so a
         # lazily skipped frame would skip the machine's answer and
         # diverge from silicon, which always paints
-        self._fb = gpu.render(self.vm.dmem, self._cram, self._tex)
+        self._fb = gpu.render(self.vm.dmem, self._cram,
+                              self._tex if self._tex_bands is None
+                              else self._tex_bands)
         self._panel = gpu.grade(
             gpu.compose(self._fb, self.vm.dmem), self.vm.dmem)
+
+    def _aim(self, slot: int, at: int) -> None:
+        """One page out of the far memory into a slot (TEX_WORDS words)."""
+        far = self.vm.far
+        words = np.array([far.get(at + i, 0)
+                          for i in range(spec.TEX_WORDS)], np.int64)
+        o = slot * spec.TEX_STRIDE
+        self._tex[o:o + 2 * spec.TEX_WORDS:2] = words & 0xFFFF
+        self._tex[o + 1:o + 2 * spec.TEX_WORDS:2] = (words >> 16) & 0xFFFF
 
     def framebuffer(self) -> np.ndarray:
         return self._fb

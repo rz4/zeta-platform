@@ -273,6 +273,61 @@ def tex_aims(dmem) -> list[tuple[int, int]]:
     return out
 
 
+# ---- THE AIMS, A BAND (spec.TEXB_PTR): a slot is a window, moved as the
+# picture goes down the glass ---------------------------------------------
+# The picture is painted in TILE_ROWS bands of TILE_H rows, top to bottom,
+# and the pages a band samples are the pages that are in the slots WHILE IT
+# IS PAINTED. So a slot can be aimed again between bands: twenty slots and
+# nine bands are 180 pages in one frame.
+#
+#   TEXB_PTR    if it names a list that fits -- 0 < ptr and ptr + 1 +
+#               TEXB_MAX <= DMEM_WORDS -- a DMEM address:
+#   ptr         n, read as min(n, TEXB_MAX)
+#   ptr+1..n    aims, as TEXF_BASE's, with two bits more:
+#                 bit 31  TEXB_NEXT   this aim begins the NEXT band
+#                 bit 30  TEXB_NONE   and loads nothing (a band passed by)
+#
+# The list is read in order. Its first aims belong to band 1 -- band 0 is
+# TEXF_BASE's, before the paint -- and each TEXB_NEXT moves on a band. The
+# aims of a band load before that band is painted, after the one above is
+# done. Aims for a band past the last are never reached. The rules of an
+# aim are TEXF_BASE's: the slot as an object's, a page off the far end
+# passed over.
+#
+# WHAT A SLOT HOLDS AT THE END OF THE FRAME IS WHAT THE LAST BAND LEFT, and
+# the next frame's band 0 begins there unless TEXF_BASE aims it again. A
+# cart that moves a slot down the glass aims it back at the top.
+#
+# A face that crosses a band is cut by it: above the line one page, below
+# it another. That is the feature, and the cart's to arrange.
+TEXB_PTR = 16255                 # (16254 is left unlegislated: aimed.zol
+                                 #  writes it, to stand past TEXF's list)
+TEXB_MAX = 160                   # aims a frame, after band 0's
+TEXB_NEXT, TEXB_NONE = 1 << 31, 1 << 30
+TEXB_ON = True                   # the suite's switch: off, the list is not read
+
+
+def tex_band_aims(dmem) -> list[list[tuple[int, int]]]:
+    """For each band 1..TILE_ROWS-1, the aims the law loads before it is
+    painted, as (slot, far address), in order. [] for every band when
+    there is no list. The one definition: both machines load these."""
+    out = [[] for _ in range(TILE_ROWS - 1)]
+    ptr = dmem[TEXB_PTR]
+    if not TEXB_ON or not 0 < ptr <= DMEM_WORDS - 1 - TEXB_MAX:
+        return out
+    band = 1
+    for i in range(min(dmem[ptr], TEXB_MAX)):
+        w = dmem[ptr + 1 + i]
+        if w & TEXB_NEXT:
+            band += 1
+            if band >= TILE_ROWS:
+                break
+        a = w & (FAR_WORDS - 1)
+        if not w & TEXB_NONE and a + TEX_WORDS <= FAR_WORDS:
+            out[band - 1].append((tex_page(w >> 24), a))
+    return out
+
+
 # ---- WHERE ON THE GLASS (spec.PERC_BASE) --------------------------------
 # VIS_BASE says how MUCH of an object the glass showed. The same walk
 # that counts it knows where every one of those pixels is and throws it

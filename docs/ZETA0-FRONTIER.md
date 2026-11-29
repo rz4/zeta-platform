@@ -1617,3 +1617,39 @@ texels square; four as a 64. A slot past the last is page 0.
 - The picture is whole across the seams at every level, because a level
   is cut inside its slot.
 - Not fitted at this writing.
+
+## 29. The aims, a band (2026-11-29)
+
+Section 24 said what it was not: the design's slots re-aimed a band, 180
+pages a frame. Section 25 made a page 1,400 clocks, and this is the rest.
+
+`spec.TEXB_PTR` names a list in DMEM of up to 160 aims, read in order
+between the bands of the picture: its first belong to band 1, a bit moves
+on a band, another says a band is passed by. A band is painted from the
+pages in the slots while it is painted. Band 0 is still `TEXF_BASE`'s.
+Twenty slots, nine bands.
+
+- **The law renders a row of pages a band** when a cart lists any
+  (`cabinet._tex_bands`, and one index more in `gpu._fill`). The slots end
+  the frame as the last band left them, which is what the state image
+  already keeps.
+- In silicon the band's aims go through section 24's states with a mode
+  bit up, entered where the band counter moves on and left at the first
+  aim that belongs to the band after. Six states to find the list, a
+  cursor, and no memory.
+- **A trapped frame now loads its pages** (`zeta_top.v` sent it straight to
+  the paint). The law's cabinet always did; with aims a band the frame
+  before no longer leaves the slots as a frame begins them.
+- `strata.zol`: a wall on one slot, a different page every 32 rows; a
+  box on another that changes page halfway down; a band passed by, two
+  aims in a band, an aim off the far end, an aim for a band that is not
+  there; and three frames in six that are a list whose first aim begins
+  the next band, a count of 200 (150 aims in one band), and a pointer
+  that does not fit. Crossed 60 frames. Seven Verilog mutants, all
+  caught -- three only after the cart grew those three frames.
+- **The witness was over a frame and is not now**: a glass-wide wall
+  textured per pixel was 1,316,833 clocks. One level a row and a little
+  over half the glass: 605,916, and 832,497 on the frame of 150 aims.
+  A frame is 864,000.
+- A face that crosses a band is cut by it. That is the cart's to arrange.
+- Not fitted at this writing.

@@ -110,6 +110,9 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.band_bands = 0             # spec.TEXB_PTR: bands aimed in one
+        self.band_most = 0              # frame, aims loaded in one, and
+        self.band_px = 0                # pixels that move with the list unread
         self.join_objs = 0              # spec.OBJ_JOIN: objects that set it,
         self.join_px = 0                # and pixels that move with it unread
         self.wrap_objs = 0              # spec.OBJ_WRAP: objects that set it,
@@ -449,6 +452,9 @@ class Observed:
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
+            bands_ = spec.tex_band_aims(d)
+            self.band_bands = max(self.band_bands, sum(bool(b_) for b_ in bands_))
+            self.band_most = max(self.band_most, sum(len(b_) for b_ in bands_))
             self.join_objs = max(self.join_objs, sum(
                 bool(d[ol_w + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_JOIN)
                 for k in range(n_w)))
@@ -557,6 +563,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.band_most:
+            spec.TEXB_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.band_px = max(self.band_px,
+                                       int((m2.framebuffer() != self.shots[k])
+                                           .any(axis=2).sum()))
+            finally:
+                spec.TEXB_ON = True
+
         if self.join_objs:
             spec.JOIN_ON = False
             try:
@@ -773,6 +792,16 @@ CLAIMS: list[Claim] = [
     # frame, read as one picture 128 texels square; four of them as a 64;
     # and a panel whose slots run past the last. Unread, each object
     # wears one page.
+    # A SLOT MOVED AS THE PICTURE GOES DOWN THE GLASS. Two slots, six
+    # bands aimed in a frame, and one frame that reads a hundred and
+    # fifty aims; a machine that does not read the list paints the whole
+    # glass from band 0's pages.
+    Claim("strata", "spec.TEXB_PTR: slots aimed again between the bands",
+          lambda o: o.band_bands >= 6 and o.band_most >= 150
+          and o.band_px > 15000,
+          "fewer than six bands aimed in a frame, or never a long list, or "
+          "a machine that does not read it draws nearly the same picture",
+          frames=30),
     Claim("mural", "spec.OBJ_JOIN: neighbouring pages read as one texture",
           lambda o: o.join_objs >= 3 and o.join_px > 20000
           and o.aim_most >= 16,

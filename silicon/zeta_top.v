@@ -171,7 +171,9 @@ module zeta_top #(
              // TEX_SRC's and before the paint
              I_TFN = 7'd69, I_TFN2 = 7'd70, I_TFN3 = 7'd71,
              I_TFE = 7'd72, I_TFE2 = 7'd73, I_TFE3 = 7'd74,
-             I_TFR = 7'd75, I_TFH = 7'd76;
+             I_TFR = 7'd75, I_TFH = 7'd76,
+             I_TBP = 7'd77, I_TBP2 = 7'd78, I_TBP3 = 7'd79,
+             I_TBN = 7'd80, I_TBN2 = 7'd81, I_TBN3 = 7'd82;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -242,6 +244,14 @@ module zeta_top #(
   reg  [23:0] tf_a;
   reg  [14:0] tf_hi;
   wire        tf_on = (st == I_TFR || st == I_TFH);
+  // the aims a band (spec.TEXB_PTR): where the list is, how long, how far
+  // through it the bands above have come, and whether this is a band's
+  // first look at it
+  reg  [13:0] tb_base;
+  reg  [7:0]  tb_n, tb_k;
+  reg         tb_mode, tb_first;
+  wire        tf_last = tb_mode ? (tb_k + 8'd1 == tb_n)
+                                : (tf_k + 5'd1 == tf_n);
   wire [24:0] tf_end = {1'b0, dl_data[23:0]} + 25'd680;
   wire        perc_on = (d_fwin != 32'd0);
   wire [48:0] per_q;
@@ -695,7 +705,10 @@ module zeta_top #(
                           (st == I_TXC || st == I_TXC2) ? TEX_SRC[13:0] :
                           (st == I_TFN || st == I_TFN2) ? TEXF_BASE[13:0] :
                           (st == I_TFE || st == I_TFE2)
-                              ? TEXF_BASE[13:0] + 14'd1 + {9'd0, tf_k} :
+                              ? (tb_mode ? tb_base + 14'd1 + {6'd0, tb_k}
+                                         : TEXF_BASE[13:0] + 14'd1 + {9'd0, tf_k}) :
+                          (st == I_TBP || st == I_TBP2) ? TEXB_PTR[13:0] :
+                          (st == I_TBN || st == I_TBN2) ? tb_base :
                           (st == I_TXW || st == I_TXD) ? t_src + {4'd0, t_i} :
                           (st == I_CSV || st == I_CSV2)
                               ? c_dst_r + {1'b0, c_j} :
@@ -974,6 +987,7 @@ module zeta_top #(
       st <= I_IDLE; frame_no <= 0; busy <= 1'b0;
       dma_mesh <= 2'd0;
       dma_hi <= 1'b0; d_fin <= 1'b0; tpass <= 6'd0; au_rst <= 1'b0;
+      tb_mode <= 1'b0; tb_first <= 1'b0; tb_n <= 8'd0; tb_k <= 8'd0;
       m_clr <= 0; m_walk <= 0; m_idle <= 0;
       m_stall <= 0; m_seq <= 0; m_blkd <= 0; m_skp <= 0;
     end else begin
@@ -1084,7 +1098,10 @@ module zeta_top #(
       case (st)
       I_IDLE: if (start && fb_ready) begin   // wait out the chip config
         busy <= 1'b1; pad_l <= pad;
-        st <= trapped ? I_GK : I_WF;      // vm.py: trapped frame() is a no-op
+        // (a trapped frame runs no program, and still loads its pages: the
+        // law's cabinet does, and with aims a band a frame's pages are not
+        // what the frame before left)
+        st <= trapped ? I_TXP : I_WF;     // vm.py: trapped frame() is a no-op
       end
       I_WF: begin st <= I_WP;             // dmem[REG_FRAME] <= frame_no
         k_lat <= frame_no[9:6];           // the cart sees this same
@@ -1406,23 +1423,35 @@ module zeta_top #(
         st <= (t_i == 10'd679) ? I_TFN : I_TXW;
       end
       // ---- the aims (spec.TEXF_BASE): pages out of the far memory -------
+      // ...and the aims a band (spec.TEXB_PTR), through the same states with
+      // tb_mode up: their list is entered again at every band's start and
+      // left at the first aim that belongs to the band after.
       I_TFN: st <= I_TFN2;              // present the count
       I_TFN2: st <= I_TFN3;
       I_TFN3: begin
         tf_n <= (dl_data > TEXF_MAX) ? TEXF_MAX[4:0] : dl_data[4:0];
         tf_k <= 5'd0;
-        st <= (dl_data == 32'd0) ? I_GK : I_TFE;
+        st <= (dl_data == 32'd0) ? I_TBP : I_TFE;
       end
-      I_TFE: st <= I_TFE2;              // present aim tf_k
+      I_TFE: st <= I_TFE2;              // present the aim
       I_TFE2: st <= I_TFE3;
       I_TFE3:
-        if (tf_end > 25'h1000000) begin         // off the far end: passed over
-          tf_k <= tf_k + 5'd1;
-          st <= (tf_k + 5'd1 == tf_n) ? I_GK : I_TFE;
-        end else begin
-          t_slot <= (dl_data[28:24] < TEX_PAGES[4:0]) ? dl_data[28:24] : 5'd0;
-          tf_a <= dl_data[23:0]; t_i <= 10'd0;
-          f_req <= 1'b1; st <= I_TFR;
+        // (a band's list) TEXB_NEXT: this aim is the next band's. It stays
+        // where it is -- unless it is the first looked at for a band past
+        // the first, which is exactly the one that was left.
+        if (tb_mode && dl_data[31] && !(tb_first && tpass != 6'd1))
+          st <= I_GK;
+        else begin
+          tb_first <= 1'b0;
+          if ((tb_mode && dl_data[30]) || tf_end > 25'h1000000) begin
+            // TEXB_NONE, or off the far end: passed over
+            if (tb_mode) tb_k <= tb_k + 8'd1; else tf_k <= tf_k + 5'd1;
+            st <= !tf_last ? I_TFE : tb_mode ? I_GK : I_TBP;
+          end else begin
+            t_slot <= (dl_data[28:24] < TEX_PAGES[4:0]) ? dl_data[28:24] : 5'd0;
+            tf_a <= dl_data[23:0]; t_i <= 10'd0;
+            f_req <= 1'b1; st <= I_TFR;
+          end
         end
       I_TFR: if (f_ack) begin           // the word: its low texel now...
         tex_we <= 1'b1; tex_a <= tslot_base + {4'd0, t_i, 1'b0};
@@ -1436,9 +1465,22 @@ module zeta_top #(
         if (t_i != 10'd679) st <= I_TFR;  // one run: the next word's ack
                                           // is no sooner than this clock
         else begin
-          tf_k <= tf_k + 5'd1;
-          st <= (tf_k + 5'd1 == tf_n) ? I_GK : I_TFE;
+          if (tb_mode) tb_k <= tb_k + 8'd1; else tf_k <= tf_k + 5'd1;
+          st <= !tf_last ? I_TFE : tb_mode ? I_GK : I_TBP;
         end
+      end
+      // ---- where the band list is, and how long (spec.TEXB_PTR) ---------
+      I_TBP: st <= I_TBP2;              // present the pointer
+      I_TBP2: st <= I_TBP3;
+      I_TBP3: begin
+        tb_base <= dl_data[13:0]; tb_k <= 8'd0; tb_n <= 8'd0;
+        st <= (dl_data != 32'd0 && dl_data <= TEXB_LIM) ? I_TBN : I_GK;
+      end
+      I_TBN: st <= I_TBN2;              // present its count
+      I_TBN2: st <= I_TBN3;
+      I_TBN3: begin
+        tb_n <= (dl_data > TEXB_MAX) ? TEXB_MAX[7:0] : dl_data[7:0];
+        st <= I_GK;
       end
       I_GK: begin
         seq_ran <= 1'b0; gpu_flushed <= 1'b0;
@@ -1489,8 +1531,11 @@ module zeta_top #(
           gpu_flushed <= 1'b0;
           if (tpass != TROWS[5:0] - 6'd1) begin
             tpass <= tpass + 6'd1;        // the next band: I_GK re-pulses
-            st <= I_GK;                   // start, and zseq walks the same
+            // ...after the band's aims, if any are left (spec.TEXB_PTR)
+            tb_mode <= 1'b1; tb_first <= 1'b1;
+            st <= (tb_k != tb_n) ? I_TFE : I_GK;   // start, and zseq walks the same
           end else begin                  // object list again from the top
+            tb_mode <= 1'b0;
             tpass <= 6'd0;                // ready for the next FRAME -- the
             aui <= 0;                     // one place this is cleared, so
             au_addr <= AU_BASE[13:0];     // the three paths INTO I_GK do
