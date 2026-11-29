@@ -44,7 +44,12 @@ module zvm #(
   // the worst frame missed 1,144 times -- 29,744 clocks, 3.4% of a frame.
   // A cache changes WHEN an instruction arrives, never what it does: the
   // cross holds the result bit-equal to vm.py, which has no cache at all.
-  localparam CI = 10;                       // index bits: 1,024 words
+  //
+  // 4,096 NOW (2026-11-29): 1,024 lines, a 3-bit tag each. The yard and
+  // the park walk far more program a frame than the 1,024 words this was
+  // sized for on the lab (experiments/streams: 3.58 clocks an instruction
+  // where one is the machine's own), and the sound gave back the blocks.
+  localparam CI = 12;                       // index bits: 4,096 words
   (* ramstyle = "M10K" *) reg [31:0] cdata [0:(1 << CI)-1];
   reg [PAW-CI-1:0] ctag [0:(1 << (CI-2))-1];
   reg [(1 << (CI-2))-1:0] cval;             // valid bits: flops, cleared at once
