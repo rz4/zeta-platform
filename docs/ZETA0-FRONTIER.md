@@ -1865,3 +1865,54 @@ memories 2,048 deep. Section 35 gave back twelve blocks.
   cart mesh still cannot carry a colour a corner, and the program still
   waits for the picture. Those are the rewrite.
 - Not fitted at this writing.
+
+## 37. One build, three seeds (2026-11-29)
+
+Sections 32 to 36 each ended "not fitted". This is their fit.
+
+**What is in it**: everything to section 36 -- the far memory read as a
+run, the early reject, repeat, joined pages, the aims a frame and a band,
+plates placed and lit, the crown at anchors, 4,096 cart faces -- with the
+instruction cache at 1,024 words.
+
+| seed | ALMs of 18,480 | M10K of 308 | DSP of 66 | worst setup | run |
+|---:|---:|---:|---:|---:|---|
+| 19 | 17,916 | 302 | 65 | +0.207 | 46294199725 |
+| 3 | 17,907 | 302 | 65 | +0.572 | 46294202694 |
+| 11 | 17,912 | 302 | 65 | +0.449 | 46294205785 |
+
+The suite on the head before the last change of mapping: 54 subsystems,
+108 gate runs, every cart witnessed against its own claim.
+
+**How it was reached, and what each step taught.**
+
+- **The dearest thing on the device was not looked for until the device
+  was full.** The instruction cache at 4,096 words: 742 ALMs, 12 blocks,
+  3%. It was found by reading two fits side by side that had been
+  recorded in different sections.
+- **A memory's depth is a price.** The face store at 4,096 deep took 21
+  blocks, because an M10K that deep is two bits wide. Cut at 2,048 it
+  takes 16. `max_depth` again (section 21 said so of another memory).
+- **Small multiplies, three ways, on one path** (`tmem -> s2_col`, the
+  texel through the tint and the fog):
+
+| the tint's and the fog's | ALMs | seed 19 | seed 3 | seed 11 |
+|---|---:|---:|---:|---:|
+| both in DSPs, 307 blocks | 17,771 | +0.514 | **-0.036** | -- |
+| both in logic, 307 blocks | 18,043 to 18,203 | +0.101 | **did not fit** | +0.205 |
+| both in DSPs, 302 blocks | 17,620 | +0.830 | **-0.041** | **-0.021** |
+| the tint in logic, the fog in a DSP | 17,754 | **-3.495** | **-3.139** | **-2.962** |
+| both in logic, 302 blocks | 17,912 | +0.207 | +0.572 | +0.449 |
+
+  One of each is the worst by three nanoseconds: it was tried as the
+  compromise and is the opposite of one. Both in logic costs 290 ALMs
+  over both in DSPs and is the only row with no failure in it -- once
+  the blocks were not at 307.
+- **Estimates this round**: anchors, 200 ALMs guessed and 470 fitted;
+  the six multiplies back in logic, 120 guessed and 290 to 430 fitted.
+  `methods/README.md` says fit before pricing. It was right both times.
+
+**What is not in this build's evidence.** No Pocket. The suite ran on the
+commit before the tint and the fog went back to logic; the mapping
+changes no logic's meaning, and six carts crossed after it, but the whole
+suite has not run on this exact commit.
