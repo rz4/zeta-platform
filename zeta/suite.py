@@ -456,7 +456,9 @@ class Observed:
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
             self.plate_n = max(self.plate_n, len(spec.plates(d)))
-            self.plate_px = max(self.plate_px, _gpu.LAST["plate_px"])
+            # (from the machine's own render: the renders above are the
+            # suite's, without the far memory, and leave the tally at 0)
+            self.plate_px = max(self.plate_px, m.plate_px)
             bands_ = spec.tex_band_aims(d)
             self.band_bands = max(self.band_bands, sum(bool(b_) for b_ in bands_))
             self.band_most = max(self.band_most, sum(len(b_) for b_ in bands_))

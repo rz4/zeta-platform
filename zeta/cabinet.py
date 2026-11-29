@@ -133,6 +133,7 @@ class VirtualMachine:
         self._fb = gpu.render(self.vm.dmem, self._cram,
                               self._tex if self._tex_bands is None
                               else self._tex_bands, far=self._far_words)
+        self.plate_px = gpu.LAST["plate_px"]   # (the suite's: pixels plates wrote)
         self._panel = gpu.grade(
             gpu.compose(self._fb, self.vm.dmem), self.vm.dmem)
 
