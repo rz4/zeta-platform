@@ -87,7 +87,13 @@ def test_the_free_bits_are_written_down():
     # bit 14 went to OBJ_CART (frontier 20, exp/cart-mesh): a mesh drawn
     # from the cart's own segment through a five-word descriptor rather
     # than from DMEM. TWO left.
-    assert free == list(range(15, 17)), (
+    # bit 16 went to OBJ_WRAP (frontier 27): u, v repeat.
+    # bit 15 went to OBJ_JOIN (frontier 28): neighbouring pages read as
+    # one texture. Zeta-1 had pencilled it for anchors; anchors became a
+    # cell (TEX_ANCHOR, frontier 32) because of it. NONE LEFT. The next
+    # per-object choice is a cell, a second flags word, or it is not
+    # per object.
+    assert free == [], (
         f"the free object-flag bits moved to {free}. If a feature "
         f"claimed one, say so here; if one was released, say that.")
     assert len(free) == 2
