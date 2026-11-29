@@ -1357,3 +1357,67 @@ before B6 and 369,243 after; crowd 507,410 and 479,203.
 - Why the default seed fails with B6 alone and passes with five blocks
   moved is placement, and is not understood beyond that.
 - Real play. Every frame count here is a script.
+
+## 22. After the long list: the cache, a camera, the sound, and two old bugs (2026-11-29)
+
+Continuing section 21 on `retina/law`. Every fit is a CI run; nothing has
+been on the Pocket.
+
+**Built, witnessed where the law changed, crossed.**
+
+- **The vertex cache, 2,048 to 3,832.** The fitter places the cache 4,096
+  deep whatever is declared; 2,312 words were used. No cart in the tree
+  lists more than 2,048 vertices, so none moves. On thirty far floors
+  (3,630 vertices, geometry-bound) the frame goes from 545,569 clocks to
+  477,804: 63.1% to 55.3%.
+- **The orthographic camera** (`spec.CAM_ORTHO`). One depth divides every
+  vertex; a pixel stores its own. The clipper is not asked. Two loads of
+  the divisor and a gate on `f_clip`. `ortho.zol`, 90 frames.
+- **Sixteen wave tables in one memory**, read in turn: a round of
+  seventeen clocks after anything that moves a voice's address or table.
+  Sample-exact on eight audio carts.
+
+**Two bugs that were on `exp/yard`** (each its own commit, each with a
+cart that fails on `1401a7a` untouched):
+
+- **The face bin wrapped at exactly 4,096 faces.** `fb_fits` read `<=`
+  against a twelve-bit cursor. `binfull.zol`: 9,227 pixels.
+- **A frame's first events were skipped**, as many as the frame before had
+  on sample 0: the pointer was zeroed at `frame_go`, stepped by the OLD
+  list's sample-0 events, and not zeroed when the new list was armed.
+  `glide.zol`: 794 samples of 800. No earlier cart set a page voice's
+  step by event. **Whether TND's song has been losing events to this is
+  not looked at.**
+
+**Fitted** (ALMs of 18,480, M10K of 308, worst setup and hold in ns):
+
+| build | run | seed | ALMs | M10K | setup | hold | |
+|---|---|---:|---:|---:|---:|---:|---|
+| + the cache and the bin | 46199095827 | 3 | 16,059 | 303 | +0.021 | +0.045 | pass |
+| + the orthographic camera | 46200966587 | 3 | 16,075 | 303 | +0.524 | **-0.017** | fail |
+| + events and the sound | 46204609283 | 3 | 15,839 | 291 | +0.686 | **-0.011** | fail |
+| the same | 46204611075 | 19 | 15,850 | **291** | +0.299 | +0.099 | **pass** |
+| the same | 46204612753 | 11 | 15,853 | 291 | +0.537 | +0.044 | pass |
+
+- **Twelve blocks back from the sound**, as counted: zsnd holds 4 where it
+  held 16, and 300 fewer ALMs. Seventeen blocks are free.
+- **The seed is 19 now.** Seed 3 has missed hold by a hundredth of a
+  nanosecond on the last two builds and passed setup comfortably; 19 and
+  11 pass both. Section 19 found the same two seeds good and bad the
+  other way round on another path. The margins on this device are the
+  placement's, and a build is not known to fit until its own run says so.
+
+**Mutants that survive, and why.** Two of the sound's four: the amplitude
+walk not waiting for the round, and `busy` not held through it. In the
+cross the amplitude walk already holds the harness for as long as a round
+takes, so neither can be told apart there.
+
+**Not known.**
+
+- The Pocket, for all of it. On glass a tick does not wait for `busy`: one
+  that lands within seventeen clocks of a register load now mixes some
+  voices' old samples where it mixed all new.
+- `cartmesh.zol` runs at 202% of a frame on `exp/yard` and here, and the
+  budget gate is not in CI.
+- The stress carts that found the bin's bug are not in the tree: a crowd
+  of 250 unit cubes is 389% of a frame, bound by fill.
