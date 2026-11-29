@@ -250,10 +250,10 @@ FAR_PAGES = FAR_WORDS // FAR_PAGE
 #
 # IT IS READ EVERY FRAME, as TEX_SRC is: the list is where the slots are
 # aimed, and a cart that wants them left alone writes n = 0. The cart
-# pays for each aim it lists: about 5,600 clocks a page on the silicon's
-# meter (aimed.zol: eight a word -- four in the part, four handing the
-# word over), so TEXF_MAX of them, one for every slot the machine has, is
-# an eighth of a frame.
+# pays for each aim it lists: about 1,400 clocks a page on the silicon's
+# meter (aimed.zol: two a word, the reads going out back to back), so
+# TEXF_MAX of them, one for every slot the machine has, is a thirtieth
+# of a frame.
 TEXF_BASE = 16233
 TEXF_MAX = 20                    # aims a frame: TEX_PAGES
 TEXF_ON = True                   # the suite's switch: off, no aim loads

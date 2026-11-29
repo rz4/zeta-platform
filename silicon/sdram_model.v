@@ -12,7 +12,8 @@
 // and burst length 1); no ACTIVATE on an open bank or within tRP of its
 // precharge; no READ or WRITE on a closed bank or within tRCD of its
 // activate; no command but NOP within tRFC of a refresh; no PRECHARGE
-// within tWR of a write; the controller not driving the bus when read
+// within tWR of a write, nor the clock after a read (it would cut the
+// data off); the controller not driving the bus when read
 // data is on it; and refresh never more than MAX_OWED behind.
 //
 // The memory starts at zero, as the law's far memory does.
@@ -82,6 +83,7 @@ module sdram_model #(
     if (c != C_NOP && since_ref < T_RFC) bad("command inside tRFC");
     case (c)
       C_PRE: begin
+        if (v1) bad("precharge cuts a read short");
         if (a[10]) begin
           for (k = 0; k < 4; k = k + 1) begin
             if (since_wr[k] < T_WR) bad("precharge inside tWR");
@@ -94,6 +96,7 @@ module sdram_model #(
         end
       end
       C_REF: begin
+        if (v1 || vo) bad("refresh with read data on its way");
         if (open != 4'd0) bad("refresh with a row open");
         if (!palled) bad("refresh before precharge-all");
         since_ref = 0;

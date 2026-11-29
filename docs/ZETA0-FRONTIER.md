@@ -1520,3 +1520,22 @@ cannot see.
 **Not this.** The design asked for slots re-aimed A BAND -- 180 pages a
 frame. This is a frame's worth, 20. Loads between bands mean the paint
 waits on the far memory, and that is a change to the paint.
+
+## 25. The far memory read as a run (2026-11-29)
+
+Section 24 measured a far page at 5,600 clocks, eight a word, where the
+part needs two. `zfar.v` now takes a READ as a run: the two commands of
+each word go out back to back while the run stays in one row, and the
+halves come in two clocks behind. A write is still a word at a time.
+
+- **A page aimed: about 1,400 clocks, from 5,600.** `aimed.zol`'s
+  nineteen-page frame: 440,425 clocks to 360,994.
+- `far.zol` and `aimed.zol` cross as before. A controller that ignores
+  the end of a row fails both.
+- Two mutants survived and both were right to: a precharge one clock
+  sooner after a run (the part allows it; two are kept), and a run that
+  never looks at the refresh timer (a row ends within three refresh
+  periods and the debt is paid there -- so the look was taken out).
+- The model now refuses a precharge the clock after a read, and a
+  refresh with read data on its way.
+- Not fitted yet at this writing; the next fit carries it.

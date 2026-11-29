@@ -47,9 +47,13 @@ module zfar #(
 ) (
     input  wire        clk,
     input  wire        rst_n,
-    // one word: req is a pulse; ack is a pulse; rdata is valid with it
+    // req is a pulse. A WRITE is one word, and ack is its pulse. A READ is
+    // a RUN of rlen words from addr: an ack a word, in order, rdata valid
+    // with each -- two clocks apart while the run stays in one row, the
+    // commands going out back to back and the halves coming in behind.
     input  wire        req,
     input  wire        wr,
+    input  wire [12:0] rlen,
     input  wire [23:0] addr,
     input  wire [31:0] wdata,
     output reg         ack,
@@ -75,7 +79,7 @@ module zfar #(
   localparam [4:0] S_BOOT = 0, S_PALL = 1, S_REF0 = 2, S_MRS = 3,
                    S_EMRS = 4, S_CLR = 5, S_CLRW = 6, S_CLRP = 7,
                    S_IDLE = 8, S_PRE = 9, S_ACT = 10, S_RD0 = 11,
-                   S_RD1 = 12, S_RDW = 13, S_WR0 = 14, S_WR1 = 15,
+                   S_RD1 = 12, S_WR0 = 14, S_WR1 = 15,
                    S_WRW = 16, S_RFP = 17, S_RF = 18, S_WAIT = 19;
   reg [4:0]  st, st_after;
   reg [15:0] cnt;                      // waits
@@ -89,7 +93,9 @@ module zfar #(
   reg [3:0]  owed;
   reg [14:0] c_row;                    // the power-on clear's cursor
   reg [9:0]  c_col;
-  reg [1:0]  rdph;
+  reg [12:0] p_left;                   // words of a read run still to ask
+  reg        t0v, t0h, q1v, q1h;       // a READ's half, on its way back: the
+                                       // command at clock t, the data at t+2
 
   wire [14:0] want_row = p_addr[23:9];
   wire [9:0]  want_col = {p_addr[8:0], 1'b0};
@@ -107,6 +113,11 @@ module zfar #(
     ack <= 1'b0;
     cmd(C_NOP);
     sd_dq_oe <= 1'b0;
+    t0v <= 1'b0; q1v <= t0v; q1h <= t0h;
+    if (q1v) begin
+      if (!q1h) rdata[15:0] <= sd_dq_i;              // the low half lands
+      else begin rdata[31:16] <= sd_dq_i; ack <= 1'b1; end   // ...the high
+    end
     // a refresh falls due on a timer and is paid when the bus is free
     if (ref_t == REF_EVERY[8:0] - 9'd1) begin
       ref_t <= 9'd0;
@@ -115,10 +126,12 @@ module zfar #(
 
     if (req) begin                     // one request at a time, by contract
       pend <= 1'b1; p_wr <= wr; p_addr <= addr; p_wdata <= wdata;
+      p_left <= wr ? 13'd1 : rlen;
     end
 
     if (!rst_n) begin
       st <= S_BOOT; cnt <= INIT_WAIT[15:0]; pend <= 1'b0; open <= 1'b0;
+      t0v <= 1'b0; q1v <= 1'b0; ack <= 1'b0;
       ref_t <= 9'd0; owed <= 4'd0; nref <= 4'd8;
       c_row <= 15'd0; c_col <= 10'd0;
       sd_a <= 13'd0; sd_ba <= 2'd0; sd_dq_o <= 16'd0;
@@ -171,17 +184,21 @@ module zfar #(
         open <= 1'b1; open_row <= want_row;
         hold(16'd2, p_wr ? S_WR0 : S_RD0);
       end
-      // a read: two commands, then the two halves two clocks behind each
-      S_RD0: begin cmd(C_RD); sd_a <= {3'b000, want_col}; st <= S_RD1; end
-      S_RD1: begin cmd(C_RD); sd_a <= {3'b000, want_col | 10'd1};
-                   rdph <= 2'd0; st <= S_RDW; end
-      S_RDW: begin
-        rdph <= rdph + 2'd1;
-        if (rdph == 2'd0) rdata[15:0] <= sd_dq_i;      // the low half lands
-        if (rdph == 2'd1) begin                        // ...and the high
-          rdata[31:16] <= sd_dq_i;
-          ack <= 1'b1; pend <= 1'b0; st <= S_IDLE;
-        end
+      // a read: two commands a word, word after word while the run stays
+      // in this row. A row ends every 512 words at most -- 1,024 clocks,
+      // under three refresh periods -- and the refreshes owed are paid
+      // there, so a run never looks at the timer. Before anything else
+      // may use the bus the last half is let land (two clocks; the part
+      // would allow a precharge one clock sooner).
+      S_RD0: begin cmd(C_RD); sd_a <= {3'b000, want_col};
+                   t0v <= 1'b1; t0h <= 1'b0; st <= S_RD1; end
+      S_RD1: begin
+        cmd(C_RD); sd_a <= {3'b000, want_col | 10'd1};
+        t0v <= 1'b1; t0h <= 1'b1;
+        p_addr <= p_addr + 24'd1; p_left <= p_left - 13'd1;
+        if (p_left == 13'd1) begin pend <= 1'b0; hold(16'd2, S_IDLE); end
+        else if (p_addr[8:0] == 9'h1FF) hold(16'd2, S_IDLE);
+        else st <= S_RD0;
       end
       // a write: two commands with their halves, then the write recovery
       S_WR0: begin cmd(C_WR); sd_a <= {3'b000, want_col};

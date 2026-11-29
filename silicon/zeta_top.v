@@ -860,6 +860,7 @@ module zeta_top #(
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
     .clk(clk), .rst_n(rst_n),
     .req(f_req), .wr(f_store && !tf_on),
+    .rlen(tf_on ? 13'd680 : d_fl[12:0]),
     .addr(tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
     .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
     .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
@@ -1252,8 +1253,8 @@ module zeta_top #(
       I_FRUN: if (f_ack) begin            // (a fetch's word is written to
         f_i <= f_i + 13'd1;               //  DMEM by ext_we, this clock)
         if (f_i + 13'd1 == d_fl[12:0]) st <= I_OVL;
-        else if (f_store) st <= I_FRD;
-        else begin f_req <= 1'b1; st <= I_FRUN; end
+        else if (f_store) st <= I_FRD;    // (a fetch is one run: the words
+                                          //  keep coming, an ack each)
       end
       I_D2: begin
         d_src <= m2_src; d_dst <= m2_dst; d_len <= m2_len; d_go <= m2_go;
@@ -1432,7 +1433,8 @@ module zeta_top #(
         tex_we <= 1'b1; tex_a <= tslot_base + {4'd0, t_i, 1'b1};
         tex_d <= tf_hi;
         t_i <= t_i + 10'd1;
-        if (t_i != 10'd679) begin f_req <= 1'b1; st <= I_TFR; end
+        if (t_i != 10'd679) st <= I_TFR;  // one run: the next word's ack
+                                          // is no sooner than this clock
         else begin
           tf_k <= tf_k + 5'd1;
           st <= (tf_k + 5'd1 == tf_n) ? I_GK : I_TFE;
