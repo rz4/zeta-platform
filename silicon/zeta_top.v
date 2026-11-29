@@ -173,7 +173,11 @@ module zeta_top #(
              I_TFE = 7'd72, I_TFE2 = 7'd73, I_TFE3 = 7'd74,
              I_TFR = 7'd75, I_TFH = 7'd76,
              I_TBP = 7'd77, I_TBP2 = 7'd78, I_TBP3 = 7'd79,
-             I_TBN = 7'd80, I_TBN2 = 7'd81, I_TBN3 = 7'd82;
+             I_TBN = 7'd80, I_TBN2 = 7'd81, I_TBN3 = 7'd82,
+             // the plates (spec.PLATE_BASE): read and made ready, once a frame
+             I_PLN = 7'd83, I_PLN2 = 7'd84, I_PLN3 = 7'd85,
+             I_PLW = 7'd86, I_PLW2 = 7'd87, I_PLW3 = 7'd88,
+             I_PLS = 7'd89, I_PLK = 7'd90;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -252,6 +256,124 @@ module zeta_top #(
   reg         tb_mode, tb_first;
   wire        tf_last = tb_mode ? (tb_k + 8'd1 == tb_n)
                                 : (tf_k + 5'd1 == tf_n);
+  // ---- PLATES, PLACED (spec.PLATE_BASE) ----------------------------------
+  // Read once a frame into four entries of a small memory, each already
+  // judged and brought to its first row on the glass:
+  //   {valid, far address of the next row's first word, the next glass row,
+  //    the row after its last, x (signed), w, stride}
+  // A band's pump (below) takes each plate as far down as the band goes and
+  // writes back where it stopped.
+  reg  [2:0]  pl_n;
+  reg  [1:0]  pl_i, pl_c;
+  reg  [23:0] q_a;
+  reg  [10:0] q_x, q_y, q_k;
+  reg  [9:0]  q_w, q_h;
+  reg  [11:0] q_s;
+  reg         q_ok;
+  function pl_s16(input [15:0] v);     // a signed 16 bits within +-1023
+    pl_s16 = (v[15:10] == 6'd0) || (v[15:10] == 6'h3F && v[9:0] != 10'd0);
+  endfunction
+  wire signed [11:0] q_bot = $signed({q_y[10], q_y}) + $signed({2'b00, q_h});
+  wire signed [11:0] q_rgt = $signed({q_x[10], q_x}) + $signed({2'b00, q_w});
+  wire        q_vis = q_ok && (q_y[10] || q_y[9:0] < ZH) && (q_bot > 12'sd0)
+                           && (q_x[10] || q_x[9:0] < ZW) && (q_rgt > 12'sd0);
+  wire [8:0]  q_row0 = q_y[10] ? 9'd0 : q_y[8:0];
+  wire [8:0]  q_end  = (q_bot > $signed(ZH[11:0])) ? ZH[8:0] : q_bot[8:0];
+  localparam PLW = 1 + 24 + 9 + 9 + 11 + 10 + 12;
+  (* ramstyle = "MLAB, no_rw_check" *) reg [PLW-1:0] plm [0:3];
+  wire        pm_we = (st == I_PLK) && !(q_vis && q_k != 11'd0);
+  wire [PLW-1:0] pm_wd = {q_vis, q_a, q_row0, q_end, q_x, q_w, q_s};
+  reg         pf_we;
+  reg  [2:0]  pf_i;                  // 0..PLATE_MAX: it must reach the count
+  reg  [PLW-1:0] pf_wd;
+  always @(posedge clk)
+    if (pm_we || pf_we) plm[pm_we ? pl_i : pf_i[1:0]] <= pm_we ? pm_wd : pf_wd;
+  // ---- the band's pump: rows of plate words, far memory -> zgpu ----------
+  // zgpu waits in its pump state after each band's clear. For each plate,
+  // each of its rows inside the band: the cursor is set, then the row's
+  // words are asked of the far memory eight at a time and handed over
+  // through a sixteen-word FIFO, as fast as the commit takes them.
+  wire        pump_wait, pump_take;
+  reg         pump_row, pump_end;
+  reg  [8:0]  pump_x, pump_y;
+  localparam [2:0] P_IDLE = 3'd0, P_LOAD = 3'd1, P_ROW = 3'd2, P_RUN = 3'd3,
+                   P_NEXT = 3'd4, P_DONE = 3'd5;
+  reg  [2:0]  pf_st;
+  reg         c_v;
+  reg  [23:0] c_a;
+  reg  [8:0]  c_row, c_end;
+  reg  [10:0] c_x;
+  reg  [9:0]  c_w;
+  reg  [11:0] c_s;
+  reg  [23:0] r_addr;
+  reg  [8:0]  r_left;
+  reg         pf_req, pf_busy;
+  reg  [3:0]  pf_len, pf_due;
+  (* ramstyle = "MLAB, no_rw_check" *) reg [31:0] pff [0:15];
+  reg  [3:0]  pff_w, pff_r;
+  reg  [4:0]  pff_n;
+  wire        pf_act = (pf_st != P_IDLE);
+  wire [31:0] pump_word = pff[pff_r];
+  wire        pump_we = (pff_n != 5'd0) && !pump_row;
+  wire [9:0]  band_bot = {1'b0, tile_y0} + TH[9:0];
+  wire signed [11:0] c_rgt = $signed({c_x[10], c_x}) + $signed({2'b00, c_w});
+  wire [8:0]  c_xs  = c_x[10] ? 9'd0 : c_x[8:0];
+  wire [9:0]  c_xe  = (c_rgt > $signed(ZW[11:0])) ? ZW[9:0] : c_rgt[9:0];
+  wire [8:0]  c_len = c_xe[8:0] - c_xs;       // 1..ZW: a valid plate has some
+  wire [10:0] c_off = c_x[10] ? (11'd0 - c_x) : 11'd0;
+  wire [3:0]  r_take = (r_left > 9'd8) ? 4'd8 : r_left[3:0];
+  wire [PLW-1:0] plq = plm[pf_i[1:0]];
+  always @(posedge clk) if (f_ack && pf_act) pff[pff_w] <= f_rd;
+  always @(posedge clk) begin
+    pump_row <= 1'b0; pump_end <= 1'b0; pf_req <= 1'b0; pf_we <= 1'b0;
+    if (!core_rst_n) begin
+      pf_st <= P_IDLE; pff_w <= 4'd0; pff_r <= 4'd0; pff_n <= 5'd0;
+      pf_busy <= 1'b0; pf_i <= 3'd0;
+    end else begin
+      // the FIFO's two ends
+      if (f_ack && pf_act) begin
+        pff_w <= pff_w + 4'd1;
+        pf_due <= pf_due - 4'd1;
+        if (pf_due == 4'd1) pf_busy <= 1'b0;
+      end
+      if (pump_take) pff_r <= pff_r + 4'd1;
+      pff_n <= pff_n + {4'd0, (f_ack && pf_act)} - {4'd0, pump_take};
+      case (pf_st)
+        P_IDLE: if (pump_wait) begin pf_i <= 3'd0; pf_st <= P_LOAD; end
+        P_LOAD:
+          if (pf_i == pl_n) begin pump_end <= 1'b1; pf_st <= P_DONE; end
+          else begin
+            {c_v, c_a, c_row, c_end, c_x, c_w, c_s} <= plq;
+            pf_st <= P_ROW;
+          end
+        P_ROW:
+          if (!c_v || c_row >= c_end || {1'b0, c_row} >= band_bot) begin
+            pf_we <= 1'b1;              // as far as this band goes: put back
+            pf_wd <= {c_v, c_a, c_row, c_end, c_x, c_w, c_s};
+            pf_st <= P_NEXT;
+          end else begin
+            pump_row <= 1'b1; pump_x <= c_xs; pump_y <= c_row;
+            r_addr <= c_a + {13'd0, c_off}; r_left <= c_len;
+            pf_st <= P_RUN;
+          end
+        P_RUN:
+          if (r_left != 9'd0) begin
+            if (!pf_busy && !pf_req && pff_n <= 5'd8) begin
+              pf_req <= 1'b1; pf_busy <= 1'b1;
+              pf_len <= r_take; pf_due <= r_take;
+              r_left <= r_left - {5'd0, r_take};
+            end
+          end else if (!pf_busy && !pf_req && pff_n == 5'd0 && !pump_take) begin
+            c_row <= c_row + 9'd1; c_a <= c_a + {12'd0, c_s};
+            pf_st <= P_ROW;
+          end
+        P_NEXT: begin pf_i <= pf_i + 3'd1; pf_st <= P_LOAD; end
+        default: if (!pump_wait) pf_st <= P_IDLE;     // P_DONE
+      endcase
+      // the far address of a run moves on as the run is asked for
+      if (pf_req) r_addr <= r_addr + {20'd0, pf_len};
+    end
+  end
   wire [24:0] tf_end = {1'b0, dl_data[23:0]} + 25'd680;
   wire        perc_on = (d_fwin != 32'd0);
   wire [48:0] per_q;
@@ -708,6 +830,9 @@ module zeta_top #(
                               ? (tb_mode ? tb_base + 14'd1 + {6'd0, tb_k}
                                          : TEXF_BASE[13:0] + 14'd1 + {9'd0, tf_k}) :
                           (st == I_TBP || st == I_TBP2) ? TEXB_PTR[13:0] :
+                          (st == I_PLN || st == I_PLN2) ? PLATE_BASE[13:0] :
+                          (st == I_PLW || st == I_PLW2)
+                              ? PLATE_BASE[13:0] + 14'd1 + {10'd0, pl_i, pl_c} :
                           (st == I_TBN || st == I_TBN2) ? tb_base :
                           (st == I_TXW || st == I_TXD) ? t_src + {4'd0, t_i} :
                           (st == I_CSV || st == I_CSV2)
@@ -872,9 +997,9 @@ module zeta_top #(
 
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
     .clk(clk), .rst_n(rst_n),
-    .req(f_req), .wr(f_store && !tf_on),
-    .rlen(tf_on ? 13'd680 : d_fl[12:0]),
-    .addr(tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
+    .req(f_req | pf_req), .wr(f_store && !tf_on && !pf_act),
+    .rlen(pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
+    .addr(pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
     .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
     .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
     .sd_dq_oe(dram_dq_oe), .sd_dq_i(dram_dq_i),
@@ -888,6 +1013,9 @@ module zeta_top #(
     .m_st(gpu_m_st),
     .blit_mode(blit_on), .blit_we(blit_we_w),
     .blit_word(sk_q), .blit_take(blit_take),
+    .pump_on(pl_n != 3'd0), .pump_row(pump_row), .pump_x(pump_x), .pump_y(pump_y),
+    .pump_we(pump_we), .pump_word(pump_word), .pump_end(pump_end),
+    .pump_take(pump_take), .pump_wait(pump_wait),
     .tri_go(tq_go),                      // from the queue's head (B2)
     .tx0(qx0), .ty0(qy0), .tx1(qx1), .ty1(qy1), .tx2(qx2), .ty2(qy2),
     .tc0(qc0), .tcxr(qcxr), .tcyr(qcyr), .tcxg(qcxg), .tcyg(qcyg),
@@ -988,6 +1116,7 @@ module zeta_top #(
       dma_mesh <= 2'd0;
       dma_hi <= 1'b0; d_fin <= 1'b0; tpass <= 6'd0; au_rst <= 1'b0;
       tb_mode <= 1'b0; tb_first <= 1'b0; tb_n <= 8'd0; tb_k <= 8'd0;
+      pl_n <= 3'd0;
       m_clr <= 0; m_walk <= 0; m_idle <= 0;
       m_stall <= 0; m_seq <= 0; m_blkd <= 0; m_skp <= 0;
     end else begin
@@ -1474,14 +1603,59 @@ module zeta_top #(
       I_TBP2: st <= I_TBP3;
       I_TBP3: begin
         tb_base <= dl_data[13:0]; tb_k <= 8'd0; tb_n <= 8'd0;
-        st <= (dl_data != 32'd0 && dl_data <= TEXB_LIM) ? I_TBN : I_GK;
+        st <= (dl_data != 32'd0 && dl_data <= TEXB_LIM) ? I_TBN : I_PLN;
       end
       I_TBN: st <= I_TBN2;              // present its count
       I_TBN2: st <= I_TBN3;
       I_TBN3: begin
         tb_n <= (dl_data > TEXB_MAX) ? TEXB_MAX[7:0] : dl_data[7:0];
-        st <= I_GK;
+        st <= I_PLN;
       end
+      // ---- the plates (spec.PLATE_BASE): four words each, judged, and
+      // their first row on the glass found ---------------------------------
+      I_PLN: st <= I_PLN2;              // present the count
+      I_PLN2: st <= I_PLN3;
+      I_PLN3: begin
+        pl_n <= (dl_data > PLATE_MAX) ? PLATE_MAX[2:0] : dl_data[2:0];
+        pl_i <= 2'd0; pl_c <= 2'd0;
+        st <= (dl_data == 32'd0) ? I_GK : I_PLW;
+      end
+      I_PLW: st <= I_PLW2;              // present word pl_c of plate pl_i
+      I_PLW2: st <= I_PLW3;
+      I_PLW3: begin
+        pl_c <= pl_c + 2'd1;
+        st <= (pl_c == 2'd3) ? I_PLS : I_PLW;
+        case (pl_c)
+          2'd0: begin q_a <= dl_data[23:0]; q_ok <= (dl_data[31:24] == 8'd0); end
+          2'd1: begin                   // x, y: signed, within +-1023
+            q_x <= dl_data[10:0]; q_y <= dl_data[26:16];
+            q_ok <= q_ok && pl_s16(dl_data[15:0]) && pl_s16(dl_data[31:16]);
+          end
+          2'd2: begin                   // w, h: at most 1023
+            q_w <= dl_data[9:0]; q_h <= dl_data[25:16];
+            // (a size of nothing needs no refusing: it has no row or no
+            // column on the glass, and draws none)
+            q_ok <= q_ok && (dl_data[15:10] == 6'd0) && (dl_data[31:26] == 6'd0);
+          end
+          default: begin                // the stride: 0 is w; at most 4095
+            q_s <= (dl_data == 32'd0) ? {2'b00, q_w} : dl_data[11:0];
+            q_ok <= q_ok && (dl_data[31:12] == 20'd0);
+          end
+        endcase
+      end
+      I_PLS: begin                      // where it stands: rows above the
+        // glass are stepped over a row a clock (I_PLK), the address wrapping
+        q_k <= q_y[10] ? (11'd0 - q_y) : 11'd0;
+        st <= I_PLK;
+      end
+      I_PLK:
+        if (q_vis && q_k != 11'd0) begin
+          q_a <= q_a + {12'd0, q_s}; q_k <= q_k - 11'd1;
+        end else begin                  // (plm takes it: see pm_we)
+          pl_i <= pl_i + 2'd1;
+          st <= ({1'b0, pl_i} + 3'd1 == pl_n) ? I_GK : I_PLW;
+        end
+
       I_GK: begin
         seq_ran <= 1'b0; gpu_flushed <= 1'b0;
         watch_en <= !d_px[31] && !d_py[31] &&

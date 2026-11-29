@@ -61,7 +61,7 @@ def _resume(name, at, more, mutate=None, both=None):
     ("tear", 20), ("bunny", 12), ("voice", 20), ("pages", 30), ("overlay", 125),
     ("fade", 20), ("heard", 33), ("shade", 12), ("tex", 25), ("choir", 30),
     ("band", 40), ("save", 70), ("vessel", 45),
-    ("strata", 9), ("mural", 20)])
+    ("strata", 9), ("mural", 20), ("placed", 12)])
 def test_the_silicon_continues_from_the_laws_state(name, at):
     assert _resume(name, at, 12) is None
 

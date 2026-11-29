@@ -132,9 +132,28 @@ class VirtualMachine:
         # diverge from silicon, which always paints
         self._fb = gpu.render(self.vm.dmem, self._cram,
                               self._tex if self._tex_bands is None
-                              else self._tex_bands)
+                              else self._tex_bands, far=self._far_words)
         self._panel = gpu.grade(
             gpu.compose(self._fb, self.vm.dmem), self.vm.dmem)
+
+    def _far_words(self, addrs: np.ndarray) -> np.ndarray:
+        """Far words at an array of addresses (the plates' reader). The far
+        memory is a dictionary of the words stores have landed; a page of
+        it is made an array once and kept until the next store."""
+        v, n = self.vm, spec.FAR_PAGE
+        if getattr(self, "_far_seen", None) != v.far_stores:
+            self._far_seen, self._far_np = v.far_stores, {}
+        out = np.zeros(addrs.shape, np.int64)
+        pages = addrs // n
+        for p in np.unique(pages):
+            p = int(p)
+            arr = self._far_np.get(p)
+            if arr is None:
+                arr = self._far_np[p] = np.array(
+                    [v.far.get(p * n + i, 0) for i in range(n)], np.int64)
+            m = pages == p
+            out[m] = arr[addrs[m] - p * n]
+        return out
 
     def _aim(self, slot: int, at: int) -> None:
         """One page out of the far memory into a slot (TEX_WORDS words)."""
@@ -201,6 +220,7 @@ class VirtualMachine:
         v.sd_req, v.sd_wait, v.sd_snap = None, 0, []
         v.sd_copied, v.sd_staged, counted, v.sd_lat = (int(x) for x in s["diag"])
         v.sd_counted = bool(counted)
+        v.far_stores += 1                # (the far memory is another now)
         v.far = {p * spec.FAR_PAGE + i: int(w) & spec.WORD_MASK
                  for p, page in s.get("far", {}).items()
                  for i, w in enumerate(page)}

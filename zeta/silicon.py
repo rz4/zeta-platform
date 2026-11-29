@@ -82,6 +82,7 @@ def gen_params() -> str:
         f"localparam TEXF_BASE = {spec.TEXF_BASE}, TEXF_MAX = {spec.TEXF_MAX};",
         f"localparam TEXB_PTR = {spec.TEXB_PTR}, TEXB_MAX = {spec.TEXB_MAX}, "
         f"TEXB_LIM = {spec.DMEM_WORDS - 1 - spec.TEXB_MAX};",
+        f"localparam PLATE_BASE = {spec.PLATE_BASE}, PLATE_MAX = {spec.PLATE_MAX};",
         f"localparam LIGHT_TAB = {spec.LIGHT_TAB}, "
         f"LIGHT_TAB_LIM = {spec.DMEM_WORDS - spec.LIGHT_TAB_WORDS};",
         f"localparam SD_SLOT = {spec.SD_SLOT}, SD_OFF = {spec.SD_OFF}, "

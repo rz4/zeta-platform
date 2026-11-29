@@ -29,6 +29,19 @@ module zgpu (
     input  wire        blit_we,     // a backdrop word is presented
     input  wire [31:0] blit_word,   // {z16, 1'b?, rgb555}
     output wire        blit_take,   // ...and consumed this cycle
+    // PLATES, PLACED (spec.PLATE_BASE): after the band's clear and before
+    // its first face, zeta_top pumps rows of plate words at the cursor.
+    // A word is a pixel -- depth, a clear bit, colour -- and goes to the
+    // commit as a face's pixel does, tested and nobody's.
+    input  wire        pump_on,     // this frame lists plates
+    input  wire        pump_row,    // a row begins at (pump_x, pump_y)
+    input  wire [8:0]  pump_x,
+    input  wire [8:0]  pump_y,
+    input  wire        pump_we,     // a word is presented
+    input  wire [31:0] pump_word,
+    input  wire        pump_end,    // the band's plates are done
+    output wire        pump_take,   // ...and consumed this cycle
+    output wire        pump_wait,   // in the pump: waiting on zeta_top
     input  wire        stall,       // freeze: the write FIFO needs a beat
     output wire [2:0]  m_st,        // METER (roadmap 15): this unit's
                                     // state, so zeta_top can time each
@@ -102,7 +115,7 @@ module zgpu (
   `include "params.vh"
 
   localparam S_IDLE = 3'd0, S_CLR = 3'd1, S_WAIT = 3'd2, S_WALK = 3'd3,
-             S_FLUSH = 3'd4;
+             S_FLUSH = 3'd4, S_PUMP = 3'd5;
   reg [2:0]  st;
   reg [16:0] fl;                    // flush cursor, band-local
   reg [16:0] fl_a;                  // ...and where it lands in CRAM
@@ -131,6 +144,8 @@ module zgpu (
   wire       bpix = blit_mode && (ccol < ZW[8:0]);
   wire       cadv = (st == S_CLR) && (!bpix || blit_we);
   assign     blit_take = bpix && blit_we && !stall && (st == S_CLR);
+  assign     pump_wait = (st == S_PUMP);
+  assign     pump_take = (st == S_PUMP) && pump_we && !stall;
   reg signed [35:0] v [0:5];        // x0 y0 x1 y1 x2 y2, subpixel
   reg [50:0] c0;
   reg [15:0] fz0;
@@ -666,7 +681,8 @@ module zgpu (
                                                     16'd0;
   wire [4:0]  fg_t = (|fg_s[15:5]) ? 5'd16 :
                      (fg_s[4:0] > 5'd16) ? 5'd16 : fg_s[4:0];
-  wire        fg_on = (fog_shift != 5'd0) && !s1_clr;
+  reg         s1_pmp;                // this pixel is a plate's: not fogged
+  wire        fg_on = (fog_shift != 5'd0) && !s1_clr && !s1_pmp;
   // THE TINT: a textured pixel is LIT by its face's colour word instead
   // of replacing it. texel * (tint+1) >> 5, per 5-bit channel -- the +1
   // is what makes a tint of 31 pass the texel through EXACTLY rather
@@ -756,20 +772,23 @@ module zgpu (
                                     // {slot, texel}, driven by zeta_top
   always @(posedge clk) if (!stall) begin
     s1_clr <= rst_n && (st == S_CLR) && cadv;
-    s1_v   <= rst_n && (st == S_WALK) && (boxing == 0) && commit
-                    && tdone;
+    s1_v   <= rst_n && (((st == S_WALK) && (boxing == 0) && commit && tdone)
+                    || ((st == S_PUMP) && pump_we && !pump_word[15]));
+    s1_pmp <= (st == S_PUMP);
     s1_a   <= (st == S_CLR) ? (clr + tile_base) : walk_addr;
     s1_za  <= (st == S_CLR) ? clr : zwalk;
     s1_d   <= (st == S_CLR) ? (bpix ? blit_word[14:0] : clear555)
+            : (st == S_PUMP) ? pump_word[14:0]
                             : {csmp[0], csmp[1], csmp[2]};
     s1_z   <= (st == S_CLR) ? (bpix ? blit_word[31:16] : ZFAR[15:0])
+            : (st == S_PUMP) ? pump_word[31:16]
                             : zsmp;
     // Bit 15 was read by nothing until now. It rides out on the same
     // beat as the depth it was baked beside, and only during the clear:
     // where the room's sun falls does not change because an actor walked
     // in front of it.
     s1_sh  <= (st == S_CLR) && bpix && blit_word[15];
-    s1_oid <= (st == S_CLR) ? 10'd0 : toid;
+    s1_oid <= (st == S_CLR || st == S_PUMP) ? 10'd0 : toid;
     s1_t   <= tcur;
     s1_tex <= (st == S_WALK) && ttex;
     s1_tinton <= (st == S_WALK) && ttinton;
@@ -1107,7 +1126,7 @@ module zgpu (
   assign zw_we    = s2_pass && !stall;
   assign zw_addr  = s1_a;
   assign zw_data  = s1_z;
-  assign zw_clr   = s1_clr;
+  assign zw_clr   = s1_clr || s1_pmp;   // a plate's pixel is nobody's too
   assign zw_sh    = s1_sh;
   assign zw_tri   = s1_t;
 
@@ -1121,9 +1140,17 @@ module zgpu (
         clr <= clr + 1'b1;              // gutter soaks BOTH trailing commits
         ccol <= (ccol == ZW[8:0] + 9'd1) ? 9'd0 : ccol + 9'd1;
         if (clr == (ZW + 2) * TH - 1) begin
-          st <= S_WAIT;                                // one band's worth
+          st <= pump_on ? S_PUMP : S_WAIT;             // one band's worth
           pv_base <= tile_base;      // captured HERE, not in S_WAIT
         end
+      end
+      // PLATES (spec.PLATE_BASE): the cursor is zeta_top's for a while. A
+      // row is announced, then its words come; each taken moves the cursor
+      // a pixel right. (pump_row and a word never share a clock.)
+      S_PUMP: begin
+        if (pump_row) begin px <= pump_x; py <= pump_y; end
+        else if (pump_take) px <= px + 1'b1;
+        if (pump_end) st <= S_WAIT;
       end
       S_FLUSH: if (!stall) begin       // the band goes out, a word a clock
         fl <= fl + 1'b1;

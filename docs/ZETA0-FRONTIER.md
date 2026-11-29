@@ -1653,3 +1653,41 @@ Twenty slots, nine bands.
   A frame is 864,000.
 - A face that crosses a band is cut by it. That is the cart's to arrange.
 - Not fitted at this writing.
+
+## 30. Plates, placed (2026-11-29)
+
+`spec.PLATE_BASE`: up to four images a frame out of the far memory, each
+of any size up to 1,023 square, put anywhere on the glass (off any edge),
+a depth and a clear bit to every pixel, drawn after the clear and before
+any face and TESTED against what stands there. Nobody's, unshadowed, not
+fogged. A stride lets a plate be a window on a wider image.
+
+- This is Zeta-1's pump given a window and the depth test, with the far
+  memory as its source. It is the DEPTH PLATE of the design's three
+  weights. The card (16 bits, one depth) is this with a wasteful word;
+  the LIT plate (a normal a pixel, lit from a table) is not built.
+- In silicon: a sixth state in `zgpu.v`, where the cursor is `zeta_top`'s
+  and a word is a pixel sent to the commit as a face's is; in
+  `zeta_top.v` eight states that read and judge the plates once a frame
+  into a four-entry MLAB, and a small engine beside the paint that takes
+  each plate as far down as the band goes -- rows asked of the far memory
+  eight words at a time through a sixteen-word FIFO.
+- **About 1.9 clocks a pixel** on the silicon's meter (`placed.zol`:
+  12,500 plate pixels for 24,000 clocks). The whole glass would be a
+  fifth of a frame.
+- `placed.zol`: one 96 x 64 image sent far in two frames, then drawn
+  sliding across the bands, off the top left, by a stride off the bottom
+  right and 300 rows tall, standing where another passes, past the
+  count, and too wide one frame in eight; an outlined box swimming
+  through them in fog; the pick's answers made a place. Crossed 60
+  frames. Twelve Verilog mutants: eleven caught (three only after the
+  cart grew an outline, a too-wide plate and a too-tall one), and one
+  was a check that needed no hardware -- a plate of no width or height
+  has no column or row on the glass -- and was taken out.
+- **Found on the way**: the plate counter was two bits and the count can
+  be four; the first frame with plates never ended. The cross said so.
+- **The suite was run twice beside other builds and both runs are void.**
+  The simulator's build cache holds a few builds; mutant runs filled it
+  and the suite's own was evicted under it (six jobs failed to BUILD,
+  none to cross). A suite is run alone.
+- Not fitted at this writing.

@@ -273,6 +273,67 @@ def tex_aims(dmem) -> list[tuple[int, int]]:
     return out
 
 
+# ---- PLATES, PLACED (spec.PLATE_BASE): images with depth, out of the far
+# memory, anywhere on the glass ---------------------------------------------
+# The backdrop (BG_SRC) is one image, the size of the glass, laid down by
+# the clear with no test. A PLATE is an image of any size with a depth a
+# pixel, put where the cart says and TESTED against what is there: a wall
+# an actor walks behind, a card, a sky that pans.
+#
+#   PLATE_BASE         n, read as min(n, PLATE_MAX)
+#   then four words a plate:
+#     +0  the far address of its first word
+#     +1  (y << 16) | x     where its top left stands on the glass, each a
+#                           signed 16 bits -- it may hang off any edge
+#     +2  (h << 16) | w     its size in pixels
+#     +3  the words from one row's start to the next (0: w)
+#
+# A plate's word is the backdrop's: depth in the high half, 5:5:5 colour in
+# the low fifteen bits. BIT 15 IS CLEAR: that pixel is not there.
+#
+# THE RULE. After the clear and before any face, the plates in list order.
+# A pixel of a plate that is on the glass, not clear, and no farther than
+# what stands there (z <= the depth plane's, as a face's) is written:
+# colour, depth, nobody's (owner 0, as the clear's) and unshadowed. It is
+# not fogged, tinted or blended. Faces are then tested against it as
+# against anything.
+#
+# A plate is not drawn at all unless 1 <= w, h <= PLATE_DIM, its stride is
+# 1..PLATE_STRIDE and x, y are within +-PLATE_DIM. The far address WRAPS at
+# the far memory's end: a plate is never refused for running off it.
+#
+# WHAT IT COSTS is the cart's: a word a pixel out of the far memory, two
+# clocks and a little, for every pixel on the glass whether it is written
+# or not.
+PLATE_BASE = 16256
+PLATE_MAX = 4
+PLATE_WORDS = 4
+PLATE_DIM = 1023
+PLATE_STRIDE = 4095
+PLATE_CLEAR = 1 << 15
+PLATE_ON = True                  # the suite's switch
+
+
+def plates(dmem) -> list[tuple[int, int, int, int, int, int]]:
+    """The plates the law draws this frame, in order, as
+    (far address, x, y, w, h, stride). The one definition."""
+    out = []
+    if not PLATE_ON:
+        return out
+    for i in range(min(dmem[PLATE_BASE], PLATE_MAX)):
+        a, xy, wh, st = dmem[PLATE_BASE + 1 + i * PLATE_WORDS:
+                             PLATE_BASE + 1 + (i + 1) * PLATE_WORDS]
+        x = (xy & 0xFFFF) - (0x10000 if xy & 0x8000 else 0)
+        y = (xy >> 16) - (0x10000 if xy & 0x80000000 else 0)
+        w, h = wh & 0xFFFF, wh >> 16
+        st = st or w
+        if a < FAR_WORDS and 1 <= w <= PLATE_DIM and 1 <= h <= PLATE_DIM \
+                and 1 <= st <= PLATE_STRIDE \
+                and -PLATE_DIM <= x <= PLATE_DIM and -PLATE_DIM <= y <= PLATE_DIM:
+            out.append((a, x, y, w, h, st))
+    return out
+
+
 # ---- THE AIMS, A BAND (spec.TEXB_PTR): a slot is a window, moved as the
 # picture goes down the glass ---------------------------------------------
 # The picture is painted in TILE_ROWS bands of TILE_H rows, top to bottom,

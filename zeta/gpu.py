@@ -330,7 +330,7 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
 
 # What the last render did that leaves no mark on the glass, for the
 # suite's witnesses to read (faces spec.CAM_ORTHO declined to draw).
-LAST = {"ortho_dropped": 0, "span_hidden_level": 0}
+LAST = {"ortho_dropped": 0, "span_hidden_level": 0, "plate_px": 0}
 
 
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
@@ -696,13 +696,37 @@ def seed(dmem, cram=None):
     return fb, zbuf, shade
 
 
+def lay_plates(fb, zbuf, shade, dmem, far) -> int:
+    """spec.PLATE_BASE: the placed plates, after the clear and before any
+    face. `far(addresses)` reads the far memory. -> pixels written."""
+    wrote = 0
+    for a, x, y, w, h, st in spec.plates(dmem):
+        x0, x1 = max(x, 0), min(x + w, spec.W)
+        y0, y1 = max(y, 0), min(y + h, spec.H)
+        if x0 >= x1 or y0 >= y1:
+            continue
+        rows = np.arange(y0, y1, dtype=np.int64)[:, None]
+        cols = np.arange(x0, x1, dtype=np.int64)[None, :]
+        words = far((a + (rows - y) * st + (cols - x)) & (spec.FAR_WORDS - 1))
+        z = (words >> 16) & 0xFFFF
+        put = ((words & spec.PLATE_CLEAR) == 0) & (z <= zbuf[y0:y1, x0:x1])
+        zbuf[y0:y1, x0:x1][put] = z[put]
+        shade[y0:y1, x0:x1][put] = False
+        for ch, sh in enumerate((10, 5, 0)):
+            c5 = (words >> sh) & 0x1F
+            fb[y0:y1, x0:x1, ch][put] = ((c5 << 3) | (c5 >> 2))[put]
+        wrote += int(put.sum())
+    return wrote
+
+
 def render(dmem: list[int], cram: np.ndarray | None = None,
-           tex: np.ndarray | None = None) -> np.ndarray:
+           tex: np.ndarray | None = None, far=None) -> np.ndarray:
     """dmem -> (H, W, 3) uint8 framebuffer. Pure function of DL + OL --
     plus the backdrop: if dmem[BG_SRC] is nonzero and the cart carries a
     CRAM segment, the frame clears to an image and a depth plane instead
     of a flat color (spec.BG_SRC)."""
     fb, zbuf, shade = seed(dmem, cram)
+    LAST["plate_px"] = lay_plates(fb, zbuf, shade, dmem, far) if far else 0
     fog = fog_of(dmem)
     LAST["ortho_dropped"] = 0
     LAST["span_hidden_level"] = 0

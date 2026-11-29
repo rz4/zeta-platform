@@ -34,6 +34,7 @@ class VM:
             self.dmem[int(a)] = v & spec.WORD_MASK
         # the CRAM segment: sparse here, a real 8 MB of chip on the machine
         self.far: dict[int, int] = {}     # spec.FAR_GO: zero until written
+        self.far_stores = 0             # stores served: readers that cache key on it
         self.cram = dict(
             (int(a), v & spec.WORD_MASK) for a, v in cart.get("cram", {}).items())
         # the card: slot id -> the words of that slot's file. Sparse
@@ -114,6 +115,7 @@ class VM:
         else:
             for i in range(n):
                 self.far[a + i] = d[m + i]
+            self.far_stores += 1          # (a count, for readers that cache)
 
     def _move(self, c_src, c_dst, c_len, c_go) -> None:
         d, r = self.dmem, self._r()

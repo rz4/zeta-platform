@@ -110,6 +110,9 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.plate_n = 0                # spec.PLATE_BASE: plates drawn in one
+        self.plate_px = 0               # frame, pixels they wrote, and pixels
+        self.plate_moved = 0            # that move with the list unread
         self.band_bands = 0             # spec.TEXB_PTR: bands aimed in one
         self.band_most = 0              # frame, aims loaded in one, and
         self.band_px = 0                # pixels that move with the list unread
@@ -452,6 +455,8 @@ class Observed:
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
+            self.plate_n = max(self.plate_n, len(spec.plates(d)))
+            self.plate_px = max(self.plate_px, _gpu.LAST["plate_px"])
             bands_ = spec.tex_band_aims(d)
             self.band_bands = max(self.band_bands, sum(bool(b_) for b_ in bands_))
             self.band_most = max(self.band_most, sum(len(b_) for b_ in bands_))
@@ -563,6 +568,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.plate_n:
+            spec.PLATE_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.plate_moved = max(self.plate_moved,
+                                           int((m2.framebuffer() != self.shots[k])
+                                               .any(axis=2).sum()))
+            finally:
+                spec.PLATE_ON = True
+
         if self.band_most:
             spec.TEXB_ON = False
             try:
@@ -796,6 +814,15 @@ CLAIMS: list[Claim] = [
     # bands aimed in a frame, and one frame that reads a hundred and
     # fifty aims; a machine that does not read the list paints the whole
     # glass from band 0's pages.
+    # PLATES, PLACED. Four in a frame out of the far memory, ten thousand
+    # pixels of them, off every edge; a machine that does not read the
+    # list draws none.
+    Claim("placed", "spec.PLATE_BASE: images with depth, placed and tested",
+          lambda o: o.plate_n >= 4 and o.plate_px > 10000
+          and o.plate_moved > 10000,
+          "fewer than four plates in a frame, or few pixels of them, or a "
+          "machine that does not read the list draws nearly the same",
+          frames=30),
     Claim("strata", "spec.TEXB_PTR: slots aimed again between the bands",
           lambda o: o.band_bands >= 6 and o.band_most >= 150
           and o.band_px > 15000,
