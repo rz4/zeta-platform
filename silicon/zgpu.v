@@ -323,6 +323,30 @@ module zgpu (
             twrap ? ((|a[25:19]) ? 15'd32767 : a[18:4])
                   : ((|a[25:17]) ? 15'd8191 : {2'b00, a[16:4]});
   endfunction
+  // ONE ADDER A PLANE. The planes move a pixel right, a pixel left, sixteen
+  // on and sixteen back, never two of those at once: one adder with its
+  // operand and its sign chosen, not four with their sums chosen. (The
+  // first anchors built the four, and the build was 94 ALMs over the
+  // device: CI runs 46240135771 and 46240137459.)
+  wire go_left = seek_left || (!covered &&
+                   (wph == W_SEEKLU || (wph == W_START && dir_l)));
+  wire cbig = tanch && ttex && commit && (am == AM_FWD || am == AM_BACK);
+  wire csub = cbig ? (am == AM_BACK) : go_left;
+  wire signed [45:0] cmove [0:2];
+  genvar gcm;
+  generate for (gcm = 0; gcm < 3; gcm = gcm + 1) begin : g_cmove
+    wire signed [45:0] dl_ = cbig ? {{12{fcx[gcm][25]}}, fcx[gcm], 8'd0}
+                                  : {{16{fcx[gcm][25]}}, fcx[gcm], 4'd0};
+    assign cmove[gcm] = csub ? cacc[gcm] - dl_ : cacc[gcm] + dl_;
+  end endgenerate
+  // (the anchor's clip is taken once, and the pixel's own from it: what
+  // lies within 0..top lies within +-2^19)
+  wire signed [19:0] au_c = aclip(psh_u), av_c = aclip(psh_v);
+  function [14:0] uclip20(input signed [19:0] a);
+    uclip20 = a[19] ? 15'd0 :
+              twrap ? ((|a[19:15]) ? 15'd32767 : a[14:0])
+                    : ((|a[19:13]) ? 15'd8191 : {2'b00, a[12:0]});
+  endfunction
   wire signed [25:0] accu_n = accu + {{5{adu[20]}}, adu};
   wire signed [25:0] accv_n = accv + {{5{adv[20]}}, adv};
   reg [4:0]  tpage5;                 // the object's page, for the join
@@ -1268,13 +1292,13 @@ module zgpu (
           // the planes go sixteen pixels on, for the anchor ahead; the
           // anchor that was ahead is now the one behind
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cacc[i] + {{12{fcx[i][25]}}, fcx[i], 8'd0};
+            cacc[i] <= cmove[i];
           if (!afirst) begin a0u <= a1u; a0v <= a1v; end
           am <= AM_LAD; tph <= 4'd0;
         end else if (!tdone && tanch && am == AM_BACK) begin
           // ...and back. The line from the anchor behind to the one ahead.
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cacc[i] - {{12{fcx[i][25]}}, fcx[i], 8'd0};
+            cacc[i] <= cmove[i];
           adu <= {a1u[19], a1u} - {a0u[19], a0u};
           adv <= {a1v[19], a1v} - {a0v[19], a0v};
           accu <= {{2{a0u[19]}}, a0u, 4'd0};
@@ -1298,12 +1322,12 @@ module zgpu (
             // first covered pixel pays them and the rest of the span
             // jumps straight to the commit.
             4'd4: if (tanch && am == AM_LAD) begin   // the anchor ahead
-              a1u <= aclip(psh_u); a1v <= aclip(psh_v);
+              a1u <= au_c; a1v <= av_c;
               am <= AM_BACK; tph <= 4'd0;
             end else begin
-              ucfp0 <= uclip(psh_u);                 // ...both shifted
-              ucfp1 <= uclip(psh_v);                 //    home together
-              a0u <= aclip(psh_u); a0v <= aclip(psh_v);   // (the row's first)
+              ucfp0 <= uclip20(au_c);                // ...both shifted
+              ucfp1 <= uclip20(av_c);                //    home together
+              a0u <= au_c; a0v <= av_c;              // (the row's first)
               tph <= tjoin ? 4'd5 :
                      (tspan && !lod_dirty) ? 4'd12 : 4'd7;
             end
@@ -1345,8 +1369,7 @@ module zgpu (
           end
           if (py == hy) st <= S_WAIT;
           else py <= py + 1'b1;
-        end else if (seek_left || (!covered &&
-                     (wph == W_SEEKLU || (wph == W_START && dir_l)))) begin
+        end else if (go_left) begin
           // one step back, drawing nothing: SEEKL over the interval to its
           // left end, or SEEKLU over the uncovered gap to its right end
           px <= px - 1'b1; tph <= 4'd0; wph <= covered ? W_SEEKL : W_SEEKLU;
@@ -1355,7 +1378,7 @@ module zgpu (
           eacc[1] <= eacc[1] + edx1;
           eacc[2] <= eacc[2] + edx2;
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cacc[i] - {{16{fcx[i][25]}}, fcx[i], 4'd0};
+            cacc[i] <= cmove[i];
         end else begin                 // one step right (SEEKR, or DRAW)
           if (use_cur) begin           // this row's first pixel: the anchor
             lx <= px;
@@ -1377,7 +1400,7 @@ module zgpu (
           eacc[1] <= eacc[1] - edx1;
           eacc[2] <= eacc[2] - edx2;
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cacc[i] + {{16{fcx[i][25]}}, fcx[i], 4'd0};
+            cacc[i] <= cmove[i];
         end
       end
     endcase
