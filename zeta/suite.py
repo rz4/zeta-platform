@@ -110,6 +110,8 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.join_objs = 0              # spec.OBJ_JOIN: objects that set it,
+        self.join_px = 0                # and pixels that move with it unread
         self.wrap_objs = 0              # spec.OBJ_WRAP: objects that set it,
         self.wrap_px = 0                # and pixels that move with it unread
         self.span_hidden = 0            # rows whose span level came from a
@@ -447,6 +449,9 @@ class Observed:
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
+            self.join_objs = max(self.join_objs, sum(
+                bool(d[ol_w + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_JOIN)
+                for k in range(n_w)))
             self.wrap_objs = max(self.wrap_objs, sum(
                 bool(d[ol_w + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_WRAP)
                 for k in range(n_w)))
@@ -552,6 +557,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.join_objs:
+            spec.JOIN_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.join_px = max(self.join_px,
+                                       int((m2.framebuffer() != self.shots[k])
+                                           .any(axis=2).sum()))
+            finally:
+                spec.JOIN_ON = True
+
         if self.wrap_objs:
             spec.WRAP_ON = False
             try:
@@ -751,6 +769,17 @@ CLAIMS: list[Claim] = [
     # THE TEXTURE REPEATED. A floor, a wall along its length and a tumbling
     # box wear one page many times; a machine that does not read the bit
     # stretches or smears it, over a third of the glass.
+    # PAGES JOINED. Sixteen slots, filled from the far memory in one
+    # frame, read as one picture 128 texels square; four of them as a 64;
+    # and a panel whose slots run past the last. Unread, each object
+    # wears one page.
+    Claim("mural", "spec.OBJ_JOIN: neighbouring pages read as one texture",
+          lambda o: o.join_objs >= 3 and o.join_px > 20000
+          and o.aim_most >= 16,
+          "fewer than three joined objects, or sixteen aims never listed "
+          "in a frame, or a machine that does not read the bit draws "
+          "nearly the same picture",
+          frames=40),
     Claim("paved", "spec.OBJ_WRAP: u and v repeat",
           lambda o: o.wrap_objs >= 3 and o.wrap_px > 20000,
           "fewer than three objects repeat, or a machine that does not read "

@@ -1118,9 +1118,32 @@ TEX_MIP_OFF = (0, 1024, 1280, 1344)   # texel offset of each level
 # Nothing else moves: the level, the tint, the pages, the clipper (which
 # carries the seven bits through a cut). A cart that does not set the bit
 # is the cart it was.
+OBJ_JOIN = 1 << 15               # flags bit 15: PAGES JOINED. See below.
 WRAP_UV_MASK = 127
 WRAP_W_BITS = 10                 # the nearest corner's w', against 12
 WRAP_ON = True                   # the suite's switch: off, the bit is not read
+
+# ---- PAGES JOINED (spec.OBJ_JOIN): a texture of 64 or 128 square ---------
+# The same seven-bit coordinate, and its two HIGH bits put to another use:
+# they choose a neighbouring slot instead of coming round again.
+#
+#     slot = the object's page + (u >> 5) + JOIN_ROW * (v >> 5)
+#
+# Sixteen slots in rows of four read as one texture 128 texels square; a
+# cart that keeps its coordinates under 64 uses four of them (the page,
+# the one after, and the two a row on) as one 64 square. A slot past the
+# last reads as page 0, as any page out of range does. Each slot keeps its
+# own smaller levels and they meet exactly, because a level is cut inside
+# its slot.
+#
+# The bit takes everything OBJ_WRAP takes from w' and is read before it:
+# an object that sets both is joined. With the aims (TEXF_BASE) the
+# sixteen slots are filled out of the far memory in one frame.
+#
+# IT IS FLAGS BIT 15, which Zeta-1 pencilled for the crown at anchors.
+# Anchors are not built; if they are, they want another bit or a cell.
+JOIN_ROW = 4                     # slots a row of a joined texture
+JOIN_ON = True                   # the suite's switch
 
 
 # ---- THE CROWN: perspective-correct sampling -----------------------------

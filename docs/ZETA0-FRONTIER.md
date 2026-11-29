@@ -1591,3 +1591,29 @@ recovers. A face spans up to three whole repeats of its page.
   one, and their law's first draft (`experiments/density/texspan.py`) is
   not in this tree.
 - Not fitted at this writing.
+
+## 28. Pages joined (2026-11-29)
+
+`spec.OBJ_JOIN`, flags bit 15. Section 27's seven-bit coordinate, its two
+high bits choosing a neighbouring slot instead of coming round: slot =
+page + (u >> 5) + 4 * (v >> 5). Sixteen slots read as one texture 128
+texels square; four as a 64. A slot past the last is page 0.
+
+- This was shelved as "the u, v pipeline is five bits and the flag bits
+  are used up". Repeat widened the coordinate without widening the
+  pipeline, and bit 15 was free -- Zeta-1 pencilled it for anchors,
+  which are not built and would now want another.
+- In silicon: one beat more a joined pixel (beat 5, which the ladder had
+  left empty) to turn the object's page into this pixel's; a five-bit
+  add, a compare, and the page-base function; one bit down the queue.
+  The texture memory's address is one register where it was another.
+- `mural.zol`: a 128-square picture cut into sixteen pages, sent far in
+  sixteen frames, aimed into the slots in ONE (section 24's list), and
+  worn by a swinging panel through the clipper, a tumbling box at 64, a
+  panel whose slots run past the last, and a plain page after them all.
+  Crossed for 90 frames. Six Verilog mutants, all caught: the
+  past-the-last rule, the row's width, u and v exchanged, a join left
+  narrow, a plain page keeping the last pixel's slot.
+- The picture is whole across the seams at every level, because a level
+  is cut inside its slot.
+- Not fitted at this writing.

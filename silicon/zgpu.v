@@ -76,6 +76,7 @@ module zgpu (
     input  wire [14:0] edge_rgb,    // ...and the colour an edge is drawn
     input  wire        t_otint,     // ...and OBJ_OTINT lights flat faces
     input  wire        t_span,      // OBJ_LODSPAN
+    input  wire        t_join,      // OBJ_JOIN: the high two pick the slot
     input  wire        t_wrap,      // OBJ_WRAP: the texel is the low five
                                     // bits of a seven-bit coordinate
     input  wire [4:0]  t_page,      // which of the TEX_PAGES pages
@@ -279,7 +280,10 @@ module zgpu (
   // fewer beats. Two beats become one, twice.
   reg signed [43:0] praw_u, praw_v;
   reg [14:0] ucfp0, ucfp1;           // 7.8 under OBJ_WRAP, 5.8 otherwise
-  reg        twrap;
+  reg        twrap, tjoin;
+  reg [4:0]  tpage5;                 // the object's page, for the join
+  reg [14:0] tbase_px;               // THIS pixel's page base: the object's
+                                     // (beat 0), or its neighbour's (beat 5)
   reg [42:0] gm;                     // the running gradient maximum
   reg        cov_r;                  // covered, LATCHED on beat 0: the
                                      // edge functions are 37-bit products,
@@ -340,6 +344,9 @@ module zgpu (
                    + {1'b0, gm >= {17'd0, wcl, 6'd0}}
                    + {1'b0, gm >= {16'd0, wcl, 7'd0}};
   wire [4:0] u5 = ucfp0[12:8], v5 = ucfp1[12:8];
+  // the joined slot: page + (u >> 5) + 4 * (v >> 5), past the last is 0
+  wire [5:0] jsum = {1'b0, tpage5} + {4'd0, ucfp0[14:13]} + {2'd0, ucfp1[14:13], 2'd0};
+  wire [4:0] jpage = (jsum < TEX_PAGES[5:0]) ? jsum[4:0] : 5'd0;
   wire [10:0] tex_addr = (plod == 2'd0) ? {1'b0, v5, u5} :
                          (plod == 2'd1) ? (11'd1024 + {3'd0, v5[4:1],
                                                        u5[4:1]}) :
@@ -735,6 +742,8 @@ module zgpu (
     ttint <= t_tint;
     tspan <= t_span;
     twrap <= t_wrap;
+    tjoin <= t_join;
+    tpage5 <= t_page;
     tpage_base <= tbase(t_page);
     tblend <= t_blend;
     talpha <= t_alpha;
@@ -769,7 +778,7 @@ module zgpu (
     s1_alpha  <= talpha;
     s1_add    <= tadd;
     s1_tintv  <= ttint;
-    tq     <= tmem[tpage_base + {4'd0, tex_addr}];
+    tq     <= tmem[tbase_px + {4'd0, tex_addr}];
     // THE LAST BAND'S DEPTH GOES OUT TOO (spec.GAZE_BASE). The bands
     // that flush on the next band's clear already read their old depth
     // here, at clr, a clock before the clear lays its own down -- the
@@ -1198,6 +1207,7 @@ module zgpu (
           tph <= tph + 1'b1;          // operation per beat
           case (tph)
             4'd0: begin wcl <= wc_c; emsb <= e_c; nn <= n_c;
+                        tbase_px <= tpage_base;
                         rr0 <= rom_c; cov_r <= covered; end
             4'd1: begin tt <= 30'h2000_0000 - r0n;   // 2^29 - r0*n
                         hid_r <= (zsmp > zq); end    // ...and is it hidden?
@@ -1212,6 +1222,13 @@ module zgpu (
             4'd4: begin
               ucfp0 <= uclip(psh_u);                 // ...both shifted
               ucfp1 <= uclip(psh_v);                 //    home together
+              tph <= tjoin ? 4'd5 :
+                     (tspan && !lod_dirty) ? 4'd12 : 4'd7;
+            end
+            // BEAT 5, FOR A JOINED PAGE ONLY (spec.OBJ_JOIN): the
+            // coordinates are home, and their high bits name the slot
+            4'd5: begin
+              tbase_px <= tbase(jpage);
               tph <= (tspan && !lod_dirty) ? 4'd12 : 4'd7;
             end
             4'd7, 4'd8, 4'd9, 4'd10: gm <= gmax_n;   // the four gradients

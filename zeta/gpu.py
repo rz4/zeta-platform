@@ -24,7 +24,7 @@ from .spec import s32, tdiv
 def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
           watch=None, tex=None, fog=None, tint=None, lodspan=False,
           clip=None, naive_clip=False, alpha=None, page=0,
-          bmode=0, idbuf=None, oid=0, wrap=False):
+          bmode=0, idbuf=None, oid=0, wrap=False, join=False):
     """`clip` restricts the WRITES to a pixel rectangle (x0,y0,x1,y1)
     without changing any of the arithmetic -- which is exactly what a
     tile-based renderer does to a face, and the reason this parameter
@@ -153,6 +153,10 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
                 (covered.any(axis=1) & (shown != first) & (own != held)).sum())
             lod = np.where(anyc[:, None], held[:, None], lod)
         u5, v5 = (ucfp[0] >> spec.CFP) & 31, (ucfp[1] >> spec.CFP) & 31
+        if join:               # spec.OBJ_JOIN: the high bits pick the slot
+            page = (page + ((ucfp[0] >> (spec.CFP + 5)) & 3)
+                    + spec.JOIN_ROW * ((ucfp[1] >> (spec.CFP + 5)) & 3))
+            page = np.where(page < spec.TEX_PAGES, page, 0)
         texel = tex[page * spec.TEX_STRIDE
                     + np.asarray(spec.TEX_MIP_OFF, dtype=np.int64)[lod]
                     + (v5 >> lod) * (spec.TEX_W >> lod) + (u5 >> lod)]
@@ -354,7 +358,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         gour = bool(flags & spec.OBJ_GOURAUD)
         lit = bool(flags & spec.OBJ_LIT)
         texd = bool(flags & spec.OBJ_TEX) and tex is not None
-        wrapd = texd and spec.WRAP_ON and bool(flags & spec.OBJ_WRAP)
+        joind = texd and spec.JOIN_ON and bool(flags & spec.OBJ_JOIN)
+        wrapd = joind or (texd and spec.WRAP_ON and bool(flags & spec.OBJ_WRAP))
         vcw = nv if (gour or lit or (flags & spec.OBJ_TEX)) else 0
         if not cart:
             if nv > spec.MESH_NV_MAX or nf > spec.MESH_NF_MAX or \
@@ -544,7 +549,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                                 tex, fog, tnt,
                                 bool(flags & spec.OBJ_LODSPAN),
                                 alpha=alpha, bmode=bmode, idbuf=idbuf, oid=oid, page=page,
-                                wrap=wrapd) or hit
+                                wrap=wrapd, join=joind) or hit
                 elif gour or lit:
                     c0 = tuple(v8 >> 3 for v8 in at0)
                     far = bool(lod_flat) and za >= lod_flat

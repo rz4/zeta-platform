@@ -93,7 +93,8 @@ module zseq (
     output reg  [4:0]  t_alpha,     // OBJ_BLEND: the face's sixteenths,
     output reg         t_blend,     // from bits 28:24 of its colour word
     output reg         t_span,      // OBJ_LODSPAN: one mip level a row
-    output reg         t_wrap,      // OBJ_WRAP: u, v repeat
+    output reg         t_wrap,      // OBJ_WRAP: u, v repeat (or join)
+    output reg         t_join,      // OBJ_JOIN: their high bits pick a slot
                                     // a countable item begins: one pulse
                                     // per DL entry and per GEOM face
                                     // EXAMINED, drawn or not -- the pick
@@ -345,7 +346,8 @@ module zseq (
   // OBJ_WRAP (spec): u, v are seven bits and w' is normalized two bits
   // lower, so u*w' is still seventeen. Everything that reads a uv field
   // reads it through uvf.
-  wire       wrapf = oflags[16] && texf;
+  wire       joinf = oflags[15] && texf;   // OBJ_JOIN: wide the same way
+  wire       wrapf = (oflags[16] || oflags[15]) && texf;
   function [6:0] uvf(input [6:0] f);
     uvf = wrapf ? f : {2'b00, f[4:0]};
   endfunction
@@ -950,7 +952,7 @@ module zseq (
             tcxg <= 26'sd0; tcyg <= 26'sd0;
             tcxb <= 26'sd0; tcyb <= 26'sd0;
             tz0 <= 16'd0; tzx <= 26'sd0; tzy <= 26'sd0;
-            t_tex <= 1'b0; t_tinton <= 1'b0; t_span <= 1'b0; t_wrap <= 1'b0;
+            t_tex <= 1'b0; t_tinton <= 1'b0; t_span <= 1'b0; t_wrap <= 1'b0; t_join <= 1'b0;
             t_otint <= 1'b0; t_oid <= 10'd0;
             t_blend <= 1'b0; t_alpha <= 5'd0; t_page <= 5'd0;
             t_add <= 1'b0;
@@ -1489,7 +1491,7 @@ module zseq (
           t_tex <= texf; t_tinton <= tintf | otintf;
           t_otint <= otintf; t_tint <= otintf ? otintv : tint;
           t_oid <= oidv;
-          t_span <= spanf; t_wrap <= wrapf;
+          t_span <= spanf; t_wrap <= wrapf; t_join <= joinf;
           t_blend <= blendf; t_alpha <= f_alpha; t_page <= pagef;
           t_add <= f_add;
                                       // area 0 still samples corner a's
@@ -1504,7 +1506,7 @@ module zseq (
           t_tex <= texf; t_tinton <= tintf | otintf;
           t_otint <= otintf; t_tint <= otintf ? otintv : tint;
           t_oid <= oidv;
-          t_span <= spanf; t_wrap <= wrapf;
+          t_span <= spanf; t_wrap <= wrapf; t_join <= joinf;
           t_blend <= blendf; t_alpha <= f_alpha; t_page <= pagef;
           t_add <= f_add;
           gph <= 1'b0;
