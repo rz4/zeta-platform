@@ -56,6 +56,10 @@ module zseq (
     // is projected at, and whether there is one. Judged by zeta_top.
     input  wire [30:0] ortho_z,
     input  wire        ortho,
+    // THE LIGHT TABLE (spec.LIGHT_TAB): where it is, and whether there is
+    // one. Judged by zeta_top.
+    input  wire [13:0] lt_base,
+    input  wire        lt_on,
     input  wire        cm_ok,
     // ...and DMEM's own word, unmuxed, for the one long path a read feeds:
     // the lit normal's three multiplies. A cart mesh is never lit, so that
@@ -386,6 +390,19 @@ module zseq (
   // rides the vertex cache in bits 71:66. What is left here is three
   // 8x6 multiplies and a shift.
   reg  [5:0]  nlev;                 // this vertex's level, cached
+  // ---- THE LIGHT TABLE (spec.LIGHT_TAB) -------------------------------
+  // The normal turned by the object's heading -- the sine and cosine the
+  // object looked up for its own vertices -- then cut to eight bits by
+  // taking the tops of its three components, and that byte's level read
+  // out of DMEM where the cart left the table. No table of the machine's
+  // own, no loader: one more read a lit corner, three clocks.
+  reg  signed [24:0] ln_x, ln_z;     // x', z' in Q14
+  reg  signed [7:0]  ln_y;
+  wire [7:0]  ln_idx = {ln_x[21:19], ln_y[7:5], ln_z[21:20]};
+  reg  [1:0]  ln_b;
+  wire [7:0]  ln_byte = (ln_b == 2'd0) ? rd_dmem[7:0]   :
+                        (ln_b == 2'd1) ? rd_dmem[15:8]  :
+                        (ln_b == 2'd2) ? rd_dmem[23:16] : rd_dmem[31:24];
   reg  [5:0]  lc_r;                 // vertex c's level, beside cw_r
   // ONE dim3, NOT THREE. Written as vw_a/vw_b/vw_c it read well and
   // instantiated NINE multipliers -- three a wire, all live at once,
@@ -846,6 +863,7 @@ module zseq (
     S_CP_W = 49, S_CP = 50,    S_CP1 = 51,  S_CP2 = 52,
     S_OT2B = 53, S_OT3 = 54,   S_OT4 = 55,  S_OT5 = 56,   S_OT6 = 57,
     S_RR = 58,   S_RP = 59,    S_R2B = 60,  S_DW = 61,
+    S_LN1 = 100, S_LN2 = 101,  S_LN3 = 102,
     S_TW = 62,   S_TM = 63,
     // the 6-bit state register was exactly full at S_TM; the bank needs
     // five more (one fetch chain, one rotation) so it is 7 bits now
@@ -1098,12 +1116,18 @@ module zseq (
           // a frame, against three dot products a FACE if it were done
           // there instead: 128 of them for this sphere rather than 756,
           // and out of the path that was 4.5 ns over.
-          default: nlev <= nlvl;
+          default: begin
+            nlev <= nlvl;
+            ln_x <= nn_x * c_o - nn_z * s_o;
+            ln_z <= nn_x * s_o + nn_z * c_o;
+            ln_y <= nn_y;
+          end
         endcase
         if (vi3 == 2 && litf) begin
           rd_addr <= cbase + {5'd0, vi[8:0]};
           vi3 <= 2'd3; st <= S_VW;
         end
+        else if (vi3 == 3 && lt_on) st <= S_LN1;   // the table, not the dot
         else if (vi3 == 2 || vi3 == 3) begin
           if (!litf) nlev <= 6'd0;
           rs <= s_r; rc <= c_r; rpair <= 2'd0; st <= S_RR;
@@ -1111,6 +1135,17 @@ module zseq (
         else begin
           vi3 <= vi3 + 1'b1; rd_addr <= rd_addr + 1'b1; st <= S_VW;
         end
+      end
+      // ---- spec.LIGHT_TAB: the turned normal's byte, out of DMEM ---------
+      S_LN1: begin
+        rd_addr <= lt_base + {8'd0, ln_idx[7:2]};
+        ln_b <= ln_idx[1:0];
+        st <= S_LN2;
+      end
+      S_LN2: st <= S_LN3;             // registered-read wait
+      S_LN3: begin
+        nlev <= (ln_byte > 8'd32) ? 6'd32 : ln_byte[5:0];
+        rs <= s_r; rc <= c_r; rpair <= 2'd0; st <= S_RR;
       end
       S_RR: begin                     // roll: (x,y)
         rph <= !rph;                  // beat one: the products only

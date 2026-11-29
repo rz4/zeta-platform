@@ -76,6 +76,8 @@ def gen_params() -> str:
         f"VISX_BASE = {spec.VISX_BASE}, "
         f"OLX_LIM = {spec.DMEM_WORDS - 1 - spec.OLX_MAX * spec.OL_STRIDE};",
         f"localparam CAM_ORTHO = {spec.CAM_ORTHO};",
+        f"localparam LIGHT_TAB = {spec.LIGHT_TAB}, "
+        f"LIGHT_TAB_LIM = {spec.DMEM_WORDS - spec.LIGHT_TAB_WORDS};",
         f"localparam SD_SLOT = {spec.SD_SLOT}, SD_OFF = {spec.SD_OFF}, "
         f"SD_DST = {spec.SD_DST};",
         f"localparam SD_LEN = {spec.SD_LEN}, SD_GO = {spec.SD_GO}, "

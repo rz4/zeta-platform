@@ -105,6 +105,9 @@ class Observed:
         self.grade_chans: set = set()   # channels it moved
         self._sh_prev = None
         self.dl_tris = 0
+        self.lamp_px = 0                # spec.LIGHT_TAB: pixels that move if
+        self.lamp_turn_px = 0           # the table is not read; if the
+        self.lamp_levels: set = set()   # normal is not turned; bytes used
         self.ortho_px = 0               # spec.CAM_ORTHO: pixels that move
         self.ortho_dropped = 0          # as perspective; faces not drawn
         self.ortho_hid = 0              # at the lens; depth still depth
@@ -381,6 +384,25 @@ class Observed:
                     want = np.array(spec.display_rgb(
                         spec.s32(d[spec.EDGE_RGB])), np.uint8)
                     self.edge_pure &= bool((real[drew] == want).all())
+            if spec.light_tab(d) and any(f & spec.OBJ_LIT for f in self.flags):
+                from . import gpu as _gpu
+                here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                d0 = list(d)
+                d0[spec.LIGHT_TAB] = 0          # LIGHT_DIR's one lamp
+                off = np.asarray(_gpu.render(d0, m._cram, m._tex))
+                spec.LIGHT_TAB_TURN = False     # the normal left as baked
+                try:
+                    still = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                finally:
+                    spec.LIGHT_TAB_TURN = True
+                self.lamp_px = max(self.lamp_px,
+                                   int((off != here).any(axis=2).sum()))
+                self.lamp_turn_px = max(self.lamp_turn_px,
+                                        int((still != here).any(axis=2).sum()))
+                t = spec.light_tab(d)
+                for w in range(spec.LIGHT_TAB_WORDS):
+                    for k in range(4):
+                        self.lamp_levels.add((d[t + w] >> (8 * k)) & 0xFF)
             if spec.ortho_depth(d):
                 from . import gpu as _gpu
                 d0 = list(d)
@@ -621,6 +643,18 @@ CLAIMS: list[Claim] = [
     # pixel. The era's answer was an occlusion query a frame late off a
     # separate pass; here it is a LUTRAM read-add-write riding the walk
     # that was carrying the band out anyway, and it costs no clocks.
+    # THE LIGHT IS A TABLE AND STAYS WHERE IT IS. Read as LIGHT_DIR the
+    # spheres are lit from elsewhere; with the normal left unturned their
+    # light rides round with them; and the table holds bytes past 32, so
+    # the clamp is in the picture.
+    Claim("lamp", "spec.LIGHT_TAB: a corner's turned normal picks its level",
+          lambda o: o.lamp_px > 5000 and o.lamp_turn_px > 5000
+          and max(o.lamp_levels, default=0) > spec.LIGHT_FULL
+          and len(o.lamp_levels) > 12,
+          "the table is not what lights the spheres, or turning the "
+          "normal with its body changes little, or the table never "
+          "holds a byte for the clamp to catch",
+          frames=40),
     # A VIEW WITH NO PERSPECTIVE. Most of the glass moves if the cell is
     # read as zero; a body is hidden by what really stands in front of
     # it (depth is still the vertex's own); and faces reaching the lens

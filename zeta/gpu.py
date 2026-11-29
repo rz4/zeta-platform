@@ -388,7 +388,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                 # the >>5 throws away. Converting first is the one that
                 # leaves the silicon with no new attribute class to
                 # carry.
-                lv = spec.light_of(dmem[cbase + i], dmem)
+                lv = spec.light_of(dmem[cbase + i], dmem, yaw)
                 return tuple(min(255, (((rgb >> sh) & 0xFF) * lv) >> 5)
                              for sh in (16, 8, 0))
             if gour:

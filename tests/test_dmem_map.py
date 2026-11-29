@@ -41,6 +41,7 @@ def regions():
         ("the gaze", spec.GAZE_BASE, 1 + 2 * spec.GAZE_MAX),
         ("the long list's pointer", spec.OLX_PTR, 1),
         ("the orthographic depth", spec.CAM_ORTHO, 1),
+        ("the light table's pointer", spec.LIGHT_TAB, 1),
         ("the long list's counts", spec.VISX_BASE, spec.OLX_MAX - spec.OL_MAX),
         ("compositor", spec.CO_BASE, 1 + spec.CO_MAX * spec.CO_STRIDE),
         ("card diag", spec.CARD_DIAG, 4),

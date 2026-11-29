@@ -188,6 +188,10 @@ module zeta_top (
   // THE ORTHOGRAPHIC CAMERA (spec.CAM_ORTHO): on if the cell holds a depth
   // the divider can take -- at least ZNEAR, top bit clear.
   reg  [31:0] d_ortho;
+  // THE LIGHT TABLE (spec.LIGHT_TAB): on if 64 words fit where it points.
+  reg  [31:0] d_ltab;
+  wire        lt_on = (d_ltab[31:14] == 18'd0) && (d_ltab[13:0] != 14'd0)
+                   && (d_ltab[13:0] <= LIGHT_TAB_LIM[13:0]);
   wire        ortho = !d_ortho[31] && (d_ortho[30:0] >= ZNEAR[30:0]);
   wire        ol_long = (d_olx[31:14] == 18'd0) && (d_olx[13:0] != 14'd0)
                      && (d_olx[13:0] <= OLX_LIM[13:0]);
@@ -639,7 +643,8 @@ module zeta_top (
   wire [13:0] dreq_cell;             // (the chain below, named so the
                                      // long list's cell joins it at ONE
                                      // width: the lint ratchet's catch)
-  wire [13:0] dreq_addr = (dsel == 6'd53) ? CAM_ORTHO[13:0] :
+  wire [13:0] dreq_addr = (dsel == 6'd54) ? LIGHT_TAB[13:0] :
+                          (dsel == 6'd53) ? CAM_ORTHO[13:0] :
                           (dsel == 6'd52) ? OLX_PTR[13:0] : dreq_cell;
   assign      dreq_cell = (dsel >= 6'd43)
                             ? (GAZE_BASE[13:0] + {8'd0, dsel} - 14'd43) :
@@ -763,6 +768,7 @@ module zeta_top (
     .rd_cart(seq_cart), .rd_obj(seq_obj), .cm_ok(cm_ok), .rd_dmem(dl_data),
     .ol_base(ol_base), .ol_long(ol_long),
     .ortho_z(d_ortho[30:0]), .ortho(ortho),
+    .lt_base(d_ltab[13:0]), .lt_on(lt_on),
     .lod_flat((f_lod[31] || f_lod > 32'hFFFF) ? 16'd0 : f_lod[15:0]),
     .tri_rdy(tq_rdy), .tri_go(tri_go), .seq_item(seq_item), .seq_skip(seq_skip),
     .seq_skip_n(seq_skip_n),
@@ -1043,6 +1049,7 @@ module zeta_top (
           end
           6'd52: d_olx <= dl_data;         // ...and where the list is
           6'd53: d_ortho <= dl_data;       // ...and the orthographic depth
+          6'd54: d_ltab <= dl_data;        // ...and the light table
           6'd44, 6'd45, 6'd46, 6'd47, 6'd48, 6'd49, 6'd50, 6'd51:
             if (gz_ok) begin
               gz_we <= 1'b1; gz_wa <= gz_n[2:0]; gz_wd <= gz_yx;
@@ -1051,7 +1058,7 @@ module zeta_top (
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd53) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd54) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
       end

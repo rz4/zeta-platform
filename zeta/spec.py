@@ -330,7 +330,45 @@ LIGHT_DIF = 14738               # 0..32
 LIGHT_FULL = 32                 # the level at which a face is its own colour
 
 
-def light_of(normal_word: int, dmem) -> int:
+# ---- THE LIGHT TABLE (spec.LIGHT_TAB): what light IS, in 256 words -------
+# LIGHT_DIR is one lamp, a level that falls off as the cosine, on a normal
+# that does not turn when its body does. A cart that wants two lamps, or a
+# rim, or a lamp that stays where it is while a body turns under it, has
+# no way to say so.
+#
+# So the light becomes a TABLE the cart writes, and a corner's normal
+# picks its level out of it:
+#
+#   LIGHT_TAB    0 (or an address 64 words do not fit at) = LIGHT_DIR,
+#                as ever. Otherwise the DMEM address of 64 words: 256
+#                levels a byte each, low byte first, 0..LIGHT_FULL (a
+#                larger byte is LIGHT_FULL).
+#
+#   the index    the normal, TURNED BY THE OBJECT'S HEADING, then cut to
+#                eight bits with no arithmetic at all: the top three bits
+#                of x, the top three of y, the top two of z.
+#
+# THE HEADING AND ONLY THE HEADING. A body that stands on a floor and
+# turns keeps its lit side toward the lamp, which is the whole point --
+# and the turn is two multiplies a corner on the sine the object already
+# looked up. Pitch and roll are not applied: a body tumbling end over end
+# carries its light with it, as every lit body did before this.
+#
+# Eight bits of normal is coarse -- 256 cells, of which a unit sphere
+# crosses about a hundred. Between corners the level is interpolated, as
+# gouraud always was; a cart that wants a smooth ball gives it corners.
+LIGHT_TAB = 14739
+LIGHT_TAB_WORDS = 64
+LIGHT_TAB_TURN = True            # (the suite's switch; never a cart's)
+
+
+def light_tab(dmem) -> int:
+    """Where this frame's light table is, or 0 for LIGHT_DIR."""
+    p = dmem[LIGHT_TAB]
+    return p if 0 < p <= DMEM_WORDS - LIGHT_TAB_WORDS else 0
+
+
+def light_of(normal_word: int, dmem, yaw: int = 0) -> int:
     """One vertex's level, 0..LIGHT_FULL. The law, in one place, so the
     silicon has something exact to be compared against."""
     def s8(v):
@@ -338,6 +376,15 @@ def light_of(normal_word: int, dmem) -> int:
         return v - 256 if v > 127 else v
     nx, ny, nz = (s8(normal_word >> 16), s8(normal_word >> 8),
                   s8(normal_word))
+    tab = light_tab(dmem)
+    if tab:
+        if LIGHT_TAB_TURN:               # the vertex walk's own yaw
+            s = SIN_Q14[yaw & 1023]
+            c = SIN_Q14[(yaw + 256) & 1023]
+            nx, nz = (nx * c - nz * s) >> 14, (nx * s + nz * c) >> 14
+        idx = ((nx >> 5) & 7) << 5 | ((ny >> 5) & 7) << 2 | ((nz >> 6) & 3)
+        byte = (dmem[tab + (idx >> 2)] >> (8 * (idx & 3))) & 0xFF
+        return min(byte, LIGHT_FULL)
     lw = dmem[LIGHT_DIR]
     lx, ly, lz = s8(lw >> 16), s8(lw >> 8), s8(lw)
     dot = nx * lx + ny * ly + nz * lz
