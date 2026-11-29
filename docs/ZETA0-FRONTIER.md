@@ -1491,7 +1491,7 @@ Continuing section 22 on `retina/law`. Nothing has been on the Pocket.
 
 ## 24. Pages aimed out of the far memory (2026-11-29)
 
-**Built, witnessed, crossed; the fit is asked for.** `spec.TEXF_BASE`: a
+**Built, witnessed, crossed, fitted.** `spec.TEXF_BASE`: a
 list of up to twenty AIMS, each a slot and a far address, read every
 frame after `TEX_SRC`'s page and before the paint. Each copies a page's
 680 words out of the far memory into its slot. The loader moved one page
@@ -1511,6 +1511,11 @@ cannot see.
   it and is not built.
 - In silicon it is eight states in `zeta_top.v` on the far mover's port
   and no memory.
+- **Fitted at two seeds**, every corner met: seed 19, 17,235 ALMs (run
+  46221483706); seed 3, 17,228 (run 46221485489). 306 of 308 blocks and
+  62 of 66 DSP at both, as before: the aims cost about 30 ALMs.
+- The packaging step is whole again: run 46219720744, the build before
+  this one, is the first green run since `zfar.v` came in.
 
 **Not this.** The design asked for slots re-aimed A BAND -- 180 pages a
 frame. This is a frame's worth, 20. Loads between bands mean the paint
