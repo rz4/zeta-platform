@@ -1981,6 +1981,21 @@ Two of the recorder's four survived the first tests. The session had no
 frame where only the third pad moved; and the decoder's own tolerance of
 a tape cut inside a run read a dirty word as a clean end.
 
+**Fitted**, four corners, two seeds (worst slack is setup, slow corner):
+
+| seed | ALMs | M10K | DSP | worst slack | was (section 37) | run |
+|---:|---:|---:|---:|---:|---:|---|
+| 19 | 18,002 | 302 | 65 | +0.440 | 17,916 | 46315955132 |
+| 3 | 18,173 | 302 | 65 | +0.551 | 17,907 | 46315958345 |
+
+86 ALMs at one seed and 266 at the other, for three 16-bit latches, a
+state and a wider recorder: guessed at 60. The second number is as much
+the seed as the pads -- the same RTL differs by 171 between the two --
+and 307 ALMs are left at the worse of them.
+
+The suite on this commit, alone: 55 subsystems, 110 gate runs, every
+cart witnessed against its own claim.
+
 **What is not in this evidence.** No dock: four controllers have never
 been plugged into this core, and what an empty port's `cont_key` holds
 is taken from the framework's documentation, not seen. The glass
