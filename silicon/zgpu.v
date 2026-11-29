@@ -76,6 +76,8 @@ module zgpu (
     input  wire [14:0] edge_rgb,    // ...and the colour an edge is drawn
     input  wire        t_otint,     // ...and OBJ_OTINT lights flat faces
     input  wire        t_span,      // OBJ_LODSPAN
+    input  wire        t_wrap,      // OBJ_WRAP: the texel is the low five
+                                    // bits of a seven-bit coordinate
     input  wire [4:0]  t_page,      // which of the TEX_PAGES pages
     input  wire        t_blend,     // OBJ_BLEND: composite, no depth
     input  wire [4:0]  t_alpha,     // ...in sixteenths, 16 = opaque
@@ -276,8 +278,9 @@ module zgpu (
   // multiplier is FOR: not a second feature, the same feature in
   // fewer beats. Two beats become one, twice.
   reg signed [43:0] praw_u, praw_v;
-  reg [12:0] ucfp0, ucfp1;
-  reg [40:0] gm;                     // the running gradient maximum
+  reg [14:0] ucfp0, ucfp1;           // 7.8 under OBJ_WRAP, 5.8 otherwise
+  reg        twrap;
+  reg [42:0] gm;                     // the running gradient maximum
   reg        cov_r;                  // covered, LATCHED on beat 0: the
                                      // edge functions are 37-bit products,
                                      // and gating the ladder on them live
@@ -304,8 +307,10 @@ module zgpu (
     pclip = v[45] ? ((v < -46'sd67108864) ? -27'sd67108864 : v[26:0])
                   : ((v > 46'sd67108863) ? 27'sd67108863 : v[26:0]);
   endfunction
-  function [12:0] uclip(input signed [43:0] v);          // clip to 0..8191
-    uclip = v[43] ? 13'd0 : (|v[43:13]) ? 13'd8191 : v[12:0];
+  function [14:0] uclip(input signed [43:0] v);   // clip to 0..8191, or
+    uclip = v[43] ? 15'd0 :                       // (OBJ_WRAP) to 0..32767
+            twrap ? ((|v[43:15]) ? 15'd32767 : v[14:0])
+                  : ((|v[43:13]) ? 15'd8191 : {2'b00, v[12:0]});
   endfunction
   // TWO scale multiplies, u and v on the same beat -- it was one, muxed
   // by tph, and the ladder paid two extra beats for the muxing.
@@ -319,19 +324,21 @@ module zgpu (
   // ONE term per beat through ONE multiplier: four beats, a running max.
   // Packed into a single beat this was the whole timing violation --
   // four multiplies, four absolutes and a max tree between two flops.
-  wire [12:0] ua_sel = (tph <= 4'd8) ? ucfp0 : ucfp1;
+  wire [14:0] ua_sel = (tph <= 4'd8) ? ucfp0 : ucfp1;
   wire signed [25:0] gg_sel = (tph == 4'd7 || tph == 4'd9) ? fcx[2] : fcy[2];
   wire signed [25:0] gb_sel = (tph == 4'd7) ? fcx[0] :
                               (tph == 4'd8) ? fcy[0] :
                               (tph == 4'd9) ? fcx[1] : fcy[1];
-  wire signed [40:0] gterm = {{7{gb_sel[25]}}, gb_sel, 8'd0}
+  // (43 bits: a seven-bit coordinate's term is two bits wider than a
+  // five-bit one's, and the law's is exact)
+  wire signed [42:0] gterm = {{9{gb_sel[25]}}, gb_sel, 8'd0}
                              - $signed({28'd0, ua_sel})
-                               * {{15{gg_sel[25]}}, gg_sel};
-  wire [40:0] gabs41 = gterm[40] ? -gterm : gterm;
-  wire [40:0] gmax_n = (tph == 4'd7 || gabs41 > gm) ? gabs41 : gm;
-  wire [1:0] lod_c = {1'b0, gm >= {16'd0, wcl, 5'd0}}
-                   + {1'b0, gm >= {15'd0, wcl, 6'd0}}
-                   + {1'b0, gm >= {14'd0, wcl, 7'd0}};
+                               * {{17{gg_sel[25]}}, gg_sel};
+  wire [42:0] gabs41 = gterm[42] ? -gterm : gterm;
+  wire [42:0] gmax_n = (tph == 4'd7 || gabs41 > gm) ? gabs41 : gm;
+  wire [1:0] lod_c = {1'b0, gm >= {18'd0, wcl, 5'd0}}
+                   + {1'b0, gm >= {17'd0, wcl, 6'd0}}
+                   + {1'b0, gm >= {16'd0, wcl, 7'd0}};
   wire [4:0] u5 = ucfp0[12:8], v5 = ucfp1[12:8];
   wire [10:0] tex_addr = (plod == 2'd0) ? {1'b0, v5, u5} :
                          (plod == 2'd1) ? (11'd1024 + {3'd0, v5[4:1],
@@ -727,6 +734,7 @@ module zgpu (
     ttex <= t_tex;
     ttint <= t_tint;
     tspan <= t_span;
+    twrap <= t_wrap;
     tpage_base <= tbase(t_page);
     tblend <= t_blend;
     talpha <= t_alpha;

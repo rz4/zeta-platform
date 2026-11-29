@@ -110,6 +110,8 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.wrap_objs = 0              # spec.OBJ_WRAP: objects that set it,
+        self.wrap_px = 0                # and pixels that move with it unread
         self.span_hidden = 0            # rows whose span level came from a
                                         # hidden pixel and mattered (gpu.LAST)
         self.aim_most = 0               # spec.TEXF_BASE: aims loaded in one
@@ -444,6 +446,10 @@ class Observed:
             self.dl_tris = max(self.dl_tris, d[spec.DL_BASE])
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
+            ol_w, n_w = spec.object_list(d)
+            self.wrap_objs = max(self.wrap_objs, sum(
+                bool(d[ol_w + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_WRAP)
+                for k in range(n_w)))
             self.span_hidden = max(self.span_hidden,
                                    _gpu.LAST["span_hidden_level"])
             if d[spec.TEXF_BASE]:
@@ -546,6 +552,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.wrap_objs:
+            spec.WRAP_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.wrap_px = max(self.wrap_px,
+                                       int((m2.framebuffer() != self.shots[k])
+                                           .any(axis=2).sum()))
+            finally:
+                spec.WRAP_ON = True
+
         if self.aim_most:
             spec.TEXF_ON = False
             try:
@@ -729,6 +748,14 @@ CLAIMS: list[Claim] = [
     # the early reject) -- all but that one. Here rows begin behind a box
     # at one level and come out at another; the cross is the gate, and
     # the claim is only that such rows are on the glass.
+    # THE TEXTURE REPEATED. A floor, a wall along its length and a tumbling
+    # box wear one page many times; a machine that does not read the bit
+    # stretches or smears it, over a third of the glass.
+    Claim("paved", "spec.OBJ_WRAP: u and v repeat",
+          lambda o: o.wrap_objs >= 3 and o.wrap_px > 20000,
+          "fewer than three objects repeat, or a machine that does not read "
+          "the bit draws nearly the same picture",
+          frames=40),
     Claim("behind", "a span's mip level taken at a pixel the depth test hides",
           lambda o: o.span_hidden >= 20,
           "no row's level came from a hidden pixel that would have been "

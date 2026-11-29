@@ -93,6 +93,7 @@ module zseq (
     output reg  [4:0]  t_alpha,     // OBJ_BLEND: the face's sixteenths,
     output reg         t_blend,     // from bits 28:24 of its colour word
     output reg         t_span,      // OBJ_LODSPAN: one mip level a row
+    output reg         t_wrap,      // OBJ_WRAP: u, v repeat
                                     // a countable item begins: one pulse
                                     // per DL entry and per GEOM face
                                     // EXAMINED, drawn or not -- the pick
@@ -341,6 +342,13 @@ module zseq (
                                     // writes NO depth, so blended faces
                                     // cannot occlude each other and their
                                     // order is the cart's own
+  // OBJ_WRAP (spec): u, v are seven bits and w' is normalized two bits
+  // lower, so u*w' is still seventeen. Everything that reads a uv field
+  // reads it through uvf.
+  wire       wrapf = oflags[16] && texf;
+  function [6:0] uvf(input [6:0] f);
+    uvf = wrapf ? f : {2'b00, f[4:0]};
+  endfunction
   wire       spanf = oflags[4];     // OBJ_LODSPAN: the level once per
                                     // span, not once per pixel
   reg [14:0] tint;
@@ -429,18 +437,18 @@ module zseq (
       wq_or[7]  ? 5'd7  : wq_or[6]  ? 5'd6  : wq_or[5]  ? 5'd5  :
       wq_or[4]  ? 5'd4  : wq_or[3]  ? 5'd3  : wq_or[2]  ? 5'd2  :
       wq_or[1]  ? 5'd1  : 5'd0;
-  wire signed [5:0] wsh = {1'b0, wmsb} - 6'sd11;
+  wire signed [5:0] wsh = {1'b0, wmsb} - (wrapf ? 6'sd9 : 6'sd11);
   function [11:0] wnrm(input [16:0] w, input signed [5:0] sh);
     wnrm = (sh >= 0) ? w >> sh : w << (-sh);
   endfunction
   // u5*w' and v5*w' at 17 bits: both operands widened, or the products
   // land at the operands' width (12 bits) and the page reads one texel
-  wire [16:0] mua = {12'd0, ca_r[4:0]}  * {5'd0, wp_a};
-  wire [16:0] mva = {12'd0, ca_r[12:8]} * {5'd0, wp_a};
-  wire [16:0] mub = {12'd0, cb_r[4:0]}  * {5'd0, wp_b};
-  wire [16:0] mvb = {12'd0, cb_r[12:8]} * {5'd0, wp_b};
-  wire [16:0] muc = {12'd0, cc_r[4:0]}  * {5'd0, wp_c};
-  wire [16:0] mvc = {12'd0, cc_r[12:8]} * {5'd0, wp_c};
+  wire [16:0] mua = {10'd0, uvf(ca_r[6:0])}  * {5'd0, wp_a};
+  wire [16:0] mva = {10'd0, uvf(ca_r[14:8])} * {5'd0, wp_a};
+  wire [16:0] mub = {10'd0, uvf(cb_r[6:0])}  * {5'd0, wp_b};
+  wire [16:0] mvb = {10'd0, uvf(cb_r[14:8])} * {5'd0, wp_b};
+  wire [16:0] muc = {10'd0, uvf(cc_r[6:0])}  * {5'd0, wp_c};
+  wire [16:0] mvc = {10'd0, uvf(cc_r[14:8])} * {5'd0, wp_c};
 
   // ---- rotate datapath (operands latched into rs/rc before each use) ------
   reg signed [15:0] rs, rc;
@@ -799,14 +807,14 @@ module zseq (
   wire signed [31:0] cl_ca =
       (cl_k == 3'd0) ? ha_x : (cl_k == 3'd1) ? ha_y :
       (cl_k == 3'd2) ? ha_z :
-      (cl_k == 3'd3) ? (texf ? {27'd0, ha_a[4:0]} : {24'd0, ha_a[23:16]}) :
-      (cl_k == 3'd4) ? (texf ? {27'd0, ha_a[12:8]} : {24'd0, ha_a[15:8]}) :
+      (cl_k == 3'd3) ? (texf ? {25'd0, uvf(ha_a[6:0])} : {24'd0, ha_a[23:16]}) :
+      (cl_k == 3'd4) ? (texf ? {25'd0, uvf(ha_a[14:8])} : {24'd0, ha_a[15:8]}) :
                        {24'd0, ha_a[7:0]};
   wire signed [31:0] cl_cb =
       (cl_k == 3'd0) ? hb_x : (cl_k == 3'd1) ? hb_y :
       (cl_k == 3'd2) ? hb_z :
-      (cl_k == 3'd3) ? (texf ? {27'd0, hb_a[4:0]} : {24'd0, hb_a[23:16]}) :
-      (cl_k == 3'd4) ? (texf ? {27'd0, hb_a[12:8]} : {24'd0, hb_a[15:8]}) :
+      (cl_k == 3'd3) ? (texf ? {25'd0, uvf(hb_a[6:0])} : {24'd0, hb_a[23:16]}) :
+      (cl_k == 3'd4) ? (texf ? {25'd0, uvf(hb_a[14:8])} : {24'd0, hb_a[15:8]}) :
                        {24'd0, hb_a[7:0]};
   wire signed [32:0] cl_delta = {cl_cb[31], cl_cb} - {cl_ca[31], cl_ca};
   wire [32:0] cl_dmag = cl_delta[32] ? -cl_delta : cl_delta;
@@ -942,7 +950,7 @@ module zseq (
             tcxg <= 26'sd0; tcyg <= 26'sd0;
             tcxb <= 26'sd0; tcyb <= 26'sd0;
             tz0 <= 16'd0; tzx <= 26'sd0; tzy <= 26'sd0;
-            t_tex <= 1'b0; t_tinton <= 1'b0; t_span <= 1'b0;
+            t_tex <= 1'b0; t_tinton <= 1'b0; t_span <= 1'b0; t_wrap <= 1'b0;
             t_otint <= 1'b0; t_oid <= 10'd0;
             t_blend <= 1'b0; t_alpha <= 5'd0; t_page <= 5'd0;
             t_add <= 1'b0;
@@ -1481,7 +1489,7 @@ module zseq (
           t_tex <= texf; t_tinton <= tintf | otintf;
           t_otint <= otintf; t_tint <= otintf ? otintv : tint;
           t_oid <= oidv;
-          t_span <= spanf;
+          t_span <= spanf; t_wrap <= wrapf;
           t_blend <= blendf; t_alpha <= f_alpha; t_page <= pagef;
           t_add <= f_add;
                                       // area 0 still samples corner a's
@@ -1496,7 +1504,7 @@ module zseq (
           t_tex <= texf; t_tinton <= tintf | otintf;
           t_otint <= otintf; t_tint <= otintf ? otintv : tint;
           t_oid <= oidv;
-          t_span <= spanf;
+          t_span <= spanf; t_wrap <= wrapf;
           t_blend <= blendf; t_alpha <= f_alpha; t_page <= pagef;
           t_add <= f_add;
           gph <= 1'b0;
@@ -1663,9 +1671,9 @@ module zseq (
           3'd0: clx[cl_ob | {1'b0, cl_m[2:0]}] <= cl_res;
           3'd1: cly[cl_ob | {1'b0, cl_m[2:0]}] <= cl_res;
           3'd2: clz[cl_ob | {1'b0, cl_m[2:0]}] <= cl_res;
-          3'd3: if (texf) cla[cl_ob | {1'b0, cl_m[2:0]}][4:0]   <= cl_res[4:0];
+          3'd3: if (texf) cla[cl_ob | {1'b0, cl_m[2:0]}][6:0]   <= cl_res[6:0];
                 else      cla[cl_ob | {1'b0, cl_m[2:0]}][23:16] <= cl_res[7:0];
-          3'd4: if (texf) cla[cl_ob | {1'b0, cl_m[2:0]}][12:8]  <= cl_res[4:0];
+          3'd4: if (texf) cla[cl_ob | {1'b0, cl_m[2:0]}][14:8]  <= cl_res[6:0];
                 else      cla[cl_ob | {1'b0, cl_m[2:0]}][15:8]  <= cl_res[7:0];
           default:        cla[cl_ob | {1'b0, cl_m[2:0]}][7:0]   <= cl_res[7:0];
         endcase

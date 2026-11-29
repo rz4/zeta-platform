@@ -24,7 +24,7 @@ from .spec import s32, tdiv
 def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
           watch=None, tex=None, fog=None, tint=None, lodspan=False,
           clip=None, naive_clip=False, alpha=None, page=0,
-          bmode=0, idbuf=None, oid=0):
+          bmode=0, idbuf=None, oid=0, wrap=False):
     """`clip` restricts the WRITES to a pixel rectangle (x0,y0,x1,y1)
     without changing any of the arithmetic -- which is exactly what a
     tile-based renderer does to a face, and the reason this parameter
@@ -129,8 +129,11 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
         n = wc << (19 - e)
         r0 = np.asarray(spec.RECIP_ROM, dtype=np.int64)[(n >> 12) & 127]
         r1 = (r0 * ((1 << 29) - r0 * n)) >> 22
+        # (spec.OBJ_WRAP: the coordinate runs to 127 and its low five bits
+        # are the texel)
+        utop = ((spec.WRAP_UV_MASK + 1) << spec.CFP) - 1 if wrap else 8191
         ucfp = [np.clip((np.clip(pl[ch], -(1 << 26), (1 << 26) - 1) * r1
-                         + (np.int64(1) << (e + 6))) >> (e + 7), 0, 8191)
+                         + (np.int64(1) << (e + 6))) >> (e + 7), 0, utop)
                 for ch in range(2)]
         m = np.maximum.reduce(
             [np.abs((cgrad[ch][d] << 8) - ucfp[ch] * cgrad[2][d])
@@ -149,7 +152,7 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
             LAST["span_hidden_level"] += int(
                 (covered.any(axis=1) & (shown != first) & (own != held)).sum())
             lod = np.where(anyc[:, None], held[:, None], lod)
-        u5, v5 = ucfp[0] >> spec.CFP, ucfp[1] >> spec.CFP
+        u5, v5 = (ucfp[0] >> spec.CFP) & 31, (ucfp[1] >> spec.CFP) & 31
         texel = tex[page * spec.TEX_STRIDE
                     + np.asarray(spec.TEX_MIP_OFF, dtype=np.int64)[lod]
                     + (v5 >> lod) * (spec.TEX_W >> lod) + (u5 >> lod)]
@@ -351,6 +354,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         gour = bool(flags & spec.OBJ_GOURAUD)
         lit = bool(flags & spec.OBJ_LIT)
         texd = bool(flags & spec.OBJ_TEX) and tex is not None
+        wrapd = texd and spec.WRAP_ON and bool(flags & spec.OBJ_WRAP)
         vcw = nv if (gour or lit or (flags & spec.OBJ_TEX)) else 0
         if not cart:
             if nv > spec.MESH_NV_MAX or nf > spec.MESH_NF_MAX or \
@@ -377,7 +381,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             tidied."""
             if texd:
                 uw = dmem[cbase + i]
-                return (uw & 31, (uw >> 8) & 31)
+                um = spec.WRAP_UV_MASK if wrapd else 31
+                return (uw & um, (uw >> 8) & um)
             if lit:
                 # spec.OBJ_LIT: the word is a NORMAL, and it becomes a
                 # COLOUR right here -- before the clipper, so that from
@@ -508,7 +513,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                     # the octave normalize: the nearest vertex's w lands in
                     # [2^11, 2^12) (msb of the OR is msb of the max), so
                     # u5*w' stays under 17 bits -- the interpolators as-is
-                    sh = (wa | wb | wg).bit_length() - 12
+                    sh = (wa | wb | wg).bit_length() - (
+                        spec.WRAP_W_BITS if wrapd else 12)
                     wp = [(w >> sh) if sh >= 0 else (w << -sh)
                           for w in (wa, wb, wg)]
                     cors = [(at[0] * wp[i], at[1] * wp[i], wp[i])
@@ -537,7 +543,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                                 c0, tuple(cgrad), za, dzdx, dzdy, watch,
                                 tex, fog, tnt,
                                 bool(flags & spec.OBJ_LODSPAN),
-                                alpha=alpha, bmode=bmode, idbuf=idbuf, oid=oid, page=page) or hit
+                                alpha=alpha, bmode=bmode, idbuf=idbuf, oid=oid, page=page,
+                                wrap=wrapd) or hit
                 elif gour or lit:
                     c0 = tuple(v8 >> 3 for v8 in at0)
                     far = bool(lod_flat) and za >= lod_flat

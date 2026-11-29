@@ -197,7 +197,7 @@ module zeta_top #(
   wire        seq_item;
   wire        seq_skip;
   wire [10:0] seq_skip_n;
-  wire        t_tex, t_tinton, t_otint, t_span, t_blend, t_add;
+  wire        t_tex, t_tinton, t_otint, t_span, t_blend, t_add, t_wrap;
   wire  [9:0] t_oid;
   wire [16:0] vis_q;
   reg   [9:0] visi;          // spec.VIS_BASE: the readback walk
@@ -478,7 +478,7 @@ module zeta_top #(
   // 16 id, 39 flags): as flip-flops a 2-deep queue is ~550 ALMs. As MLAB
   // it is 28 MLABs, 32 deep for the same price -- and M10K is 308 of 308,
   // so it MUST say MLAB (verify in the map report).
-  localparam TQ_W = 548;
+  localparam TQ_W = 549;
 `ifndef TQ_LG
 `define TQ_LG 5
 `endif
@@ -515,18 +515,18 @@ module zeta_top #(
   wire [15:0] qz0;
   wire signed [25:0] qzx, qzy;
   wire [15:0] q_tri;
-  wire        q_tex, q_tinton, q_otint, q_span, q_blend, q_add;
+  wire        q_tex, q_tinton, q_otint, q_span, q_blend, q_add, q_wrap;
   wire [14:0] q_tint;
   wire [9:0]  q_oid;
   wire [4:0]  q_alpha, q_page;
   assign tq_in = {tx0, ty0, tx1, ty1, tx2, ty2, tc0,
                   tcxr, tcyr, tcxg, tcyg, tcxb, tcyb, tz0, tzx, tzy,
                   cur_tri, t_tex, t_tint, t_tinton, t_otint, t_span,
-                  t_blend, t_add, t_oid, t_alpha, t_page};
+                  t_blend, t_add, t_oid, t_alpha, t_page, t_wrap};
   assign {qx0, qy0, qx1, qy1, qx2, qy2, qc0,
           qcxr, qcyr, qcxg, qcyg, qcxb, qcyb, qz0, qzx, qzy,
           q_tri, q_tex, q_tint, q_tinton, q_otint, q_span,
-          q_blend, q_add, q_oid, q_alpha, q_page} = tq_out;
+          q_blend, q_add, q_oid, q_alpha, q_page, q_wrap} = tq_out;
   reg [31:0] pick_id;
   reg [15:0] pick_z;
   reg        pick_sh;
@@ -849,7 +849,7 @@ module zeta_top #(
     .lod_flat((f_lod[31] || f_lod > 32'hFFFF) ? 16'd0 : f_lod[15:0]),
     .tri_rdy(tq_rdy), .tri_go(tri_go), .seq_item(seq_item), .seq_skip(seq_skip),
     .seq_skip_n(seq_skip_n),
-    .t_tex(t_tex), .t_tint(t_tint), .t_tinton(t_tinton), .t_otint(t_otint), .t_span(t_span),
+    .t_tex(t_tex), .t_tint(t_tint), .t_tinton(t_tinton), .t_otint(t_otint), .t_span(t_span), .t_wrap(t_wrap),
     .t_blend(t_blend), .t_add(t_add), .t_oid(t_oid),
     .l_x(lx), .l_y(ly), .l_z(lz), .l_amb(l_amb),
     .t_alpha(t_alpha), .t_page(t_page),
@@ -880,7 +880,7 @@ module zeta_top #(
     .tc0(qc0), .tcxr(qcxr), .tcyr(qcyr), .tcxg(qcxg), .tcyg(qcyg),
     .tcxb(qcxb), .tcyb(qcyb), .tz0(qz0), .tzx(qzx), .tzy(qzy),
     .fb_we(gfb_we), .fb_waddr(gfb_a), .fb_wdata(gfb_d),
-    .tri_id(q_tri), .t_tex(q_tex), .t_tint(q_tint), .t_tinton(q_tinton), .t_otint(q_otint), .t_span(q_span),
+    .tri_id(q_tri), .t_tex(q_tex), .t_tint(q_tint), .t_tinton(q_tinton), .t_otint(q_otint), .t_span(q_span), .t_wrap(q_wrap),
     .vis_a(pwalk ? pv : visi[8:0]), .vis_q(vis_q),
     .fov_win(d_fwin), .per_q(per_q),
     .gz_we(gz_we), .gz_wa(gz_wa), .gz_wd(gz_wd), .gz_n(gz_n),

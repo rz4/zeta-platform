@@ -1562,3 +1562,32 @@ Zeta-1's D2b, the last of stage 0 that needs no Pocket. No law moved.
   overdraw are unchanged to the clock. TND is mostly untextured and was
   not measured.
 - H2, the SRAM's faster read, is the Pocket's to try and is not touched.
+
+## 27. The texture repeated (2026-11-29)
+
+Half of Zeta-1's stage 3. `spec.OBJ_WRAP`, flags bit 16: a corner's u, v
+are seven bits, and the texel is the low five of the coordinate a pixel
+recovers. A face spans up to three whole repeats of its page.
+
+- **The interpolators were not widened.** Zeta-1 priced repeat at "two
+  multiplies widened by three bits"; the channel that carries u*w' is 17
+  bits through the gradient ladder, the divider and the rasterizer, and
+  widening it is all of those. Instead the nearest corner's w' is
+  normalized to ten bits where it was twelve, so 127 * 1023 still fits.
+  The price is two bits of w', and three repeats a face, not eight.
+  The floor's courses meet across its quads on `paved.zol`; no exact
+  reference could be made to measure the loss (a wider w' overflows the
+  law's own clamps), so it is judged by eye and said so.
+- In silicon: one function over the uv fields in `zseq.v` (the two
+  multiplies, the clipper's operands and its writes), the shift, one bit
+  down the triangle queue, and in `zgpu.v` a wider clip and the level's
+  term at 43 bits for 41.
+- `paved.zol`: a floor of 49 quads under OBJ_LODSPAN, a wall along its
+  length per pixel, a tumbling box, the eye walking over the floor so
+  repeating faces are cut. Crossed for 130 frames. Six Verilog mutants,
+  all caught: the clipper's two ends, the shift, the clip, the level's
+  width, a field left at five bits.
+- **Anchors are not built.** They are a different picture, not a faster
+  one, and their law's first draft (`experiments/density/texspan.py`) is
+  not in this tree.
+- Not fitted at this writing.

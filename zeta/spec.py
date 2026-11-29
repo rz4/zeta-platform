@@ -923,6 +923,8 @@ BLEND_ADD = 1                   # dst + src*a, SATURATED at 31.
 # TILE_H must divide H exactly: the last band is not special-cased.
 TILE_H = 32
 TILE_ROWS = H // TILE_H
+OBJ_WRAP = 1 << 16               # flags bit 16: u, v REPEAT. See below
+                                # (THE TEXTURE REPEATED).
 OBJ_LODSPAN = 16                # pick the mip level ONCE PER SPAN, at
                                 # the row's first covered pixel, instead
                                 # of per pixel. Five of the crown's
@@ -1095,6 +1097,31 @@ TEX_STRIDE = 2 * TEX_WORDS      # ...and in TEXELS: 1024 + 256 + 64 + 16.
                                 # silicon that exists only because an
                                 # address scheme was convenient.
 TEX_MIP_OFF = (0, 1024, 1280, 1344)   # texel offset of each level
+
+# ---- THE TEXTURE REPEATED (spec.OBJ_WRAP) --------------------------------
+# A page is 32 texels and a corner's u, v ran 0..31: one page stretched
+# once over a face, however large the face. A floor was a blur or a
+# thousand triangles.
+#
+# Under OBJ_WRAP a corner's u, v are SEVEN bits, 0..127 (bits 6:0 and 14:8
+# of its word), and the texel is the LOW FIVE of the coordinate each pixel
+# recovers: the page comes round again at 32, 64 and 96. A face spans up
+# to three whole repeats and a part of a fourth; a longer wall is more
+# faces, which its corners wanted anyway.
+#
+# WHAT IT COSTS IS TWO BITS OF w. The interpolators carry u*w' in 17 bits,
+# and they are not widened: the nearest corner's w' lands in [2^9, 2^10)
+# instead of [2^11, 2^12), so 127 * 1023 still fits. The coordinate a
+# pixel recovers is clipped to 0..127 and 255/256ths, as it was to 0..31
+# and 255/256ths, before its low five bits are taken.
+#
+# Nothing else moves: the level, the tint, the pages, the clipper (which
+# carries the seven bits through a cut). A cart that does not set the bit
+# is the cart it was.
+WRAP_UV_MASK = 127
+WRAP_W_BITS = 10                 # the nearest corner's w', against 12
+WRAP_ON = True                   # the suite's switch: off, the bit is not read
+
 
 # ---- THE CROWN: perspective-correct sampling -----------------------------
 # A projected quad's texture map is projective; one affine plane per
