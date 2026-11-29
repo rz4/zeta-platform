@@ -444,7 +444,18 @@ module zgpu (
   wire dir_l  = !degen && want_l && !want_r && !stuck;
   // (frontier B1: a pixel the walk does not COMMIT owes no ladder at all;
   // the span walk's seeks pass over pixels without committing them)
-  wire tdone = !ttex || !commit || (tph == 4'd1 && !cov_r) || (tph == 4'd12);
+  // THE EARLY REJECT (Zeta-1 D2b). A textured pixel that is HIDDEN owes
+  // no texel either. The depth plane's word for this pixel has been on zq
+  // since beat 1 -- the cursor stopped here a beat before -- so beat 1
+  // takes the verdict into a register and beat 2 acts on it: the pixel
+  // goes to the commit as it is, where the same compare (s2_pass) on the
+  // same two words turns it away. Three beats, not six or thirteen.
+  //   The one pixel that may not leave early is the span's first, while
+  // it still owes the span its level: the law takes the level there,
+  // hidden or not.
+  reg  hid_r;
+  wire tdone = !ttex || !commit || (tph == 4'd1 && !cov_r) || (tph == 4'd12)
+               || (tph == 4'd2 && hid_r && !(tspan && lod_dirty));
   // the next row starts from the anchor -- or, when this very pixel is the
   // row's first AND its last, from here
   wire use_cur = commit && (wph != W_DRAW) && !degen;
@@ -1180,7 +1191,8 @@ module zgpu (
           case (tph)
             4'd0: begin wcl <= wc_c; emsb <= e_c; nn <= n_c;
                         rr0 <= rom_c; cov_r <= covered; end
-            4'd1: tt <= 30'h2000_0000 - r0n;         // 2^29 - r0*n
+            4'd1: begin tt <= 30'h2000_0000 - r0n;   // 2^29 - r0*n
+                        hid_r <= (zsmp > zq); end    // ...and is it hidden?
             4'd2: rr1 <= r0t >> 22;                  // one Newton step
             4'd3: begin praw_u <= pmul_u;            // u AND v, one beat
                         praw_v <= pmul_v; end

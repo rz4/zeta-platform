@@ -110,6 +110,8 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.span_hidden = 0            # rows whose span level came from a
+                                        # hidden pixel and mattered (gpu.LAST)
         self.aim_most = 0               # spec.TEXF_BASE: aims loaded in one
         self.aim_pages: set = set()     # frame, far pages aimed at, aims the
         self.aim_passed = 0             # law passed over or clamped away,
@@ -442,6 +444,8 @@ class Observed:
             self.dl_tris = max(self.dl_tris, d[spec.DL_BASE])
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
+            self.span_hidden = max(self.span_hidden,
+                                   _gpu.LAST["span_hidden_level"])
             if d[spec.TEXF_BASE]:
                 aims_ = spec.tex_aims(d)
                 self.aim_most = max(self.aim_most, len(aims_))
@@ -720,6 +724,16 @@ CLAIMS: list[Claim] = [
     # frame than the loader ever moved, from six places, with aims the
     # law passes over -- and a machine that loads none draws another
     # picture.
+    # THE SPAN'S LEVEL IS TAKEN WHERE THE SPAN BEGINS, SEEN OR NOT. The
+    # silicon lets a hidden textured pixel leave its ladder early (zgpu.v,
+    # the early reject) -- all but that one. Here rows begin behind a box
+    # at one level and come out at another; the cross is the gate, and
+    # the claim is only that such rows are on the glass.
+    Claim("behind", "a span's mip level taken at a pixel the depth test hides",
+          lambda o: o.span_hidden >= 20,
+          "no row's level came from a hidden pixel that would have been "
+          "another at the first pixel shown",
+          frames=48),
     Claim("aimed", "spec.TEXF_BASE: texture pages aimed out of the far memory",
           lambda o: o.aim_most >= 19 and len(o.aim_pages) >= 6
           and o.aim_passed >= 3 and o.aim_px > 4000,

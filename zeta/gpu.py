@@ -141,6 +141,13 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
             anyc = ecov.any(axis=1)
             first = np.argmax(ecov, axis=1)
             held = lod[np.arange(lod.shape[0]), first]
+            # (a tally for the suite: rows whose level was taken at a pixel
+            # the depth test hid, and would have been another at the first
+            # pixel shown -- behind.zol's claim)
+            shown = np.argmax(covered, axis=1)
+            own = lod[np.arange(lod.shape[0]), shown]
+            LAST["span_hidden_level"] += int(
+                (covered.any(axis=1) & (shown != first) & (own != held)).sum())
             lod = np.where(anyc[:, None], held[:, None], lod)
         u5, v5 = ucfp[0] >> spec.CFP, ucfp[1] >> spec.CFP
         texel = tex[page * spec.TEX_STRIDE
@@ -312,7 +319,7 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
 
 # What the last render did that leaves no mark on the glass, for the
 # suite's witnesses to read (faces spec.CAM_ORTHO declined to draw).
-LAST = {"ortho_dropped": 0}
+LAST = {"ortho_dropped": 0, "span_hidden_level": 0}
 
 
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
@@ -682,6 +689,7 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     fb, zbuf, shade = seed(dmem, cram)
     fog = fog_of(dmem)
     LAST["ortho_dropped"] = 0
+    LAST["span_hidden_level"] = 0
     # the pick register: watch one pixel through the whole paint
     px, py = s32(dmem[spec.PICK_X]), s32(dmem[spec.PICK_Y])
     in_rng = 0 <= px < spec.W and 0 <= py < spec.H

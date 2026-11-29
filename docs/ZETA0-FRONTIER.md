@@ -1539,3 +1539,26 @@ halves come in two clocks behind. A write is still a word at a time.
 - The model now refuses a precharge the clock after a read, and a
   refresh with read data on its way.
 - Not fitted yet at this writing; the next fit carries it.
+
+## 26. A hidden textured pixel leaves early (2026-11-29)
+
+Zeta-1's D2b, the last of stage 0 that needs no Pocket. No law moved.
+
+- A textured pixel paid its whole ladder -- six beats in a span, thirteen
+  otherwise -- and was then turned away at the depth test. The depth
+  plane's word for the pixel is on `zq` from beat 1, so beat 1 registers
+  the verdict and beat 2 sends the pixel to the commit as it is, where
+  the same compare on the same two words refuses it. Three beats.
+- **One pixel may not leave**: under `OBJ_LODSPAN` the row's first covered
+  pixel gives the span its level, hidden or not (`gpu.py` says so). No
+  cart hid one where it mattered. `behind.zol` does -- boxes before a
+  rolled textured floor -- and the law now tallies such rows
+  (`gpu.LAST["span_hidden_level"]`, up to 49 a frame there).
+- Three Verilog mutants, all caught: equal depth refused, the verdict a
+  beat early, the span's first pixel let go (caught only by `behind.zol`,
+  and by one pixel at frame 33).
+- **What it gives**: `behind.zol` 599,254 clocks to 561,684 at its worst
+  frame, 7% over forty frames. `pages.zol` 2.4%. Carts with no textured
+  overdraw are unchanged to the clock. TND is mostly untextured and was
+  not measured.
+- H2, the SRAM's faster read, is the Pocket's to try and is not touched.
