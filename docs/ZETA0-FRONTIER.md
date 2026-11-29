@@ -1421,3 +1421,63 @@ takes, so neither can be told apart there.
   budget gate is not in CI.
 - The stress carts that found the bin's bug are not in the tree: a crowd
   of 250 unit cubes is 389% of a frame, bound by fill.
+
+## 23. The light table, where on the glass, the program's cache, and the far memory (2026-11-29)
+
+Continuing section 22 on `retina/law`. Nothing has been on the Pocket.
+
+**Built, witnessed, crossed.**
+
+- **The light table** (`spec.LIGHT_TAB`). 256 levels the cart writes; a lit
+  corner's normal, turned by its object's heading, is cut to eight bits
+  and picks one. No table of the machine's own: one more DMEM read a lit
+  corner. `lamp.zol`. Coarse (about a hundred of the 256 cells meet a unit
+  sphere) and grey, and only the heading turns it.
+- **Where on the glass** (`spec.PERC_BASE`). Beside each object's count,
+  the box its shown pixels fill and how many lie in a window the cart
+  names. The sensor again with a wider word. `where.zol`. Brightness and
+  the neighbour are left out: no mock examined the first and the mock
+  convicted the second.
+- **The instruction cache, 1,024 words to 4,096.** One parameter. TND's
+  scripted brawl on the silicon's meter: peak 458,383 to 443,607 clocks.
+- **`cartcrowd.zol`**: cart meshes at places 70, 130, 257, 300 and 319 of a
+  long list, the gap section 21 named. No silicon moved for it.
+- **The far memory** (`spec.FAR_GO`). The Pocket's SDRAM, 2^24 words,
+  fetched and stored a run at a time at the mover's instant.
+  `silicon/zfar.v` and a protocol-checking model, `sdram_model.v`.
+  `far.zol`. The top level's state register is seven bits.
+
+**Fitted** (ALMs of 18,480, M10K of 308, DSP of 66, worst setup and hold):
+
+| build | run | seed | ALMs | M10K | DSP | setup | hold | |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| + the light table | 46208419290 | 19 | 15,791 | 291 | 62 | +0.290 | +0.095 | pass |
+| the same | 46208421135 | 11 | 15,794 | 291 | 62 | **-0.052** | +0.025 | fail |
+| + the instruction cache | 46212005484 | 19 | 16,533 | 303 | 62 | +0.375 | +0.037 | pass |
+| + where on the glass | 46214993267 | 19 | 16,633 | 306 | 62 | **-0.216** | +0.015 | fail |
+| the same | 46214995402 | 3 | 16,644 | 306 | 62 | +0.293 | +0.087 | pass |
+| + the far memory | 46217709125 | 19 | 17,209 | 306 | 62 | +0.456 | +0.114 | pass |
+| the same | 46217707475 | 3 | 17,185 | 306 | 62 | +0.524 | +0.123 | pass |
+
+- **Every failure in the table is one path**: `cram0_dq` into `cram_burst`'s
+  `r_data`, the frame memory's data pins. It has now failed at seeds 3,
+  7, 11 and 19 on one build or another and passed at each on another. The
+  logic added is not what fails; the placement of that capture is.
+  Fixing it at the pin would change a timing section 19 says was found on
+  glass, so it is left, and a build is fitted at more than one seed.
+- **The far memory cost about 550 ALMs** and no block RAM.
+- **Two blocks are free.** The cache took sixteen and the boxes three.
+- The last two runs are marked failed by CI and are not: the fit passed
+  and the PACKAGING step refused, because `fit_ci.py` had learned of
+  `zfar.v` and `deploy.py` had not, and the two disagreed about what the
+  sources were. Mended here.
+
+**Not known, and it matters more than before.**
+
+- **The far memory on a Pocket.** Its controller drives a part nothing in
+  this tree has ever driven, on a clock that is the console's inverted,
+  sampling half a clock after the part's edge. Every figure is from a
+  data sheet remembered, not read, and none is measured.
+- **The far memory in a saved state.** A snapshot is refused once it is
+  written.
+- `LOADER_BUILD` still says 107, and the silicon is not build 107's.

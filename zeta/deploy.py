@@ -509,7 +509,7 @@ def run(cart: dict, cart_name: str, out: Path | None = None) -> int:
     template = ROOT / "pocket/template"
     rbf = template / "output_files/ap_core.rbf"
     sources = [SIL / f for f in ("zvm.v", "zimem.v", "zgpu.v", "zseq.v", "zmesh.v", "zsnd.v",
-                                 "zeta_top.v")]
+                                 "zfar.v", "zeta_top.v")]
     sources += [ROOT / "pocket/zeta_glass.v", ROOT / "pocket/zeta_tape.v",
                 ROOT / "silicon/gen/params.vh",
                 template / "core/core_top.v", template / "ap_core.qsf"]
