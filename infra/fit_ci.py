@@ -243,14 +243,29 @@ if fail:
             if l.startswith("========") or "Path #" in l
             or "From Node" in l or "To Node" in l
             or "Slack" in l or "Error" in l]
-    print("\n".join(keep[:120]))
+    # EVERY CORNER GETS ITS SAY. This printed the first 120 lines, and the
+    # first corner's 400 setup paths are 1,200: a fit that failed at the
+    # cold corner printed the warm one's passing paths and nothing else
+    # (CI run 46230202290, -0.039 at Slow 0C, culprit unnamed). Eight
+    # paths a section now, whichever corner it is.
+    n_sec = 0
+    for l in keep:
+        if l.startswith("========"):
+            n_sec = 0
+            print(l)
+        elif n_sec < 24:
+            n_sec += 1
+            print(l)
     # THE FAMILIES. A failing clock fails in groups of paths that share a
     # cause, and 400 path lines hide them: tally the VIOLATED setup paths
     # by (from, to) with the bit indices and the hierarchy stripped.
     fam: dict[tuple, list] = {}
     cur = None
     for l in keep:
-        m = re.search(r"Setup slack is (-?[\d.]+)", l)
+        # (-detail summary prints "Slack : x"; a hold section's slacks are
+        # positive when setup is what failed, and are skipped by the sign)
+        m = (re.search(r"Setup slack is (-?[\d.]+)", l)
+             or re.search(r"Slack\s*:\s*(-?[\d.]+)", l))
         if m:
             cur = [float(m.group(1)), None, None]
         elif cur and "From Node" in l:
