@@ -1819,3 +1819,22 @@ Sections 32 and 33 were written before their fits. The fits:
 - Faces a frame (one store, 4,096 faces) is not started and cannot be on
   this build: it wants blocks and logic, and there are two blocks and
   200 ALMs.
+
+## 35. Room (2026-11-29)
+
+He said: make room, finish what is left, and drop the field.
+
+- **The field is dropped.** It was a mock (`exp/field`) and a section of a
+  design; nothing of it is in this tree, so nothing comes out. It is not
+  to be built.
+- **The instruction cache goes back to 1,024 words.** Section 23 took it
+  to 4,096 for one parameter and recorded the gain, 3% of TND's busiest
+  frame. It did not record the price, because the fit before it was not
+  set beside the fit after: 15,791 ALMs to 16,533, and 291 blocks to 303.
+  742 ALMs and 12 blocks. The valid bits are flops, cleared at once, and
+  there were 1,024 of them. On a full device that was the dearest 3% on
+  it, and it was mine.
+- **The anchors' failing path is mended**: an add and a subtract a plane,
+  their operand chosen from registers, the sum chosen late -- where
+  section 34's one adder had its sign chosen late.
+- The fit of both is asked for and is not in at this writing.

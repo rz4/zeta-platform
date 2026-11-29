@@ -49,7 +49,11 @@ module zvm #(
   // the park walk far more program a frame than the 1,024 words this was
   // sized for on the lab (experiments/streams: 3.58 clocks an instruction
   // where one is the machine's own), and the sound gave back the blocks.
-  localparam CI = 12;                       // index bits: 4,096 words
+  // BACK TO 1,024 (FRONTIER 35). 4,096 words was 742 ALMs and 12 blocks --
+  // the valid bits are flops and the tags sit beside them -- for 3% of
+  // TND's busiest frame (458,383 clocks to 443,607). On a device with 200
+  // ALMs left that is the dearest 3% on it.
+  localparam CI = 10;                       // index bits: 1,024 words
   (* ramstyle = "M10K" *) reg [31:0] cdata [0:(1 << CI)-1];
   reg [PAW-CI-1:0] ctag [0:(1 << (CI-2))-1];
   reg [(1 << (CI-2))-1:0] cval;             // valid bits: flops, cleared at once

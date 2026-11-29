@@ -323,21 +323,25 @@ module zgpu (
             twrap ? ((|a[25:19]) ? 15'd32767 : a[18:4])
                   : ((|a[25:17]) ? 15'd8191 : {2'b00, a[16:4]});
   endfunction
-  // ONE ADDER A PLANE. The planes move a pixel right, a pixel left, sixteen
-  // on and sixteen back, never two of those at once: one adder with its
-  // operand and its sign chosen, not four with their sums chosen. (The
-  // first anchors built the four, and the build was 94 ALMs over the
-  // device: CI runs 46240135771 and 46240137459.)
+  // THE PLANES' STEP, ITS SIZE CHOSEN. The planes move a pixel right, a
+  // pixel left, sixteen on and sixteen back, never two of those at once:
+  // one add and one subtract a plane, their operand a pixel's step or
+  // sixteen. (The first anchors built four sums a plane and the build was
+  // 94 ALMs over the device: CI runs 46240135771 and 46240137459.)
   wire go_left = seek_left || (!covered &&
                    (wph == W_SEEKLU || (wph == W_START && dir_l)));
-  wire cbig = tanch && ttex && commit && (am == AM_FWD || am == AM_BACK);
-  wire csub = cbig ? (am == AM_BACK) : go_left;
-  wire signed [45:0] cmove [0:2];
+  // (and the sum is CHOSEN late, not the sign: which way the walk steps
+  // comes out of the edge functions near the end of the clock, and a sign
+  // taken from it missed setup by 0.690 ns -- zgpu v -> cacc, CI run
+  // 46246130746. The operand is from registers alone.)
+  wire cbig = tanch && (am == AM_FWD || am == AM_BACK);
+  wire signed [45:0] cplus [0:2], cminus [0:2];
   genvar gcm;
   generate for (gcm = 0; gcm < 3; gcm = gcm + 1) begin : g_cmove
     wire signed [45:0] dl_ = cbig ? {{12{fcx[gcm][25]}}, fcx[gcm], 8'd0}
                                   : {{16{fcx[gcm][25]}}, fcx[gcm], 4'd0};
-    assign cmove[gcm] = csub ? cacc[gcm] - dl_ : cacc[gcm] + dl_;
+    assign cplus[gcm]  = cacc[gcm] + dl_;
+    assign cminus[gcm] = cacc[gcm] - dl_;
   end endgenerate
   // (the anchor's clip is taken once, and the pixel's own from it: what
   // lies within 0..top lies within +-2^19)
@@ -1302,13 +1306,13 @@ module zgpu (
           // the planes go sixteen pixels on, for the anchor ahead; the
           // anchor that was ahead is now the one behind
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cmove[i];
+            cacc[i] <= cplus[i];
           if (!afirst) begin a0u <= a1u; a0v <= a1v; end
           am <= AM_LAD; tph <= 4'd0;
         end else if (!tdone && tanch && am == AM_BACK) begin
           // ...and back. The line from the anchor behind to the one ahead.
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cmove[i];
+            cacc[i] <= cminus[i];
           adu <= {a1u[19], a1u} - {a0u[19], a0u};
           adv <= {a1v[19], a1v} - {a0v[19], a0v};
           accu <= {{2{a0u[19]}}, a0u, 4'd0};
@@ -1388,7 +1392,7 @@ module zgpu (
           eacc[1] <= eacc[1] + edx1;
           eacc[2] <= eacc[2] + edx2;
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cmove[i];
+            cacc[i] <= cminus[i];
         end else begin                 // one step right (SEEKR, or DRAW)
           if (use_cur) begin           // this row's first pixel: the anchor
             lx <= px;
@@ -1410,7 +1414,7 @@ module zgpu (
           eacc[1] <= eacc[1] - edx1;
           eacc[2] <= eacc[2] - edx2;
           for (i = 0; i < 3; i = i + 1)
-            cacc[i] <= cmove[i];
+            cacc[i] <= cplus[i];
         end
       end
     endcase
