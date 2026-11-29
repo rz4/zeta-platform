@@ -221,15 +221,18 @@ def object_list(dmem) -> tuple[int, int]:
 # NOTHING DRAWS FROM IT and no sample waits on it. A frame's time meets
 # the far memory only in moves the cart asked for.
 #
-# NOT YET IN THE STATE IMAGE (spec.STATE_*). A snapshot of a machine whose
-# far memory has been written is refused, as one with a card request in
-# flight is: the legislated state has to be all of the state, and sixteen
-# megawords do not belong in a 153 KiB image. What a save should hold of
-# it is not decided here.
+# IN THE STATE IMAGE, ONLY WHAT WAS WRITTEN (spec.STATE_*). The far memory
+# is FAR_PAGES pages of FAR_PAGE words, and a page is TOUCHED once any
+# store has landed a word in it -- a store of zeros touches it too: the
+# machine keeps a bit a page, not a comparison. The image carries the
+# touched pages whole and nothing of the rest, which is zeros by the law
+# above. A machine that never stored has the image it always had.
 FAR_ADDR, FAR_DMEM, FAR_LEN, FAR_GO = 16229, 16230, 16231, 16232
 FAR_WORDS = 1 << 24
 FAR_MAX = 4096                   # words a request: the mover's own DMA_MAX
 FAR_FETCH, FAR_STORE = 1, 2
+FAR_PAGE = 4096                  # words a page of the state image
+FAR_PAGES = FAR_WORDS // FAR_PAGE
 
 
 # ---- WHERE ON THE GLASS (spec.PERC_BASE) --------------------------------
@@ -1594,7 +1597,14 @@ PULSE_DUTY = (1, 2, 4, 6)       # phase[23:21] thresholds per duty setting
 # STATE_MAGIC, LOADER_BUILD, frame_no, trapped, lfsr, the four card
 # counters; IMEM; DMEM; the phases; the heard ring; the texels as
 # halves; the wave samples as bytes. STATE_BYTES of them.
+#
+# THE FAR TAIL. After those, and only when a far page has been touched:
+# FAR_STATE_MAGIC, the number of touched pages, then each in ascending
+# order as its page number and its FAR_PAGE words. An image is
+# STATE_BYTES long or STATE_BYTES + 4 * (2 + n * (1 + FAR_PAGE)); a tail
+# of no pages is not written and is not an image.
 STATE_MAGIC = 0x5A535330        # 'ZSS0'
+FAR_STATE_MAGIC = 0x5A465230    # 'ZFR0'
 STATE_BYTES = (4 * (9 + IMEM_WORDS + DMEM_WORDS + AU_CHANNELS
                     + 2 * AU_CHANNELS)
                + 2 * TEX_PAGES * TEX_STRIDE + AU_CHANNELS * WAV_W)

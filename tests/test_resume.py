@@ -130,6 +130,17 @@ def test_a_kept_wave_page_reaches_the_silicon():
                    mutate=_zero(_WAV, spec.STATE_BYTES)) is not None
 
 
+def test_the_far_memory_reaches_the_silicon():
+    """The far tail (spec.FAR_STATE_MAGIC): the silicon, begun from an
+    image taken between a store and the fetch of it, goes on as the law
+    does -- and does not once the tail's words are blanked."""
+    assert _resume("far", 5, 10) is None
+    def blank(b):
+        b[spec.STATE_BYTES + 12:] = bytes(len(b) - spec.STATE_BYTES - 12)
+        return b
+    assert _resume("far", 5, 10, mutate=blank) is not None
+
+
 def test_a_run_on_the_silicon_leaves_nothing_behind(tmp_path, monkeypatch):
     """Every run writes its cart as hex, and nothing used to remove it:
     3 GB of leftovers filled a tmpfs quota the first time a real session

@@ -83,14 +83,63 @@ def test_a_store_sends_what_the_movers_own_requests_just_landed():
     assert [m.far[5000 + i] for i in range(8)] == [900 + i for i in range(8)]
 
 
-def test_a_machine_whose_far_memory_is_written_refuses_a_snapshot():
+def test_a_snapshot_carries_the_touched_pages_and_nothing_else():
     m = cabinet.VirtualMachine(cabinet.load_cart(carts.path("far")))
     m.frame(0)
-    m.snapshot()                                     # nothing stored yet
+    assert m.snapshot()["far"] == {}                 # nothing stored yet
+    assert len(m.pack()) == spec.STATE_BYTES         # ...and the image it always was
     for _ in range(8):
         m.frame(0)
-    with pytest.raises(cabinet.StateBusy):
-        m.snapshot()
+    s = m.snapshot()
+    assert s["far"] and all(len(p) == spec.FAR_PAGE for p in s["far"].values())
+    assert set(s["far"]) == {a // spec.FAR_PAGE for a in m.vm.far}
+    blob = m.pack()
+    assert len(blob) == spec.STATE_BYTES + 4 * (2 + len(s["far"]) * (1 + spec.FAR_PAGE))
+    assert cabinet.VirtualMachine.unpack(blob)["far"] == s["far"]
+
+
+def test_a_machine_restored_fetches_what_the_other_stored():
+    """The far memory crosses in the image: a DIFFERENT machine, restored,
+    goes on exactly as the first does -- and does not once the tail is
+    cut off, so the cart does read back what the tail carried."""
+    cart = cabinet.load_cart(carts.path("far"))
+    m = cabinet.VirtualMachine(cart)
+    for _ in range(5):
+        m.frame(0)
+    blob = m.pack()
+    n, bare = cabinet.VirtualMachine(cart), cabinet.VirtualMachine(cart)
+    n.restore(cabinet.VirtualMachine.unpack(blob))
+    bare.restore(cabinet.VirtualMachine.unpack(blob[:spec.STATE_BYTES]))
+    same = True
+    for _ in range(8):
+        for x in (m, n, bare):
+            x.frame(0)
+        assert (m.framebuffer() == n.framebuffer()).all()
+        assert n.snapshot()["far"] == m.snapshot()["far"]
+        same &= bool((m.framebuffer() == bare.framebuffer()).all())
+    assert not same, "the far tail was cut off and nothing noticed"
+
+
+def test_a_store_of_zeros_touches_its_page():
+    m = cabinet.VirtualMachine(cabinet.load_cart(carts.path("far")))
+    m.frame(0)
+    m.vm.dmem[4000] = 0
+    _ask(m.vm, spec.FAR_STORE, 3 * spec.FAR_PAGE + 7, 4000, 1)
+    assert 3 in m.snapshot()["far"] and not any(m.snapshot()["far"][3])
+
+
+@pytest.mark.parametrize("cut", [4, 8, 12, -4, None])
+def test_a_far_tail_of_the_wrong_length_is_not_an_image(cut):
+    """Cut short at four places, and (None) a word too long."""
+    m = cabinet.VirtualMachine(cabinet.load_cart(carts.path("far")))
+    for _ in range(5):
+        m.frame(0)
+    blob = m.pack()
+    assert len(blob) > spec.STATE_BYTES + 12
+    bad = blob + bytes(4) if cut is None else \
+        blob[:cut] if cut < 0 else blob[:spec.STATE_BYTES + cut]
+    with pytest.raises(ValueError):
+        cabinet.VirtualMachine.unpack(bad)
 
 
 def test_no_cart_in_the_tree_already_lives_in_these_cells():

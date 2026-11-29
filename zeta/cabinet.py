@@ -135,10 +135,6 @@ class VirtualMachine:
         legislates it. Copies, never views: a snapshot that aliased the
         live machine would rewind to wherever the machine had got to."""
         v = self.vm
-        if v.far:
-            raise StateBusy(
-                "the far memory has been written (spec.FAR_GO) and is not "
-                "in the state image; a snapshot is refused")
         if v.sd_req is not None:
             raise StateBusy(
                 f"a card request is in flight and lands in {v.sd_wait} "
@@ -154,7 +150,16 @@ class VirtualMachine:
             "lfsr": self.snd.lfsr,
             "heard": [list(h) for h in self._heard],
             "diag": (v.sd_copied, v.sd_staged, int(v.sd_counted), v.sd_lat),
+            "far": self._far_pages(),
         }
+
+    def _far_pages(self) -> dict:
+        """The far memory as the state keeps it: every TOUCHED page, whole
+        (spec.FAR_PAGE). A word the law's dictionary holds is a word a
+        store landed, zero or not."""
+        v, n = self.vm, spec.FAR_PAGE
+        return {p: [v.far.get(p * n + i, 0) for i in range(n)]
+                for p in sorted({a // n for a in v.far})}
 
     def restore(self, s: dict) -> None:
         """The inverse. The card is external and is not touched; an
@@ -168,6 +173,9 @@ class VirtualMachine:
         v.sd_req, v.sd_wait, v.sd_snap = None, 0, []
         v.sd_copied, v.sd_staged, counted, v.sd_lat = (int(x) for x in s["diag"])
         v.sd_counted = bool(counted)
+        v.far = {p * spec.FAR_PAGE + i: int(w) & spec.WORD_MASK
+                 for p, page in s.get("far", {}).items()
+                 for i, w in enumerate(page)}
         self._tex[:] = np.asarray(s["tex"], np.int64)
         self._wav = [[int(x) for x in p] for p in s["wav"]]
         self.snd.phase = [int(x) for x in s["phase"]]
@@ -175,8 +183,9 @@ class VirtualMachine:
         self._heard = [[int(x) for x in h] for h in s["heard"]]
 
     def pack(self) -> bytes:
-        """The snapshot as an image: exactly spec.STATE_BYTES, in the
-        layout spec.py names. What D2 hands the Pocket's OS."""
+        """The snapshot as an image, in the layout spec.py names:
+        spec.STATE_BYTES, and the far tail when a far page was touched.
+        What D2 hands the Pocket's OS."""
         s = self.snapshot()
         c0, c1, c2, c3 = s["diag"]
         head = np.array([spec.STATE_MAGIC, spec.LOADER_BUILD, s["frame_no"],
@@ -193,11 +202,18 @@ class VirtualMachine:
         ]
         blob = b"".join(parts)
         assert len(blob) == spec.STATE_BYTES, (len(blob), spec.STATE_BYTES)
+        if s["far"]:
+            tail = [spec.FAR_STATE_MAGIC, len(s["far"])]
+            for p, page in s["far"].items():
+                tail += [p] + page
+            blob += np.array(tail, dtype="<u4").tobytes()
         return blob
 
     @staticmethod
     def unpack(blob: bytes) -> dict:
         """The image back into a snapshot dict, for restore()."""
+        far = VirtualMachine._far_tail(blob[spec.STATE_BYTES:])
+        blob = blob[:spec.STATE_BYTES]
         if len(blob) != spec.STATE_BYTES:
             raise ValueError(f"a state image is {spec.STATE_BYTES} bytes, "
                              f"not {len(blob)}")
@@ -227,7 +243,33 @@ class VirtualMachine:
             "phase": phase.tolist(), "lfsr": int(head[4]),
             "heard": [heard[:n].tolist(), heard[n:].tolist()],
             "diag": tuple(int(x) for x in head[5:9]),
+            "far": far,
         }
+
+    @staticmethod
+    def _far_tail(tail: bytes) -> dict:
+        """The far tail of an image (spec.FAR_STATE_MAGIC) -> its pages.
+        Strict: the length the count implies, pages ascending and inside
+        the far memory, and never a tail of none."""
+        if not tail:
+            return {}
+        if len(tail) < 8 or len(tail) % 4:
+            raise ValueError("a far tail is whole words, two at least")
+        w = np.frombuffer(tail, "<u4")
+        n, size = int(w[1]), 1 + spec.FAR_PAGE
+        if int(w[0]) != spec.FAR_STATE_MAGIC:
+            raise ValueError("not a far tail (bad magic)")
+        if n == 0 or len(w) != 2 + n * size:
+            raise ValueError(f"a far tail of {n} page(s) is {2 + n * size} "
+                             f"words, not {len(w)}")
+        far, last = {}, -1
+        for k in range(n):
+            p = int(w[2 + k * size])
+            if not last < p < spec.FAR_PAGES:
+                raise ValueError(f"far page {p} out of order or out of range")
+            far[p] = w[3 + k * size:2 + (k + 1) * size].tolist()
+            last = p
+        return far
 
 
 class StateBusy(RuntimeError):

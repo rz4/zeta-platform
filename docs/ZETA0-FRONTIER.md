@@ -1478,6 +1478,13 @@ Continuing section 22 on `retina/law`. Nothing has been on the Pocket.
   this tree has ever driven, on a clock that is the console's inverted,
   sampling half a clock after the part's edge. Every figure is from a
   data sheet remembered, not read, and none is measured.
-- **The far memory in a saved state.** A snapshot is refused once it is
-  written.
+- **The far memory in a saved state: law and simulator only.** The image
+  now ends in a FAR TAIL (`spec.FAR_STATE_MAGIC`): the 4,096-word pages
+  a store has touched, whole, and nothing of the rest. A machine that
+  never stored has the image it had. The Verilated core takes the tail
+  into its chip model and continues bit-equal (`tests/test_resume.py`);
+  blank the tail and it does not. What is NOT built is the bit a page
+  the Pocket would need to know which pages to hand over -- 4,096 bits,
+  one block of the two that are free -- because no save-state hand-over
+  to the Pocket exists for any field yet.
 - `LOADER_BUILD` still says 107, and the silicon is not build 107's.

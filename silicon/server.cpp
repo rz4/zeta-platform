@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <vector>
 #include "Vzeta_sim.h"
 #include "Vzeta_sim___024root.h"   // (ZDBGMEM's peeks, and ZETA_SEQHIST's)
 #include "verilated.h"
@@ -65,14 +66,38 @@ static void boot(const char* path, int kind) {
 static void load_state(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "no state %s\n", path); exit(6); }
-    static unsigned char b[1 << 20];
-    size_t n = fread(b, 1, sizeof b, f);
+    static std::vector<unsigned char> b;      // the image, and its far tail
+    { unsigned char t[65536]; size_t g;
+      while ((g = fread(t, 1, sizeof t, f)) > 0) b.insert(b.end(), t, t + g); }
+    size_t n = b.size();
     fclose(f);
     auto u32 = [&](size_t o) { return (uint32_t)b[o] | (uint32_t)b[o+1] << 8
                                     | (uint32_t)b[o+2] << 16 | (uint32_t)b[o+3] << 24; };
     const size_t want = 4 * (9 + Z_IMEM + Z_DMEM + 16 + 32) + 2 * Z_TEX + 16 * 256;
-    if (n != want || u32(0) != 0x5A535330) {
+    if (n < want || u32(0) != 0x5A535330) {
         fprintf(stderr, "not a state image (%zu bytes, want %zu)\n", n, want); exit(6);
+    }
+    // THE FAR TAIL (spec.FAR_STATE_MAGIC): the touched pages, whole. A far
+    // word is two columns of the part, low half first (zfar.v), and the
+    // controller keeps no copy of any of it: the chip is all there is to
+    // set. In the sim the power-on clear is off, so the rest is zeros.
+    if (n > want) {
+        const size_t PAGE = 4096;
+        uint32_t pages = n >= want + 8 ? u32(want + 4) : 0;
+        if (u32(want) != 0x5A465230 || !pages
+                || n != want + 4 * (2 + (size_t)pages * (1 + PAGE))) {
+            fprintf(stderr, "not a far tail (%zu bytes after the image)\n", n - want);
+            exit(6);
+        }
+        size_t t = want + 8;
+        for (uint32_t k = 0; k < pages; k++) {
+            uint32_t pg = u32(t); t += 4;
+            for (size_t i = 0; i < PAGE; i++, t += 4) {
+                size_t a = ((size_t)pg * PAGE + i) * 2;
+                dut->rootp->zeta_sim__DOT__u_far_chip__DOT__mem[a] = u32(t) & 0xFFFF;
+                dut->rootp->zeta_sim__DOT__u_far_chip__DOT__mem[a + 1] = u32(t) >> 16;
+            }
+        }
     }
     auto* r = dut->rootp;
     size_t o = 8;
