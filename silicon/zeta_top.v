@@ -177,7 +177,8 @@ module zeta_top #(
              // the plates (spec.PLATE_BASE): read and made ready, once a frame
              I_PLN = 7'd83, I_PLN2 = 7'd84, I_PLN3 = 7'd85,
              I_PLW = 7'd86, I_PLW2 = 7'd87, I_PLW3 = 7'd88,
-             I_PLS = 7'd89, I_PLK = 7'd90;
+             I_PLS = 7'd89, I_PLK = 7'd90,
+             I_PLT = 7'd91, I_PLT2 = 7'd92, I_PLT3 = 7'd93, I_PLT4 = 7'd94;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -270,7 +271,16 @@ module zeta_top #(
   reg  [10:0] q_x, q_y, q_k;
   reg  [9:0]  q_w, q_h;
   reg  [11:0] q_s;
-  reg         q_ok;
+  reg         q_ok, q_lit, pl_anylit;
+  // LIGHT A PIXEL: the table's 256 levels, each already read as at most
+  // LIGHT_FULL, and whether a table stands this frame
+  reg  [5:0]  lt_w;
+  reg  [1:0]  lt_b;
+  reg  [31:0] lt_word;
+  (* ramstyle = "MLAB, no_rw_check" *) reg [5:0] plt [0:255];
+  wire        lt_we = (st == I_PLT4);
+  always @(posedge clk)
+    if (lt_we) plt[{lt_w, lt_b}] <= (lt_word[7:0] > 8'd32) ? 6'd32 : lt_word[5:0];
   function pl_s16(input [15:0] v);     // a signed 16 bits within +-1023
     pl_s16 = (v[15:10] == 6'd0) || (v[15:10] == 6'h3F && v[9:0] != 10'd0);
   endfunction
@@ -280,10 +290,10 @@ module zeta_top #(
                            && (q_x[10] || q_x[9:0] < ZW) && (q_rgt > 12'sd0);
   wire [8:0]  q_row0 = q_y[10] ? 9'd0 : q_y[8:0];
   wire [8:0]  q_end  = (q_bot > $signed(ZH[11:0])) ? ZH[8:0] : q_bot[8:0];
-  localparam PLW = 1 + 24 + 9 + 9 + 11 + 10 + 12;
+  localparam PLW = 2 + 24 + 9 + 9 + 11 + 10 + 12;
   (* ramstyle = "MLAB, no_rw_check" *) reg [PLW-1:0] plm [0:3];
   wire        pm_we = (st == I_PLK) && !(q_vis && q_k != 11'd0);
-  wire [PLW-1:0] pm_wd = {q_vis, q_a, q_row0, q_end, q_x, q_w, q_s};
+  wire [PLW-1:0] pm_wd = {q_lit, q_vis, q_a, q_row0, q_end, q_x, q_w, q_s};
   reg         pf_we;
   reg  [2:0]  pf_i;                  // 0..PLATE_MAX: it must reach the count
   reg  [PLW-1:0] pf_wd;
@@ -300,36 +310,53 @@ module zeta_top #(
   localparam [2:0] P_IDLE = 3'd0, P_LOAD = 3'd1, P_ROW = 3'd2, P_RUN = 3'd3,
                    P_NEXT = 3'd4, P_DONE = 3'd5;
   reg  [2:0]  pf_st;
-  reg         c_v;
+  reg         c_v, c_lit;
   reg  [23:0] c_a;
   reg  [8:0]  c_row, c_end;
   reg  [10:0] c_x;
   reg  [9:0]  c_w;
   reg  [11:0] c_s;
   reg  [23:0] r_addr;
-  reg  [8:0]  r_left;
+  reg  [9:0]  r_left;                // words: two a pixel on a lit plate
   reg         pf_req, pf_busy;
   reg  [3:0]  pf_len, pf_due;
   (* ramstyle = "MLAB, no_rw_check" *) reg [31:0] pff [0:15];
   reg  [3:0]  pff_w, pff_r;
   reg  [4:0]  pff_n;
   wire        pf_act = (pf_st != P_IDLE);
-  wire [31:0] pump_word = pff[pff_r];
-  wire        pump_we = (pff_n != 5'd0) && !pump_row;
+  // THE PIXEL, ASSEMBLED. A plain plate's word goes over as it is. A lit
+  // plate's pixel is two words: the first is held, the second's low byte
+  // reads the table's copy, and the colour goes over already lit.
+  reg         o_v;
+  reg  [31:0] o_word, as_w0;
+  reg  [1:0]  as_ph;
+  reg  [7:0]  as_idx;
+  reg  [5:0]  as_lev;
+  wire [31:0] pff_q = pff[pff_r];
+  wire [31:0] pump_word = o_word;
+  wire        pump_we = o_v && !pump_row;
+  wire        as_can = !o_v || pump_take;
+  wire        pff_pop = (pff_n != 5'd0)
+                     && ((as_ph == 2'd0 && as_can) || as_ph == 2'd1);
+  function [4:0] lit5(input [4:0] c, input [5:0] lv);
+    reg [10:0] m;
+    begin m = {6'd0, c} * {5'd0, lv}; lit5 = m[9:5]; end
+  endfunction
+  wire [5:0]  as_l = lt_on ? as_lev : 6'd32;
   wire [9:0]  band_bot = {1'b0, tile_y0} + TH[9:0];
   wire signed [11:0] c_rgt = $signed({c_x[10], c_x}) + $signed({2'b00, c_w});
   wire [8:0]  c_xs  = c_x[10] ? 9'd0 : c_x[8:0];
   wire [9:0]  c_xe  = (c_rgt > $signed(ZW[11:0])) ? ZW[9:0] : c_rgt[9:0];
   wire [8:0]  c_len = c_xe[8:0] - c_xs;       // 1..ZW: a valid plate has some
   wire [10:0] c_off = c_x[10] ? (11'd0 - c_x) : 11'd0;
-  wire [3:0]  r_take = (r_left > 9'd8) ? 4'd8 : r_left[3:0];
+  wire [3:0]  r_take = (r_left > 10'd8) ? 4'd8 : r_left[3:0];
   wire [PLW-1:0] plq = plm[pf_i[1:0]];
   always @(posedge clk) if (f_ack && pf_act) pff[pff_w] <= f_rd;
   always @(posedge clk) begin
     pump_row <= 1'b0; pump_end <= 1'b0; pf_req <= 1'b0; pf_we <= 1'b0;
     if (!core_rst_n) begin
       pf_st <= P_IDLE; pff_w <= 4'd0; pff_r <= 4'd0; pff_n <= 5'd0;
-      pf_busy <= 1'b0; pf_i <= 3'd0;
+      pf_busy <= 1'b0; pf_i <= 3'd0; o_v <= 1'b0; as_ph <= 2'd0;
     end else begin
       // the FIFO's two ends
       if (f_ack && pf_act) begin
@@ -337,34 +364,50 @@ module zeta_top #(
         pf_due <= pf_due - 4'd1;
         if (pf_due == 4'd1) pf_busy <= 1'b0;
       end
-      if (pump_take) pff_r <= pff_r + 4'd1;
-      pff_n <= pff_n + {4'd0, (f_ack && pf_act)} - {4'd0, pump_take};
+      if (pff_pop) pff_r <= pff_r + 4'd1;
+      pff_n <= pff_n + {4'd0, (f_ack && pf_act)} - {4'd0, pff_pop};
+      if (pump_take) o_v <= 1'b0;
+      case (as_ph)
+        2'd0: if (pff_pop) begin
+          if (c_lit) begin as_w0 <= pff_q; as_ph <= 2'd1; end
+          else begin o_word <= pff_q; o_v <= 1'b1; end
+        end
+        2'd1: if (pff_pop) begin as_idx <= pff_q[7:0]; as_ph <= 2'd2; end
+        2'd2: begin as_lev <= plt[as_idx]; as_ph <= 2'd3; end
+        default: if (as_can) begin
+          o_word <= {as_w0[31:15], lit5(as_w0[14:10], as_l),
+                     lit5(as_w0[9:5], as_l), lit5(as_w0[4:0], as_l)};
+          o_v <= 1'b1; as_ph <= 2'd0;
+        end
+      endcase
       case (pf_st)
         P_IDLE: if (pump_wait) begin pf_i <= 3'd0; pf_st <= P_LOAD; end
         P_LOAD:
           if (pf_i == pl_n) begin pump_end <= 1'b1; pf_st <= P_DONE; end
           else begin
-            {c_v, c_a, c_row, c_end, c_x, c_w, c_s} <= plq;
+            {c_lit, c_v, c_a, c_row, c_end, c_x, c_w, c_s} <= plq;
             pf_st <= P_ROW;
           end
         P_ROW:
           if (!c_v || c_row >= c_end || {1'b0, c_row} >= band_bot) begin
             pf_we <= 1'b1;              // as far as this band goes: put back
-            pf_wd <= {c_v, c_a, c_row, c_end, c_x, c_w, c_s};
+            pf_wd <= {c_lit, c_v, c_a, c_row, c_end, c_x, c_w, c_s};
             pf_st <= P_NEXT;
           end else begin
             pump_row <= 1'b1; pump_x <= c_xs; pump_y <= c_row;
-            r_addr <= c_a + {13'd0, c_off}; r_left <= c_len;
+            r_addr <= c_a + (c_lit ? {12'd0, c_off, 1'b0} : {13'd0, c_off});
+            r_left <= c_lit ? {c_len, 1'b0} : {1'b0, c_len};
             pf_st <= P_RUN;
           end
         P_RUN:
-          if (r_left != 9'd0) begin
+          if (r_left != 10'd0) begin
             if (!pf_busy && !pf_req && pff_n <= 5'd8) begin
               pf_req <= 1'b1; pf_busy <= 1'b1;
               pf_len <= r_take; pf_due <= r_take;
-              r_left <= r_left - {5'd0, r_take};
+              r_left <= r_left - {6'd0, r_take};
             end
-          end else if (!pf_busy && !pf_req && pff_n == 5'd0 && !pump_take) begin
+          end else if (!pf_busy && !pf_req && pff_n == 5'd0 && !o_v
+                       && as_ph == 2'd0) begin
             c_row <= c_row + 9'd1; c_a <= c_a + {12'd0, c_s};
             pf_st <= P_ROW;
           end
@@ -832,6 +875,7 @@ module zeta_top #(
                                          : TEXF_BASE[13:0] + 14'd1 + {9'd0, tf_k}) :
                           (st == I_TBP || st == I_TBP2) ? TEXB_PTR[13:0] :
                           (st == I_PLN || st == I_PLN2) ? PLATE_BASE[13:0] :
+                          (st == I_PLT || st == I_PLT2) ? d_ltab[13:0] + {8'd0, lt_w} :
                           (st == I_PLW || st == I_PLW2)
                               ? PLATE_BASE[13:0] + 14'd1 + {10'd0, pl_i, pl_c} :
                           (st == I_TBN || st == I_TBN2) ? tb_base :
@@ -1621,7 +1665,7 @@ module zeta_top #(
       I_PLN2: st <= I_PLN3;
       I_PLN3: begin
         pl_n <= (dl_data > PLATE_MAX) ? PLATE_MAX[2:0] : dl_data[2:0];
-        pl_i <= 2'd0; pl_c <= 2'd0;
+        pl_i <= 2'd0; pl_c <= 2'd0; pl_anylit <= 1'b0;
         st <= (dl_data == 32'd0) ? I_GK : I_PLW;
       end
       I_PLW: st <= I_PLW2;              // present word pl_c of plate pl_i
@@ -1641,9 +1685,13 @@ module zeta_top #(
             // column on the glass, and draws none)
             q_ok <= q_ok && (dl_data[15:10] == 6'd0) && (dl_data[31:26] == 6'd0);
           end
-          default: begin                // the stride: 0 is w; at most 4095
-            q_s <= (dl_data == 32'd0) ? {2'b00, q_w} : dl_data[11:0];
-            q_ok <= q_ok && (dl_data[31:12] == 20'd0);
+          default: begin                // the stride: 0 is w (2w, lit); at
+            // most 4095; and bit 31, PLATE_LIT: two words a pixel
+            q_lit <= dl_data[31];
+            q_s <= (dl_data[30:0] != 31'd0) ? dl_data[11:0] :
+                   dl_data[31] ? {1'b0, q_w, 1'b0} : {2'b00, q_w};
+            q_ok <= q_ok && (dl_data[30:12] == 19'd0);
+            if (dl_data[31]) pl_anylit <= 1'b1;
           end
         endcase
       end
@@ -1657,8 +1705,24 @@ module zeta_top #(
           q_a <= q_a + {12'd0, q_s}; q_k <= q_k - 11'd1;
         end else begin                  // (plm takes it: see pm_we)
           pl_i <= pl_i + 2'd1;
-          st <= ({1'b0, pl_i} + 3'd1 == pl_n) ? I_GK : I_PLW;
+          lt_w <= 6'd0;
+          st <= ({1'b0, pl_i} + 3'd1 != pl_n) ? I_PLW :
+                (pl_anylit && lt_on) ? I_PLT : I_GK;
         end
+      // ---- LIGHT A PIXEL: the light table, copied where the pump can read
+      // it (DMEM is the geometry's while the bands are painted). 64 words,
+      // four levels each, only in a frame that lists a lit plate.
+      I_PLT: st <= I_PLT2;              // present word lt_w of the table
+      I_PLT2: st <= I_PLT3;
+      I_PLT3: begin lt_word <= dl_data; lt_b <= 2'd0; st <= I_PLT4; end
+      I_PLT4: begin                     // (plt takes a level a clock: lt_we)
+        lt_b <= lt_b + 2'd1;
+        lt_word <= {8'd0, lt_word[31:8]};
+        if (lt_b == 2'd3) begin
+          lt_w <= lt_w + 6'd1;
+          st <= (lt_w == 6'd63) ? I_GK : I_PLT;
+        end
+      end
 
       I_GK: begin
         seq_ran <= 1'b0; gpu_flushed <= 1'b0;

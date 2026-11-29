@@ -89,7 +89,7 @@ def test_what_is_refused():
         assert spec.plates(d) == [], b
     assert len(spec.plates(_lay([ok], {})[4])) == 1
     assert spec.plates(_lay([(0, -1023, 1023, 1023, 1023, 4095)], {})[4]) \
-        == [(0, -1023, 1023, 1023, 1023, 4095)]
+        == [(0, -1023, 1023, 1023, 1023, 4095, False)]
     d = _lay([ok] * 4, {})[4]
     d[spec.PLATE_BASE] = 9
     assert len(spec.plates(d)) == spec.PLATE_MAX
@@ -124,11 +124,50 @@ def test_a_face_is_tested_against_a_plate_both_ways():
     assert front > 1000 and behind > 300, (front, behind)
 
 
-def test_no_cart_but_its_witness_lists_a_plate():
+def test_no_cart_but_the_two_witnesses_lists_a_plate():
     for name in carts.names():
-        if name == "placed":
+        if name in ("placed", "relief"):
             continue
         m = cabinet.VirtualMachine(cabinet.load_cart(carts.path(name)))
         for _ in range(3):
             m.frame(0)
         assert m.vm.dmem[spec.PLATE_BASE] == 0, name
+
+
+def _lit(words, tab=None, w=4, h=1):
+    d = [0] * spec.DMEM_WORDS
+    d[spec.PLATE_BASE] = 1
+    d[spec.PLATE_BASE + 1:spec.PLATE_BASE + 5] = [0, 0, (h << 16) | w, spec.PLATE_LIT]
+    if tab is not None:
+        d[spec.LIGHT_TAB] = 9000
+        d[9000:9064] = tab
+    fb = np.zeros((spec.H, spec.W, 3), np.uint8)
+    zbuf = np.full((spec.H, spec.W), spec.ZFAR, np.int64)
+    gpu.lay_plates(fb, zbuf, np.ones((spec.H, spec.W), bool), d, _far(words))
+    return fb, d
+
+
+def test_a_lit_plate_is_two_words_a_pixel_and_a_level_from_the_table():
+    white = (7 << 16) | 0x7FFF
+    words = {0: white, 1: 0, 2: white, 3: 1, 4: white, 5: 255, 6: white, 7: 0xAB00 | 2}
+    tab = [0] * 64
+    tab[0] = (40 << 24) | (16 << 16) | (8 << 8) | 0       # levels 0, 8, 16, and 40 (read as 32)
+    tab[63] = 32 << 24                                    # level 255: full
+    fb, d = _lit(words, tab)
+    assert spec.plates(d) == [(0, 0, 0, 4, 1, 8, True)]   # the stride, left 0, is 2w
+    five = [int(fb[0, x, 0]) >> 3 for x in range(4)]
+    assert five == [0, (31 * 8) >> 5, 31, (31 * 16) >> 5]
+    # ...only the low byte of the second word is read (pixel 3's is 0xAB02)
+
+
+def test_with_no_table_a_lit_plate_is_its_own_colour():
+    white = (7 << 16) | 0x7FFF
+    fb, _ = _lit({0: white, 1: 5, 2: white, 3: 9, 4: white, 5: 0, 6: white, 7: 0})
+    assert [int(fb[0, x, 0]) for x in range(4)] == [255] * 4
+
+
+def test_a_level_past_full_is_full():
+    white = (7 << 16) | 0x7FFF
+    tab = [0xFFFFFFFF] * 64
+    fb, _ = _lit({2 * i: white for i in range(4)}, tab)
+    assert [int(fb[0, x, 1]) for x in range(4)] == [255] * 4

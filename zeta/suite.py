@@ -110,6 +110,9 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.lit_n = 0                  # PLATE_LIT: lit plates in a frame, frames
+        self.lit_dark = 0               # with lit plates and no table, and pixels
+        self.lit_moved = 0              # that move with the bit unread
         self.anchor_px = 0              # spec.TEX_ANCHOR: pixels drawn under
         self.anchor_n = 0               # anchors in a frame, anchors taken,
         self.anchor_moved = 0           # pixels that move with the cell unread,
@@ -459,6 +462,10 @@ class Observed:
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
+            lit_ = sum(1 for p_ in spec.plates(d) if p_[6])
+            self.lit_n = max(self.lit_n, lit_)
+            if lit_ and not spec.light_tab(d):
+                self.lit_dark += 1
             self.anchor_px = max(self.anchor_px, m.anchor_px)
             self.anchor_n = max(self.anchor_n, m.anchor_n)
             if self.anchor_px and not d[spec.TEX_ANCHOR]:
@@ -578,6 +585,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.lit_n:
+            spec.PLATE_LIT_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.lit_moved = max(self.lit_moved,
+                                         int((m2.framebuffer() != self.shots[k])
+                                             .any(axis=2).sum()))
+            finally:
+                spec.PLATE_LIT_ON = True
+
         if self.anchor_px:
             spec.ANCHOR_ON = False
             try:
@@ -844,6 +864,13 @@ CLAIMS: list[Claim] = [
     # thousand divides; the picture is another one where the planes are
     # steep (a machine that does not read the cell draws the divide a
     # pixel); and the cart turns the cell off for a while itself.
+    # LIGHT A PIXEL. Four lit plates in a frame, a table the program turns,
+    # frames with no table at all; unlit, the painted domes are flat.
+    Claim("relief", "spec.PLATE_LIT: a plate's pixels lit from the light table",
+          lambda o: o.lit_n >= 4 and o.lit_dark >= 2 and o.lit_moved > 3000,
+          "fewer than four lit plates, or never a frame without a table, or "
+          "an unlit machine draws nearly the same",
+          frames=30),
     Claim("anchored", "spec.TEX_ANCHOR: the divide at anchors, a line between",
           lambda o: o.anchor_px > 60000 and o.anchor_n > 8000
           and o.anchor_moved > 3000 and o.anchor_off >= 8,

@@ -286,7 +286,8 @@ def tex_aims(dmem) -> list[tuple[int, int]]:
 #     +1  (y << 16) | x     where its top left stands on the glass, each a
 #                           signed 16 bits -- it may hang off any edge
 #     +2  (h << 16) | w     its size in pixels
-#     +3  the words from one row's start to the next (0: w)
+#     +3  the words from one row's start to the next (0: w), and
+#         bit 31, PLATE_LIT: see LIGHT A PIXEL below
 #
 # A plate's word is the backdrop's: depth in the high half, 5:5:5 colour in
 # the low fifteen bits. BIT 15 IS CLEAR: that pixel is not there.
@@ -312,6 +313,23 @@ PLATE_DIM = 1023
 PLATE_STRIDE = 4095
 PLATE_CLEAR = 1 << 15
 PLATE_ON = True                  # the suite's switch
+#
+# LIGHT A PIXEL (PLATE_LIT). A lit plate has TWO words a pixel: the first
+# is a plate's word as above, and the low byte of the second picks one of
+# the 256 levels of the light table (spec.LIGHT_TAB) -- the same table a
+# lit body's corners read, so a wall and the figure before it take one
+# light. The pixel's colour, each channel of five bits, is then
+#
+#     (c * min(level, LIGHT_FULL)) >> 5
+#
+# and with no table (LIGHT_TAB naming none) it is its own colour. The
+# second word's other 24 bits are not read. A lit plate's rows are 2 * w
+# words and its stride, left 0, is that. What the byte MEANS is the
+# cart's: a direction if it bakes normals, and then a table the program
+# rewrites every frame is a lamp that moves across a painted room; a
+# zone, a material, an hour, if it bakes those.
+PLATE_LIT = 1 << 31
+PLATE_LIT_ON = True              # the suite's switch: off, lit plates are unlit
 
 # ---- THE CROWN AT ANCHORS (spec.TEX_ANCHOR): a textured pixel in a beat ---
 # Every textured pixel recovers its own u, v by a divide, and that divide
@@ -341,9 +359,9 @@ ANCHOR_CLIP = 1 << 19
 ANCHOR_ON = True                 # the suite's switch: off, the cell is not read
 
 
-def plates(dmem) -> list[tuple[int, int, int, int, int, int]]:
+def plates(dmem) -> list[tuple[int, int, int, int, int, int, bool]]:
     """The plates the law draws this frame, in order, as
-    (far address, x, y, w, h, stride). The one definition."""
+    (far address, x, y, w, h, stride, lit). The one definition."""
     out = []
     if not PLATE_ON:
         return out
@@ -353,11 +371,12 @@ def plates(dmem) -> list[tuple[int, int, int, int, int, int]]:
         x = (xy & 0xFFFF) - (0x10000 if xy & 0x8000 else 0)
         y = (xy >> 16) - (0x10000 if xy & 0x80000000 else 0)
         w, h = wh & 0xFFFF, wh >> 16
-        st = st or w
+        lit = bool(st & PLATE_LIT)
+        st = (st & ~PLATE_LIT) or (2 * w if lit else w)
         if a < FAR_WORDS and 1 <= w <= PLATE_DIM and 1 <= h <= PLATE_DIM \
                 and 1 <= st <= PLATE_STRIDE \
                 and -PLATE_DIM <= x <= PLATE_DIM and -PLATE_DIM <= y <= PLATE_DIM:
-            out.append((a, x, y, w, h, st))
+            out.append((a, x, y, w, h, st, lit))
     return out
 
 

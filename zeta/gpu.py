@@ -737,20 +737,30 @@ def lay_plates(fb, zbuf, shade, dmem, far) -> int:
     """spec.PLATE_BASE: the placed plates, after the clear and before any
     face. `far(addresses)` reads the far memory. -> pixels written."""
     wrote = 0
-    for a, x, y, w, h, st in spec.plates(dmem):
+    tab = spec.light_tab(dmem)
+    for a, x, y, w, h, st, lit in spec.plates(dmem):
         x0, x1 = max(x, 0), min(x + w, spec.W)
         y0, y1 = max(y, 0), min(y + h, spec.H)
         if x0 >= x1 or y0 >= y1:
             continue
         rows = np.arange(y0, y1, dtype=np.int64)[:, None]
         cols = np.arange(x0, x1, dtype=np.int64)[None, :]
-        words = far((a + (rows - y) * st + (cols - x)) & (spec.FAR_WORDS - 1))
+        at = a + (rows - y) * st + (cols - x) * (2 if lit else 1)
+        words = far(at & (spec.FAR_WORDS - 1))
+        level = None
+        if lit and tab and spec.PLATE_LIT_ON:      # LIGHT A PIXEL
+            idx = far((at + 1) & (spec.FAR_WORDS - 1)) & 0xFF
+            t = np.asarray(dmem[tab:tab + spec.LIGHT_TAB_WORDS], dtype=np.int64)
+            level = np.minimum((t[idx >> 2] >> (8 * (idx & 3))) & 0xFF,
+                               spec.LIGHT_FULL)
         z = (words >> 16) & 0xFFFF
         put = ((words & spec.PLATE_CLEAR) == 0) & (z <= zbuf[y0:y1, x0:x1])
         zbuf[y0:y1, x0:x1][put] = z[put]
         shade[y0:y1, x0:x1][put] = False
         for ch, sh in enumerate((10, 5, 0)):
             c5 = (words >> sh) & 0x1F
+            if level is not None:
+                c5 = (c5 * level) >> 5
             fb[y0:y1, x0:x1, ch][put] = ((c5 << 3) | (c5 >> 2))[put]
         wrote += int(put.sum())
     return wrote

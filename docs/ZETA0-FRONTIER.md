@@ -1756,3 +1756,32 @@ two anchors the coordinate is a straight line, an add a pixel.
   plate past the count; a test that no other cart sets the cell found
   it. 16277.
 - Not fitted at this writing.
+
+## 33. Light a pixel (2026-11-29)
+
+`spec.PLATE_LIT`, bit 31 of a plate's stride word: two words a pixel. The
+first is a plate's word; the low byte of the second picks one of the 256
+levels of the light table (`spec.LIGHT_TAB`), the table a lit body's
+corners already read. The colour is scaled by it. With no table the plate
+is its own colour.
+
+- This is the design's LIT PLATE, the third weight, and the row of the
+  comparison it claimed as having no counterpart: a painted room relit by
+  a table the program rewrites, with nothing re-drawn.
+- **Nothing in `zgpu.v` moved.** `zeta_top.v`'s feeder pairs the words,
+  reads the level from a 256-entry copy of the table (DMEM is the
+  geometry's while the bands are painted), scales the three channels and
+  hands over a pixel already lit. The copy is made once a frame, 64
+  words, and only in a frame that lists a lit plate.
+- **About four clocks a pixel**, the far memory's two words bounding it.
+  The whole glass lit would be 43% of a frame.
+- `relief.zol`: a 64 x 48 relief of domes, each pixel naming one of 256
+  facings; the program turns the table a notch a frame, and a lamp goes
+  round the domes. Four lit plates (sliding, off the top left, by a
+  stride off the bottom right, standing), a clear hole, a box swimming
+  through, and one frame in eight with no table. Crossed 40 frames first
+  time; GLASS passes. Ten Verilog mutants, all caught.
+- What the byte means is the cart's. Nothing here bakes a normal: a
+  baker that writes plates with facings is his tool to make, and the
+  light is one grey level a direction, as the bodies' is.
+- Not fitted at this writing. Section 32's fits are still out.
