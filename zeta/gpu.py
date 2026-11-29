@@ -733,6 +733,23 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
         for k in range(spec.OL_MAX, spec.OLX_MAX):
             dmem[spec.VISX_BASE + k - spec.OL_MAX] = int(
                 min(counts[k + 1], spec.VIS_MAX))
+    # ---- WHERE ON THE GLASS (spec.PERC_BASE) -----------------------------
+    win = dmem[spec.FOV_WIN]
+    if win:
+        x0, x1, y0, y1 = (win & 0xFF, (win >> 8) & 0xFF,
+                          (win >> 16) & 0xFF, (win >> 24) & 0xFF)
+        hy, hx = np.indices(own.shape) >> 1          # the glass, in twos
+        inside = (hx >= x0) & (hx < x1) & (hy >= y0) & (hy < y1)
+        for k in range(spec.OLX_MAX):
+            box, fov = spec.PERC_UNSEEN, 0
+            if counts[k + 1]:
+                mine = own == k + 1
+                bx, by = hx[mine], hy[mine]
+                box = (int(bx.min()) | int(bx.max()) << 8
+                       | int(by.min()) << 16 | int(by.max()) << 24)
+                fov = int(min((mine & inside).sum(), spec.VIS_MAX))
+            dmem[spec.PERC_BASE + 2 * k] = box
+            dmem[spec.PERC_BASE + 2 * k + 1] = fov
     # ---- THE GAZE (spec.GAZE_BASE) ---------------------------------------
     # Read off the two finished planes, after everything that can change
     # them has: the owner as VIS counted it, the depth as it stands. A

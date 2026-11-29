@@ -69,6 +69,10 @@ module zgpu (
     input  wire  [3:0] gz_n,        // how many there are, 0..GAZE_MAX
     input  wire  [2:0] gz_ra,
     output wire [24:0] gz_q,        // {owner[8:0], z16}
+    // WHERE ON THE GLASS (spec.PERC_BASE): the window, and an object's
+    // box and window count, read through the sensor's own readout port
+    input  wire [31:0] fov_win,     // x0 | x1<<8 | y0<<16 | y1<<24, in twos
+    output wire [48:0] per_q,       // {fov[16:0], maxy, miny, maxx, minx}
     input  wire [14:0] edge_rgb,    // ...and the colour an edge is drawn
     input  wire        t_otint,     // ...and OBJ_OTINT lights flat faces
     input  wire        t_span,      // OBJ_LODSPAN
@@ -1020,6 +1024,45 @@ module zgpu (
     if (rst_n && ghit) gzans[gptr[2:0]] <= {iq[8:0], zq};
   end
   assign gz_q = gzans[gz_ra];
+
+  // ---- WHERE ON THE GLASS (spec.PERC_BASE) -----------------------------
+  // THE SENSOR, AGAIN, WITH A WIDER WORD. The tally above reads an
+  // owner's count, adds one and writes it back, a pixel a clock, and
+  // carries the one write a read can miss. This does the same at the
+  // same addresses on the same clocks -- a second memory beside the
+  // first, sharing its address and its hazard -- and where the tally
+  // adds one, this takes four minima and maxima and adds the window's
+  // verdict. The pixel's place is the gaze's: wcol, and the row it
+  // counts.
+  //
+  // COUNTED IN BITS: 8 + 8 + 8 + 8 + 17 = 49 an object, 512 deep, three
+  // blocks. The zeroing walk writes an EMPTY box -- min 255, max 0 -- so
+  // the first pixel needs no special case and an object the glass never
+  // showed reads back as the law's PERC_UNSEEN without being told to.
+  (* ramstyle = "M10K" *) reg [48:0] pmem [0:511];
+  localparam [48:0] P_EMPTY = {17'd0, 8'd0, 8'd255, 8'd0, 8'd255};
+  wire [7:0]  phx = wcol[8:1], phy = grow[8:1];
+  wire        pin = (phx >= fov_win[7:0])   && (phx < fov_win[15:8])
+                 && (phy >= fov_win[23:16]) && (phy < fov_win[31:24]);
+  reg  [48:0] pq;                   // what came back, one clock later
+  reg  [7:0]  bhx, bhy;  reg bpin;  // ...and the pixel it is for
+  reg  [48:0] pp_val;               // the write still in flight
+  wire [48:0] pb_cur = (p_hit && (p_sel == b_sel)) ? pp_val : pq;
+  wire [7:0]  c_mnx = pb_cur[7:0],   c_mxx = pb_cur[15:8];
+  wire [7:0]  c_mny = pb_cur[23:16], c_mxy = pb_cur[31:24];
+  wire [16:0] c_fov = pb_cur[48:32];
+  wire [48:0] pb_val = {c_fov + {16'd0, bpin},
+                        (bhy > c_mxy) ? bhy : c_mxy,
+                        (bhy < c_mny) ? bhy : c_mny,
+                        (bhx > c_mxx) ? bhx : c_mxx,
+                        (bhx < c_mnx) ? bhx : c_mnx};
+  always @(posedge clk) begin
+    pq     <= pmem[a_sel];
+    bhx    <= phx;  bhy <= phy;  bpin <= pin;
+    pp_val <= pb_val;
+    if (rst_n && vwe) pmem[vwa] <= vzero ? P_EMPTY : pb_val;
+  end
+  assign per_q = pq;
 
   assign fb_we    = fl_v;
   assign fb_waddr = fl_a;

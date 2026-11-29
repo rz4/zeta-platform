@@ -105,6 +105,10 @@ class Observed:
         self.grade_chans: set = set()   # channels it moved
         self._sh_prev = None
         self.dl_tris = 0
+        self.perc_px = 0                # spec.PERC_BASE: pixels that move if
+        self.perc_boxes: set = set()    # nothing is answered; boxes seen;
+        self.perc_split = 0             # objects part in and part out of
+                                        # the window at once
         self.lamp_px = 0                # spec.LIGHT_TAB: pixels that move if
         self.lamp_turn_px = 0           # the table is not read; if the
         self.lamp_levels: set = set()   # normal is not turned; bytes used
@@ -429,6 +433,13 @@ class Observed:
             self.dl_tris = max(self.dl_tris, d[spec.DL_BASE])
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
+            if d[spec.FOV_WIN]:
+                for k in range(min(n, 16)):
+                    box = d[spec.PERC_BASE + 2 * k]
+                    fov = d[spec.PERC_BASE + 2 * k + 1]
+                    if box != spec.PERC_UNSEEN:
+                        self.perc_boxes.add(box)
+                    self.perc_split += 0 < fov < d[spec.VIS_BASE + k]
             if d[spec.GAZE_BASE]:
                 asked = min(d[spec.GAZE_BASE], spec.GAZE_MAX)
                 ans = [d[spec.GAZE_ANS + i] for i in range(asked)]
@@ -510,6 +521,18 @@ class Observed:
             d0[spec.OLX_PTR] = 0                # the pointer says "no"
             short = np.asarray(_gpu.render(d0, m._cram, m._tex))
             self.long_px = int((short != m.framebuffer()).any(axis=2).sum())
+
+        # WHERE ON THE GLASS, by a second run with the window never set:
+        # the machine then answers nothing, and the cart folds zeros.
+        if self.perc_boxes:
+            m2 = cabinet.VirtualMachine(cart)
+            m2.vm.frame_no = start
+            for k in range(frames):
+                m2.vm.dmem[spec.FOV_WIN] = 0
+                m2.frame(pad)
+                self.perc_px = max(self.perc_px,
+                                   int((m2.framebuffer() != self.shots[k])
+                                       .any(axis=2).sum()))
 
         # THE GAZE, by the same second run: its answers reach the picture
         # through the cart a frame later, so the mutation is the whole
@@ -643,6 +666,16 @@ CLAIMS: list[Claim] = [
     # pixel. The era's answer was an occlusion query a frame late off a
     # separate pass; here it is a LUTRAM read-add-write riding the walk
     # that was carrying the band out anyway, and it costs no clocks.
+    # WHERE ON THE GLASS. The boxes move (the occluder sweeps), objects
+    # stand part inside the window and part out of it, and the answers
+    # are spent: a machine that answers nothing puts the marker elsewhere.
+    Claim("where", "spec.PERC_BASE: each object's box and its count in the window",
+          lambda o: len(o.perc_boxes) > 40 and o.perc_split > 40
+          and o.perc_px > 500,
+          "the boxes stood still, or no object was ever part in the window "
+          "and part out, or a machine that answers nothing draws the same "
+          "picture",
+          frames=40),
     # THE LIGHT IS A TABLE AND STAYS WHERE IT IS. Read as LIGHT_DIR the
     # spheres are lit from elsewhere; with the normal left unturned their
     # light rides round with them; and the table holds bytes past 32, so

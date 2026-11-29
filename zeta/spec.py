@@ -198,6 +198,38 @@ def object_list(dmem) -> tuple[int, int]:
     return OL_BASE, min(dmem[OL_BASE], OL_MAX)
 
 
+# ---- WHERE ON THE GLASS (spec.PERC_BASE) --------------------------------
+# VIS_BASE says how MUCH of an object the glass showed. The same walk
+# that counts it knows where every one of those pixels is and throws it
+# away. This keeps two more things an object:
+#
+#   BOX   the smallest rectangle holding its shown pixels:
+#           min x | max x << 8 | min y << 16 | max y << 24
+#         each in units of TWO pixels (x >> 1, y >> 1), so four of them
+#         are one word. An object the glass did not show answers
+#         PERC_UNSEEN: its min above its max.
+#   FOV   how many of its shown pixels lie inside a window the cart names.
+#
+#   FOV_WIN      0 = off, and nothing is written -- what every cart before
+#                this one holds there. Otherwise the window, in the same
+#                units and the same order as a box:
+#                  x0 | x1 << 8 | y0 << 16 | y1 << 24
+#                a pixel is inside if x0 <= x >> 1 < x1 and y0 <= y >> 1 < y1.
+#   PERC_BASE    two words an object, BOX then FOV, for every object the
+#                list could hold (OLX_MAX), written while FOV_WIN is set.
+#
+# Final, as VIS_BASE is, and a frame late for its reason: taken where the
+# band leaves the machine. An object's place here is its place in the
+# list, short or long.
+#
+# What this is for: seen at the edge of the view or the middle of it;
+# which side of the glass a thing is on, without the program projecting
+# anything; whether two things overlap on the glass.
+FOV_WIN = 14759
+PERC_BASE = 15207                # 2 * OLX_MAX words: 15207..16228
+PERC_UNSEEN = 0x00FF00FF         # min x 255, max x 0, min y 255, max y 0
+
+
 # ---- THE ORTHOGRAPHIC CAMERA (spec.CAM_ORTHO) ---------------------------
 # A perspective divide is x * FOCAL / z. Hold the z it divides by still --
 # one depth for the whole frame -- and nothing shrinks with distance: an

@@ -190,6 +190,15 @@ module zeta_top (
   reg  [31:0] d_ortho;
   // THE LIGHT TABLE (spec.LIGHT_TAB): on if 64 words fit where it points.
   reg  [31:0] d_ltab;
+  // WHERE ON THE GLASS (spec.PERC_BASE): the window, and -- nonzero --
+  // the asking. The answers ride a second walk after the tallies': an
+  // object a beat to present, a beat for its box, a beat for its count.
+  reg  [31:0] d_fwin;
+  wire        perc_on = (d_fwin != 32'd0);
+  wire [48:0] per_q;
+  reg         pwalk;
+  reg  [8:0]  pv;
+  reg  [1:0]  pph;
   wire        lt_on = (d_ltab[31:14] == 18'd0) && (d_ltab[13:0] != 14'd0)
                    && (d_ltab[13:0] <= LIGHT_TAB_LIM[13:0]);
   wire        ortho = !d_ortho[31] && (d_ortho[30:0] >= ZNEAR[30:0]);
@@ -597,11 +606,13 @@ module zeta_top (
                           st == I_OCLR || st == I_PW ||
                           card_we || st == I_CCLR || st == I_CGO ||
                           st == I_CDG || st == I_CDG2 || st == I_CDG3 ||
-                          st == I_CDG4 || (st == I_VIS && vis_wr)
+                          st == I_CDG4 || (st == I_VIS && (pwalk ? (pph != 2'd0) : vis_wr))
                           || (st == I_AUD && audi != 5'd0) || st == I_ARZ;
   wire [13:0] ext_addr  = boot_dmem   ? boot_addr[13:0] :
                           (st == I_VIS)
-                              ? (gz_beat ? (GAZE_ANS[13:0] + {11'd0, gz_ra})
+                              ? (pwalk ? (PERC_BASE[13:0] + {4'd0, pv, 1'b0}
+                                          + {13'd0, pph[1]})
+                                 : gz_beat ? (GAZE_ANS[13:0] + {11'd0, gz_ra})
                                  : vx_beat ? (VISX_BASE[13:0] + {4'd0, visi}
                                               - 14'd1 - OL_MAX[13:0])
                                  : (VIS_BASE[13:0] + {4'd0, visi} - 14'd1)) :
@@ -643,7 +654,8 @@ module zeta_top (
   wire [13:0] dreq_cell;             // (the chain below, named so the
                                      // long list's cell joins it at ONE
                                      // width: the lint ratchet's catch)
-  wire [13:0] dreq_addr = (dsel == 6'd54) ? LIGHT_TAB[13:0] :
+  wire [13:0] dreq_addr = (dsel == 6'd55) ? FOV_WIN[13:0] :
+                          (dsel == 6'd54) ? LIGHT_TAB[13:0] :
                           (dsel == 6'd53) ? CAM_ORTHO[13:0] :
                           (dsel == 6'd52) ? OLX_PTR[13:0] : dreq_cell;
   assign      dreq_cell = (dsel >= 6'd43)
@@ -675,7 +687,9 @@ module zeta_top (
                           (dsel == 6'd5) ? 14'd11789 :
                           (dsel == 6'd4) ? BG_SRC[13:0]
                                           : DMA_SRC[13:0] + {9'd0, dsel};
-  wire [31:0] ext_wdata = (st == I_VIS) ? (gz_beat ? gz_word : {15'd0, vis_q}) :
+  wire [31:0] ext_wdata = (st == I_VIS) ? (pwalk ? (pph[1] ? {15'd0, per_q[48:32]}
+                                                           : per_q[31:0])
+                                           : gz_beat ? gz_word : {15'd0, vis_q}) :
                           (st == I_AUD) ? { 8'd0, aud_q} :
                           boot_dmem   ? boot_data :
                           dma_we       ? dma_word :
@@ -794,7 +808,8 @@ module zeta_top (
     .tcxb(qcxb), .tcyb(qcyb), .tz0(qz0), .tzx(qzx), .tzy(qzy),
     .fb_we(gfb_we), .fb_waddr(gfb_a), .fb_wdata(gfb_d),
     .tri_id(q_tri), .t_tex(q_tex), .t_tint(q_tint), .t_tinton(q_tinton), .t_otint(q_otint), .t_span(q_span),
-    .vis_a(visi[8:0]), .vis_q(vis_q),
+    .vis_a(pwalk ? pv : visi[8:0]), .vis_q(vis_q),
+    .fov_win(d_fwin), .per_q(per_q),
     .gz_we(gz_we), .gz_wa(gz_wa), .gz_wd(gz_wd), .gz_n(gz_n),
     .gz_ra(gz_ra), .gz_q(gz_q),
     .t_blend(q_blend), .t_add(q_add), .t_oid(q_oid),
@@ -1050,6 +1065,7 @@ module zeta_top (
           6'd52: d_olx <= dl_data;         // ...and where the list is
           6'd53: d_ortho <= dl_data;       // ...and the orthographic depth
           6'd54: d_ltab <= dl_data;        // ...and the light table
+          6'd55: d_fwin <= dl_data;        // ...and the window
           6'd44, 6'd45, 6'd46, 6'd47, 6'd48, 6'd49, 6'd50, 6'd51:
             if (gz_ok) begin
               gz_we <= 1'b1; gz_wa <= gz_n[2:0]; gz_wd <= gz_yx;
@@ -1058,7 +1074,7 @@ module zeta_top (
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd54) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd55) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
       end
@@ -1380,7 +1396,7 @@ module zeta_top (
       I_ARZ: st <= I_GRP;                 // ...and the cell cleared
       I_PW:                             // the pick's answer, THREE cells
         if (pws != 2'd2) pws <= pws + 2'd1;   // PICK_ID, PICK_Z, PICK_SH
-        else begin visi <= 10'd0; st <= I_VIS; end
+        else begin visi <= 10'd0; pwalk <= 1'b0; st <= I_VIS; end
       // ---- THE SENSOR'S ANSWER (spec.VIS_BASE) -----------------------
       // OL_MAX cells, one an object, straight out of the rasterizer's
       // own tally. A frame late by construction -- the count is not
@@ -1392,10 +1408,22 @@ module zeta_top (
       // one more beat than there are cells -- writing cell visi-1 on
       // every beat but the first.
       I_VIS: begin
-        visi <= visi + 10'd1;
-        // 512 beats for the tallies, then GAZE_MAX for the gaze's answers
-        if (visi == 10'd511 + GAZE_MAX[9:0]) begin
-          audi <= 5'd0; st <= I_AUD;
+        if (!pwalk) begin
+          visi <= visi + 10'd1;
+          // 512 beats for the tallies, then GAZE_MAX for the gaze's answers
+          if (visi == 10'd511 + GAZE_MAX[9:0]) begin
+            if (perc_on) begin pwalk <= 1'b1; pv <= 9'd0; pph <= 2'd0; end
+            else begin audi <= 5'd0; st <= I_AUD; end
+          end
+        end else begin
+          // ...then, if asked, where each object was (spec.PERC_BASE)
+          pph <= (pph == 2'd2) ? 2'd0 : pph + 2'd1;
+          if (pph == 2'd2) begin
+            pv <= pv + 9'd1;
+            if (pv == OLX_MAX[8:0] - 9'd1) begin
+              pwalk <= 1'b0; audi <= 5'd0; st <= I_AUD;
+            end
+          end
         end
       end
       // ---- THE MIXER'S ANSWER (spec.AUD_BASE) ------------------------
