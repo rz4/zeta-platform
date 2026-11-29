@@ -47,7 +47,7 @@ module zeta_sim #(
   wire v0, v1;
   wire wt0, wt1;
   wire [3:0] vc0, vc1;
-  assign cram_violation = v0 | v1;
+  assign cram_violation = v0 | v1 | vfar;   // (the far memory's part too)
 
   wire        sd_req, sd_we, sd_done, sd_save;
   wire [15:0] sd_slot;
@@ -65,7 +65,20 @@ module zeta_sim #(
   sram_model u_sram (.clk(clk), .a(sr_a), .d(sr_do), .oe_n(sr_oe_n),
                      .we_n(sr_we_n), .q(sr_di));
 
-  zeta_top u_top (
+  // THE FAR MEMORY's part (spec.FAR_GO): modelled, protocol-checked, and
+  // zero at power-on as the law's is -- so the machine's own clear is off
+  wire [12:0] fr_a;
+  wire [1:0]  fr_ba;
+  wire [15:0] fr_do, fr_di;
+  wire        fr_oe, fr_ras, fr_cas, fr_we, vfar;
+  sdram_model u_far_chip (.clk(clk), .a(fr_a), .ba(fr_ba), .dq_i(fr_do),
+                          .dq_oe(fr_oe), .dq_o(fr_di), .ras_n(fr_ras),
+                          .cas_n(fr_cas), .we_n(fr_we), .violation(vfar));
+
+  zeta_top #(.FAR_CLEAR(0), .FAR_INIT_WAIT(40)) u_top (
+    .dram_a(fr_a), .dram_ba(fr_ba), .dram_dq_o(fr_do), .dram_dq_oe(fr_oe),
+    .dram_dq_i(fr_di), .dram_ras_n(fr_ras), .dram_cas_n(fr_cas),
+    .dram_we_n(fr_we),
     .clk(clk), .rst_n(rst_n), .core_en(core_en), .start(start), .pad(pad),
     .boot_we(boot_we), .boot_kind(boot_kind), .boot_done(1'b1),
     .boot_addr(boot_addr), .boot_data(boot_data),

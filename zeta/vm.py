@@ -33,6 +33,7 @@ class VM:
         for a, v in cart.get("dmem", {}).items():
             self.dmem[int(a)] = v & spec.WORD_MASK
         # the CRAM segment: sparse here, a real 8 MB of chip on the machine
+        self.far: dict[int, int] = {}     # spec.FAR_GO: zero until written
         self.cram = dict(
             (int(a), v & spec.WORD_MASK) for a, v in cart.get("cram", {}).items())
         # the card: slot id -> the words of that slot's file. Sparse
@@ -70,7 +71,8 @@ class VM:
                      spec.DMA2_SRC, spec.DMA2_DST, spec.DMA2_LEN, spec.DMA2_GO,
                      spec.OVL_SRC, spec.OVL_DST, spec.OVL_LEN, spec.OVL_GO,
                      spec.SD_SLOT, spec.SD_OFF, spec.SD_DST, spec.SD_LEN,
-                     spec.SD_GO, spec.SEG_BASE)
+                     spec.SD_GO, spec.SEG_BASE,
+                     spec.FAR_ADDR, spec.FAR_DMEM, spec.FAR_LEN, spec.FAR_GO)
 
     def latch_requests(self) -> None:
         self._req = {a: self.dmem[a] for a in self.REQUEST_CELLS}
@@ -90,6 +92,28 @@ class VM:
         GO, so a bad pointer cannot wedge the frame."""
         self._move(spec.DMA_SRC, spec.DMA_DST, spec.DMA_LEN, spec.DMA_GO)
         self._move(spec.DMA2_SRC, spec.DMA2_DST, spec.DMA2_LEN, spec.DMA2_GO)
+        self._far()
+
+    def _far(self) -> None:
+        """spec.FAR_GO: one run between the far memory and DMEM, after the
+        mover's two. Unsigned throughout -- a far address has no sign."""
+        d, r = self.dmem, self._r()
+        go = r[spec.FAR_GO]
+        if not go:
+            return
+        d[spec.FAR_GO] = 0
+        a, m, n = r[spec.FAR_ADDR], r[spec.FAR_DMEM], r[spec.FAR_LEN]
+        if go not in (spec.FAR_FETCH, spec.FAR_STORE) or \
+                not 0 < n <= spec.FAR_MAX or \
+                a >= spec.FAR_WORDS or a + n > spec.FAR_WORDS or \
+                m >= spec.DMEM_WORDS or m + n > spec.DMEM_WORDS:
+            return
+        if go == spec.FAR_FETCH:
+            for i in range(n):
+                d[m + i] = self.far.get(a + i, 0)
+        else:
+            for i in range(n):
+                self.far[a + i] = d[m + i]
 
     def _move(self, c_src, c_dst, c_len, c_go) -> None:
         d, r = self.dmem, self._r()

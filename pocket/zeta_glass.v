@@ -23,7 +23,18 @@
 // must be bit-equal to the virtual machine's framebuffer for that frame.
 `default_nettype none
 
-module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0) (
+module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
+                    parameter FAR_CLEAR = 0) (   // 1 on the Pocket: the far
+                                                 // memory's zeros at power-on
+    // THE FAR MEMORY's part (spec.FAR_GO): the Pocket's SDRAM, passed up
+    output wire [12:0] dram_a,
+    output wire [1:0]  dram_ba,
+    output wire [15:0] dram_dq_o,
+    output wire        dram_dq_oe,
+    input  wire [15:0] dram_dq_i,
+    output wire        dram_ras_n,
+    output wire        dram_cas_n,
+    output wire        dram_we_n,
     input  wire        clk,
     input  wire        rst_n,
     input  wire        core_en,   // cart complete: let the console run
@@ -240,7 +251,11 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0) (
     else snd_ct <= snd_ct + 1'b1;
   end
 
-  zeta_top u_top (
+  zeta_top #(.FAR_CLEAR(FAR_CLEAR),
+             .FAR_INIT_WAIT(FAR_CLEAR ? 12000 : 40)) u_top (
+    .dram_a(dram_a), .dram_ba(dram_ba), .dram_dq_o(dram_dq_o),
+    .dram_dq_oe(dram_dq_oe), .dram_dq_i(dram_dq_i),
+    .dram_ras_n(dram_ras_n), .dram_cas_n(dram_cas_n), .dram_we_n(dram_we_n),
     .clk(clk), .rst_n(rst_n), .core_en(core_en),
     .start(start), .pad(pad),
     .boot_we(boot_we), .boot_kind(boot_kind),

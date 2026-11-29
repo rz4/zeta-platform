@@ -198,6 +198,40 @@ def object_list(dmem) -> tuple[int, int]:
     return OL_BASE, min(dmem[OL_BASE], OL_MAX)
 
 
+# ---- THE FAR MEMORY (spec.FAR_GO): sixteen million words, by the mover --
+# DMEM is 16,384 words and a cart that wants more state than that has
+# nowhere to keep it. The Pocket carries 64 MB of memory this machine has
+# never used. It becomes the FAR MEMORY: 2^24 words that hold what they
+# are given, reached only the way the cart's own segment is reached -- a
+# request, moved at the mover's instant, a window of it at a time.
+#
+#   FAR_ADDR   the far word the run begins at
+#   FAR_DMEM   the DMEM word it begins at
+#   FAR_LEN    words, 1..FAR_MAX
+#   FAR_GO     1 = far -> DMEM (fetch)     2 = DMEM -> far (store)
+#              Read with the other requests, moved after both of the
+#              mover's own (so a store sends what they just landed), and
+#              cleared whatever it held. A request that does not fit --
+#              any other GO, a run off the end of either memory -- moves
+#              nothing.
+#
+# IT READS AS ZERO UNTIL WRITTEN. The part powers on holding anything;
+# the machine writes every word of it before the cart's first frame.
+#
+# NOTHING DRAWS FROM IT and no sample waits on it. A frame's time meets
+# the far memory only in moves the cart asked for.
+#
+# NOT YET IN THE STATE IMAGE (spec.STATE_*). A snapshot of a machine whose
+# far memory has been written is refused, as one with a card request in
+# flight is: the legislated state has to be all of the state, and sixteen
+# megawords do not belong in a 153 KiB image. What a save should hold of
+# it is not decided here.
+FAR_ADDR, FAR_DMEM, FAR_LEN, FAR_GO = 16229, 16230, 16231, 16232
+FAR_WORDS = 1 << 24
+FAR_MAX = 4096                   # words a request: the mover's own DMA_MAX
+FAR_FETCH, FAR_STORE = 1, 2
+
+
 # ---- WHERE ON THE GLASS (spec.PERC_BASE) --------------------------------
 # VIS_BASE says how MUCH of an object the glass showed. The same walk
 # that counts it knows where every one of those pixels is and throws it

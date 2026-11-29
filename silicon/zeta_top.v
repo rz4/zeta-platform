@@ -5,7 +5,10 @@
 // vm.py's frame() returns early -- the last good state stays on screen.
 `default_nettype none
 
-module zeta_top (
+module zeta_top #(
+    parameter FAR_CLEAR = 1,           // the far memory's zeros at power-on
+    parameter FAR_INIT_WAIT = 12000    // (the simulation's part needs neither)
+) (
     input  wire        clk,
     input  wire        rst_n,          // the machine: CRAM and its boot
                                        // path stay alive through loading
@@ -108,53 +111,67 @@ module zeta_top (
     output reg  [23:0] gr_d,
     output wire [415:0] co_flat,  // the compositor block,
                                   // for the video head
-    output wire [287:0] meter     // METER: {evfire,evload,skp,blkd,seq,stall,idle,walk,clr}
+    output wire [287:0] meter,    // METER: {evfire,evload,skp,blkd,seq,stall,idle,walk,clr}
+    // THE FAR MEMORY's part (spec.FAR_GO, silicon/zfar.v): the Pocket's
+    // SDRAM. Its clock is this one inverted, made where the pins are.
+    output wire [12:0] dram_a,
+    output wire [1:0]  dram_ba,
+    output wire [15:0] dram_dq_o,
+    output wire        dram_dq_oe,
+    input  wire [15:0] dram_dq_i,
+    output wire        dram_ras_n,
+    output wire        dram_cas_n,
+    output wire        dram_we_n
 );
   `include "params.vh"
 
-  localparam I_IDLE = 6'd0, I_WF = 6'd1, I_WP = 6'd2, I_VK = 6'd3,
-             I_VW = 6'd4, I_GK = 6'd5, I_GW = 6'd6, I_AUW = 6'd7,
-             I_AUC = 6'd8, I_FIN = 6'd9,
+  localparam I_IDLE = 7'd0, I_WF = 7'd1, I_WP = 7'd2, I_VK = 7'd3,
+             I_VW = 7'd4, I_GK = 7'd5, I_GW = 7'd6, I_AUW = 7'd7,
+             I_AUC = 7'd8, I_FIN = 7'd9,
              // the mover: read the four request cells, then stream the
              // segment into DMEM, all before the paint starts
-             I_DRD = 6'd10, I_DCK = 6'd11, I_DBURST = 6'd12,
-             I_DWAIT = 6'd13, I_DCLR = 6'd14, I_PW = 6'd15,
+             I_DRD = 7'd10, I_DCK = 7'd11, I_DBURST = 7'd12,
+             I_DWAIT = 7'd13, I_DCLR = 7'd14, I_PW = 7'd15,
              // the texture page loader: 512 words -> 1024 texels,
              // after the mover, before the paint (spec.TEX_SRC)
-             I_TXC = 6'd16, I_TXC2 = 6'd17, I_TXR = 6'd18,
-             I_TXW = 6'd19, I_TXD = 6'd20, I_TXD2 = 6'd21,
+             I_TXC = 7'd16, I_TXC2 = 7'd17, I_TXR = 7'd18,
+             I_TXW = 7'd19, I_TXD = 7'd20, I_TXD2 = 7'd21,
              // the wave page loader: WAV_WORDS words, latched with the
              // audio registers so page and pitch land in one instant
-             I_WVC = 6'd22, I_WVC2 = 6'd23, I_WVR = 6'd24,
-             I_WVW = 6'd25, I_WVD = 6'd26,
+             I_WVC = 7'd22, I_WVC2 = 7'd23, I_WVR = 7'd24,
+             I_WVW = 7'd25, I_WVD = 7'd26,
              // the card: evaluated at the mover's own instant, then
              // copied out of staging when the legislated frame arrives
-             I_CARD = 6'd27, I_CGO = 6'd28, I_CCLR = 6'd29,
-             I_CRD = 6'd30, I_CWR = 6'd31, I_CWR2 = 6'd32,
-             I_CDG = 6'd33, I_CDG2 = 6'd34, I_CDG3 = 6'd35,
-             I_CDG4 = 6'd36, I_CSV = 6'd37, I_CSV2 = 6'd38,
-             I_OVL = 6'd39, I_OCLR = 6'd40,
+             I_CARD = 7'd27, I_CGO = 7'd28, I_CCLR = 7'd29,
+             I_CRD = 7'd30, I_CWR = 7'd31, I_CWR2 = 7'd32,
+             I_CDG = 7'd33, I_CDG2 = 7'd34, I_CDG3 = 7'd35,
+             I_CDG4 = 7'd36, I_CSV = 7'd37, I_CSV2 = 7'd38,
+             I_OVL = 7'd39, I_OCLR = 7'd40,
              // reading TEX_PAGE: which slot the next page load fills
-             I_TXP = 6'd41, I_TXP2 = 6'd42, I_TXP3 = 6'd43,
+             I_TXP = 7'd41, I_TXP2 = 7'd42, I_TXP3 = 7'd43,
              // the audio event list: count then two words each
-             I_EVW = 6'd44, I_EVC = 6'd45,
-             I_WVN = 6'd46,         // next voice's page (checked: 0..45
+             I_EVW = 7'd44, I_EVC = 7'd45,
+             I_WVN = 7'd46,         // next voice's page (checked: 0..45
              // GRADING (spec.GRADE_SRC): read the pointer, then walk
              // GRADE_WORDS levels into the video head's table. Same
              // shape as the event list: present, wait, commit.
-             I_GRP = 6'd47, I_GRR = 6'd48, I_GRR2 = 6'd49,
-             I_GRW = 6'd50, I_GRC = 6'd51,
-             I_VIS = 6'd52, I_AUD = 6'd53,    // (0..46 were taken)
-             I_ARW = 6'd54, I_ARC = 6'd55, I_ARZ = 6'd56,   // spec.AU_RESET
-             I_D2 = 6'd57,                    // spec.DMA2_*: the second request
+             I_GRP = 7'd47, I_GRR = 7'd48, I_GRR2 = 7'd49,
+             I_GRW = 7'd50, I_GRC = 7'd51,
+             I_VIS = 7'd52, I_AUD = 7'd53,    // (0..46 were taken)
+             I_ARW = 7'd54, I_ARC = 7'd55, I_ARZ = 7'd56,   // spec.AU_RESET
+             I_D2 = 7'd57,                    // spec.DMA2_*: the second request
              // spec.OBJ_CART (frontier 20): the cart mesh's loader
-             I_ML = 6'd58, I_MRD = 6'd59, I_MCK = 6'd60, I_MCHK = 6'd61,
-             I_MSTR = 6'd62, I_MNX = 6'd63;
+             I_ML = 7'd58, I_MRD = 7'd59, I_MCK = 7'd60, I_MCHK = 7'd61,
+             I_MSTR = 7'd62, I_MNX = 7'd63,
+             // SEVEN BITS NOW (2026-11-29): all sixty-four of the six were
+             // taken, and the far mover (spec.FAR_GO) needs states of its own
+             I_FRD = 7'd64, I_FCK = 7'd65, I_FGO = 7'd66, I_FRUN = 7'd67,
+             I_FCLR = 7'd68;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
 
-  reg [5:0]  st;
+  reg [6:0]  st;
   reg [4:0]  aui;        // 32 audio words now, not 8
   reg [7:0]  evi;        // 1 + 2*AU_EV_MAX event words
   reg [13:0] g_addr;     // the grade table's walk
@@ -194,6 +211,24 @@ module zeta_top (
   // the asking. The answers ride a second walk after the tallies': an
   // object a beat to present, a beat for its box, a beat for its count.
   reg  [31:0] d_fwin;
+  // ---- THE FAR MOVER (spec.FAR_GO) ---------------------------------------
+  // One run between the far memory and DMEM, a word at a time, after the
+  // mover's two and before the overlay. The request is judged whole, here,
+  // before a word moves; GO is cleared whatever it held.
+  reg  [31:0] d_fa, d_fm, d_fl, d_fg;
+  reg  [12:0] f_i;
+  reg         f_req;
+  reg  [31:0] f_wd;
+  wire        f_ack;
+  wire [31:0] f_rd;
+  wire        f_store = (d_fg == 32'd2);
+  wire [24:0] f_aend = {1'b0, d_fa[23:0]} + {12'd0, d_fl[12:0]};
+  wire [14:0] f_mend = {1'b0, d_fm[13:0]} + {2'd0, d_fl[12:0]};
+  wire        f_ok = (d_fg == 32'd1 || d_fg == 32'd2)
+                  && (d_fl != 32'd0) && (d_fl <= FAR_MAX)
+                  && (d_fa[31:24] == 8'd0) && (f_aend <= 25'h1000000)
+                  && (d_fm[31:14] == 18'd0) && (f_mend <= DMEM_WORDS[14:0]);
+  wire [13:0] f_dm = d_fm[13:0] + {1'b0, f_i};
   wire        perc_on = (d_fwin != 32'd0);
   wire [48:0] per_q;
   reg         pwalk;
@@ -594,7 +629,11 @@ module zeta_top (
   wire [22:0] boot_cram_addr = CRAM_CART_BASE[22:0] + {bc_addr[21:0], 1'b0};
   wire [31:0] boot_cram_data = bc_data;
   wire        boot_cram_busy;
-  assign      boot_busy = boot_cram || bc_we || boot_cram_busy || prog_busy;
+  // ...and until the far memory holds the law's zeros (silicon/zfar.v):
+  // the loader waits, so the console cannot start before it does
+  wire        f_ready;
+  assign      boot_busy = boot_cram || bc_we || boot_cram_busy || prog_busy
+                       || !f_ready;
   always @(posedge clk) begin
     bc_we <= 1'b0;
     if (rst_n && boot_cram) begin
@@ -607,8 +646,11 @@ module zeta_top (
                           card_we || st == I_CCLR || st == I_CGO ||
                           st == I_CDG || st == I_CDG2 || st == I_CDG3 ||
                           st == I_CDG4 || (st == I_VIS && (pwalk ? (pph != 2'd0) : vis_wr))
+                          || st == I_FCLR || (st == I_FRUN && f_ack && !f_store)
                           || (st == I_AUD && audi != 5'd0) || st == I_ARZ;
   wire [13:0] ext_addr  = boot_dmem   ? boot_addr[13:0] :
+                          (st == I_FCLR) ? FAR_GO[13:0] :
+                          (st == I_FRD || st == I_FCK || st == I_FRUN) ? f_dm :
                           (st == I_VIS)
                               ? (pwalk ? (PERC_BASE[13:0] + {4'd0, pv, 1'b0}
                                           + {13'd0, pph[1]})
@@ -654,7 +696,9 @@ module zeta_top (
   wire [13:0] dreq_cell;             // (the chain below, named so the
                                      // long list's cell joins it at ONE
                                      // width: the lint ratchet's catch)
-  wire [13:0] dreq_addr = (dsel == 6'd55) ? FOV_WIN[13:0] :
+  wire [13:0] dreq_addr = (dsel >= 6'd56)
+                            ? (FAR_ADDR[13:0] + {8'd0, dsel} - 14'd56) :
+                          (dsel == 6'd55) ? FOV_WIN[13:0] :
                           (dsel == 6'd54) ? LIGHT_TAB[13:0] :
                           (dsel == 6'd53) ? CAM_ORTHO[13:0] :
                           (dsel == 6'd52) ? OLX_PTR[13:0] : dreq_cell;
@@ -687,7 +731,9 @@ module zeta_top (
                           (dsel == 6'd5) ? 14'd11789 :
                           (dsel == 6'd4) ? BG_SRC[13:0]
                                           : DMA_SRC[13:0] + {9'd0, dsel};
-  wire [31:0] ext_wdata = (st == I_VIS) ? (pwalk ? (pph[1] ? {15'd0, per_q[48:32]}
+  wire [31:0] ext_wdata = (st == I_FCLR) ? 32'd0 :
+                          (st == I_FRUN) ? f_rd :
+                          (st == I_VIS) ? (pwalk ? (pph[1] ? {15'd0, per_q[48:32]}
                                                            : per_q[31:0])
                                            : gz_beat ? gz_word : {15'd0, vis_q}) :
                           (st == I_AUD) ? { 8'd0, aud_q} :
@@ -794,6 +840,14 @@ module zeta_top (
     .tc0(tc0), .tcxr(tcxr), .tcyr(tcyr), .tcxg(tcxg), .tcyg(tcyg),
     .tcxb(tcxb), .tcyb(tcyb), .tz0(tz0), .tzx(tzx), .tzy(tzy));
 
+  zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
+    .clk(clk), .rst_n(rst_n),
+    .req(f_req), .wr(f_store), .addr(d_fa[23:0] + {11'd0, f_i}),
+    .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
+    .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
+    .sd_dq_oe(dram_dq_oe), .sd_dq_i(dram_dq_i),
+    .sd_ras_n(dram_ras_n), .sd_cas_n(dram_cas_n), .sd_we_n(dram_we_n));
+
   zgpu u_gpu (
     .clk(clk), .rst_n(core_rst_n),
     .start(st == I_GK), .tile_y0(tile_y0), .rdy(gpu_rdy_w), .stall(fb_stall),
@@ -890,6 +944,7 @@ module zeta_top (
     ml_obj <= 1'b0;
     tex_we <= 1'b0;
     gz_we  <= 1'b0;
+    f_req  <= 1'b0;
     ev_we <= 1'b0;
     gr_we <= 1'b0;
     wav_we <= 1'b0;
@@ -1066,6 +1121,10 @@ module zeta_top (
           6'd53: d_ortho <= dl_data;       // ...and the orthographic depth
           6'd54: d_ltab <= dl_data;        // ...and the light table
           6'd55: d_fwin <= dl_data;        // ...and the window
+          6'd56: d_fa <= dl_data;          // ...and the far mover's four
+          6'd57: d_fm <= dl_data;
+          6'd58: d_fl <= dl_data;
+          6'd59: d_fg <= dl_data;
           6'd44, 6'd45, 6'd46, 6'd47, 6'd48, 6'd49, 6'd50, 6'd51:
             if (gz_ok) begin
               gz_we <= 1'b1; gz_wa <= gz_n[2:0]; gz_wd <= gz_yx;
@@ -1074,13 +1133,13 @@ module zeta_top (
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd55) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd59) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
       end
       I_DCLR:                             // GO clears whether or not the
-        if (d_go == 0) st <= dma_two ? I_OVL : I_D2;   // request was
-        else if (!req_ok) st <= dma_two ? I_OVL : I_D2; // usable (spec)
+        if (d_go == 0) st <= dma_two ? I_FGO : I_D2;   // request was
+        else if (!req_ok) st <= dma_two ? I_FGO : I_D2; // usable (spec)
         else begin
           dma_addr <= CRAM_CART_BASE[22:0] + {eff_dma[21:0], 1'b0};
           dma_dst  <= {{(IMEM_BITS - 14){1'b0}}, d_dst[13:0]};
@@ -1103,7 +1162,7 @@ module zeta_top (
       I_DWAIT: if (d_fin && !dma_hi && !dma_we) begin
         d_fin <= 1'b0;                    // every half of this burst is
         st <= (dma_left == 0) ? (dma_mesh != 2'd0 ? I_MSTR :
-                                 dma_ret ? I_OCLR : dma_two ? I_OVL : I_D2)
+                                 dma_ret ? I_OCLR : dma_two ? I_FGO : I_D2)
                               : I_DBURST;           // landed now
         if (dma_left == 0 && dma_mesh != 2'd0) ml_str <= ml_str + 3'd1;
       end
@@ -1162,6 +1221,22 @@ module zeta_top (
         st <= (ml_o + 10'd1 == ml_n) ? I_TXP : I_MRD;
       end
       // ---- the second request (spec.DMA2_*): the same engine, again --
+      // ---- the far mover (spec.FAR_GO): after the mover's two -----------
+      I_FGO: st <= (d_fg == 32'd0 || swept2) ? I_OVL : I_FCLR;
+      I_FCLR: begin                       // GO cleared, whatever it held
+        f_i <= 13'd0;
+        if (!f_ok) st <= I_OVL;
+        else if (f_store) st <= I_FRD;    // a store reads DMEM first
+        else begin f_req <= 1'b1; st <= I_FRUN; end
+      end
+      I_FRD: st <= I_FCK;                 // registered-read wait
+      I_FCK: begin f_wd <= dl_data; f_req <= 1'b1; st <= I_FRUN; end
+      I_FRUN: if (f_ack) begin            // (a fetch's word is written to
+        f_i <= f_i + 13'd1;               //  DMEM by ext_we, this clock)
+        if (f_i + 13'd1 == d_fl[12:0]) st <= I_OVL;
+        else if (f_store) st <= I_FRD;
+        else begin f_req <= 1'b1; st <= I_FRUN; end
+      end
       I_D2: begin
         d_src <= m2_src; d_dst <= m2_dst; d_len <= m2_len; d_go <= m2_go;
         dma_two <= 1'b1;

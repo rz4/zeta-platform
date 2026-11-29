@@ -135,6 +135,10 @@ class VirtualMachine:
         legislates it. Copies, never views: a snapshot that aliased the
         live machine would rewind to wherever the machine had got to."""
         v = self.vm
+        if v.far:
+            raise StateBusy(
+                "the far memory has been written (spec.FAR_GO) and is not "
+                "in the state image; a snapshot is refused")
         if v.sd_req is not None:
             raise StateBusy(
                 f"a card request is in flight and lands in {v.sd_wait} "

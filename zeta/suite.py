@@ -105,6 +105,11 @@ class Observed:
         self.grade_chans: set = set()   # channels it moved
         self._sh_prev = None
         self.dl_tris = 0
+        self.far_words = 0              # spec.FAR_GO: far words written,
+        self.far_banks: set = set()     # the part's banks and rows reached,
+        self.far_rows: set = set()      # requests refused, and pixels that
+        self.far_refused = 0            # move if every request is refused
+        self.far_px = 0
         self.perc_px = 0                # spec.PERC_BASE: pixels that move if
         self.perc_boxes: set = set()    # nothing is answered; boxes seen;
         self.perc_split = 0             # objects part in and part out of
@@ -433,6 +438,10 @@ class Observed:
             self.dl_tris = max(self.dl_tris, d[spec.DL_BASE])
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
+            if m.vm.far:
+                self.far_words = len(m.vm.far)
+                self.far_banks = {a_ >> 22 for a_ in m.vm.far}
+                self.far_rows = {a_ >> 9 for a_ in m.vm.far}
             if d[spec.FOV_WIN]:
                 for k in range(min(n, 16)):
                     box = d[spec.PERC_BASE + 2 * k]
@@ -521,6 +530,21 @@ class Observed:
             d0[spec.OLX_PTR] = 0                # the pointer says "no"
             short = np.asarray(_gpu.render(d0, m._cram, m._tex))
             self.long_px = int((short != m.framebuffer()).any(axis=2).sum())
+
+        # THE FAR MEMORY, by a second run on a machine that refuses every
+        # request (no run is short enough): nothing is stored or fetched.
+        if self.far_words:
+            _fm, spec.FAR_MAX = spec.FAR_MAX, 0
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.far_px = max(self.far_px,
+                                      int((m2.framebuffer() != self.shots[k])
+                                          .any(axis=2).sum()))
+            finally:
+                spec.FAR_MAX = _fm
 
         # WHERE ON THE GLASS, by a second run with the window never set:
         # the machine then answers nothing, and the cart folds zeros.
@@ -666,6 +690,16 @@ CLAIMS: list[Claim] = [
     # pixel. The era's answer was an occlusion query a frame late off a
     # separate pass; here it is a LUTRAM read-add-write riding the walk
     # that was carrying the band out anyway, and it costs no clocks.
+    # SIXTEEN MILLION WORDS, BY THE MOVER. Stored to every bank of the
+    # part and across rows' ends, fetched back, fetched from where
+    # nothing was written, and refused -- and all of it spent on the
+    # picture: a machine that refuses every request draws another one.
+    Claim("far", "spec.FAR_GO: the far memory, stored and fetched by the mover",
+          lambda o: o.far_words >= 512 and len(o.far_banks) == 4
+          and len(o.far_rows) > 8 and o.far_px > 500,
+          "little was stored, or not to every bank, or to few rows -- or a "
+          "machine that moves nothing draws the same picture",
+          frames=48),
     # WHERE ON THE GLASS. The boxes move (the occluder sweeps), objects
     # stand part inside the window and part out of it, and the answers
     # are spent: a machine that answers nothing puts the marker elsewhere.

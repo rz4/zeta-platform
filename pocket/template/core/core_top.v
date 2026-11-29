@@ -626,7 +626,12 @@ zeta_tape #(.LOG_WORDS(14)) u_tape (
     .sram_di(sram_dq),
     .sram_oe_n(tape_sram_oe_n), .sram_we_n(tape_sram_we_n));
 
-zeta_glass #(.EXT_CE(1)) u_zeta (
+wire [15:0] zdram_dq_o;
+wire        zdram_dq_oe;
+zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
+    .dram_a(dram_a), .dram_ba(dram_ba), .dram_dq_o(zdram_dq_o),
+    .dram_dq_oe(zdram_dq_oe), .dram_dq_i(dram_dq),
+    .dram_ras_n(dram_ras_n), .dram_cas_n(dram_cas_n), .dram_we_n(dram_we_n),
     // the machine wakes with the PLL; the CONSOLE waits for a complete
     // cart. Split so CRAM and its boot path are alive while the segment
     // is still arriving -- build 29 held them in reset and the segment
@@ -742,15 +747,15 @@ assign audio_mclk = clk_audio;
 assign audio_lrck = aud_slot[5];
 assign audio_dac  = aud_sh[16];
 
-assign dram_a = 'h0;
-assign dram_ba = 'h0;
-assign dram_dq = {16{1'bZ}};
-assign dram_dqm = 2'b11;
-assign dram_clk = 1'b0;
-assign dram_cke = 1'b0;
-assign dram_ras_n = 1'b1;
-assign dram_cas_n = 1'b1;
-assign dram_we_n = 1'b1;
+// THE FAR MEMORY (spec.FAR_GO, silicon/zfar.v): the SDRAM's first use.
+// Its clock is the console's inverted, so what the controller launches on
+// a rising edge is steady at the part's. [ASSUMED until glass: a plain
+// inversion, no output register at the pin and no tuned phase. The
+// part's timing has not been measured on a Pocket.]
+assign dram_dq = zdram_dq_oe ? zdram_dq_o : {16{1'bZ}};
+assign dram_dqm = 2'b00;
+assign dram_clk = ~clk_zeta;
+assign dram_cke = 1'b1;
 
 assign user1 = 1'b0;
 

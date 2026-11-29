@@ -25,7 +25,7 @@ from . import clip, spec
 
 ROOT = Path(__file__).resolve().parents[1]
 SIL = ROOT / "silicon"
-RTL = ["zvm.v", "zimem.v", "zseq.v", "zmesh.v", "zgpu.v", "zsnd.v", "zcard.v", "cram_burst.v",
+RTL = ["zvm.v", "zimem.v", "zseq.v", "zmesh.v", "zgpu.v", "zsnd.v", "zcard.v", "zfar.v", "cram_burst.v",
        "cram_fb.v", "zeta_top.v"]
 
 
@@ -77,6 +77,8 @@ def gen_params() -> str:
         f"OLX_LIM = {spec.DMEM_WORDS - 1 - spec.OLX_MAX * spec.OL_STRIDE};",
         f"localparam CAM_ORTHO = {spec.CAM_ORTHO};",
         f"localparam FOV_WIN = {spec.FOV_WIN}, PERC_BASE = {spec.PERC_BASE};",
+        f"localparam FAR_ADDR = {spec.FAR_ADDR}, FAR_GO = {spec.FAR_GO}, "
+        f"FAR_MAX = {spec.FAR_MAX};",
         f"localparam LIGHT_TAB = {spec.LIGHT_TAB}, "
         f"LIGHT_TAB_LIM = {spec.DMEM_WORDS - spec.LIGHT_TAB_WORDS};",
         f"localparam SD_SLOT = {spec.SD_SLOT}, SD_OFF = {spec.SD_OFF}, "
@@ -204,6 +206,7 @@ def build() -> Path:
     blob += (SIL / "cram_sync_chip.v").read_text()
     blob += (SIL / "card_model.v").read_text()
     blob += (SIL / "sram_model.v").read_text()
+    blob += (SIL / "sdram_model.v").read_text()
     blob += (SIL / "server.cpp").read_text()
     tag = hashlib.sha256(blob.encode()).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-sim-{tag}"
@@ -221,6 +224,7 @@ def build() -> Path:
                       f"-DZ_AUD={spec.AUD_BASE}",
            str(SIL / "zeta_sim.v"), str(SIL / "cram_sync_chip.v"),
            str(SIL / "card_model.v"), str(SIL / "sram_model.v"),
+           str(SIL / "sdram_model.v"),
            *[str(SIL / f) for f in RTL], str(SIL / "server.cpp")]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if not sim.exists():
