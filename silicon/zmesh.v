@@ -48,8 +48,11 @@ module zmesh (
   // cart wrote past that is one the law skips the face for (a >= nv), so
   // the 25th bit remembers it and the word read back says 1023.
   (* ramstyle = "M10K, no_rw_check" *) reg [47:0] vmem [0:CM_VMAX - 1];
-  (* ramstyle = "M10K, no_rw_check" *) reg [24:0] fmem [0:CM_FMAX - 1];
-  (* ramstyle = "M10K, no_rw_check" *) reg [14:0] cmem [0:CM_FMAX - 1];
+  // (max_depth: at 4,096 deep a block is two bits wide, and these two
+  // took 21 blocks where 16 will do -- CI run 46283031734, 307 of 308.
+  // Cut at 2,048 a block is five bits wide, as it was.)
+  (* ramstyle = "M10K, no_rw_check", max_depth = 2048 *) reg [24:0] fmem [0:CM_FMAX - 1];
+  (* ramstyle = "M10K, no_rw_check", max_depth = 2048 *) reg [14:0] cmem [0:CM_FMAX - 1];
 
   // per object: {ok, sh[3:0], nv3[9:0], nv[8:0], nf[9:0], vb[10:0], fb[11:0]}
   // (the faces' base is twelve bits: CM_FMAX is 4,096 -- FRONTIER 36)
