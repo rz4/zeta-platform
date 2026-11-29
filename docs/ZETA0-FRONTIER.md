@@ -1932,8 +1932,10 @@ A trapped frame latches none of them, as it latched none before.
 
 **The silicon.** One 48-bit register beside `pad_l`, one state (`I_WPX`)
 that stays three clocks and writes the three cells. The frame's program
-starts three clocks later than it did; nothing the law legislates is
-measured from that edge. The Pocket shell maps controllers two to four
+starts three clocks later than it did. TEAR NOT DEMON and five witness
+carts (placed, anchored, aimed, far, voice) crossed 60 frames each on
+the new silicon, picture and sound, and the game again with all four
+pads driven. The Pocket shell maps controllers two to four
 exactly as it maps the first.
 
 **The tape.** A tape is the pads, so it had to grow, and a session on
