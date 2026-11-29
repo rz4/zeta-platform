@@ -769,12 +769,11 @@ module zgpu (
   // flag costs three multiplexers, not three more multipliers.
   wire [14:0] tsrc = s1_tex ? tq : s1_d;
   wire        tlit = s1_tex ? s1_tinton : s1_otint;
-  // (THE TINT IN LOGIC, THE FOG IN A DSP. Both in DSPs, tmem -> s2_col is
-  // two block hops in a row and missed by 41 and 21 ps at seeds 3 and 11
-  // -- CI runs 46288925812, 46288928108; both in logic is 400 ALMs.)
-  wire [14:0] tsrc_lit = {tmod(tsrc[14:10], s1_tintv[14:10]),
-                          tmod(tsrc[9:5],   s1_tintv[9:5]),
-                          tmod(tsrc[4:0],   s1_tintv[4:0])};
+  // (a * (b + 1)) >> 5, each channel
+  (* multstyle = "dsp" *) wire [10:0] tm_10 = {6'd0, tsrc[14:10]} * ({6'd0, s1_tintv[14:10]} + 11'd1);
+  (* multstyle = "dsp" *) wire [10:0] tm_5  = {6'd0, tsrc[9:5]}   * ({6'd0, s1_tintv[9:5]}   + 11'd1);
+  (* multstyle = "dsp" *) wire [10:0] tm_0  = {6'd0, tsrc[4:0]}   * ({6'd0, s1_tintv[4:0]}   + 11'd1);
+  wire [14:0] tsrc_lit = {tm_10[9:5], tm_5[9:5], tm_0[9:5]};
   wire [14:0] wq_raw = tlit ? tsrc_lit : tsrc;
   // c*(16-t) + f*t is 16c + t*(f-c): ONE multiply per channel, not two.
   // Written the first way it took 78 of the 66 DSPs this die has -- the
