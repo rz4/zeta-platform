@@ -769,11 +769,9 @@ module zgpu (
   // flag costs three multiplexers, not three more multipliers.
   wire [14:0] tsrc = s1_tex ? tq : s1_d;
   wire        tlit = s1_tex ? s1_tinton : s1_otint;
-  // (a * (b + 1)) >> 5, each channel
-  (* multstyle = "dsp" *) wire [10:0] tm_10 = {6'd0, tsrc[14:10]} * ({6'd0, s1_tintv[14:10]} + 11'd1);
-  (* multstyle = "dsp" *) wire [10:0] tm_5  = {6'd0, tsrc[9:5]}   * ({6'd0, s1_tintv[9:5]}   + 11'd1);
-  (* multstyle = "dsp" *) wire [10:0] tm_0  = {6'd0, tsrc[4:0]}   * ({6'd0, s1_tintv[4:0]}   + 11'd1);
-  wire [14:0] tsrc_lit = {tm_10[9:5], tm_5[9:5], tm_0[9:5]};
+  wire [14:0] tsrc_lit = {tmod(tsrc[14:10], s1_tintv[14:10]),
+                          tmod(tsrc[9:5],   s1_tintv[9:5]),
+                          tmod(tsrc[4:0],   s1_tintv[4:0])};
   wire [14:0] wq_raw = tlit ? tsrc_lit : tsrc;
   // c*(16-t) + f*t is 16c + t*(f-c): ONE multiply per channel, not two.
   // Written the first way it took 78 of the 66 DSPs this die has -- the
@@ -804,9 +802,13 @@ module zgpu (
   // block is three 9 x 9s: the fog's three, the blend's three and the
   // tint's three were about 180 ALMs of conditional adds on a device that
   // had 65 left. The products are the same numbers.
-  (* multstyle = "dsp" *) wire signed [12:0] fmul_10 = fdif_10 * $signed({1'b0, fg_t});
-  (* multstyle = "dsp" *) wire signed [12:0] fmul_5  = fdif_5  * $signed({1'b0, fg_t});
-  (* multstyle = "dsp" *) wire signed [12:0] fmul_0  = fdif_0  * $signed({1'b0, fg_t});
+  // (BACK IN LOGIC, FRONTIER 37: with the device short of logic these and
+  // the tint's went to DSPs and met timing; with the store's blocks in,
+  // tmem -> s2_col missed by 36 ps at seed 3 -- CI run 46283034104 -- and
+  // the logic is there again to spend.)
+  wire signed [12:0] fmul_10 = tmul(fdif_10, fg_t);
+  wire signed [12:0] fmul_5  = tmul(fdif_5,  fg_t);
+  wire signed [12:0] fmul_0  = tmul(fdif_0,  fg_t);
   wire signed [12:0] facc_10 = ($signed({2'b0, wq_raw[14:10]}) <<< 4)
                              + fmul_10;
   wire signed [12:0] facc_5  = ($signed({2'b0, wq_raw[9:5]}) <<< 4)
