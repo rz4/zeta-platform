@@ -96,4 +96,3 @@ def test_the_free_bits_are_written_down():
     assert free == [], (
         f"the free object-flag bits moved to {free}. If a feature "
         f"claimed one, say so here; if one was released, say that.")
-    assert len(free) == 2

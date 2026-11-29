@@ -43,7 +43,9 @@ def test_no_cart_but_its_witness_sets_the_bit():
         ol, n = spec.object_list(m.vm.dmem)
         got = any(m.vm.dmem[ol + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_WRAP
                   for k in range(n))
-        assert got == (name == "paved"), name
+        # (anchored.zol is the anchors' witness, and its floor repeats:
+        # frontier 32 -- the second cart that may set it)
+        assert got == (name in ("paved", "anchored")), name
         got = any(m.vm.dmem[ol + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_JOIN
                   for k in range(n))
         assert got == (name == "mural"), name
