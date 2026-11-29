@@ -1785,3 +1785,37 @@ is its own colour.
   baker that writes plates with facings is his tool to make, and the
   light is one grey level a direction, as the bodies' is.
 - Not fitted at this writing. Section 32's fits are still out.
+
+## 34. The device is full (2026-11-29)
+
+Sections 32 and 33 were written before their fits. The fits:
+
+| build | seed 19 | seed 3 |
+|---|---|---|
+| + the crown at anchors | **18,574 ALMs: does not fit** | **18,543: does not fit** |
+| + light a pixel | **18,565: does not fit** | -- |
+| anchors with one adder a plane, + lit | **18,415: does not place** | **18,386: does not place** |
+| + twelve small multiplies in the free DSPs | 18,230, 66/66 DSP, **setup -0.968** | 18,213, **setup -1.041** |
+| the blend's three back in logic | 18,280, **every corner met, setup +0.064** | 18,308, **setup -0.690** |
+| light a pixel WITHOUT anchors (`retina/lit-only`) | 17,835, every corner met | 17,853, every corner met |
+
+- **Light a pixel is nearly free** (the plates' build was 17,927 to 17,939;
+  with the lit plate's multiplies in a DSP it is less). It fits at both
+  seeds with room.
+- **Anchors cost about 470 ALMs**, three times what was estimated before
+  building, and the device had 550. With them the build is 99% of the
+  logic, all 66 DSPs and 306 of 308 blocks.
+- **It fits at the committed seed and not at the other.** Seed 19 meets
+  every corner by 64 picoseconds. Seed 3 misses on `zgpu v -> cacc`, by
+  0.690 ns: the one adder a plane, whose SIGN is now chosen by which way
+  the walk steps, and that is decided from the edge functions late in
+  the clock. Two adders with the sum chosen (as before anchors) would
+  mend the path and cost about 80 ALMs the device may not place.
+- The all-DSP build's one failing family was the blend
+  (`s2_col -> s3_c`); the fog's and the tint's multiplies in DSPs met
+  timing, and stay there.
+- **This is not a build to trust on glass as it stands**: one seed, 64 ps.
+  Section 19's rule was two seeds. What gives is not decided here.
+- Faces a frame (one store, 4,096 faces) is not started and cannot be on
+  this build: it wants blocks and logic, and there are two blocks and
+  200 ALMs.
