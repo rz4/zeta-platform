@@ -136,6 +136,8 @@ class VirtualMachine:
         self.plate_px = gpu.LAST["plate_px"]   # (the suite's: pixels plates wrote)
         self.anchor_px = gpu.LAST["anchor_px"]  # (...and pixels under anchors)
         self.anchor_n = gpu.LAST["anchor_n"]
+        self.cm_faces = gpu.LAST["cm_faces"]    # (...cart faces admitted, and
+        self.cm_refused = gpu.LAST["cm_refused"]    # cart meshes refused)
         self._panel = gpu.grade(
             gpu.compose(self._fb, self.vm.dmem), self.vm.dmem)
 

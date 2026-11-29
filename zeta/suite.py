@@ -110,6 +110,8 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.cm_faces = 0               # spec.CM_FMAX: cart faces admitted in a
+        self.cm_after = False           # frame, and a mesh admitted AFTER one refused
         self.lit_n = 0                  # PLATE_LIT: lit plates in a frame, frames
         self.lit_dark = 0               # with lit plates and no table, and pixels
         self.lit_moved = 0              # that move with the bit unread
@@ -462,6 +464,9 @@ class Observed:
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
+            self.cm_faces = max(self.cm_faces, m.cm_faces)
+            if m.cm_refused and m.cm_faces > 8 * 500:
+                self.cm_after = True
             lit_ = sum(1 for p_ in spec.plates(d) if p_[6])
             self.lit_n = max(self.lit_n, lit_)
             if lit_ and not spec.light_tab(d):
@@ -866,6 +871,15 @@ CLAIMS: list[Claim] = [
     # pixel); and the cart turns the cell off for a while itself.
     # LIGHT A PIXEL. Four lit plates in a frame, a table the program turns,
     # frames with no table at all; unlit, the painted domes are flat.
+    # FOUR THOUSAND CART FACES A FRAME, where the store held 2,048; a
+    # ninth mesh that does not fit; and a small one admitted after it --
+    # which is the frame that found a refused object moving the bin
+    # cursor (FRONTIER 36).
+    Claim("cartfaces", "spec.CM_FMAX: 4,096 cart faces, and one refused between",
+          lambda o: o.cm_faces > 4000 and o.cm_after,
+          "fewer than 4,000 cart faces in a frame, or no mesh admitted "
+          "after a refused one",
+          frames=8),
     Claim("relief", "spec.PLATE_LIT: a plate's pixels lit from the light table",
           lambda o: o.lit_n >= 4 and o.lit_dark >= 2 and o.lit_moved > 3000,
           "fewer than four lit plates, or never a frame without a table, or "

@@ -1035,6 +1035,13 @@ module zseq (
         // reach costs one state instead of a full mesh walk.
         if (mb_s[31] || mb_s >= DMEM_WORDS - 2 || (cartf && !cm_ok)) begin
           vb_ok <= 1'b0;                          // (a cart mesh the loader
+          // ...AND IT CLAIMS NO BINS. fb_ok was left as the object before
+          // had it, so an object passed over here still moved the bin
+          // cursor on by a face count that was not its own. Nothing
+          // showed while the total stayed under the bins: at 4,096 cart
+          // faces a mesh listed AFTER a refused one wrote its bins round
+          // the end and onto the first object's (cartfaces.zol, 19 pixels).
+          fb_ok <= 1'b0;
           if (first_pass) onf_c <= 11'd0;         // refused: gpu.py continues too)
           st <= S_ONXT;
         end else if (!first_pass && !band_hit) begin

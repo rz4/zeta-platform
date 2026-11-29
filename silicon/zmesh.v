@@ -51,17 +51,20 @@ module zmesh (
   (* ramstyle = "M10K, no_rw_check" *) reg [24:0] fmem [0:CM_FMAX - 1];
   (* ramstyle = "M10K, no_rw_check" *) reg [14:0] cmem [0:CM_FMAX - 1];
 
-  // per object: {ok, sh[3:0], nv3[9:0], nv[8:0], nf[9:0], vb[10:0], fb[10:0]}
+  // per object: {ok, sh[3:0], nv3[9:0], nv[8:0], nf[9:0], vb[10:0], fb[11:0]}
+  // (the faces' base is twelve bits: CM_FMAX is 4,096 -- FRONTIER 36)
   // IN BLOCK RAM, READ A CLOCK LATE (spec.OLX_PTR). At 64 objects this
   // was an MLAB read the clock it was asked; at 512 it would be 45 of
   // them. The sequencer holds rd_obj for the whole of an object and asks
   // nothing of the store until clocks after it changes, so the late read
   // is never seen -- and what follows it now starts at a register.
-  (* ramstyle = "M10K, no_rw_check" *) reg [55:0] tab [0:511];
-  reg [55:0] te;
-  reg [11:0] v_top, f_top;                // the store's fill (one bit past, for the sums)
-  reg [10:0] v_w, f_w, c_w;               // each stream's cursor
-  reg [10:0] c_end;                       // ...and where this object's colours stop
+  (* ramstyle = "M10K, no_rw_check" *) reg [56:0] tab [0:511];
+  reg [56:0] te;
+  reg [11:0] v_top;                       // the store's fill (one bit past, for the sums)
+  reg [12:0] f_top;
+  reg [10:0] v_w;                         // each stream's cursor
+  reg [11:0] f_w, c_w;
+  reg [11:0] c_end;                       // ...and where this object's colours stop
   reg        hi_p;                        // a word's high half, owed next clock
   reg        hi_c;                        // ...to the colours rather than the vertices
   reg [15:0] hi_d;
@@ -88,21 +91,21 @@ module zmesh (
 
   always @(posedge clk)
     if (ld_obj) tab[ld_o] <= {ld_ok, ld_sh, ld_nv3, ld_nv, ld_nf,
-                              v_top[10:0], f_top[10:0]};
+                              v_top[10:0], f_top[11:0]};
   always @(posedge clk) te <= tab[rd_obj];
 
   always @(posedge clk) begin
     hi_p <= v_lo || c_lo;
     hi_c <= c_lo;
     if (v_lo || c_lo) hi_d <= ld_word[31:16];
-    if (ld_new) begin v_top <= 12'd0; f_top <= 12'd0; end
+    if (ld_new) begin v_top <= 12'd0; f_top <= 13'd0; end
     if (ld_obj) begin
       if (ld_ok) begin
-        v_w <= v_top[10:0]; f_w <= f_top[10:0]; c_w <= f_top[10:0];
-        c_end <= f_top[10:0] + {1'b0, ld_nf};
+        v_w <= v_top[10:0]; f_w <= f_top[11:0]; c_w <= f_top[11:0];
+        c_end <= f_top[11:0] + {2'b00, ld_nf};
         vph <= 2'd0;
         v_top <= v_top + {3'd0, ld_nv};
-        f_top <= f_top + {2'd0, ld_nf};
+        f_top <= f_top + {3'd0, ld_nf};
       end
     end
     if (v_hf) begin
@@ -111,18 +114,18 @@ module zmesh (
       vph <= (vph == 2'd2) ? 2'd0 : vph + 2'd1;
     end
     if (v_we) v_w <= v_w + 11'd1;
-    if (c_we) c_w <= c_w + 11'd1;
-    if (f_we) f_w <= f_w + 11'd1;
+    if (c_we) c_w <= c_w + 12'd1;
+    if (f_we) f_w <= f_w + 12'd1;
   end
 
   // ---- the read: address decoded this clock, the RAMs answer the next ----
-  wire        t_ok  = te[55];
-  wire [3:0]  t_sh  = te[54:51];
-  wire [9:0]  t_nv3 = te[50:41];
-  wire [8:0]  t_nv  = te[40:32];
-  wire [9:0]  t_nf  = te[31:22];
-  wire [10:0] t_vb  = te[21:11];
-  wire [10:0] t_fb  = te[10:0];
+  wire        t_ok  = te[56];
+  wire [3:0]  t_sh  = te[55:52];
+  wire [9:0]  t_nv3 = te[51:42];
+  wire [8:0]  t_nv  = te[41:33];
+  wire [9:0]  t_nf  = te[32:23];
+  wire [10:0] t_vb  = te[22:12];
+  wire [11:0] t_fb  = te[11:0];
   assign cm_ok = t_ok;
 
   wire [13:0] k   = rd_addr - 14'd2;                  // word within the vertices
@@ -135,7 +138,7 @@ module zmesh (
   wire [9:0]  vi  = k683[20:11];
   wire [1:0]  vcp = k[1:0] - {vi[0], 1'b0} - vi[1:0];       // k - 3 vi, mod 4
   wire [10:0] v_ra = t_vb + {1'b0, vi};
-  wire [10:0] f_ra = t_fb + fa[11:1];
+  wire [11:0] f_ra = t_fb + {1'b0, fa[11:1]};
   reg  [47:0] vq;
   reg  [24:0] fq;
   reg  [14:0] cq;

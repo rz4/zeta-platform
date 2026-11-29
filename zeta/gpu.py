@@ -365,7 +365,8 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
 # What the last render did that leaves no mark on the glass, for the
 # suite's witnesses to read (faces spec.CAM_ORTHO declined to draw).
 LAST = {"ortho_dropped": 0, "span_hidden_level": 0, "plate_px": 0,
-        "anchor_px": 0, "anchor_spans": 0, "anchor_n": 0}
+        "anchor_px": 0, "anchor_spans": 0, "anchor_n": 0,
+        "cm_faces": 0, "cm_refused": 0}
 
 
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
@@ -387,6 +388,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         cart = bool(flags & spec.OBJ_CART)
         if cart:                           # spec.OBJ_CART: the mesh is in the cart
             cm = _cart_mesh(dmem, cram, mb, cm_used)
+            LAST["cm_faces"] = cm_used[1]            # (tallies for the suite)
+            LAST["cm_refused"] += cm is None
             if cm is None:
                 continue
             V, fidx, frgb = cm
@@ -778,6 +781,7 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     LAST["ortho_dropped"] = 0
     LAST["span_hidden_level"] = 0
     LAST["anchor_px"] = LAST["anchor_spans"] = LAST["anchor_n"] = 0
+    LAST["cm_faces"] = LAST["cm_refused"] = 0
     # the pick register: watch one pixel through the whole paint
     px, py = s32(dmem[spec.PICK_X]), s32(dmem[spec.PICK_Y])
     in_rng = 0 <= px < spec.W and 0 <= py < spec.H

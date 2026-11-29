@@ -1838,3 +1838,30 @@ He said: make room, finish what is left, and drop the field.
   their operand chosen from registers, the sum chosen late -- where
   section 34's one adder had its sign chosen late.
 - The fit of both is asked for and is not in at this writing.
+
+## 36. Four thousand cart faces (2026-11-29)
+
+Faces a frame, without the rewrite. Zeta-1's one store is the largest
+edit to the sequencer since the clipper. What it GIVES is "twice the
+faces", and the thing that held cart meshes to 2,048 faces was two block
+memories 2,048 deep. Section 35 gave back twelve blocks.
+
+- `spec.CM_FMAX` is 4,096. `zmesh.v`'s face and colour memories are
+  twice as deep (eight blocks) and the faces' base in the object table
+  is twelve bits. The corners stay at 2,048: a closed mesh has about two
+  faces a corner.
+- **It found a bug that had always been there.** An object the sequencer
+  passes over at `S_OT1` -- a cart mesh the loader refused, or a mesh
+  address that is not one -- cleared its claim on the vertex cache and
+  not on the face bins, so it moved the bin cursor on by a face count
+  that was not its own. While the total stayed under 4,096 bins nothing
+  showed. `cartfaces.zol` lists eight meshes of 500 faces, a ninth that
+  does not fit, and a small one after: 4,000 + (500) + 30 went round the
+  end of the bins and onto the first mesh's. Nineteen pixels. One line.
+- `cartfaces.zol`: 4,030 cart faces a frame, 351,000 clocks (the faces
+  are small on purpose). Crossed 30 frames; cartmesh, cartcrowd, crowd
+  and binfull cross as before.
+- **This is not the one store.** DMEM meshes still go their own way, a
+  cart mesh still cannot carry a colour a corner, and the program still
+  waits for the picture. Those are the rewrite.
+- Not fitted at this writing.

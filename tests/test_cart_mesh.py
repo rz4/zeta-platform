@@ -116,8 +116,8 @@ def test_a_cart_mesh_outside_its_memory_draws_nothing(poke):
 def test_the_store_admits_in_list_order_and_a_mesh_that_will_not_fit_draws_nothing():
     """spec.CM_VMAX / CM_FMAX: nine lumps of 250 vertices are 2,250 -- the
     ninth does not fit the store's 2,048 and is not drawn; a small one
-    AFTER it still is (the one refused took no room). And by faces: five
-    lumps of 500 faces are 2,500 -- the fifth is refused."""
+    AFTER it still is (the one refused took no room). And by faces: nine
+    lumps of 500 faces are 4,500 -- the ninth is refused."""
     big = _body(21, nv=250, nf=120)
     small = _body(22, nv=20, nf=30)
     wide = _body(23, nv=60, nf=500)
@@ -139,7 +139,7 @@ def test_the_store_admits_in_list_order_and_a_mesh_that_will_not_fit_draws_nothi
             b = spec.OL_BASE + 1 + k * spec.OL_STRIDE
             d[b:b + 6] = [desc, int(x * ONE) & 0xFFFFFFFF, int(y * ONE) & 0xFFFFFFFF, 6 * ONE, 0, spec.OBJ_CART]
         return gpu.render(d, cram)
-    assert spec.CM_VMAX // 250 == 8 and spec.CM_FMAX // 500 == 4
+    assert spec.CM_VMAX // 250 == 8 and spec.CM_FMAX // 500 == 8
     eight = [(DESC, -2.1 + 0.6 * k, -0.8) for k in range(8)]
     alone = frame([(DESC, 0.0, 1.2)])
     assert (alone != frame([])).any(), "the test's ninth place is out of the shot"
@@ -147,7 +147,7 @@ def test_the_store_admits_in_list_order_and_a_mesh_that_will_not_fit_draws_nothi
     assert np.array_equal(with_ninth, frame(eight)), "the mesh past the store was drawn"
     and_small = frame(eight + [(DESC, 0.0, 1.2), (DESC + 5, 0.0, 1.2)])
     assert np.array_equal(and_small, frame(eight + [(DESC + 5, 0.0, 1.2)])) and (and_small != with_ninth).any()
-    four = [(DESC + 10, -1.2 + 0.8 * k, -0.8) for k in range(4)]
+    four = [(DESC + 10, -2.1 + 0.6 * k, -0.8) for k in range(8)]
     assert (frame([(DESC + 10, 0.0, 1.2)]) != frame([])).any()
     assert np.array_equal(frame(four + [(DESC + 10, 0.0, 1.2)]), frame(four)), "the mesh past the store's faces was drawn"
 
