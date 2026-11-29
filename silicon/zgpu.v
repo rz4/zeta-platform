@@ -89,6 +89,7 @@ module zgpu (
     input  wire [14:0] edge_rgb,    // ...and the colour an edge is drawn
     input  wire        t_otint,     // ...and OBJ_OTINT lights flat faces
     input  wire        t_span,      // OBJ_LODSPAN
+    input  wire        anch_on,     // spec.TEX_ANCHOR: the crown at anchors
     input  wire        t_join,      // OBJ_JOIN: the high two pick the slot
     input  wire        t_wrap,      // OBJ_WRAP: the texel is the low five
                                     // bits of a seven-bit coordinate
@@ -296,6 +297,34 @@ module zgpu (
   reg signed [43:0] praw_u, praw_v;
   reg [14:0] ucfp0, ucfp1;           // 7.8 under OBJ_WRAP, 5.8 otherwise
   reg        twrap, tjoin;
+  // ---- THE CROWN AT ANCHORS (spec.TEX_ANCHOR) ----------------------------
+  // A span-level textured face that is not joined takes the divide at the
+  // row's first pixel and every sixteenth after, and a straight line
+  // between. The ladder is not touched and nothing is muxed into it: for
+  // the anchor AHEAD the plane accumulators themselves are moved sixteen
+  // pixels on (AM_FWD), the ladder runs on them as it always does
+  // (AM_LAD), and they are moved back (AM_BACK). Then sixteen pixels go
+  // by at a beat each (AM_RUN), the coordinate an add.
+  localparam [2:0] AM_FIRST = 3'd0, AM_FWD = 3'd1, AM_LAD = 3'd2,
+                   AM_BACK = 3'd3, AM_RUN = 3'd4;
+  reg        tanch;
+  reg [2:0]  am;
+  reg        afirst;                 // the row's first anchor is in hand
+  reg signed [19:0] a0u, a0v, a1u, a1v;   // the anchors: signed, unclipped
+  reg signed [25:0] accu, accv;      // sixteen times the coordinate
+  reg signed [20:0] adu, adv;        // anchor to anchor
+  reg [3:0]  aj;
+  function signed [19:0] aclip(input signed [43:0] v);   // to +-2^19
+    aclip = v[43] ? ((&v[43:19]) ? v[19:0] : 20'sh80000)
+                  : ((|v[43:19]) ? 20'sh7FFFF : v[19:0]);
+  endfunction
+  function [14:0] sclip(input signed [25:0] a);   // acc >> 4, to 0..top
+    sclip = a[25] ? 15'd0 :
+            twrap ? ((|a[25:19]) ? 15'd32767 : a[18:4])
+                  : ((|a[25:17]) ? 15'd8191 : {2'b00, a[16:4]});
+  endfunction
+  wire signed [25:0] accu_n = accu + {{5{adu[20]}}, adu};
+  wire signed [25:0] accv_n = accv + {{5{adv[20]}}, adv};
   reg [4:0]  tpage5;                 // the object's page, for the join
   reg [14:0] tbase_px;               // THIS pixel's page base: the object's
                                      // (beat 0), or its neighbour's (beat 5)
@@ -483,8 +512,11 @@ module zgpu (
   // it still owes the span its level: the law takes the level there,
   // hidden or not.
   reg  hid_r;
+  // (under anchors a pixel is a beat already, and the ladder that runs is
+  // an anchor's, which no pixel's depth may cut short)
   wire tdone = !ttex || !commit || (tph == 4'd1 && !cov_r) || (tph == 4'd12)
-               || (tph == 4'd2 && hid_r && !(tspan && lod_dirty));
+               || (tph == 4'd2 && hid_r && !(tspan && lod_dirty) && !tanch)
+               || (tanch && am == AM_RUN);
   // the next row starts from the anchor -- or, when this very pixel is the
   // row's first AND its last, from here
   wire use_cur = commit && (wph != W_DRAW) && !degen;
@@ -758,6 +790,7 @@ module zgpu (
     ttint <= t_tint;
     tspan <= t_span;
     twrap <= t_wrap;
+    tanch <= t_tex && t_span && !t_join && anch_on;
     tjoin <= t_join;
     tpage5 <= t_page;
     tpage_base <= tbase(t_page);
@@ -1184,6 +1217,7 @@ module zgpu (
           px <= lox[8:0]; py <= loy[8:0]; lx <= lox[8:0]; tph <= 4'd0;
           bxl <= lox[8:0]; wph <= W_START;
           lod_dirty <= 1'b1;          // a new triangle owes a level
+          am <= AM_FIRST; afirst <= 1'b1;
           hx <= hix[8:0]; hy <= hiy[8:0];
           if (box_empty) st <= S_WAIT;
         end else if (boxing >= 4'd3) begin   // the edge seed, one product a
@@ -1230,6 +1264,23 @@ module zgpu (
                        + {{2{cpx0[i][43]}}, cpx0[i]}
                        + {{2{cpy0[i][43]}}, cpy0[i]};
           end
+        end else if (!tdone && tanch && am == AM_FWD) begin
+          // the planes go sixteen pixels on, for the anchor ahead; the
+          // anchor that was ahead is now the one behind
+          for (i = 0; i < 3; i = i + 1)
+            cacc[i] <= cacc[i] + {{12{fcx[i][25]}}, fcx[i], 8'd0};
+          if (!afirst) begin a0u <= a1u; a0v <= a1v; end
+          am <= AM_LAD; tph <= 4'd0;
+        end else if (!tdone && tanch && am == AM_BACK) begin
+          // ...and back. The line from the anchor behind to the one ahead.
+          for (i = 0; i < 3; i = i + 1)
+            cacc[i] <= cacc[i] - {{12{fcx[i][25]}}, fcx[i], 8'd0};
+          adu <= {a1u[19], a1u} - {a0u[19], a0u};
+          adv <= {a1v[19], a1v} - {a0v[19], a0v};
+          accu <= {{2{a0u[19]}}, a0u, 4'd0};
+          accv <= {{2{a0v[19]}}, a0v, 4'd0};
+          aj <= 4'd0; afirst <= 1'b0;
+          am <= AM_RUN; tph <= 4'd0;
         end else if (!tdone) begin    // the crown's ladder, one small
           tph <= tph + 1'b1;          // operation per beat
           case (tph)
@@ -1246,9 +1297,13 @@ module zgpu (
             // of the thirteen, spent per pixel. In span mode the row's
             // first covered pixel pays them and the rest of the span
             // jumps straight to the commit.
-            4'd4: begin
+            4'd4: if (tanch && am == AM_LAD) begin   // the anchor ahead
+              a1u <= aclip(psh_u); a1v <= aclip(psh_v);
+              am <= AM_BACK; tph <= 4'd0;
+            end else begin
               ucfp0 <= uclip(psh_u);                 // ...both shifted
               ucfp1 <= uclip(psh_v);                 //    home together
+              a0u <= aclip(psh_u); a0v <= aclip(psh_v);   // (the row's first)
               tph <= tjoin ? 4'd5 :
                      (tspan && !lod_dirty) ? 4'd12 : 4'd7;
             end
@@ -1259,7 +1314,10 @@ module zgpu (
               tph <= (tspan && !lod_dirty) ? 4'd12 : 4'd7;
             end
             4'd7, 4'd8, 4'd9, 4'd10: gm <= gmax_n;   // the four gradients
-            default: begin plod <= lod_c; lod_dirty <= 1'b0; end
+            default: begin plod <= lod_c; lod_dirty <= 1'b0;
+              // (anchors: the first pixel has its level; now the anchor ahead)
+              if (tanch) begin am <= AM_FWD; tph <= 4'd0; end
+            end
                                         // 11: the level, gm now complete
                                         // (12 is the commit beat itself)
           endcase
@@ -1273,6 +1331,7 @@ module zgpu (
           // its failing edges say it holds nothing. The next row starts at
           // the anchor, one row down.
           px <= rbx; tph <= 4'd0; wph <= W_START;
+          am <= AM_FIRST; afirst <= 1'b1;
           if (use_cur) lx <= px;
           lod_dirty <= 1'b1;          // ...and so does every new row
           zrow <= rbz + {{16{fzy[25]}}, fzy, 4'd0};
@@ -1306,6 +1365,13 @@ module zgpu (
           end
           wph <= commit ? W_DRAW : W_SEEKR;
           px <= px + 1'b1; tph <= 4'd0;
+          if (tanch && ttex && commit && am == AM_RUN) begin
+            // a pixel under anchors: the next one's coordinate is an add
+            accu <= accu_n; accv <= accv_n;
+            ucfp0 <= sclip(accu_n); ucfp1 <= sclip(accv_n);
+            aj <= aj + 4'd1;
+            if (aj == 4'd15) am <= AM_FWD;   // ...or it is the next anchor
+          end
           zacc <= zacc + {{16{fzx[25]}}, fzx, 4'd0};
           eacc[0] <= eacc[0] - edx0;
           eacc[1] <= eacc[1] - edx1;

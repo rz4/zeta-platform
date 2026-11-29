@@ -1718,3 +1718,41 @@ vsync, and no cart looked at far data that early until this one.
 - The one failure's path is not known: the testimony printed the wrong
   corner (mended since). The next build on the same seed met every corner.
 - **About 550 ALMs are left.** The plates took 460.
+
+## 32. The crown at anchors (2026-11-29)
+
+The fill rate. A textured pixel pays a divide -- six beats under
+OBJ_LODSPAN, thirteen without -- and that was the whole of it. With
+`spec.TEX_ANCHOR` set, a span-level textured face that is not joined
+takes the divide at the row's first pixel and every sixteenth after, the
+last anchor standing past the row's end, signed and unclipped; between
+two anchors the coordinate is a straight line, an add a pixel.
+
+- Zeta-1 asked for this and named a mock for its law
+  (`experiments/density/texspan.py`), which is not in this tree. This law
+  is written from the paragraph, not the mock, and may not be his.
+- It is a CELL, not a flag: the flags are spent (section 28 took the bit
+  pencilled for it). Every span-level textured object takes it or none.
+- **Measured before it was built**, in the law's tally: 2.6 to 4 times
+  fewer ladder beats on four carts, and a picture 27 pixels of 59,668
+  different on the paved floor, 2,164 of 71,777 on the rolled one.
+- In silicon the ladder is untouched and nothing is muxed into it. For
+  the anchor ahead the plane accumulators are themselves moved sixteen
+  pixels on, the ladder runs as it always does, and they are moved back:
+  two beats more an anchor, and no new path through the divide. Then a
+  pixel is a beat.
+- **On the silicon's meter**, the worst frame: `paved` 864,600 clocks to
+  603,967 (100% of a frame to 70%), `strata` 836,907 to 609,273,
+  `behind` 547,848 to 298,665 (63% to 35%). A third of a frame is the
+  clear and the flush, which no pixel's cost touches.
+- `anchored.zol`: behind.zol's rolled planes and boxes, a repeating
+  ceiling, a plane the cell does not touch, and the cell off for a
+  quarter of every 64 frames. Crossed 130 frames first time. Ten Verilog
+  mutants, all caught.
+- **`paved.zol` is 600 clocks over a frame** at its worst (864,600) as it
+  stands, without the cell. It was never metered when it was written.
+  Left as it is and said here.
+- The cell stood first at 16273, which is where `placed.zol` writes its
+  plate past the count; a test that no other cart sets the cell found
+  it. 16277.
+- Not fitted at this writing.

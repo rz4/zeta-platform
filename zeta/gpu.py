@@ -24,7 +24,7 @@ from .spec import s32, tdiv
 def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
           watch=None, tex=None, fog=None, tint=None, lodspan=False,
           clip=None, naive_clip=False, alpha=None, page=0,
-          bmode=0, idbuf=None, oid=0, wrap=False, join=False):
+          bmode=0, idbuf=None, oid=0, wrap=False, join=False, anchor=False):
     """`clip` restricts the WRITES to a pixel rectangle (x0,y0,x1,y1)
     without changing any of the arithmetic -- which is exactly what a
     tile-based renderer does to a face, and the reason this parameter
@@ -152,6 +152,40 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
             LAST["span_hidden_level"] += int(
                 (covered.any(axis=1) & (shown != first) & (own != held)).sum())
             lod = np.where(anyc[:, None], held[:, None], lod)
+        if anchor and lodspan and not join:
+            # THE CROWN AT ANCHORS (spec.TEX_ANCHOR). The level above was
+            # taken from the divide a pixel, at the span's first, as it
+            # always is; the coordinates are now the anchors' and the
+            # straight line between them.
+            def at(xa):
+                """the divide's own u, v at pixel columns xa of each row,
+                signed and unclipped"""
+                xsa = (xa << spec.SUB) + spec.HALF
+                p = [(c0[ch] << spec.CFP) + (1 << (spec.CFP - 1))
+                     + (xsa - x0) * cgrad[ch][0] + (ys - y0) * cgrad[ch][1]
+                     for ch in range(3)]
+                w_ = np.clip(p[2], 256, (1 << 20) - 1)
+                e_ = np.full(w_.shape, 8, dtype=np.int64)
+                for k_ in range(9, 20):
+                    e_ += w_ >= (1 << k_)
+                n_ = w_ << (19 - e_)
+                q0 = np.asarray(spec.RECIP_ROM, dtype=np.int64)[(n_ >> 12) & 127]
+                q1 = (q0 * ((1 << 29) - q0 * n_)) >> 22
+                return [np.clip((np.clip(p[ch], -(1 << 26), (1 << 26) - 1) * q1
+                                 + (np.int64(1) << (e_ + 6))) >> (e_ + 7),
+                                -spec.ANCHOR_CLIP, spec.ANCHOR_CLIP - 1)
+                        for ch in range(2)]
+            xf = (lo_x + np.argmax(ecov, axis=1))[:, None]
+            rel = np.maximum(xx[None, :] - xf, 0)
+            k_, j_ = rel >> spec.ANCHOR_SHIFT, rel & (spec.ANCHOR_STEP - 1)
+            a0 = at(xf + (k_ << spec.ANCHOR_SHIFT))
+            a1 = at(xf + ((k_ + 1) << spec.ANCHOR_SHIFT))
+            ucfp = [np.clip(((a0[ch] << spec.ANCHOR_SHIFT) + (a1[ch] - a0[ch]) * j_)
+                            >> spec.ANCHOR_SHIFT, 0, utop) for ch in range(2)]
+            rows_ = ecov.any(axis=1)
+            LAST["anchor_px"] += int(ecov.sum())
+            LAST["anchor_spans"] += int(rows_.sum())
+            LAST["anchor_n"] += int((2 + ((ecov.sum(axis=1) - 1) >> spec.ANCHOR_SHIFT))[rows_].sum())
         u5, v5 = (ucfp[0] >> spec.CFP) & 31, (ucfp[1] >> spec.CFP) & 31
         if join:               # spec.OBJ_JOIN: the high bits pick the slot
             page = (page + ((ucfp[0] >> (spec.CFP + 5)) & 3)
@@ -330,7 +364,8 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
 
 # What the last render did that leaves no mark on the glass, for the
 # suite's witnesses to read (faces spec.CAM_ORTHO declined to draw).
-LAST = {"ortho_dropped": 0, "span_hidden_level": 0, "plate_px": 0}
+LAST = {"ortho_dropped": 0, "span_hidden_level": 0, "plate_px": 0,
+        "anchor_px": 0, "anchor_spans": 0, "anchor_n": 0}
 
 
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
@@ -553,7 +588,9 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                                 tex, fog, tnt,
                                 bool(flags & spec.OBJ_LODSPAN),
                                 alpha=alpha, bmode=bmode, idbuf=idbuf, oid=oid, page=page,
-                                wrap=wrapd, join=joind) or hit
+                                wrap=wrapd, join=joind,
+                                anchor=spec.ANCHOR_ON
+                                and bool(dmem[spec.TEX_ANCHOR])) or hit
                 elif gour or lit:
                     c0 = tuple(v8 >> 3 for v8 in at0)
                     far = bool(lod_flat) and za >= lod_flat
@@ -730,6 +767,7 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     fog = fog_of(dmem)
     LAST["ortho_dropped"] = 0
     LAST["span_hidden_level"] = 0
+    LAST["anchor_px"] = LAST["anchor_spans"] = LAST["anchor_n"] = 0
     # the pick register: watch one pixel through the whole paint
     px, py = s32(dmem[spec.PICK_X]), s32(dmem[spec.PICK_Y])
     in_rng = 0 <= px < spec.W and 0 <= py < spec.H

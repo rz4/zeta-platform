@@ -222,6 +222,7 @@ module zeta_top #(
   // the asking. The answers ride a second walk after the tallies': an
   // object a beat to present, a beat for its box, a beat for its count.
   reg  [31:0] d_fwin;
+  reg         d_anch;                // spec.TEX_ANCHOR: nonzero
   // ---- THE FAR MOVER (spec.FAR_GO) ---------------------------------------
   // One run between the far memory and DMEM, a word at a time, after the
   // mover's two and before the overlay. The request is judged whole, here,
@@ -851,7 +852,8 @@ module zeta_top #(
   wire [13:0] dreq_cell;             // (the chain below, named so the
                                      // long list's cell joins it at ONE
                                      // width: the lint ratchet's catch)
-  wire [13:0] dreq_addr = (dsel >= 6'd56)
+  wire [13:0] dreq_addr = (dsel == 6'd60) ? TEX_ANCHOR[13:0] :
+                          (dsel >= 6'd56)
                             ? (FAR_ADDR[13:0] + {8'd0, dsel} - 14'd56) :
                           (dsel == 6'd55) ? FOV_WIN[13:0] :
                           (dsel == 6'd54) ? LIGHT_TAB[13:0] :
@@ -1013,6 +1015,7 @@ module zeta_top #(
     .m_st(gpu_m_st),
     .blit_mode(blit_on), .blit_we(blit_we_w),
     .blit_word(sk_q), .blit_take(blit_take),
+    .anch_on(d_anch),
     .pump_on(pl_n != 3'd0), .pump_row(pump_row), .pump_x(pump_x), .pump_y(pump_y),
     .pump_we(pump_we), .pump_word(pump_word), .pump_end(pump_end),
     .pump_take(pump_take), .pump_wait(pump_wait),
@@ -1290,6 +1293,7 @@ module zeta_top #(
           6'd57: d_fm <= dl_data;
           6'd58: d_fl <= dl_data;
           6'd59: d_fg <= dl_data;
+          6'd60: d_anch <= (dl_data != 32'd0);   // ...and the crown at anchors
           6'd44, 6'd45, 6'd46, 6'd47, 6'd48, 6'd49, 6'd50, 6'd51:
             if (gz_ok) begin
               gz_we <= 1'b1; gz_wa <= gz_n[2:0]; gz_wd <= gz_yx;
@@ -1298,7 +1302,7 @@ module zeta_top #(
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd59) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd60) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
       end

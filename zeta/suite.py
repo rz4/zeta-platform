@@ -110,6 +110,10 @@ class Observed:
         self.far_rows: set = set()      # requests refused, and pixels that
         self.far_refused = 0            # move if every request is refused
         self.far_px = 0
+        self.anchor_px = 0              # spec.TEX_ANCHOR: pixels drawn under
+        self.anchor_n = 0               # anchors in a frame, anchors taken,
+        self.anchor_moved = 0           # pixels that move with the cell unread,
+        self.anchor_off = 0             # and frames the cart itself had it off
         self.plate_n = 0                # spec.PLATE_BASE: plates drawn in one
         self.plate_px = 0               # frame, pixels they wrote, and pixels
         self.plate_moved = 0            # that move with the list unread
@@ -455,6 +459,10 @@ class Observed:
             if spec.s32(d[spec.PICK_ID]) >= 0:      # the machine answered
                 self.picked += 1
             ol_w, n_w = spec.object_list(d)
+            self.anchor_px = max(self.anchor_px, m.anchor_px)
+            self.anchor_n = max(self.anchor_n, m.anchor_n)
+            if self.anchor_px and not d[spec.TEX_ANCHOR]:
+                self.anchor_off += 1
             self.plate_n = max(self.plate_n, len(spec.plates(d)))
             # (from the machine's own render: the renders above are the
             # suite's, without the far memory, and leave the tally at 0)
@@ -570,6 +578,19 @@ class Observed:
 
         # THE FAR MEMORY, by a second run on a machine that refuses every
         # request (no run is short enough): nothing is stored or fetched.
+        if self.anchor_px:
+            spec.ANCHOR_ON = False
+            try:
+                m2 = cabinet.VirtualMachine(cart)
+                m2.vm.frame_no = start
+                for k in range(frames):
+                    m2.frame(pad)
+                    self.anchor_moved = max(self.anchor_moved,
+                                            int((m2.framebuffer() != self.shots[k])
+                                                .any(axis=2).sum()))
+            finally:
+                spec.ANCHOR_ON = True
+
         if self.plate_n:
             spec.PLATE_ON = False
             try:
@@ -819,6 +840,16 @@ CLAIMS: list[Claim] = [
     # PLATES, PLACED. Four in a frame out of the far memory, ten thousand
     # pixels of them, off every edge; a machine that does not read the
     # list draws none.
+    # THE CROWN AT ANCHORS. Sixty thousand pixels a frame drawn from ten
+    # thousand divides; the picture is another one where the planes are
+    # steep (a machine that does not read the cell draws the divide a
+    # pixel); and the cart turns the cell off for a while itself.
+    Claim("anchored", "spec.TEX_ANCHOR: the divide at anchors, a line between",
+          lambda o: o.anchor_px > 60000 and o.anchor_n > 8000
+          and o.anchor_moved > 3000 and o.anchor_off >= 8,
+          "few pixels under anchors, or few anchors, or the divide a pixel "
+          "draws nearly the same, or the cell was never off",
+          frames=64),
     Claim("placed", "spec.PLATE_BASE: images with depth, placed and tested",
           lambda o: o.plate_n >= 4 and o.plate_px > 10000
           and o.plate_moved > 10000,
