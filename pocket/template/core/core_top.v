@@ -542,6 +542,14 @@ wire ce_dot = dot_ph[1] & ~dot_ph[2];
 // start is APF bit 15 -> ours bit 10, select APF bit 14 -> ours bit 11
 wire [15:0] zeta_pad = {4'b0, cont1_key[14], cont1_key[15],
                         cont1_key[9:8], cont1_key[7:4], cont1_key[3:0]};
+// THE OTHER THREE (spec.REG_PAD2..4, frontier 38): the dock's controllers,
+// mapped as the first is. A port with nobody on it reads as no keys.
+wire [15:0] zeta_pad2 = {4'b0, cont2_key[14], cont2_key[15],
+                         cont2_key[9:8], cont2_key[7:4], cont2_key[3:0]};
+wire [15:0] zeta_pad3 = {4'b0, cont3_key[14], cont3_key[15],
+                         cont3_key[9:8], cont3_key[7:4], cont3_key[3:0]};
+wire [15:0] zeta_pad4 = {4'b0, cont4_key[14], cont4_key[15],
+                         cont4_key[9:8], cont4_key[7:4], cont4_key[3:0]};
 
 wire [23:0] zeta_rgb;
 wire zeta_hs, zeta_vs, zeta_de;
@@ -602,6 +610,7 @@ wire        c0_clk_en,  c1_clk_en;
 // read with a frame missing from its middle.
 wire        tape_pad_stb;
 wire [15:0] tape_pad_word;
+wire [47:0] tape_pad_xword;
 wire [31:0] tape_rd_data;
 reg         tape_rd_req = 1'b0;
 reg  [13:0] tape_rd_addr = 14'd0;
@@ -617,7 +626,7 @@ zeta_tape #(.LOG_WORDS(14)) u_tape (
     .clk(clk_zeta), .run(cart_ready_eff),
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data),
-    .pad_stb(tape_pad_stb), .pad_word(tape_pad_word),
+    .pad_stb(tape_pad_stb), .pad_word(tape_pad_word), .pad_xword(tape_pad_xword),
     .freeze(tape_freeze),
     .rd_req(tape_rd_req), .rd_addr(tape_rd_addr),
     .rd_data(tape_rd_data), .rd_ack(),
@@ -637,7 +646,7 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     // is still arriving -- build 29 held them in reset and the segment
     // never landed.
     .clk(clk_zeta), .rst_n(reset_n_zeta), .core_en(cart_ready_eff),
-    .ce_in(ce_dot), .pad(zeta_pad),
+    .ce_in(ce_dot), .pad(zeta_pad), .pad_x({zeta_pad4, zeta_pad3, zeta_pad2}),
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data), .boot_busy(cl_busy),
     .boot_done(cart_ready),
@@ -645,7 +654,7 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     .hs(zeta_hs), .vs(zeta_vs), .de(zeta_de),
     .snd_strobe(), .snd_sample(zeta_snd),
     .trapped(),
-    .pad_stb(tape_pad_stb), .pad_word(tape_pad_word),
+    .pad_stb(tape_pad_stb), .pad_word(tape_pad_word), .pad_xword(tape_pad_xword),
     .sram_a(con_sram_a), .sram_do(con_sram_do), .sram_doe(con_sram_doe),
     .sram_di(sram_dq), .sram_oe_n(con_sram_oe_n), .sram_we_n(con_sram_we_n),
     .g_req(tape_g_req), .g_gnt(tape_g_gnt), .g_a(tape_sram_a | 17'h18000),

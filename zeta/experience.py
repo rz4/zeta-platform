@@ -89,6 +89,7 @@ def replay(cart: dict, pads, sym: dict, cells=(), arrays=(), say=None) -> Trace:
     missing = [n for n in list(cells) + list(arrays) if n not in sym]
     if missing:
         raise KeyError(f"the cart has no cell named {missing}")
+    from . import tape as ztape
     cols = {n: np.zeros(len(pads), np.int64) for n in cells}
     arrs = {n: np.zeros((len(pads), sym[n][1]), np.int64) for n in arrays}
     blank = np.zeros((spec.H, spec.W, 3), np.uint8)
@@ -97,7 +98,7 @@ def replay(cart: dict, pads, sym: dict, cells=(), arrays=(), say=None) -> Trace:
     try:
         m = cabinet.VirtualMachine(cart)
         for f, p in enumerate(pads):
-            m.frame(p)
+            m.frame(*ztape.four(p))       # (a frame is a word, or four)
             d = m.vm.dmem
             for n in cells:
                 cols[n][f] = _s32(d[sym[n][0]])
@@ -109,7 +110,8 @@ def replay(cart: dict, pads, sym: dict, cells=(), arrays=(), say=None) -> Trace:
         end = hashlib.sha256(struct.pack(f"<{len(m.vm.dmem)}I", *[v & 0xFFFFFFFF for v in m.vm.dmem])).hexdigest()
     finally:
         gpu.render = keep
-    return Trace(np.asarray(pads, np.int64), cols, arrs, {"end_state_sha256": end})
+    # (the trace's pad column is the FIRST pad's: the player's own)
+    return Trace(np.asarray([ztape.four(p)[0] for p in pads], np.int64), cols, arrs, {"end_state_sha256": end})
 
 
 def knob_record(trace: Trace, axes: list[dict]) -> list[dict]:
@@ -143,7 +145,7 @@ def ingest(tape_path, game_path, symbols_path, axes_path=None, observer_path=Non
     from . import tape as ztape
     tape_path, game_path = Path(tape_path), Path(game_path)
     blob = tape_path.read_bytes()
-    header, pads = ztape.decode(blob) if blob[:4] == struct.pack("<I", ztape.MAGIC) else ({}, ztape.read(tape_path))
+    header, pads = ztape.decode4(blob) if ztape._is_image(blob) else ({}, ztape.read4(tape_path))
     cart = deploy.read_zbin(game_path) if game_path.suffix == ".zbin" else cabinet.load_cart(game_path)
     if card_path:
         cart["sd"] = deploy.card_images(Path(card_path))

@@ -3,7 +3,7 @@
 //
 //   argv:   imem.hex dmem.hex [cram.hex]   (8-hex-digit words, one per
 //           line; the third is the cart's CRAM segment, if it has one)
-//   stdin:  4 bytes LE               the pad word for the coming frame
+//   stdin:  8 bytes, 4 x 16 bits LE  the four pad words for the coming frame
 //   stdout: ZW*ZH*3 bytes            the frame, raw RGB
 //           then 800*2 bytes         the frame's 48 kHz samples, LE int16
 //
@@ -168,9 +168,12 @@ int main(int argc, char** argv) {
 #endif
 
     static unsigned char fbuf[ZW * ZH * 3];
-    unsigned char pb[4];
-    while (fread(pb, 1, 4, stdin) == 4) {
+    unsigned char pb[8];
+    while (fread(pb, 1, 8, stdin) == 8) {
         dut->pad = pb[0] | (pb[1] << 8);
+        dut->pad_x = (uint64_t)(pb[2] | (pb[3] << 8))
+                   | (uint64_t)(pb[4] | (pb[5] << 8)) << 16
+                   | (uint64_t)(pb[6] | (pb[7] << 8)) << 32;
         static const bool meter = getenv("ZETA_CLK") != nullptr;
         long clk0 = g_clk;
         dut->start = 1; tick(); dut->start = 0;

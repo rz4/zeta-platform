@@ -25,7 +25,7 @@ def test_a_tape_is_its_pads_and_nothing_else():
     head, back = tape.decode(tape.encode(pads, cart_sum_=0x1234))
     assert back == pads
     assert head == {"build": spec.LOADER_BUILD, "cart_sum": 0x1234,
-                    "runs": len(tape.runs(pads))}
+                    "runs": len(tape.runs(pads)), "form": 1}
     assert head["runs"] < 20, "a tape of runs should be far shorter than its frames"
 
 
@@ -167,6 +167,110 @@ def test_a_tape_being_collected_stops_growing():
     script = "R\n" + "".join(f"P {p:x}\n" for p in pads) + "F\nP 4\nP 4\nP 8\nD 8\n"
     words, _ = _record(script)
     assert tape.decode(struct.pack("<8I", *words))[1] == pads
+
+
+# ---- four pads (frontier 38): ZTP1 ----------------------------------------
+def _quartet():
+    """A session with company: alone, then pad 2 joins, then all four,
+    then alone again -- and a frame where only the fourth speaks."""
+    s = [(1, 0, 0, 0)] * 3 + [(1, 16, 0, 0)] * 2 + [(0, 16, 0, 0)]
+    s += [(4, 8, 2, 1)] * 5 + [(4, 8, 3, 1)] * 2      # (only the third moved)
+    s += [(4, 8, 2, 0x801)] + [(0, 0, 0, 32)] * 2
+    s += [(0, 0, 0, 0)] * 4 + [(16, 0, 0, 0)]
+    return s
+
+
+def test_four_pads_cost_nothing_until_someone_joins():
+    alone = _session()
+    assert len(tape.encode(alone)) == len(tape.encode(alone, form=0))
+    q = _quartet()
+    head, back = tape.decode4(tape.encode(q))
+    assert back == q and head["form"] == 1
+    assert tape.decode(tape.encode(q))[1] == [p[0] for p in q]
+    words = struct.unpack(f"<{len(tape.encode(q)) // 4}I", tape.encode(q))
+    lone = [w for w in words[tape.HEADER_WORDS:] if not w & tape.MORE]
+    assert words[tape.HEADER_WORDS] == (3 << 16) | 1        # one word, as ever
+    assert len(lone) > 2
+
+
+def test_the_old_tape_is_still_read():
+    pads = _session() + [spec.PAD_UP] * 40000               # a run past 32,767
+    old = tape.encode(pads, cart_sum_=7, form=0)
+    head, back = tape.decode(old)
+    assert back == pads and head["form"] == 0 and head["cart_sum"] == 7
+    assert tape.decode4(old)[1] == [(p, 0, 0, 0) for p in pads]
+    assert tape.decode(tape.encode(pads))[1] == pads        # ...and split at 32,767 now
+    with pytest.raises(ValueError):
+        tape.encode(_quartet(), form=0)
+
+
+def test_a_tape_cut_inside_a_run_ends_before_it():
+    q = [(1, 0, 0, 0)] * 2 + [(1, 2, 3, 4)] * 3
+    blob = tape.encode(q)
+    assert tape.decode4(blob[:-4])[1] == q[:2]
+    assert tape.decode4(blob[:-8])[1] == q[:2]
+
+
+def test_the_text_tape_carries_four(tmp_path):
+    q = _quartet()
+    tape.write_text(q, tmp_path / "q.tape")
+    assert tape.read4(tmp_path / "q.tape") == q
+    assert tape.read(tmp_path / "q.tape") == [p[0] for p in q]
+    (tmp_path / "q.ztp").write_bytes(tape.encode(q))
+    assert tape.read4(tmp_path / "q.ztp") == q
+
+
+def test_a_tape_of_four_replays_the_session():
+    """quartet.zol driven by four pads, then again from its tape: the
+    same machine to the last word and the last pixel -- and NOT the same
+    as the first pad's words alone."""
+    import numpy as np
+    from zeta import cabinet
+    cart = cabinet.load_cart(carts.path("quartet"))
+    pads = [cabinet.wiggle(f, 4) for f in range(40)]
+    live = cabinet.VirtualMachine(cart)
+    for p in pads:
+        live.frame(*p)
+    back = tape.replay(cart, tape.decode4(tape.encode(pads, tape.cart_sum(cart)))[1])
+    assert list(back.vm.dmem) == list(live.vm.dmem)
+    assert np.array_equal(back.framebuffer(), live.framebuffer())
+    solo = tape.replay(cart, [p[0] for p in pads])
+    assert list(solo.vm.dmem) != list(live.vm.dmem)
+
+
+def _xscript(q):
+    return "".join(f"X {b:x} {c:x} {d:x}\nP {a:x}\n" for a, b, c, d in q)
+
+
+@needs_verilator
+def test_the_recorder_writes_four_pads_as_the_reference_does():
+    q = _quartet()
+    want = tape.encode(q)
+    n = len(want) // 4 + 1
+    words, stats = _record("R\n" + _xscript(q) + f"D {n}\nQ\n")
+    assert struct.pack(f"<{n - 1}I", *words[:-1]) == want
+    assert words[-1] >> 16 == 0
+    assert stats["min_pulse"] >= 2 and stats["min_hold"] >= 1, stats
+
+
+@needs_verilator
+def test_the_tape_of_four_is_whole_at_every_instant():
+    q = _quartet()
+    script, upto = "R\n", []
+    for i in range(len(q)):
+        n = len(tape.encode(q[:i + 1])) // 4 + 1
+        script += _xscript(q[i:i + 1]) + f"D {n}\n"
+        upto.append(n)
+    words, _ = _record(script)
+    at = 0
+    for i, n in enumerate(upto):
+        chunk = words[at:at + n]
+        at += n
+        assert tape.decode4(struct.pack(f"<{n}I", *chunk))[1] == q[:i + 1], \
+            f"after frame {i} the tape read {chunk}"
+        # the zero that ends it, in a memory that powered up dirty: a run
+        # of three words has its zero three words on, not one
+        assert chunk[-1] == 0, f"after frame {i} the tape does not end"
 
 
 def test_the_tape_comes_home_from_the_card(tmp_path, capsys):

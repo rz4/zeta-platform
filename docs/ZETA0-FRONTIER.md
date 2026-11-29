@@ -1916,3 +1916,70 @@ The suite on the head before the last change of mapping: 54 subsystems,
 commit before the tint and the fog went back to logic; the mapping
 changes no logic's meaning, and six carts crossed after it, but the whole
 suite has not run on this exact commit.
+
+## 38. Four pads (2026-11-29)
+
+The core has been handed four controllers since its first build
+(`cont1_key..cont4_key`) and read one. `REG_PAD2` was law-first: the
+virtual machine latched it, TEAR NOT DEMON's second fighter used it, and
+the silicon wrote nothing there -- `SiliconMachine.frame` refused a
+second pad out loud rather than diverge.
+
+**The law.** `REG_PAD3 = 16278`, `REG_PAD4 = 16279` (the cells beside
+`REG_PAD2` are the card's diagnostics). All four are latched at the
+frame's first instant; 0 is nobody, which is what an empty port reads.
+A trapped frame latches none of them, as it latched none before.
+
+**The silicon.** One 48-bit register beside `pad_l`, one state (`I_WPX`)
+that stays three clocks and writes the three cells. The frame's program
+starts three clocks later than it did; nothing the law legislates is
+measured from that edge. The Pocket shell maps controllers two to four
+exactly as it maps the first.
+
+**The tape.** A tape is the pads, so it had to grow, and a session on
+one pad should not pay for seats nobody took. `ZTP1`:
+
+    more << 31 | frames << 16 | pad 1        a run, frames 1..32,767
+    pad 3 << 16 | pad 2                      } only when `more`:
+    pad 4                                    } someone else spoke
+
+A run nobody joined is one word, as in `ZTP0`; with company it is three.
+The recorder writes the zero that ends the tape first, then the two
+words of the others, then the run's own word last -- so the tape is
+still whole at every instant. `ZTP0` is read as it always was
+(`tape.decode`, `tape.read` give the first pad's words from either
+form; `decode4`, `read4` give four). The text tape takes one to four
+words a line. `zeta replay`, the profiler and the session reader
+(`zeta/experience.py`) drive all four from a tape; the session reader's
+pad column is still the first pad's.
+
+What the run's length gave up: a held pad splits every 32,767 frames
+(nine minutes) where it split every 65,535.
+
+**Witness.** `quartet.zol`: four cubes, each obeying one pad, the outer
+two across the panel's edges. `zeta cross --pads 4` drives every pad to
+its own rhythm (`cabinet.wiggle`); by default the cross still drives
+only the first, because a second pad that speaks takes TEAR NOT DEMON's
+red fighter from the machine for good, and that cart's cross should
+keep meaning what it meant.
+
+| broken on purpose | caught by |
+|---|---|
+| pads 3 and 4 in each other's cells | cross, frame 0 |
+| the latch stops after pad 3 | cross, frame 1 |
+| pad 2 a frame late | cross, frame 2 |
+| the three writes never happen | cross, frame 0 |
+| law: pad 3 not latched | the suite's claim (0 frames moved, 20 asked) |
+| recorder: a change on pad 3 alone is not a new run | tape tests, after the session was given one |
+| recorder: the held run's count forgets `more` | tape tests |
+| recorder: the zero lands one word on, not three | tape tests, after they asked for the zero every frame |
+| recorder: the next run starts one word on | tape tests |
+
+Two of the recorder's four survived the first tests. The session had no
+frame where only the third pad moved; and the decoder's own tolerance of
+a tape cut inside a run read a dirty word as a clean end.
+
+**What is not in this evidence.** No dock: four controllers have never
+been plugged into this core, and what an empty port's `cont_key` holds
+is taken from the framework's documentation, not seen. The glass
+harnesses tie pads two to four to zero.

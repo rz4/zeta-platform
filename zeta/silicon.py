@@ -42,6 +42,7 @@ def gen_params() -> str:
         f"localparam DL_BASE = {spec.DL_BASE}, DL_STRIDE = {spec.DL_STRIDE}, "
         f"DL_MAX = {spec.DL_MAX};",
         f"localparam REG_FRAME = {spec.REG_FRAME}, REG_PAD = {spec.REG_PAD};",
+        f"localparam REG_PAD2 = {spec.REG_PAD2}, REG_PAD3 = {spec.REG_PAD3}, REG_PAD4 = {spec.REG_PAD4};",
         f"localparam CAM_X = {spec.CAM_X}, CAM_PITCH = {spec.CAM_PITCH};",
         f"localparam CAM_ROLL = {spec.CAM_ROLL};",
         f"localparam CO_BASE = {spec.CO_BASE}, CO_MAX = {spec.CO_MAX};",
@@ -431,15 +432,10 @@ class SiliconMachine:
         self._fb = np.zeros((spec.H, spec.W, 3), np.uint8)
         self._audio = np.zeros(spec.SAMPLES_PER_FRAME, np.int16)
 
-    def frame(self, pad: int, pad2: int = 0) -> None:
-        if pad2:
-            # REG_PAD2 is law-first (spec.py): the silicon latch does not
-            # exist yet, so a driven pad 2 here would silently diverge
-            # from machine 1. Loud beats wrong.
-            raise NotImplementedError(
-                "pad2 reached SiliconMachine before the silicon latch "
-                "build -- see spec.REG_PAD2")
-        self.proc.stdin.write(struct.pack("<I", pad & 0xFFFF))
+    def frame(self, pad: int, pad2: int = 0, pad3: int = 0,
+              pad4: int = 0) -> None:
+        self.proc.stdin.write(struct.pack(
+            "<4H", pad & 0xFFFF, pad2 & 0xFFFF, pad3 & 0xFFFF, pad4 & 0xFFFF))
         self.proc.stdin.flush()
         n = spec.W * spec.H * 3
         na = spec.SAMPLES_PER_FRAME * 2

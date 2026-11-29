@@ -28,6 +28,18 @@ TWO FORMS, one content.
          IS WRITTEN EVERY FRAME, in place, so the tape is whole at every
          instant -- there is no "finish" step for a power switch to beat.
 
+  ZTP1   FOUR PADS (frontier 38). The same header under 'ZTP1', and a
+         run that says whether anyone but the first pad spoke:
+
+             more << 31 | frames << 16 | pad 1       frames 1..32,767
+             pad 3 << 16 | pad 2                     } only when `more`
+             pad 4                                   }
+
+         A session on one pad costs the word a run it always did; one
+         with company costs three. The recorder writes this form from
+         the build that latches four pads; ZTP0 is still read, and is
+         what every tape made before it is.
+
 `encode` is the reference recorder: the silicon's image must equal it,
 word for word, for the same pads.
 """
@@ -38,9 +50,13 @@ from pathlib import Path
 
 from . import spec
 
-MAGIC = 0x5A545030              # 'ZTP0'
+MAGIC0 = 0x5A545030             # 'ZTP0': one pad, runs to 65,535
+MAGIC = 0x5A545031              # 'ZTP1': four pads -- what is written now
+MAGICS = (MAGIC0, MAGIC)
 HEADER_WORDS = 4
-RUN_MAX = 0xFFFF
+RUN_MAX0 = 0xFFFF
+RUN_MAX = 0x7FFF
+MORE = 1 << 31
 PAD_MASK = 0xFFFF
 #: the recorder's tape: 64 KiB of the Pocket's 256 KiB SRAM
 #: (pocket/zeta_tape.v LOG_WORDS) -- 16,380 runs
@@ -57,26 +73,54 @@ def cart_sum(cart: dict) -> int:
     return total & 0xFFFFFFFF
 
 
-def runs(pads) -> list[tuple[int, int]]:
-    """Pad words as (frames, pad) runs, none longer than RUN_MAX."""
-    out: list[list[int]] = []
+def four(p) -> tuple[int, int, int, int]:
+    """A frame's pads as four words: a bare word is the first pad's."""
+    if isinstance(p, int):
+        return (p & PAD_MASK, 0, 0, 0)
+    q = tuple(int(x) & PAD_MASK for x in p)
+    return (q + (0, 0, 0, 0))[:4]
+
+
+def runs4(pads, run_max: int = RUN_MAX) -> list[tuple[int, tuple]]:
+    """Frames as (count, four pad words) runs, none longer than run_max."""
+    out: list[list] = []
     for p in pads:
-        p &= PAD_MASK
-        if out and out[-1][1] == p and out[-1][0] < RUN_MAX:
+        p = four(p)
+        if out and out[-1][1] == p and out[-1][0] < run_max:
             out[-1][0] += 1
         else:
             out.append([1, p])
     return [(n, p) for n, p in out]
 
 
-def encode(pads, cart_sum_: int = 0, build: int | None = None) -> bytes:
-    """The ZTP0 image the recorder holds after these pads."""
-    words = [MAGIC, spec.LOADER_BUILD if build is None else build,
-             cart_sum_ & 0xFFFFFFFF, 0]
-    words += [(n << 16) | p for n, p in runs(pads)]
-    if len(words) > WORDS:
-        raise ValueError(f"{len(words) - HEADER_WORDS} runs do not fit the "
-                         f"recorder's {WORDS - HEADER_WORDS}")
+def runs(pads, run_max: int = RUN_MAX) -> list[tuple[int, int]]:
+    """The first pad's words as (frames, pad) runs -- the runs of a
+    session nobody else joined."""
+    return [(n, p[0]) for n, p in runs4([four(p)[0] for p in pads], run_max)]
+
+
+def encode(pads, cart_sum_: int = 0, build: int | None = None,
+           form: int = 1) -> bytes:
+    """The image the recorder holds after these pads: ZTP1, or with
+    `form` 0 the ZTP0 a recorder before four pads held (one pad only).
+    A frame is a pad word or up to four of them."""
+    head = [spec.LOADER_BUILD if build is None else build,
+            cart_sum_ & 0xFFFFFFFF, 0]
+    if form == 0:
+        if any(four(p)[1:] != (0, 0, 0) for p in pads):
+            raise ValueError("ZTP0 holds one pad")
+        words = [MAGIC0] + head
+        words += [(n << 16) | p for n, p in runs(pads, RUN_MAX0)]
+    else:
+        words = [MAGIC] + head
+        for n, (a, b, c, d) in runs4(pads):
+            if b or c or d:
+                words += [MORE | (n << 16) | a, (c << 16) | b, d]
+            else:
+                words.append((n << 16) | a)
+    if len(words) > WORDS - 1:              # (and the zero that ends it)
+        raise ValueError(f"{len(words) - HEADER_WORDS} words of runs do not "
+                         f"fit the recorder's {WORDS - HEADER_WORDS - 1}")
     return struct.pack(f"<{len(words)}I", *words)
 
 
@@ -95,63 +139,100 @@ def from_card(blob: bytes) -> bytes:
     if n < HEADER_WORDS + 1:
         return blob
     first, last = (struct.unpack("<I", blob[o:o + 4])[0] for o in (0, 4 * (n - 1)))
-    if first != MAGIC and last == MAGIC:
+    if first not in MAGICS and last in MAGICS:
         return blob[4 * (n - 1):4 * n] + blob[:4 * (n - 1)]
     return blob
 
 
-def decode(blob: bytes) -> tuple[dict, list[int]]:
-    """-> ({'build', 'cart_sum', 'runs'}, pad words, one a frame)."""
+def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
+    """-> ({'build', 'cart_sum', 'runs', 'form'}, four pad words a frame)."""
     n = len(blob) // 4
     if n < HEADER_WORDS:
         raise ValueError("too short to be a tape")
     words = struct.unpack(f"<{n}I", blob[:4 * n])
-    if words[0] != MAGIC:
-        raise ValueError(f"not a ZTP0 tape (magic {words[0]:#010x})")
-    pads: list[int] = []
-    count = 0
-    for w in words[HEADER_WORDS:]:
-        frames = w >> 16
+    if words[0] not in MAGICS:
+        raise ValueError(f"not a ZTP0 or ZTP1 tape (magic {words[0]:#010x})")
+    form = MAGICS.index(words[0])
+    pads: list[tuple] = []
+    count, i = 0, HEADER_WORDS
+    while i < n:
+        w = words[i]
+        frames = (w >> 16) & (RUN_MAX if form else RUN_MAX0)
         if frames == 0:
             break
-        pads += [w & PAD_MASK] * frames
+        rest = (0, 0, 0)
+        if form and w & MORE:
+            if i + 2 >= n:                  # cut inside a run: it is not one
+                break
+            rest = (words[i + 1] & PAD_MASK, words[i + 1] >> 16,
+                    words[i + 2] & PAD_MASK)
+            i += 2
+        i += 1
+        pads += [(w & PAD_MASK,) + rest] * frames
         count += 1
-    return {"build": words[1], "cart_sum": words[2], "runs": count}, pads
+    return {"build": words[1], "cart_sum": words[2], "runs": count,
+            "form": form}, pads
 
 
-def read(path) -> list[int]:
-    """Pad words from either form: a ZTP0 file, or the text tape."""
+def decode(blob: bytes) -> tuple[dict, list[int]]:
+    """-> (header, the FIRST pad's words, one a frame): what a tape was
+    before four pads, and what a one-player session still is."""
+    head, pads = decode4(blob)
+    return head, [p[0] for p in pads]
+
+
+def _is_image(blob: bytes) -> bool:
+    return len(blob) >= 4 and struct.unpack("<I", blob[:4])[0] in MAGICS
+
+
+def read4(path) -> list[tuple]:
+    """Four pad words a frame from either form: an image, or the text
+    tape (a line is one to four words; the missing ones are nobody)."""
     blob = Path(path).read_bytes()
-    if len(blob) >= 4 and struct.unpack("<I", blob[:4])[0] == MAGIC:
-        return decode(blob)[1]
-    from . import witness
-    start, pads = witness.read_tape(path)
-    if start:
-        raise ValueError(f"{path} starts at frame {start}: a replay needs "
-                         f"the session from its first frame")
+    if _is_image(blob):
+        return decode4(blob)[1]
+    pads = []
+    for raw in blob.decode().splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("@start"):
+            if int(line.split()[1], 0):
+                raise ValueError(f"{path} starts at frame {line.split()[1]}: "
+                                 f"a replay needs the session from its first frame")
+            continue
+        pads.append(four([int(t, 0) for t in line.split()]))
     return pads
 
 
+def read(path) -> list[int]:
+    """The first pad's words from either form."""
+    return [p[0] for p in read4(path)]
+
+
 def write_text(pads, path, note: str = "") -> None:
-    """The text form, with runs commented so a person can find their way."""
+    """The text form, with runs commented so a person can find their way.
+    A frame only the first pad spoke in is one word, as it always was."""
+    def words(p):
+        return " ".join(f"{x:#06x}" for x in (p if any(p[1:]) else p[:1]))
     lines = [f"# {note}"] if note else []
     f = 0
-    for n, p in runs(pads):
-        lines.append(f"# frame {f}: {p:#06x} for {n}")
-        lines += [f"{p:#06x}"] * n
+    for n, p in runs4(pads):
+        lines.append(f"# frame {f}: {words(p)} for {n}")
+        lines += [words(p)] * n
         f += n
     Path(path).write_text("\n".join(lines) + "\n")
 
 
 def replay(cart: dict, pads, each=None):
     """The session again, on the reference machine: the cart from its first
-    frame, one pad word a frame. -> the machine as the session left it
+    frame, a frame's pads at a time (a word, or four). -> the machine as the session left it
     (its picture, its sound, and `.vm.sd`, the card as the game wrote it).
     `each(frame, machine)` is called after every frame."""
     from . import cabinet
     m = cabinet.VirtualMachine(cart)
     for f, p in enumerate(pads):
-        m.frame(p)
+        m.frame(*four(p))
         if each:
             each(f, m)
     return m

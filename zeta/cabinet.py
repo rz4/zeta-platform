@@ -19,6 +19,19 @@ import numpy as np
 from . import gpu, spec, vm
 
 
+def wiggle(f: int, pads: int = 1) -> tuple:
+    """THE CROSS'S DRIVE: what the pads hold on frame f. The first has
+    always been four directions and A, changing every fourth frame; with
+    `pads` 4 the other three move too, each to its own rhythm, so no two
+    cells ever hold the same history. (Not by default: a second pad that
+    speaks takes TEAR NOT DEMON's red fighter from the machine for good.)"""
+    p1 = (f >> 2) & 0x1F
+    if pads < 4:
+        return (p1, 0, 0, 0)
+    return (p1, (f >> 1) & 0x1F, ((f >> 3) ^ 0x15) & 0x1F,
+            ((f * 7) >> 2) & 0x1F)
+
+
 class VirtualMachine:
     """The Python machine: VM for the game, gpu.render for the picture,
     audio.SndEngine for the 800 samples that go with each frame."""
@@ -62,10 +75,11 @@ class VirtualMachine:
             for a, v in self.vm.cram.items():
                 self._cram[a] = v
 
-    def frame(self, pad: int, pad2: int = 0) -> None:
+    def frame(self, pad: int, pad2: int = 0, pad3: int = 0,
+              pad4: int = 0) -> None:
         for c in range(spec.AU_CHANNELS):     # two frames old: see above
             self.vm.dmem[spec.AUD_BASE + c] = self._heard[0][c]
-        self.vm.frame(pad, pad2)
+        self.vm.frame(pad, pad2, pad3, pad4)
         self.vm.latch_requests()       # every request, as the program left
         self.vm.dma()                  # after the program, before the paint
         self.vm.overlay()              # ...code, at the same instant

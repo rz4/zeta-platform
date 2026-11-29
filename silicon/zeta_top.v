@@ -22,6 +22,7 @@ module zeta_top #(
                                        // paged object rendered)
     input  wire        start,
     input  wire [15:0] pad,
+    input  wire [47:0] pad_x,        // {pad 4, pad 3, pad 2} (frontier 38)
     // boot: stream the cart in before the first frame
     input  wire        boot_we,
     input  wire  [1:0] boot_kind,    // 0 IMEM, 1 DMEM, 2 CRAM segment
@@ -35,6 +36,7 @@ module zeta_top #(
     // the instant it is written to REG_PAD -- what a replay must feed back
     output wire        pad_stb,
     output wire [15:0] pad_word,
+    output wire [47:0] pad_xword,    // ...and the other three, the same instant
     output reg         busy,
     output wire        boot_busy,      // hold the loader: a segment word
                                        // is still going into CRAM
@@ -178,7 +180,8 @@ module zeta_top #(
              I_PLN = 7'd83, I_PLN2 = 7'd84, I_PLN3 = 7'd85,
              I_PLW = 7'd86, I_PLW2 = 7'd87, I_PLW3 = 7'd88,
              I_PLS = 7'd89, I_PLK = 7'd90,
-             I_PLT = 7'd91, I_PLT2 = 7'd92, I_PLT3 = 7'd93, I_PLT4 = 7'd94;
+             I_PLT = 7'd91, I_PLT2 = 7'd92, I_PLT3 = 7'd93, I_PLT4 = 7'd94,
+             I_WPX = 7'd95;                 // pads 2, 3, 4 (frontier 38)
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -195,6 +198,14 @@ module zeta_top #(
   reg [15:0] pad_l;
   assign pad_stb  = (st == I_WP);
   assign pad_word = pad_l;
+  // THE OTHER THREE PADS (spec.REG_PAD2..4): latched with the first, and
+  // written in the three clocks after it -- pxi counts them.
+  reg [47:0] padx_l;
+  reg [1:0]  pxi;
+  assign pad_xword = padx_l;
+  wire [13:0] A_PADX = (pxi == 2'd0) ? REG_PAD2 : (pxi == 2'd1) ? REG_PAD3 : REG_PAD4;
+  wire [15:0] padx_w = (pxi == 2'd0) ? padx_l[15:0] : (pxi == 2'd1) ? padx_l[31:16]
+                                                    : padx_l[47:32];
 
   wire        vm_running;
   wire [31:0] dl_data;
@@ -829,7 +840,7 @@ module zeta_top #(
       bc_addr <= boot_addr; bc_data <= boot_data; bc_we <= 1'b1;
     end
   end
-  wire        ext_we    = boot_dmem || st == I_WF || st == I_WP ||
+  wire        ext_we    = boot_dmem || st == I_WF || st == I_WP || st == I_WPX ||
                           (dma_we && !dma_imem && dma_mesh == 2'd0) || st == I_DCLR ||
                           st == I_OCLR || st == I_PW ||
                           card_we || st == I_CCLR || st == I_CGO ||
@@ -851,6 +862,7 @@ module zeta_top #(
                               ? (AUD_BASE[13:0] + {9'd0, audi} - 14'd1) :
                           (st == I_WF) ? A_FRAME :
                           (st == I_WP) ? A_PAD :
+                          (st == I_WPX) ? A_PADX :
                           (dma_we && dma_mesh == 2'd0) ? dma_dst[13:0] :
                           (st == I_MRD || st == I_MCK) ? ml_addr :
                           (st == I_DCLR) ? (dma_two ? DMA2_GO[13:0]
@@ -954,7 +966,8 @@ module zeta_top #(
                           (st == I_PW)   ? ((pws == 2'd0) ? pick_id
                                           :  (pws == 2'd1) ? {16'd0, pick_z}
                                           :                  {31'd0, pick_sh}) :
-                          (st == I_WF) ? frame_no : {16'd0, pad_l};
+                          (st == I_WF) ? frame_no :
+                          (st == I_WPX) ? {16'd0, padx_w} : {16'd0, pad_l};
 
   wire core_rst_n = rst_n && core_en;
 
@@ -1272,7 +1285,7 @@ module zeta_top #(
       end
       case (st)
       I_IDLE: if (start && fb_ready) begin   // wait out the chip config
-        busy <= 1'b1; pad_l <= pad;
+        busy <= 1'b1; pad_l <= pad; padx_l <= pad_x; pxi <= 2'd0;
         // (a trapped frame runs no program, and still loads its pages: the
         // law's cabinet does, and with aims a band a frame's pages are not
         // what the frame before left)
@@ -1281,7 +1294,10 @@ module zeta_top #(
       I_WF: begin st <= I_WP;             // dmem[REG_FRAME] <= frame_no
         k_lat <= frame_no[9:6];           // the cart sees this same
       end                                 // number: K stays in sync
-      I_WP: begin frame_no <= frame_no + 1'b1; st <= I_VK; end  // dmem[REG_PAD]
+      I_WP: begin frame_no <= frame_no + 1'b1; st <= I_WPX; end  // dmem[REG_PAD]
+      I_WPX: begin pxi <= pxi + 2'd1;     // dmem[REG_PAD2], [REG_PAD3], [REG_PAD4]
+        if (pxi == 2'd2) st <= I_VK;
+      end
       I_VK: st <= I_VW;                   // vm start pulse
       I_VW: if (!vm_running) begin        // halt, fuel out, or trap:
         dsel <= 3'd0; swept2 <= 1'b0;     // first the mover, then render

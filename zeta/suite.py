@@ -50,8 +50,25 @@ class Observed:
     dmem would see a cart that never moved anything."""
 
     def __init__(self, cart: dict, frames: int = 8, pad: int = 0,
-                 start: int = 0):
+                 start: int = 0, pads: int = 1):
         import numpy as np
+
+        # THE FOUR PADS (frontier 38): with `pads` 4 the cart is driven as
+        # the cross drives it (cabinet.wiggle), and then once more with
+        # each pad in turn struck dumb -- how many frames that changes.
+        self.pad_frames = [0, 0, 0, 0]
+        if pads == 4:
+            def play(dumb):
+                mm, out = cabinet.VirtualMachine(cart), []
+                for f in range(frames):
+                    w = cabinet.wiggle(f, 4)
+                    mm.frame(*[0 if k == dumb else x for k, x in enumerate(w)])
+                    out.append(mm.framebuffer().copy())
+                return out
+            whole = play(-1)
+            for k in range(4):
+                self.pad_frames[k] = sum(
+                    not np.array_equal(a, b) for a, b in zip(whole, play(k)))
 
         m = cabinet.VirtualMachine(cart)
         m.vm.frame_no = start          # some carts only reach their claim
@@ -167,8 +184,8 @@ class Observed:
         self.pageflips = 0        # the TABLE itself replaced, frame to
         _lastpage = None          # frame: a stream, not an instrument
         _lastpg: dict[int, int] = {}
-        for _ in range(frames):
-            m.frame(pad)
+        for _f in range(frames):
+            m.frame(*(cabinet.wiggle(_f, 4) if pads == 4 else (pad,)))
             d = m.vm.dmem
             ol, n = spec.object_list(d)       # the short list or the long
             self.objects = max(self.objects, n)
@@ -749,6 +766,7 @@ class Claim(NamedTuple):
     frames: int = 8
     pad: int = 0
     start: int = 0                 # frame number to begin at
+    pads: int = 1                  # 4: driven on every pad (cabinet.wiggle)
     # THE GLASS STATUS (SLICE stage 2). The cross and glass gates above
     # prove the two SIMULATED machines; this field records whether the
     # claim has been seen on the REAL panel, and by what. "" means never
@@ -891,6 +909,11 @@ CLAIMS: list[Claim] = [
           "few pixels under anchors, or few anchors, or the divide a pixel "
           "draws nearly the same, or the cell was never off",
           frames=64),
+    Claim("quartet", "spec.REG_PAD2..4: four pads, latched at one instant",
+          lambda o: min(o.pad_frames) >= 20,
+          "one of the four pads can be struck dumb and the picture hardly "
+          "notices: the cart is not driven by it, or the cell is not latched",
+          frames=40, pads=4),
     Claim("placed", "spec.PLATE_BASE: images with depth, placed and tested",
           lambda o: o.plate_n >= 4 and o.plate_px > 10000
           and o.plate_moved > 10000,
@@ -1303,7 +1326,7 @@ def check_witnesses() -> list[str]:
             continue
         try:
             o = Observed(asm.assemble(p), frames=c.frames, pad=c.pad,
-                         start=c.start)
+                         start=c.start, pads=c.pads)
         except Exception as e:                    # a cart that cannot run
             bad.append(f"{c.cart}: will not run -- {e}")
             continue
@@ -1314,8 +1337,10 @@ def check_witnesses() -> list[str]:
 
 def _gate(cart: str, gate: str, frames: int) -> tuple[str, str, int, str]:
     """One gate on one cart, in its own process so they can run at once."""
+    pads = next((c.pads for c in CLAIMS if c.cart == cart), 1)
     argv = ["glass", str(_cart_path(cart))] if gate == "glass" else \
-           ["cross", str(_cart_path(cart)), "-f", str(frames)]
+           ["cross", str(_cart_path(cart)), "-f", str(frames),
+            "--pads", str(pads)]
     r = subprocess.run([sys.executable, "-c",
                         "import sys;from zeta import cli;"
                         "sys.exit(cli.main(sys.argv[1:]))", *argv],

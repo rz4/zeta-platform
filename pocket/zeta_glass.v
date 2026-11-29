@@ -40,6 +40,7 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     input  wire        core_en,   // cart complete: let the console run
     input  wire        ce_in,       // hardware dot strobe (EXT_CE=1 only)
     input  wire [15:0] pad,
+    input  wire [47:0] pad_x,       // {pad 4, pad 3, pad 2}
     // cart boot passthrough (tie off when the cart is baked into BRAM)
     input  wire        boot_we,
     input  wire  [1:0] boot_kind,
@@ -59,6 +60,7 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     output wire        trapped,
     output wire        pad_stb,       // the tape's tap (zeta_tape.v)
     output wire [15:0] pad_word,
+    output wire [47:0] pad_xword,
     output wire        boot_busy,
     // the program's SRAM (frontier 19) and its guest
     output wire [16:0] sram_a,
@@ -257,7 +259,7 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     .dram_dq_oe(dram_dq_oe), .dram_dq_i(dram_dq_i),
     .dram_ras_n(dram_ras_n), .dram_cas_n(dram_cas_n), .dram_we_n(dram_we_n),
     .clk(clk), .rst_n(rst_n), .core_en(core_en),
-    .start(start), .pad(pad),
+    .start(start), .pad(pad), .pad_x(pad_x),
     .boot_we(boot_we), .boot_kind(boot_kind),
     .boot_done(boot_done),
     .boot_addr(boot_addr), .boot_data(boot_data),
@@ -267,7 +269,7 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     .g_req(g_req), .g_gnt(g_gnt), .g_a(g_a), .g_do(g_do), .g_doe(g_doe),
     .g_oe_n(g_oe_n), .g_we_n(g_we_n),
     .frame_done(frame_done), .trapped(trapped), .busy(busy),
-    .pad_stb(pad_stb), .pad_word(pad_word),
+    .pad_stb(pad_stb), .pad_word(pad_word), .pad_xword(pad_xword),
     .snd_tick(snd_strobe), .snd_sample(snd_sample), .snd_busy(),
     .sd_req(sd_req), .sd_save(sd_save), .sd_sw_we(sd_sw_we),
     .sd_sw_a(sd_sw_a), .sd_sw_d(sd_sw_d),

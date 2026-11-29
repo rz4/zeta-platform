@@ -8,6 +8,7 @@
 //   P pad [gap]        one frame's pad latch, then `gap` idle clocks
 //                      (default 300; 0 presses the next frame's latch
 //                      against this one's accesses)
+//   X p2 p3 p4         what the other three pads hold from here on (hex)
 //   D n                read tape words 0..n-1 through the bridge port
 //   F                  the collection has begun: freeze
 //   Q                  what the recorder asked of the SRAM: accesses, and
@@ -54,6 +55,7 @@ int main(int argc, char** argv) {
     dut = new Vzeta_tape;
     for (auto& w : mem) w = 0xA5A5;             // a part that powers up dirty
     dut->run = 0; dut->boot_we = 0; dut->pad_stb = 0; dut->rd_req = 0; dut->freeze = 0;
+    dut->pad_xword = 0;
     dut->g_gnt = 1;                             // (the console never holds it here)
     for (int i = 0; i < 8; i++) tick();
     char line[256];
@@ -64,6 +66,9 @@ int main(int argc, char** argv) {
             tick(); dut->boot_we = 0;
         } else if (line[0] == 'R') {
             dut->run = 1; for (int i = 0; i < 100; i++) tick();
+        } else if (line[0] == 'X' && sscanf(line + 1, "%x %x %x", &a, &b, &c) == 3) {
+            dut->pad_xword = (uint64_t)(a & 0xFFFF) | (uint64_t)(b & 0xFFFF) << 16
+                           | (uint64_t)(c & 0xFFFF) << 32;
         } else if (line[0] == 'P') {
             int n = sscanf(line + 1, "%x %u", &a, &b);
             dut->pad_stb = 1; dut->pad_word = a; tick(); dut->pad_stb = 0;

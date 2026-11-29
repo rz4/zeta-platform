@@ -24,6 +24,7 @@ import multiprocessing
 import os
 import shutil
 
+from . import tape as ztape
 from . import budget, cabinet, silicon
 
 STAGES = ("clr", "walk", "idle", "stall", "seq", "blkd", "skp")
@@ -48,7 +49,7 @@ def snapshots(cart: dict, pads, window: int = WINDOW):
                 due = f + window
             except cabinet.StateBusy:
                 pass
-        m.frame(p)
+        m.frame(*ztape.four(p))
 
 
 def _spans(cart, pads, window):
@@ -71,7 +72,7 @@ def cost(cart: dict, pads, state: bytes | None = None, first: int = 0) -> list[d
     with open(work / "meter.txt", "wb") as err:
         s = silicon.SiliconMachine(cart, state=state, env={"ZETA_CLK": "1"}, stderr=err)
         for p in pads:
-            s.frame(p)
+            s.frame(*ztape.four(p))
         s.close()
     meter = (work / "meter.txt").read_text()
     shutil.rmtree(work, ignore_errors=True)     # a worker never reaches atexit

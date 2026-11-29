@@ -72,7 +72,7 @@ def measure(cart_name: str, frames: int = 10, pad: int = 0) -> list[int]:
                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                          stderr=subprocess.PIPE, env=env)
     for _ in range(frames):
-        p.stdin.write(struct.pack("<I", pad & 0xFFFF))
+        p.stdin.write(struct.pack("<4H", pad & 0xFFFF, 0, 0, 0))
         p.stdin.flush()
     p.stdin.close()
     err = p.stderr.read().decode()

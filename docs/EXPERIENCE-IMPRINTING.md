@@ -16,7 +16,7 @@ experience is always produced by the same machine it is judged on.
 
 | Piece | Where | State |
 |---|---|---|
-| The recorder: one pad word a frame, from power-on | `pocket/zeta_tape.v`, `zeta/tape.py` (ZTP0) | on the Pocket since build 106 |
+| The recorder: one pad word a frame, from power-on | `pocket/zeta_tape.v`, `zeta/tape.py` (ZTP0; ZTP1, four pads, from the build after 107) | on the Pocket since build 106 |
 | Bringing a tape home, naming its game by its sum | `zeta sd tape` (`zeta/sdcard.py`) | used every session |
 | The session again, exactly, on the law | `zeta replay`, `tape.replay` | exact: every delay is legislated (`docs/PLATFORM.md`, Replays) |
 | What it cost, frame by frame, on the silicon's meter | `zeta profile`, `zeta budget` | used |

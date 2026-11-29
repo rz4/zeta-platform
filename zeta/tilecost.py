@@ -137,7 +137,7 @@ def silicon_clocks(cart: dict, frames: int, pads) -> list[int]:
                             stderr=err, cwd=work, env=env)
     n = spec.W * spec.H * 3 + spec.SAMPLES_PER_FRAME * 2
     for f in range(frames):
-        proc.stdin.write(struct.pack("<I", pads(f) & 0xFFFF))
+        proc.stdin.write(struct.pack("<4H", pads(f) & 0xFFFF, 0, 0, 0))
         proc.stdin.flush()
         if len(proc.stdout.read(n)) < n:
             raise SystemExit("the silicon frame server died mid-frame")

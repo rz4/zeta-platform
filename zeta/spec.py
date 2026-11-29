@@ -6,8 +6,8 @@ constant anywhere in the tree; if the virtual and the silicon ever disagree,
 one of them is violating this file and the cross fails.
 
 Contract, per 1/60 s frame:
-  1. The cabinet latches the pad into DMEM[REG_PAD], the frame counter
-     into DMEM[REG_FRAME].
+  1. The cabinet latches the pad into DMEM[REG_PAD] (and the other three
+     into REG_PAD2..4), the frame counter into DMEM[REG_FRAME].
   2. The VM runs from PC=0 until HALT (or FUEL runs out -- a lawful stop,
      not an error).  DMEM persists across frames; that is the game state.
   3. The GPU reads the display list at DL_BASE and paints the frame.
@@ -65,10 +65,17 @@ REG_PAD = 1                     # in:  pad word     (cabinet writes)
 # The SECOND pad -- a docked controller, or the far end of the link. The
 # cabinet latches it exactly as REG_PAD; 0 means no one is there, which
 # is also what an undocked pad must read, so a cart needs no other
-# presence test. LAW-FIRST: the silicon latch lands with the next RTL
-# build; until then the cell reads 0 on silicon, which is the honest
-# value for hardware that has no second port yet.
+# presence test.
 REG_PAD2 = 12263                # in:  pad 2 word   (cabinet writes)
+# THE THIRD AND FOURTH PADS (frontier 38). The Pocket's dock carries four
+# controllers and the core has been handed all four since its first
+# build. Latched with the other two at the frame's first instant; 0 is
+# nobody. Up here because the cells beside REG_PAD2 are the card's
+# diagnostics. With these the silicon latches pads 2, 3 and 4 too:
+# REG_PAD2 is no longer law-first.
+REG_PAD3 = 16278                # in:  pad 3 word   (cabinet writes)
+REG_PAD4 = 16279                # in:  pad 4 word   (cabinet writes)
+PADS = 4
 # THE SEGMENT WINDOW (SEAMS 2, the shelf). Every CRAM offset a cart
 # presents -- DMA_SRC, OVL_SRC, BG_SRC -- is read as offset + SEG_BASE,
 # at the instant the mover latches it. Boot value 0: every cart written

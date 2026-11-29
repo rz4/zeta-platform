@@ -13,13 +13,18 @@
 // not be the session that would have happened. The tape goes out by a
 // different door: the OS reads this memory when the core exits.
 //
-// THE IMAGE is zeta/tape.py's ZTP0, word for word (encode() there is the
-// reference): four header words, then runs, frames << 16 | pad. A 32-bit
-// word w lives in SRAM words 2w (low half) and 2w + 1 (high half).
+// THE IMAGE is zeta/tape.py's ZTP1, word for word (encode() there is the
+// reference): four header words, then runs. A run is one word,
+// more << 31 | frames << 16 | pad 1, and when anyone but the first pad
+// spoke (`more`) two words after it: pad 3 << 16 | pad 2, then pad 4
+// (frontier 38). A 32-bit word w lives in SRAM words 2w (low half) and
+// 2w + 1 (high half).
 //
 // WHOLE AT EVERY INSTANT. The run being held is rewritten in place each
 // frame -- one half-word, its count -- and a new run writes the zero that
-// ends the tape BEFORE itself (see NEW below). So there is no
+// ends the tape BEFORE itself, then the other pads' two words, and its
+// own first word LAST (see NEW below): until that lands the tape still
+// ends where it did. So there is no
 // "finish" step: whenever the OS reads, or the power goes, what is there
 // is a valid tape of everything up to the last frame.
 //
@@ -45,6 +50,7 @@ module zeta_tape #(
     // the frame's pad word, as the machine latches it into REG_PAD
     input  wire        pad_stb,
     input  wire [15:0] pad_word,
+    input  wire [47:0] pad_xword,       // {pad 4, pad 3, pad 2}, the same instant
     // THE COLLECTION HAS BEGUN (the OS is reading the tape out): record
     // nothing more. The bridge samples a core's read data four of ITS
     // clocks after the address lands -- far too soon for this memory --
@@ -73,7 +79,7 @@ module zeta_tape #(
 );
   `include "params.vh"
 
-  localparam [31:0] MAGIC = 32'h5A545030;                 // 'ZTP0'
+  localparam [31:0] MAGIC = 32'h5A545031;                 // 'ZTP1'
   localparam [LOG_WORDS-1:0] FIRST = 4;                   // after the header
   localparam [LOG_WORDS-1:0] LAST  = {LOG_WORDS{1'b1}};   // the final word
 
@@ -91,9 +97,10 @@ module zeta_tape #(
 
   // ---- what there is to do, as half-word accesses ----------------------
   //   HEAD  the four header words and the zero that ends an empty tape
-  //   NEW   a run begins: the zero AFTER it first, then the run itself --
-  //         in that order, so a tape read between the two writes still
-  //         ends where it did
+  //   NEW   a run begins: the zero AFTER it first, then the other pads'
+  //         words if it has them, then the run's own word -- in that
+  //         order, so a tape read between any two writes still ends
+  //         where it did
   //   HOLD  the held run's count
   //   READ  both halves of one word, for the bridge
   localparam [2:0] J_IDLE = 3'd0, J_HEAD = 3'd1, J_NEW = 3'd2,
@@ -105,9 +112,17 @@ module zeta_tape #(
   reg        full;                    // the tape reached its last word
   reg        first;                   // no run has begun yet
   reg [LOG_WORDS-1:0] idx;            // the held run's word
-  reg [15:0] cur_pad, cur_n;
+  reg [15:0] cur_pad;
+  reg [47:0] cur_x;                   // pads 2, 3, 4 of the held run
+  reg [14:0] cur_n;
   reg        pend_pad;                // a frame arrived mid-access
   reg [15:0] pend_word;
+  reg [47:0] pend_x;
+  wire       cur_more = |cur_x;       // the held run is three words long
+  wire       new_more = |pend_x;
+  // where a new run would start, and whether it and the zero after it fit
+  wire [LOG_WORDS-1:0] ni = first ? FIRST : idx + (cur_more ? 2'd3 : 2'd1);
+  wire [LOG_WORDS:0]   ne = {1'b0, ni} + (new_more ? 2'd3 : 2'd1);
   reg [2:0]  fz_s;                    // freeze, synchronised
   reg [2:0]  rq_s;                    // rd_req, synchronised
   reg        pend_rd;
@@ -116,12 +131,14 @@ module zeta_tape #(
   initial begin
     job = J_IDLE; step = 0; ph = 0; headed = 0; full = 0; first = 1;
     idx = 0; cur_pad = 0; cur_n = 0; pend_pad = 0; pend_word = 0;
+    cur_x = 0; pend_x = 0;
     rq_s = 0; fz_s = 0; pend_rd = 0; rd_ack = 0; rd_data = 0; rd_lo = 0;
     sram_a = 0; sram_do = 0; sram_doe = 0; sram_oe_n = 1; sram_we_n = 1;
   end
 
   // the half-word a job's step writes: {address, data}
-  wire [LOG_WORDS-1:0] nxt = idx + 1'b1;
+  wire [LOG_WORDS-1:0] nxt = idx + (cur_more ? 2'd3 : 2'd1);   // the zero's word
+  wire [LOG_WORDS-1:0] x1 = idx + 2'd1, x2 = idx + 2'd2;
   reg [16:0] wa;
   reg [15:0] wd;
   reg [3:0]  last_step;
@@ -139,18 +156,22 @@ module zeta_tape #(
         endcase
       end
       J_NEW: begin
-        last_step = 4'd3;
-        case (step)
-          4'd0: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b0}; wd = 16'd0; end   // the end,
-          4'd1: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b1}; wd = 16'd0; end   // moved on
-          4'd2: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
-          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = 16'd1; end
+        last_step = cur_more ? 4'd7 : 4'd3;
+        case ({cur_more, step[2:0]})
+          4'd0, 4'd8: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b0}; wd = 16'd0; end   // the end,
+          4'd1, 4'd9: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b1}; wd = 16'd0; end   // moved on
+          4'd10: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b0}; wd = cur_x[15:0]; end   // pad 2
+          4'd11: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b1}; wd = cur_x[31:16]; end  // pad 3
+          4'd12: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b0}; wd = cur_x[47:32]; end  // pad 4
+          4'd13: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b1}; wd = 16'd0; end
+          4'd2, 4'd14: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
+          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end
         endcase
         // (17 bits hold {idx, half} for any LOG_WORDS up to 16)
       end
       J_HOLD: begin
         last_step = 4'd0;
-        wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = cur_n;
+        wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, cur_n};
       end
       default: ;
     endcase
@@ -163,7 +184,9 @@ module zeta_tape #(
     rq_s <= {rq_s[1:0], rd_req};
     fz_s <= {fz_s[1:0], freeze};
     if (rq_edge) pend_rd <= 1'b1;
-    if (pad_stb && run && !fz_s[2]) begin pend_pad <= 1'b1; pend_word <= pad_word; end
+    if (pad_stb && run && !fz_s[2]) begin
+      pend_pad <= 1'b1; pend_word <= pad_word; pend_x <= pad_xword;
+    end
 
     case (job)
       J_IDLE: begin
@@ -172,17 +195,18 @@ module zeta_tape #(
         if (run && !headed) job <= J_HEAD;
         else if (pend_pad && headed && !full) begin
           pend_pad <= pad_stb && run && !fz_s[2];   // (one arriving this very clock stays)
-          if (first || pend_word != cur_pad || cur_n == 16'hFFFF) begin
+          if (first || pend_word != cur_pad || pend_x != cur_x
+              || cur_n == 15'h7FFF) begin
             // a new run -- unless there is no word left to end the tape in
-            if (!first && idx == LAST - 1'b1) full <= 1'b1;
+            if (ne > {1'b0, LAST}) full <= 1'b1;
             else begin
-              idx <= first ? FIRST : idx + 1'b1;
+              idx <= ni;
               first <= 1'b0;
-              cur_pad <= pend_word; cur_n <= 16'd1;
+              cur_pad <= pend_word; cur_x <= pend_x; cur_n <= 15'd1;
               job <= J_NEW;
             end
           end else begin
-            cur_n <= cur_n + 16'd1;
+            cur_n <= cur_n + 15'd1;
             job <= J_HOLD;
           end
         end

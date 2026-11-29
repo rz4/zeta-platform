@@ -40,6 +40,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("cross", help="virtual vs silicon bit-exact check")
     p.add_argument("cart")
     p.add_argument("-f", "--frames", type=int, default=60)
+    p.add_argument("--pads", type=int, default=1, choices=(1, 4),
+                   help="drive all four pads (cabinet.wiggle)")
 
     p = sub.add_parser("glass", help="video head: scanned pixels vs virtual")
     p.add_argument("cart")
@@ -180,8 +182,8 @@ def main(argv=None) -> int:
         if args.card:
             cart["sd"] = deploy.card_images(Path(args.card))
         blob = Path(args.tape).read_bytes()
-        pads = ztape.read(args.tape)
-        if blob[:4] == struct.pack("<I", ztape.MAGIC):
+        pads = ztape.read4(args.tape)
+        if ztape._is_image(blob):
             why = ztape.check(ztape.decode(blob)[0], cart)
             if why:
                 print(f"NOT THIS GAME: {why}")
@@ -314,9 +316,9 @@ def main(argv=None) -> int:
         virt = cabinet.VirtualMachine(cart)
         sil = silicon.SiliconMachine(cart)
         for f in range(args.frames):
-            pad = (f >> 2) & 0x1F         # deterministic wiggle: 4 dirs + A
-            virt.frame(pad)
-            sil.frame(pad)
+            pads = cabinet.wiggle(f, args.pads)   # deterministic: 4 dirs + A
+            virt.frame(*pads)
+            sil.frame(*pads)
             a, b = virt.framebuffer(), sil.framebuffer()
             if not np.array_equal(a, b):
                 n = int((a != b).any(axis=2).sum())
