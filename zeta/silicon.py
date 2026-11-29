@@ -294,6 +294,7 @@ def build_glass() -> Path:
     pocket = ROOT / "pocket"
     srcs = [pocket / "glass_sim.v", pocket / "zeta_glass.v",
             SIL / "cram_sync_chip.v", SIL / "card_model.v", SIL / "sram_model.v",
+            SIL / "sdram_model.v",
             *(SIL / f for f in RTL)]
     blob = params + gen_sinq() + "".join(p.read_text() for p in srcs)
     blob += (pocket / "tb_glass.cpp").read_text()

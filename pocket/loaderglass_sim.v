@@ -56,7 +56,7 @@ module loaderglass_sim (
   wire v0, v1;
   wire wt0, wt1;
   wire [3:0] vc0, vc1;
-  assign cram_violation = v0 | v1;
+  assign cram_violation = v0 | v1 | vfar;
 
   wire        sd_req, sd_we, sd_done, sd_save;
   wire [15:0] sd_slot;
@@ -73,7 +73,21 @@ module loaderglass_sim (
   wire        sr_doe, sr_oe_n, sr_we_n;
   sram_model u_sram (.clk(clk), .a(sr_a), .d(sr_do), .oe_n(sr_oe_n),
                      .we_n(sr_we_n), .q(sr_di));
+  // THE FAR MEMORY's part (spec.FAR_GO), modelled and CHECKED. It was not
+  // here: the head's SDRAM pins hung open, far memory read as zeros, and
+  // no cart looked at far data in the three frames the glass gate scans
+  // until placed.zol did (FRONTIER 31).
+  wire [12:0] fr_a;
+  wire [1:0]  fr_ba;
+  wire [15:0] fr_do, fr_di;
+  wire        fr_oe, fr_ras, fr_cas, fr_we, vfar;
+  sdram_model u_far_chip (.clk(clk), .a(fr_a), .ba(fr_ba), .dq_i(fr_do),
+                          .dq_oe(fr_oe), .dq_o(fr_di), .ras_n(fr_ras),
+                          .cas_n(fr_cas), .we_n(fr_we), .violation(vfar));
   zeta_glass u_glass (
+    .dram_a(fr_a), .dram_ba(fr_ba), .dram_dq_o(fr_do), .dram_dq_oe(fr_oe),
+    .dram_dq_i(fr_di), .dram_ras_n(fr_ras), .dram_cas_n(fr_cas),
+    .dram_we_n(fr_we),
     .clk(clk), .rst_n(rst_n), .core_en(cart_ready), .ce_in(1'b0),
     .pad(pad),
     .boot_we(cl_we), .boot_kind(cl_kind),

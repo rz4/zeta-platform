@@ -1691,3 +1691,30 @@ fogged. A stride lets a plate be a window on a wider image.
   and the suite's own was evicted under it (six jobs failed to BUILD,
   none to cross). A suite is run alone.
 - Not fitted at this writing.
+
+## 31. The glass gate had no far memory (2026-11-29)
+
+The first suite run alone on section 30's head: 101 of 102, and
+`placed.zol` failed GLASS by 10,573 pixels -- its plates scanned out as
+black rectangles. `pocket/glass_sim.v` never had an SDRAM model: the
+head's pins hung open and far memory read as zeros. The cross has had the
+model since section 23; the glass gate scans the frame after the third
+vsync, and no cart looked at far data that early until this one.
+
+- `sdram_model.v` is on both glass harnesses now, and its violation line
+  joins the CRAM's. `placed`, `far`, `aimed`, `strata` and `mural` pass
+  GLASS.
+- **Fits to here** (ALMs of 18,480; 306 of 308 blocks and 62 of 66 DSP
+  throughout; every corner met unless said):
+
+| build | seed 19 | seed 3 |
+|---|---|---|
+| + the far read as a run, the early reject | 17,262 | 17,265 |
+| + the texture repeated | 17,339 | 17,362 |
+| + pages joined | 17,343 | 17,341, **setup -0.039 at Slow 0C** |
+| + the aims a band | 17,462 | 17,471 |
+| + plates, placed | 17,927 | 17,939 |
+
+- The one failure's path is not known: the testimony printed the wrong
+  corner (mended since). The next build on the same seed met every corner.
+- **About 550 ALMs are left.** The plates took 460.
