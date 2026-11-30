@@ -2000,3 +2000,62 @@ cart witnessed against its own claim.
 been plugged into this core, and what an empty port's `cont_key` holds
 is taken from the framework's documentation, not seen. The glass
 harnesses tie pads two to four to zero.
+
+## 39. The seal (2026-11-30)
+
+A tape and its cart reproduce a session exactly; nothing on the machine
+said that they had. The seal is one word that does.
+
+**The law.** Each frame the machine folds into one 32-bit word the five
+words it latches (the frame's number and the four pads, as address and
+value) and then every store its program makes, in order:
+
+    seal <- ((seal rotated left 5) xor address) + value      mod 2^32
+
+A trapped frame folds nothing. At the frame's very end -- after the
+movers, the loads and the paint -- the machine writes the word to
+`REG_SEAL` (16280). So a program reads the seal of the frame before; a
+word anything else left in the cell is gone by the next frame; and a
+state image needs nothing new, because at a frame's end the cell is the
+seal (`restore` and the simulator's loader read it back from there).
+
+**The tape.** `ZTP1`'s header word 3, reserved until now, is the seal as
+the last recorded frame began. `zeta replay` reaches that frame and
+compares: the same word, or `NOT THE SESSION`.
+
+**The silicon.** One adder beside the program's memory port in `zvm`,
+fed by a store or by the five latching writes; one write at `I_FIN`. The
+recorder's strobe moved a clock earlier (`I_WF`), where the pads are
+already latched and the frame has not yet been folded in.
+
+**Witness.** `sealed.zol` draws the 32 bits of its seal as 32 cubes,
+makes a plain store and a computed one each frame, stores a forgery into
+the seal's own cell every frame, and one frame in eight aims the mover
+at it. Crossed on four pads, through the video head.
+
+| broken on purpose | caught |
+|---|---|
+| rotated by 4 | cross, frame 1 |
+| indexed stores not folded | cross, frame 1 |
+| pads 2 to 4 not folded | cross, frame 1 |
+| the cell not written at the frame's end (the forgery stands) | cross, frame 1 |
+| the address not folded | cross, frame 1 |
+| the frame's number not folded | cross, frame 2 |
+| law: the cell never written | the suite's claim |
+| tape: one bit of any of the four pads, at one frame; another cart | `tape.sealed` (tests) |
+
+**What it is not.** These are my choices, not the developer's, and each
+is a place the design could go the other way:
+
+- It convicts a replay; it does not name the frame. The tape holds one
+  seal, the last. A seal a run would name the run, for a word a run.
+- It seals what the program STORED. An answer the machine wrote back
+  (VIS, PICK, the card's words) is sealed only through what the program
+  did with it.
+- It is a check, not a signature. The fold is an adder.
+- The paper design (`ZETA-RECIPROCAL-DESIGN.md`, 4.5) kept the tape in
+  far memory the mover refuses to write. This one is in the recorder's
+  SRAM, because a tape in the SDRAM has no way off the Pocket yet.
+
+**It did not fit, and what made room.**
+
