@@ -2221,6 +2221,12 @@ It was not in CI, which is how three went over unseen; it is a job in
 `paved` looked like 99% and was 117% when its eye had moved: the three
 above were measured over 120 to 140.
 
+CI caught one thing these edits left behind: `gen_anchored.py` borrows
+`paved`'s floor, so cutting that floor to six quads made the anchors'
+generator stop reproducing its own cart (the regen job, run
+46364896191). `anchored.zol` was never changed; its generator now asks
+for seven by name. The budget job passed in CI on its first run.
+
 ## 43. One store, counted before it is cut (2026-11-30)
 
 The developer asked for the Zeta-1 design's stage 1 to be started. The

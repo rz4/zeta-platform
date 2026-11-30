@@ -49,7 +49,7 @@ def data(at, words):
 
 def main():
     pm = mesh_words(*plane(40, 0, n=4))
-    cm = mesh_words(*floor())
+    cm = mesh_words(*floor(n=7))        # (its own seven: paved.zol cut to six, FRONTIER 42)
     assert PLANE_AT + len(pm) <= CEIL_AT and CEIL_AT + len(cm) <= CUBE_AT
     cv, cf = cube_mesh()
     clines, _ = data_lines(CUBE_AT, cv, cf)
