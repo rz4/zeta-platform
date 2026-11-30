@@ -121,7 +121,7 @@ module zeta_tape #(
   reg        pend_pad;                // a frame arrived mid-access
   reg [15:0] pend_word;
   reg [47:0] pend_x;
-  reg [31:0] pend_seal, cur_seal;
+  reg [31:0] pend_seal;               // (held a whole frame: no second copy)
   wire       cur_more = |cur_x;       // the held run is three words long
   wire       new_more = |pend_x;
   // where a new run would start, and whether it and the zero after it fit
@@ -135,7 +135,7 @@ module zeta_tape #(
   initial begin
     job = J_IDLE; step = 0; ph = 0; headed = 0; full = 0; first = 1;
     idx = 0; cur_pad = 0; cur_n = 0; pend_pad = 0; pend_word = 0;
-    cur_x = 0; pend_x = 0; pend_seal = 0; cur_seal = 0;
+    cur_x = 0; pend_x = 0; pend_seal = 0;
     rq_s = 0; fz_s = 0; pend_rd = 0; rd_ack = 0; rd_data = 0; rd_lo = 0;
     sram_a = 0; sram_do = 0; sram_doe = 0; sram_oe_n = 1; sram_we_n = 1;
   end
@@ -170,8 +170,8 @@ module zeta_tape #(
           5'd21: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b1}; wd = 16'd0; end
           5'd2, 5'd22: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
           5'd3, 5'd23: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end
-          5'd4, 5'd24: begin wa = 17'd6; wd = cur_seal[15:0]; end                         // the seal
-          default: begin wa = 17'd7; wd = cur_seal[31:16]; end
+          5'd4, 5'd24: begin wa = 17'd6; wd = pend_seal[15:0]; end                         // the seal
+          default: begin wa = 17'd7; wd = pend_seal[31:16]; end
         endcase
         // (17 bits hold {idx, half} for any LOG_WORDS up to 16)
       end
@@ -179,8 +179,8 @@ module zeta_tape #(
         last_step = 4'd2;
         case (step)
           4'd0: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, cur_n}; end
-          4'd1: begin wa = 17'd6; wd = cur_seal[15:0]; end
-          default: begin wa = 17'd7; wd = cur_seal[31:16]; end
+          4'd1: begin wa = 17'd6; wd = pend_seal[15:0]; end
+          default: begin wa = 17'd7; wd = pend_seal[31:16]; end
         endcase
       end
       default: ;
@@ -214,11 +214,10 @@ module zeta_tape #(
               idx <= ni;
               first <= 1'b0;
               cur_pad <= pend_word; cur_x <= pend_x; cur_n <= 15'd1;
-              cur_seal <= pend_seal;
               job <= J_NEW;
             end
           end else begin
-            cur_n <= cur_n + 15'd1; cur_seal <= pend_seal;
+            cur_n <= cur_n + 15'd1;
             job <= J_HOLD;
           end
         end

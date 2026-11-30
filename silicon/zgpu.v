@@ -605,8 +605,10 @@ module zgpu (
   // pixel on its way out (the previous band's flush rides the next
   // band's clear), and that walk is continuous in SCREEN order across
   // the whole frame -- so a line ZW+2 deep hands back the pixel one row
-  // up, band boundaries included, for no clocks and one MLAB.
-  (* ramstyle = "MLAB" *) reg [9:0] iprev [0:ZW + 1];
+  // up, band boundaries included, for no clocks and one memory.
+  // (It was "one MLAB" and was eleven: 322 deep. One M10K, read before
+  // it is written at the same address -- frontier 39.)
+  (* ramstyle = "M10K" *) reg [9:0] iprev [0:ZW + 1];
   reg [9:0]  iq, iq_l, iq_u;        // this pixel, its left, its up
   reg [8:0]  ip;                    // the delay line's pointer
   reg [8:0]  fcol, wcol;            // the column, walking and delayed

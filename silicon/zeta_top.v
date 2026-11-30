@@ -293,7 +293,10 @@ module zeta_top #(
   reg  [5:0]  lt_w;
   reg  [1:0]  lt_b;
   reg  [31:0] lt_word;
-  (* ramstyle = "MLAB, no_rw_check" *) reg [5:0] plt [0:255];
+  // (A BLOCK, NOT LOGIC: 256 deep is eight MLABs and their read mux, about
+  // 80 ALMs, where one M10K was lying free -- frontier 39. The read is its
+  // own statement so that nothing but the memory drives as_lev.)
+  (* ramstyle = "M10K, no_rw_check" *) reg [5:0] plt [0:255];
   wire        lt_we = (st == I_PLT4);
   always @(posedge clk)
     if (lt_we) plt[{lt_w, lt_b}] <= (lt_word[7:0] > 8'd32) ? 6'd32 : lt_word[5:0];
@@ -367,6 +370,7 @@ module zeta_top #(
   wire [10:0] c_off = c_x[10] ? (11'd0 - c_x) : 11'd0;
   wire [3:0]  r_take = (r_left > 10'd8) ? 4'd8 : r_left[3:0];
   wire [PLW-1:0] plq = plm[pf_i[1:0]];
+  always @(posedge clk) as_lev <= plt[as_idx];   // as_idx holds from phase 1 on
   always @(posedge clk) if (f_ack && pf_act) pff[pff_w] <= f_rd;
   always @(posedge clk) begin
     pump_row <= 1'b0; pump_end <= 1'b0; pf_req <= 1'b0; pf_we <= 1'b0;
@@ -389,7 +393,7 @@ module zeta_top #(
           else begin o_word <= pff_q; o_v <= 1'b1; end
         end
         2'd1: if (pff_pop) begin as_idx <= pff_q[7:0]; as_ph <= 2'd2; end
-        2'd2: begin as_lev <= plt[as_idx]; as_ph <= 2'd3; end
+        2'd2: as_ph <= 2'd3;          // (as_lev <- plt[as_idx], below)
         default: if (as_can) begin
           o_word <= {as_w0[31:15], lm_10[9:5], lm_5[9:5], lm_0[9:5]};
           o_v <= 1'b1; as_ph <= 2'd0;
