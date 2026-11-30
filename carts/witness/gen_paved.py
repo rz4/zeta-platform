@@ -40,7 +40,7 @@ FLOOR_AT, BOX_AT = 400, 3000
 T, CZ = 16, 17                                 # a counter, the eye's z
 
 
-def floor(n=7, cell=4, rep=96):
+def floor(n=6, cell=4, rep=96):
     """n x n quads, corners NOT shared: every quad runs 0..rep in u and v."""
     verts, uvs, faces = [], [], []
     for j in range(n):
@@ -80,7 +80,10 @@ def main():
     assert FLOOR_AT + len(fm) <= BOX_AT and BOX_AT + len(bm) <= TEXIMG_AT
     W = spec.OBJ_WRAP
     FLOOR = spec.OBJ_TEX | spec.OBJ_LODSPAN | W
-    WALL = spec.OBJ_TEX | W
+    # (the wall is the floor's mesh stood up, 28 units of it: read a
+    # level a row like the floor, or the frame is 117% of its clocks at
+    # the eye's nearest. The boxes are the per-pixel path's witnesses.)
+    WALL = spec.OBJ_TEX | spec.OBJ_LODSPAN | W
     BOX = spec.OBJ_CULL | spec.OBJ_TEX | W
     PLAIN = spec.OBJ_CULL | spec.OBJ_TEX
     ol = spec.OL_BASE
@@ -89,16 +92,22 @@ def main():
            f".data {spec.CAM_PITCH} 48",
            f".data {spec.TEX_SRC} {TEXIMG_AT}", "",
            f".data {ol} 4"
-           f" {FLOOR_AT} 0 0 {12 * ONE} 0 {FLOOR}"
-           f" {FLOOR_AT} {9 * ONE} {10 * ONE} {14 * ONE} {256 << 20} {WALL}"
+           # NEAREST FIRST: a textured pixel that is hidden leaves early
+           # (frontier 26), so the boxes go down before the wall and the
+           # wall before the floor, and little is textured twice
            f" {BOX_AT} {-2 * ONE} {2 * ONE} {9 * ONE} 0 {BOX}"
-           f" {BOX_AT} {2 * ONE} {2 * ONE} {11 * ONE} 0 {PLAIN}", ""]
+           f" {BOX_AT} {2 * ONE} {2 * ONE} {11 * ONE} 0 {PLAIN}"
+           f" {FLOOR_AT} {12 * ONE} {10 * ONE} {19 * ONE} {256 << 20} {WALL}"
+           f" {FLOOR_AT} 0 0 {12 * ONE} 0 {FLOOR}", ""]
     out += data(FLOOR_AT, fm) + [""] + data(BOX_AT, bm) + [""]
     out += data(TEXIMG_AT, page_words(brick_page())) + [""]
-    a3, a4 = ol + 1 + 2 * spec.OL_STRIDE + 4, ol + 1 + 3 * spec.OL_STRIDE + 4
+    a3, a4 = ol + 1 + 4, ol + 1 + spec.OL_STRIDE + 4
     out += [f"load {T}", "push 1", "add", f"store {T}",
-            # the eye: forward a twelfth of a unit a frame, eight units and back
-            f"load {T}", "push 127", "and", "push 5461", "mul", f"store {spec.CAM_Z}",
+            # the eye: forward a forty-eighth of a unit a frame, two and a
+            # half units and back (at 5,461 a frame it went ten and a half,
+            # through the boxes, and a box filling the glass on the
+            # per-pixel path was 117% of a frame)
+            f"load {T}", "push 127", "and", "push 1365", "mul", f"store {spec.CAM_Z}",
             # ...and swinging
             f"load {T}", "push 3", "mul", "push 127", "and", "push 64", "sub",
             "push 1023", "and", f"store {spec.CAM_YAW}",

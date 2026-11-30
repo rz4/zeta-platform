@@ -56,6 +56,7 @@ def main():
     p1 = lump(4, 48, 70)
     v1 = int(cart.cram(Table(halves(p1[0].reshape(-1))), "pose1_v"))
     c1 = int(cart.cram(Table(halves(p1[2])), "pose1_c"))
+    place("near", *lump(7, 12, 14))
     big = lump(5, 250, 300, r=5000)
     place("big", *big)
     bad = cart.data(Table([40 | 60 << 16, spec.CRAM_WORDS - 3, 1, 1, SHIFT]), "bad")     # its vertices run off the cart
@@ -82,7 +83,11 @@ def main():
     p.object(n, int(descs["b"]), int(2 * ONE), 0, int(2 * ONE), tumble, F | spec.OBJ_EDGE)
     p.object(n, int(descs["pose"]), 0, 0, int(-3 * ONE), spin,
              lambda q: q.push32(F | spec.OBJ_OTINT | 25 << 27 | 12 << 22 | 30 << 17))
-    p.object(n, int(descs["a"]), 0, 0, int(0.4 * ONE), tumble, F)                    # through the near plane
+    # through the near plane: A LUMP OF ITS OWN, fourteen faces. It was
+    # "a" again -- ninety uncut faces half a unit across, 0.4 from the
+    # lens: the whole glass painted ninety times over, and the cart 203%
+    # of a frame's clocks at its worst. Fourteen cross the plane as well.
+    p.object(n, int(descs["near"]), 0, 0, int(0.4 * ONE), tumble, F)
     p.object(n, int(bad), int(3 * ONE), 0, 0, 0, F)                                   # refused: nothing
     for k in range(8):                      # eight bigs: the store's vertices and its faces both run out
         p.object(n, int(descs["big"]), int((k - 2.5) * 1.2 * ONE), int(1.2 * ONE), int(-2 * ONE) + int(k * 0.3 * ONE), spin, F | spec.OBJ_CULL)

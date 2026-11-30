@@ -92,7 +92,7 @@ def main():
     imgs = [cart.data(TexturePage([row[32 * i:32 * i + 32]
                                    for row in pic[32 * j:32 * j + 32]]), f"p{j}{i}")
             for j in range(4) for i in range(4)]
-    mural, small, cube = quad(3.0, 127), quad(1.0, 127), box(63)
+    mural, small, cube = quad(2.3, 127), quad(1.0, 127), box(63)
     plain = quad(0.7, 31)
     m_plain = cart.data(plain, "plain")
     m_mural, m_small, m_cube = (cart.data(mural, "mural"), cart.data(small, "stray"),
@@ -124,7 +124,7 @@ def main():
     p.set(nobj, 0)
     # the mural: swinging, and sliding out past the right edge and back
     p.object(nobj, int(m_mural),
-             [f"load {int(t)}", "push 63", "and", "push 4096", "mul"], 0, int(6.5 * ONE),
+             [f"load {int(t)}", "push 63", "and", "push 4096", "mul"], 0, int(7.5 * ONE),
              [f"load {int(t)}", "push 2", "mul", "push 127", "and", "push 64", "sub",
               "push 1023", "and"],
              mural.flags | J)

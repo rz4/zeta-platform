@@ -2256,8 +2256,8 @@ So the limit is not what stops it. The blocks are.
 1. Texture pages 20 -> 12, as the design assumed (about 21 blocks).
    Changes what `pagemax` and `pages` mean, and any game using more than
    twelve.
-2. Gouraud corners and lit faces at 5:5:5 (attributes 15 bits, second
-   words 22: 10 + 6 = 30 blocks in all, which fits). Every gouraud and
+2. Gouraud corners and lit faces at 5:5:5 (attributes 15 bits in 6
+   blocks, second words 22 bits in 10: 26 in all, as today). Every gouraud and
    lit picture moves by rounding. No cart's picture stays bit-identical.
 3. The cart loader's FIFO in the Pocket shell is 12 blocks (2,048 x 57).
    Halved it gives 6. Its depth was set against the bridge on a real
