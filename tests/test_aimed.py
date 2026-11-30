@@ -71,8 +71,8 @@ def test_an_aim_lands_after_the_page_from_dmem():
     m.vm.far.update({500000 + i: 0x7FFF7FFF for i in range(spec.TEX_WORDS)})
 
     def late(vm=m.vm, frame=m.vm.frame):           # after the program, before the loads
-        def f(pad, pad2=0):
-            frame(pad, pad2)
+        def f(pad, *others):
+            frame(pad, *others)
             vm.dmem[spec.TEX_SRC], vm.dmem[spec.TEX_PAGE] = src, 9
             vm.dmem[spec.TEXF_BASE], vm.dmem[spec.TEXF_BASE + 1] = 1, (9 << 24) | 500000
         return f

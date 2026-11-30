@@ -94,7 +94,7 @@ def test_a_slot_past_the_last_is_page_zero():
     m._tex[:spec.TEX_STRIDE] = 0
     m.vm.dmem[spec.TEXF_BASE] = 0
     frame = m.vm.frame
-    m.vm.frame = lambda pad, pad2=0: None          # the same scene again
+    m.vm.frame = lambda pad, *others: None          # the same scene again
     m.frame(0)
     m.vm.frame = frame
     after = np.asarray(m.framebuffer())
