@@ -732,7 +732,7 @@ def seed(dmem, cram=None):
             fb[..., ch] = ((c5 << 3) | (c5 >> 2)).astype(np.uint8)
     else:
         shade = np.zeros((spec.H, spec.W), bool)   # no plate, no shadow
-        fb[:, :] = spec.display_rgb(spec.CLEAR_RGB)
+        fb[:, :] = spec.display_rgb(spec.clear_rgb(dmem))
     return fb, zbuf, shade
 
 

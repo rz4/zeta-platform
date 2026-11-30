@@ -2094,3 +2094,34 @@ MLABs between them, three blocks).
 **What is not in this evidence.** No Pocket. The full suite ran alone on
 the commit with the two memories moved: 56 subsystems, 112 gate runs,
 every cart witnessed; TEAR NOT DEMON crossed 120 frames after it.
+
+## 40. The clear's colour (2026-11-30)
+
+The one piece of the Zeta-1 design's stage 1 that stands without the
+store's rewrite (its A3). A frame with no backdrop plate cleared to a
+constant, `0x101018`; a cart that wanted a sky drew a triangle over the
+whole glass, every pixel tested and written twice.
+
+**The law.** `CLEAR_SET` (16281): the colour the clear lays down,
+0xRRGGBB. Zero is the constant, so every cart reads as it did. Black is
+`0x000001`. Read with the other requests, after the program.
+
+**The silicon.** One more cell in the request sweep, fifteen bits held,
+and the pixel engine's clear takes them where it took the constant.
+
+**Witness.** `sky.zol`: three turning cubes, one through the clipper,
+in front of a colour that walks through all three channels, with zero,
+black, and a word whose only set bits are its top byte each in turn.
+Crossed 60 frames, through the video head.
+
+| broken on purpose | caught |
+|---|---|
+| zero is black, not the constant | cross, frame 4 |
+| the top byte counts as colour | cross, frame 12 |
+| red and blue exchanged | cross, frame 0 |
+| the cell never read | cross, frame 0 |
+| law: the clear ignores the cell | the suite's claim |
+
+**What it has not done.** The design measured the palace's sky triangle
+at 3.7 points of a frame. That saving is the game's to take: no cart but
+the witness sets the cell, and TEAR NOT DEMON is unchanged.

@@ -62,6 +62,26 @@ class Observed:
         # for every cart, how many different seals its frames ended on.
         self.seal_frames = 0
         self.seals: set[int] = set()
+        # THE CLEAR'S COLOUR (frontier 40): for a cart that sets it, the
+        # pixels that move when the machine clears to the constant instead,
+        # the colours asked for, and whether zero was among them
+        self.clear_px = 0
+        self.clears: set[int] = set()
+        if any(w == (0x03 << 24 | spec.CLEAR_SET) for w in cart["imem"]):
+            def cleared(on):
+                keep, spec.CLEAR_ON = spec.CLEAR_ON, on
+                try:
+                    mm, out = cabinet.VirtualMachine(cart), []
+                    for f in range(frames):
+                        mm.frame(*cabinet.wiggle(f, pads))
+                        out.append(mm.framebuffer().copy())
+                        if on:
+                            self.clears.add(mm.vm.dmem[spec.CLEAR_SET])
+                finally:
+                    spec.CLEAR_ON = keep
+                return out
+            self.clear_px = sum(int((a != b).any(axis=2).sum())
+                                for a, b in zip(cleared(True), cleared(False)))
         if any(w == (0x02 << 24 | spec.REG_SEAL) for w in cart["imem"]):
             def sealed(on):
                 keep, spec.SEAL_ON = spec.SEAL_ON, on
@@ -928,6 +948,13 @@ CLAIMS: list[Claim] = [
           "few pixels under anchors, or few anchors, or the divide a pixel "
           "draws nearly the same, or the cell was never off",
           frames=64),
+    Claim("sky", "spec.CLEAR_SET: the colour the clear lays down",
+          lambda o: o.clear_px > 1_500_000 and len(o.clears) >= 20
+          and {0, 1, 0xFF000000} <= o.clears,
+          "few pixels move when the machine clears to the constant, or few "
+          "colours were asked for, or zero, black and a word with only its "
+          "top byte set were never among them",
+          frames=32),
     Claim("sealed", "spec.REG_SEAL: the session folded into one word",
           lambda o: o.seal_frames >= 30 and len(o.seals) == 40
           and 6201837 not in o.seals and 195948557 not in o.seals,

@@ -94,6 +94,21 @@ PADS = 4
 # back (VIS, PICK, the card) is sealed only through what the program
 # did with it.
 REG_SEAL = 16280                # out: the seal, as the last frame left it
+# THE CLEAR'S COLOUR (frontier 40; the Zeta-1 design's A3). A frame with
+# no backdrop plate clears to CLEAR_RGB, a constant, and a cart that
+# wanted a sky drew a triangle over the whole glass to get one -- every
+# pixel of it tested and written a second time. This cell is the colour
+# the clear lays down: 0xRRGGBB, shown as its top five bits a channel.
+# ZERO MEANS THE CONSTANT, so every cart written before reads as it did;
+# a cart that wants black asks for 0x000001, which is black on the glass.
+# Read with the other requests, after the program and before the paint.
+CLEAR_SET = 16281               # in:  the clear's colour, or 0
+CLEAR_ON = True                 # (the suite's mutation switch)
+
+
+def clear_rgb(dmem) -> int:
+    v = dmem[CLEAR_SET] & 0xFFFFFF if CLEAR_ON else 0
+    return v or CLEAR_RGB
 SEAL_ON = True                  # (the suite's mutation switch)
 
 

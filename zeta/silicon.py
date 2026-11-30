@@ -44,6 +44,7 @@ def gen_params() -> str:
         f"localparam REG_FRAME = {spec.REG_FRAME}, REG_PAD = {spec.REG_PAD};",
         f"localparam REG_PAD2 = {spec.REG_PAD2}, REG_PAD3 = {spec.REG_PAD3}, REG_PAD4 = {spec.REG_PAD4};",
         f"localparam REG_SEAL = {spec.REG_SEAL};",
+        f"localparam CLEAR_SET = {spec.CLEAR_SET};",
         f"localparam CAM_X = {spec.CAM_X}, CAM_PITCH = {spec.CAM_PITCH};",
         f"localparam CAM_ROLL = {spec.CAM_ROLL};",
         f"localparam CO_BASE = {spec.CO_BASE}, CO_MAX = {spec.CO_MAX};",

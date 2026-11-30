@@ -90,6 +90,7 @@ module zgpu (
     input  wire        t_otint,     // ...and OBJ_OTINT lights flat faces
     input  wire        t_span,      // OBJ_LODSPAN
     input  wire        anch_on,     // spec.TEX_ANCHOR: the crown at anchors
+    input  wire [14:0] clear555,    // spec.CLEAR_SET: what the clear lays down
     input  wire        t_join,      // OBJ_JOIN: the high two pick the slot
     input  wire        t_wrap,      // OBJ_WRAP: the texel is the low five
                                     // bits of a seven-bit coordinate
@@ -717,8 +718,6 @@ module zgpu (
   reg [4:0]  s2_alpha;
   reg        s2_add;
   reg [15:0] s1_z;
-  wire [14:0] clear555 = {CLEAR_RGB[23:19], CLEAR_RGB[15:11],
-                          CLEAR_RGB[7:3]};
   // The blend is in SIXTEENTHS, so it is shifts and adds -- not thrift
   // for its own sake: every DSP on this die has been spoken for since the
   // crown, and a multiplier-free fog is the only kind still affordable.
