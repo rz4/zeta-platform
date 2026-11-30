@@ -43,6 +43,7 @@ def gen_params() -> str:
         f"DL_MAX = {spec.DL_MAX};",
         f"localparam REG_FRAME = {spec.REG_FRAME}, REG_PAD = {spec.REG_PAD};",
         f"localparam REG_PAD2 = {spec.REG_PAD2}, REG_PAD3 = {spec.REG_PAD3}, REG_PAD4 = {spec.REG_PAD4};",
+        f"localparam REG_SEAL = {spec.REG_SEAL};",
         f"localparam CAM_X = {spec.CAM_X}, CAM_PITCH = {spec.CAM_PITCH};",
         f"localparam CAM_ROLL = {spec.CAM_ROLL};",
         f"localparam CO_BASE = {spec.CO_BASE}, CO_MAX = {spec.CO_MAX};",
@@ -227,7 +228,8 @@ def build() -> Path:
            "-CFLAGS", f"-DZW={spec.W} -DZH={spec.H} -O2 "
                       f"-DZ_IMEM={spec.IMEM_WORDS} -DZ_DMEM={spec.DMEM_WORDS} "
                       f"-DZ_TEX={spec.TEX_PAGES * spec.TEX_STRIDE} "
-                      f"-DZ_AUD={spec.AUD_BASE}",
+                      f"-DZ_AUD={spec.AUD_BASE} "
+                      f"-DZ_SEAL={spec.REG_SEAL}",
            str(SIL / "zeta_sim.v"), str(SIL / "cram_sync_chip.v"),
            str(SIL / "card_model.v"), str(SIL / "sram_model.v"),
            str(SIL / "sdram_model.v"),

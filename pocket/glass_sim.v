@@ -81,7 +81,7 @@ module glass_sim (
     .boot_addr(boot_addr), .boot_data(boot_data), .boot_done(boot_done),
     .ce_pix(ce_pix), .rgb(rgb), .hs(hs), .vs(vs), .de(de),
     .snd_strobe(), .snd_sample(), .trapped(trapped),
-    .pad_stb(), .pad_word(), .pad_xword(),
+    .pad_stb(), .pad_word(), .pad_xword(), .seal_word(),
     .boot_busy(boot_busy),
     .sram_a(sr_a), .sram_do(sr_do), .sram_doe(sr_doe), .sram_di(sr_di),
     .sram_oe_n(sr_oe_n), .sram_we_n(sr_we_n),

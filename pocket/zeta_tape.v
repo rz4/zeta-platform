@@ -51,6 +51,9 @@ module zeta_tape #(
     input  wire        pad_stb,
     input  wire [15:0] pad_word,
     input  wire [47:0] pad_xword,       // {pad 4, pad 3, pad 2}, the same instant
+    // THE SEAL (spec.REG_SEAL) as this frame began: header word 3, kept
+    // up with the tape -- the last two half-words of every frame's job
+    input  wire [31:0] seal_word,
     // THE COLLECTION HAS BEGUN (the OS is reading the tape out): record
     // nothing more. The bridge samples a core's read data four of ITS
     // clocks after the address lands -- far too soon for this memory --
@@ -118,6 +121,7 @@ module zeta_tape #(
   reg        pend_pad;                // a frame arrived mid-access
   reg [15:0] pend_word;
   reg [47:0] pend_x;
+  reg [31:0] pend_seal, cur_seal;
   wire       cur_more = |cur_x;       // the held run is three words long
   wire       new_more = |pend_x;
   // where a new run would start, and whether it and the zero after it fit
@@ -131,7 +135,7 @@ module zeta_tape #(
   initial begin
     job = J_IDLE; step = 0; ph = 0; headed = 0; full = 0; first = 1;
     idx = 0; cur_pad = 0; cur_n = 0; pend_pad = 0; pend_word = 0;
-    cur_x = 0; pend_x = 0;
+    cur_x = 0; pend_x = 0; pend_seal = 0; cur_seal = 0;
     rq_s = 0; fz_s = 0; pend_rd = 0; rd_ack = 0; rd_data = 0; rd_lo = 0;
     sram_a = 0; sram_do = 0; sram_doe = 0; sram_oe_n = 1; sram_we_n = 1;
   end
@@ -156,22 +160,28 @@ module zeta_tape #(
         endcase
       end
       J_NEW: begin
-        last_step = cur_more ? 4'd7 : 4'd3;
-        case ({cur_more, step[2:0]})
-          4'd0, 4'd8: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b0}; wd = 16'd0; end   // the end,
-          4'd1, 4'd9: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b1}; wd = 16'd0; end   // moved on
-          4'd10: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b0}; wd = cur_x[15:0]; end   // pad 2
-          4'd11: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b1}; wd = cur_x[31:16]; end  // pad 3
-          4'd12: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b0}; wd = cur_x[47:32]; end  // pad 4
-          4'd13: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b1}; wd = 16'd0; end
-          4'd2, 4'd14: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
-          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end
+        last_step = cur_more ? 4'd9 : 4'd5;
+        case ({cur_more, step})
+          5'd0, 5'd16: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b0}; wd = 16'd0; end  // the end,
+          5'd1, 5'd17: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b1}; wd = 16'd0; end  // moved on
+          5'd18: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b0}; wd = cur_x[15:0]; end   // pad 2
+          5'd19: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b1}; wd = cur_x[31:16]; end  // pad 3
+          5'd20: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b0}; wd = cur_x[47:32]; end  // pad 4
+          5'd21: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b1}; wd = 16'd0; end
+          5'd2, 5'd22: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
+          5'd3, 5'd23: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end
+          5'd4, 5'd24: begin wa = 17'd6; wd = cur_seal[15:0]; end                         // the seal
+          default: begin wa = 17'd7; wd = cur_seal[31:16]; end
         endcase
         // (17 bits hold {idx, half} for any LOG_WORDS up to 16)
       end
       J_HOLD: begin
-        last_step = 4'd0;
-        wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, cur_n};
+        last_step = 4'd2;
+        case (step)
+          4'd0: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, cur_n}; end
+          4'd1: begin wa = 17'd6; wd = cur_seal[15:0]; end
+          default: begin wa = 17'd7; wd = cur_seal[31:16]; end
+        endcase
       end
       default: ;
     endcase
@@ -186,6 +196,7 @@ module zeta_tape #(
     if (rq_edge) pend_rd <= 1'b1;
     if (pad_stb && run && !fz_s[2]) begin
       pend_pad <= 1'b1; pend_word <= pad_word; pend_x <= pad_xword;
+      pend_seal <= seal_word;
     end
 
     case (job)
@@ -203,10 +214,11 @@ module zeta_tape #(
               idx <= ni;
               first <= 1'b0;
               cur_pad <= pend_word; cur_x <= pend_x; cur_n <= 15'd1;
+              cur_seal <= pend_seal;
               job <= J_NEW;
             end
           end else begin
-            cur_n <= cur_n + 15'd1;
+            cur_n <= cur_n + 15'd1; cur_seal <= pend_seal;
             job <= J_HOLD;
           end
         end

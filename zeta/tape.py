@@ -40,6 +40,13 @@ TWO FORMS, one content.
          the build that latches four pads; ZTP0 is still read, and is
          what every tape made before it is.
 
+         Header word 3, reserved in ZTP0, is THE SEAL (spec.REG_SEAL,
+         frontier 39): the word the machine held as the last recorded
+         frame began -- everything asked of it and everything its
+         program stored, up to that frame. A replay that reaches the
+         same frame with a different seal was not the same session:
+         another cart, another card, another machine. 0 is "not kept".
+
 `encode` is the reference recorder: the silicon's image must equal it,
 word for word, for the same pads.
 """
@@ -100,12 +107,12 @@ def runs(pads, run_max: int = RUN_MAX) -> list[tuple[int, int]]:
 
 
 def encode(pads, cart_sum_: int = 0, build: int | None = None,
-           form: int = 1) -> bytes:
+           form: int = 1, seal: int = 0) -> bytes:
     """The image the recorder holds after these pads: ZTP1, or with
     `form` 0 the ZTP0 a recorder before four pads held (one pad only).
     A frame is a pad word or up to four of them."""
     head = [spec.LOADER_BUILD if build is None else build,
-            cart_sum_ & 0xFFFFFFFF, 0]
+            cart_sum_ & 0xFFFFFFFF, seal & 0xFFFFFFFF if form else 0]
     if form == 0:
         if any(four(p)[1:] != (0, 0, 0) for p in pads):
             raise ValueError("ZTP0 holds one pad")
@@ -171,7 +178,7 @@ def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
         pads += [(w & PAD_MASK,) + rest] * frames
         count += 1
     return {"build": words[1], "cart_sum": words[2], "runs": count,
-            "form": form}, pads
+            "form": form, "seal": words[3] if form else 0}, pads
 
 
 def decode(blob: bytes) -> tuple[dict, list[int]]:
@@ -231,11 +238,24 @@ def replay(cart: dict, pads, each=None):
     `each(frame, machine)` is called after every frame."""
     from . import cabinet
     m = cabinet.VirtualMachine(cart)
-    for f, p in enumerate(pads):
+    m.tape_seal = 0                  # what a recorder would have written:
+    for f, p in enumerate(pads):     # the seal as the last frame began
+        m.tape_seal = m.vm.seal
         m.frame(*four(p))
         if each:
             each(f, m)
     return m
+
+
+def sealed(header: dict, machine) -> str | None:
+    """Why this replay is not the session the tape recorded, or None.
+    (A tape without a seal -- ZTP0, or word 3 zero -- proves nothing
+    either way, and says nothing.)"""
+    want = header.get("seal", 0)
+    if want and want != machine.tape_seal:
+        return (f"the tape was sealed {want:#010x} at its last frame and "
+                f"this replay holds {machine.tape_seal:#010x}")
+    return None
 
 
 def check(header: dict, cart: dict) -> str | None:

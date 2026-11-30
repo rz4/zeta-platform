@@ -54,6 +54,7 @@ class VM:
                                          # the instant it is asked, so this
                                          # is 1 from the first request on
         self.frame_no = 0
+        self.seal = 0                    # spec.REG_SEAL: the running fold
         self.trapped = False
 
     # ---- THE MOVERS' INSTANT reads every request as the PROGRAM left it --
@@ -240,6 +241,12 @@ class VM:
         d[spec.REG_PAD2] = pad2 & 0xFFFF
         d[spec.REG_PAD3] = pad3 & 0xFFFF
         d[spec.REG_PAD4] = pad4 & 0xFFFF
+        seal = self.seal                 # spec.REG_SEAL: what was latched...
+        for a in (spec.REG_FRAME, spec.REG_PAD, spec.REG_PAD2,
+                  spec.REG_PAD3, spec.REG_PAD4):
+            seal = spec.seal_fold(seal, a, d[a])
+        self.seal = seal
+        M = spec.WORD_MASK
         self.frame_no += 1
         pc, fuel, st, rs = 0, spec.FUEL, [], []
         push, pop = st.append, st.pop
@@ -273,9 +280,13 @@ class VM:
                 if op == 0x00: return                                   # halt
                 elif op == 0x01: push(imm & spec.WORD_MASK)             # push
                 elif op == 0x02: push(d[adr(imm)])                      # load
-                elif op == 0x03: d[adr(imm)] = pop()                    # store
+                elif op == 0x03:                                        # store
+                    a = adr(imm); v = pop(); d[a] = v
+                    seal = ((((seal << 5) | (seal >> 27)) ^ a) + v) & M   # ...and every store
                 elif op == 0x04: push(d[adr(pop())])                    # loadi
-                elif op == 0x05: a = adr(pop()); d[a] = pop()           # storei
+                elif op == 0x05:                                        # storei
+                    a = adr(pop()); v = pop(); d[a] = v
+                    seal = ((((seal << 5) | (seal >> 27)) ^ a) + v) & M
                 elif op == 0x10: b, a = pop(), pop(); push((a + b) & spec.WORD_MASK)
                 elif op == 0x11: b, a = pop(), pop(); push((a - b) & spec.WORD_MASK)
                 elif op == 0x12: b, a = pop(), pop(); push((s32(a) * s32(b)) & spec.WORD_MASK)
@@ -327,3 +338,5 @@ class VM:
         except Trap:
             self.trapped = True
             raise
+        finally:
+            self.seal = seal

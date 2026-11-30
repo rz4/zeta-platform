@@ -154,6 +154,10 @@ class VirtualMachine:
         self.cm_refused = gpu.LAST["cm_refused"]    # cart meshes refused)
         self._panel = gpu.grade(
             gpu.compose(self._fb, self.vm.dmem), self.vm.dmem)
+        # THE SEAL, the frame's last act (spec.REG_SEAL): after every
+        # mover, load and answer, so nothing else's word stays in the cell
+        if spec.SEAL_ON:
+            self.vm.dmem[spec.REG_SEAL] = self.vm.seal
 
     def _far_words(self, addrs: np.ndarray) -> np.ndarray:
         """Far words at an array of addresses (the plates' reader). The far
@@ -236,6 +240,7 @@ class VirtualMachine:
         v.trapped = bool(s["trapped"])
         v.imem[:] = [int(w) & spec.WORD_MASK for w in s["imem"]]
         v.dmem[:] = [int(w) & spec.WORD_MASK for w in s["dmem"]]
+        v.seal = v.dmem[spec.REG_SEAL]   # (the cell is the seal at a frame's end)
         v.sd_req, v.sd_wait, v.sd_snap = None, 0, []
         v.sd_copied, v.sd_staged, counted, v.sd_lat = (int(x) for x in s["diag"])
         v.sd_counted = bool(counted)

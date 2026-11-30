@@ -195,6 +195,14 @@ def main(argv=None) -> int:
                 print(f"  frame {f + 1:,} of {len(pads):,} "
                       f"({(f + 1) / (time.time() - t0):.0f} a second)", flush=True)
         m = ztape.replay(cart, pads, each)
+        if ztape._is_image(blob):
+            head = ztape.decode(blob)[0]
+            why = ztape.sealed(head, m)
+            if why:
+                print(f"NOT THE SESSION: {why}")
+                return 1
+            if head.get("seal"):
+                print(f"the seal holds: {head['seal']:#010x}")
         print(f"replayed {len(pads):,} frames; the machine "
               f"{'TRAPPED' if getattr(m.vm, 'trapped', False) else 'ran clean'}")
         for slot, img in sorted(m.vm.sd.items()):

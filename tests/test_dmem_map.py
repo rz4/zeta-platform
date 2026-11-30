@@ -63,7 +63,7 @@ def regions():
                  "FOG_RGB", "FOG_NEAR", "FOG_SHIFT", "LOD_FLAT",
                  "SD_SLOT", "SD_OFF", "SD_DST", "SD_LEN", "SD_GO",
                  "WAV_SRC", "TEX_SRC", "TEX_PAGE", "BG_SRC",
-                 "REG_FRAME", "REG_PAD", "REG_PAD2", "REG_PAD3", "REG_PAD4",
+                 "REG_FRAME", "REG_PAD", "REG_PAD2", "REG_PAD3", "REG_PAD4", "REG_SEAL",
                  "PICK_SH", "EDGE_RGB", "GRADE_SRC", "AU_RESET", "SEG_BASE"):
         r.append((name, getattr(spec, name), 1))
     return r

@@ -121,6 +121,9 @@ static void load_state(const char* path) {
     // just ended filled, which the next frame's readback collects.
     for (int c = 0; c < 16; c++, o += 4)
         r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[Z_AUD + c] = u32(o);
+    // the seal is its own cell at a frame's end (spec.REG_SEAL)
+    r->zeta_sim__DOT__u_top__DOT__seal =
+        r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[Z_SEAL];
     for (int c = 0; c < 16; c++, o += 4)
         ZSND(amem)[((ZSND(abank) ? 0 : 1) << 4) | c] = u32(o) & 0xFFFFFF;
     for (int i = 0; i < Z_TEX; i++, o += 2)

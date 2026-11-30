@@ -611,6 +611,7 @@ wire        c0_clk_en,  c1_clk_en;
 wire        tape_pad_stb;
 wire [15:0] tape_pad_word;
 wire [47:0] tape_pad_xword;
+wire [31:0] tape_seal_word;
 wire [31:0] tape_rd_data;
 reg         tape_rd_req = 1'b0;
 reg  [13:0] tape_rd_addr = 14'd0;
@@ -627,6 +628,7 @@ zeta_tape #(.LOG_WORDS(14)) u_tape (
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data),
     .pad_stb(tape_pad_stb), .pad_word(tape_pad_word), .pad_xword(tape_pad_xword),
+    .seal_word(tape_seal_word),
     .freeze(tape_freeze),
     .rd_req(tape_rd_req), .rd_addr(tape_rd_addr),
     .rd_data(tape_rd_data), .rd_ack(),
@@ -655,6 +657,7 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     .snd_strobe(), .snd_sample(zeta_snd),
     .trapped(),
     .pad_stb(tape_pad_stb), .pad_word(tape_pad_word), .pad_xword(tape_pad_xword),
+    .seal_word(tape_seal_word),
     .sram_a(con_sram_a), .sram_do(con_sram_do), .sram_doe(con_sram_doe),
     .sram_di(sram_dq), .sram_oe_n(con_sram_oe_n), .sram_we_n(con_sram_we_n),
     .g_req(tape_g_req), .g_gnt(tape_g_gnt), .g_a(tape_sram_a | 17'h18000),

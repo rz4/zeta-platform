@@ -84,7 +84,7 @@ module zeta_sim #(
     .boot_we(boot_we), .boot_kind(boot_kind), .boot_done(1'b1),
     .boot_addr(boot_addr), .boot_data(boot_data),
     .frame_done(frame_done), .trapped(trapped), .busy(busy),
-    .pad_stb(), .pad_word(), .pad_xword(),
+    .pad_stb(), .pad_word(), .pad_xword(), .seal_word(),
     .boot_busy(boot_busy),
     .sram_a(sr_a), .sram_do(sr_do), .sram_doe(sr_doe), .sram_di(sr_di),
     .sram_oe_n(sr_oe_n), .sram_we_n(sr_we_n),

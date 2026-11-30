@@ -25,7 +25,7 @@ def test_a_tape_is_its_pads_and_nothing_else():
     head, back = tape.decode(tape.encode(pads, cart_sum_=0x1234))
     assert back == pads
     assert head == {"build": spec.LOADER_BUILD, "cart_sum": 0x1234,
-                    "runs": len(tape.runs(pads)), "form": 1}
+                    "runs": len(tape.runs(pads)), "form": 1, "seal": 0}
     assert head["runs"] < 20, "a tape of runs should be far shorter than its frames"
 
 
@@ -238,6 +238,30 @@ def test_a_tape_of_four_replays_the_session():
     assert list(solo.vm.dmem) != list(live.vm.dmem)
 
 
+def test_a_sealed_tape_convicts_another_session():
+    """The seal in the header is the machine's word as the last frame
+    began. The same cart and pads reach it; one pad word changed, on any
+    pad, does not -- and neither does another cart with the same pads."""
+    from zeta import cabinet
+    cart = cabinet.load_cart(carts.path("quartet"))
+    pads = [cabinet.wiggle(f, 4) for f in range(30)]
+    live = tape.replay(cart, pads)
+    assert live.tape_seal and live.tape_seal != live.vm.seal
+    blob = tape.encode(pads, tape.cart_sum(cart), seal=live.tape_seal)
+    head, back = tape.decode4(blob)
+    assert head["seal"] == live.tape_seal
+    assert tape.sealed(head, tape.replay(cart, back)) is None
+    for k in range(4):
+        other = [list(p) for p in back]
+        other[7][k] ^= 0x40                        # a button nothing reads
+        why = tape.sealed(head, tape.replay(cart, other))
+        assert why and "sealed" in why, f"pad {k + 1} changed and the seal held"
+    assert tape.sealed(head, tape.replay(cabinet.load_cart(carts.path("sealed")), back))
+    # a tape that kept no seal says nothing
+    assert tape.sealed(tape.decode(tape.encode(pads))[0], live) is None
+    assert tape.sealed(tape.decode(tape.encode([1, 2], form=0))[0], live) is None
+
+
 def _xscript(q):
     return "".join(f"X {b:x} {c:x} {d:x}\nP {a:x}\n" for a, b, c, d in q)
 
@@ -251,6 +275,29 @@ def test_the_recorder_writes_four_pads_as_the_reference_does():
     assert struct.pack(f"<{n - 1}I", *words[:-1]) == want
     assert words[-1] >> 16 == 0
     assert stats["min_pulse"] >= 2 and stats["min_hold"] >= 1, stats
+
+
+@needs_verilator
+def test_the_recorder_keeps_the_seal_of_the_last_frame():
+    """Header word 3 is the seal handed over with the LAST recorded
+    frame's pads -- whether that frame began a run or lengthened one --
+    and after the collection has begun it moves no more."""
+    q = [(1, 0, 0, 0), (1, 0, 0, 0), (2, 3, 0, 0), (2, 3, 0, 0)]
+    seals = [0x11111111, 0xA2222222, 0x33333333, 0xC4444444]
+    script, upto = "R\n", []
+    for i, (p, s) in enumerate(zip(q, seals)):
+        n = len(tape.encode(q[:i + 1])) // 4 + 1
+        script += f"S {s:x}\n" + _xscript([p]) + f"D {n}\n"
+        upto.append(n)
+    script += "F\nS deadbeef\nP 9\n" + f"D {upto[-1]}\n"
+    words, _ = _record(script)
+    at = 0
+    for i, n in enumerate(upto + [upto[-1]]):
+        chunk = words[at:at + n]
+        at += n
+        j = min(i, len(q) - 1)
+        want = tape.encode(q[:j + 1], seal=seals[j])
+        assert struct.pack(f"<{n - 1}I", *chunk[:-1]) == want, f"after frame {i}"
 
 
 @needs_verilator

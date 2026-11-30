@@ -76,6 +76,29 @@ REG_PAD2 = 12263                # in:  pad 2 word   (cabinet writes)
 REG_PAD3 = 16278                # in:  pad 3 word   (cabinet writes)
 REG_PAD4 = 16279                # in:  pad 4 word   (cabinet writes)
 PADS = 4
+# THE SEAL (frontier 39). One word the machine keeps of everything the
+# session was asked and everything its program did: each frame it folds
+# in the five words it latches (the frame's number and the four pads, as
+# address and value) and then every store the program makes, in order.
+#
+#     seal <- ((seal rotated left 5) xor address) + value      mod 2^32
+#
+# A trapped frame folds nothing; a store that traps is not a store. At
+# the frame's very end -- after the movers, the loads and the paint --
+# the machine writes the word here, so a program reads the seal of the
+# frame before, and anything else that wrote this cell is overwritten:
+# the cell is the machine's. Two machines given the same cart and pads
+# hold the same seal on every frame, or one of them is not this machine.
+#   It is a check, not a signature: the fold is not a cipher, and what
+# it folds is what the PROGRAM stored -- an answer the machine wrote
+# back (VIS, PICK, the card) is sealed only through what the program
+# did with it.
+REG_SEAL = 16280                # out: the seal, as the last frame left it
+SEAL_ON = True                  # (the suite's mutation switch)
+
+
+def seal_fold(seal: int, addr: int, value: int) -> int:
+    return ((((seal << 5) | (seal >> 27)) ^ addr) + value) & 0xFFFFFFFF
 # THE SEGMENT WINDOW (SEAMS 2, the shelf). Every CRAM offset a cart
 # presents -- DMA_SRC, OVL_SRC, BG_SRC -- is read as offset + SEG_BASE,
 # at the instant the mover latches it. Boot value 0: every cart written

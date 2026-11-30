@@ -57,6 +57,24 @@ class Observed:
         # the cross drives it (cabinet.wiggle), and then once more with
         # each pad in turn struck dumb -- how many frames that changes.
         self.pad_frames = [0, 0, 0, 0]
+        # THE SEAL (frontier 39): for a cart that READS its seal, the
+        # frames that change when the machine stops writing the cell; and
+        # for every cart, how many different seals its frames ended on.
+        self.seal_frames = 0
+        self.seals: set[int] = set()
+        if any(w == (0x02 << 24 | spec.REG_SEAL) for w in cart["imem"]):
+            def sealed(on):
+                keep, spec.SEAL_ON = spec.SEAL_ON, on
+                try:
+                    mm, out = cabinet.VirtualMachine(cart), []
+                    for f in range(frames):
+                        mm.frame(*cabinet.wiggle(f, pads))
+                        out.append(mm.framebuffer().copy())
+                finally:
+                    spec.SEAL_ON = keep
+                return out
+            self.seal_frames = sum(not np.array_equal(a, b)
+                                   for a, b in zip(sealed(True), sealed(False)))
         if pads == 4:
             def play(dumb):
                 mm, out = cabinet.VirtualMachine(cart), []
@@ -187,6 +205,7 @@ class Observed:
         for _f in range(frames):
             m.frame(*(cabinet.wiggle(_f, 4) if pads == 4 else (pad,)))
             d = m.vm.dmem
+            self.seals.add(d[spec.REG_SEAL])
             ol, n = spec.object_list(d)       # the short list or the long
             self.objects = max(self.objects, n)
             run = 0                           # faces, as the silicon's bin
@@ -909,6 +928,13 @@ CLAIMS: list[Claim] = [
           "few pixels under anchors, or few anchors, or the divide a pixel "
           "draws nearly the same, or the cell was never off",
           frames=64),
+    Claim("sealed", "spec.REG_SEAL: the session folded into one word",
+          lambda o: o.seal_frames >= 30 and len(o.seals) == 40
+          and 6201837 not in o.seals and 195948557 not in o.seals,
+          "the picture hardly changes when the machine stops writing its "
+          "seal, or two frames ended on the same seal, or a forged word "
+          "(the program's, or the mover's) was left standing in the cell",
+          frames=40, pads=4),
     Claim("quartet", "spec.REG_PAD2..4: four pads, latched at one instant",
           lambda o: min(o.pad_frames) >= 20,
           "one of the four pads can be struck dumb and the picture hardly "

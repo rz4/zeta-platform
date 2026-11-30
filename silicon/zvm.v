@@ -23,6 +23,11 @@ module zvm #(
     input  wire [13:0] ext_addr,
     input  wire [31:0] ext_wdata,
     output wire [31:0] ext_rdata,
+    // THE SEAL (spec.REG_SEAL): every store the program makes is folded
+    // into it, and so is an external write made while seal_ext is up
+    // (the frame's number and the pads, as they are latched)
+    input  wire        seal_ext,
+    output reg  [31:0] seal,
     // THE PROGRAM IS IN THE SRAM (frontier 19): a miss asks zimem for its
     // line, and the refill arrives a word at a time
     output reg            ic_req,
@@ -184,6 +189,15 @@ module zvm #(
     if (ext_we && !running) dmem[ext_addr] <= ext_wdata;
     else eq <= dmem[ext_addr];
   end
+  // seal <- ((seal rotated left 5) xor address) + value: one adder, fed
+  // from the registers a store is made of
+  wire        f_we = a_we || (ext_we && !running && seal_ext);
+  wire [13:0] f_a  = a_we ? a_addr : ext_addr;
+  wire [31:0] f_d  = a_we ? a_data : ext_wdata;
+  initial seal = 32'd0;
+  always @(posedge clk)
+    if (!rst_n) seal <= 32'd0;
+    else if (f_we) seal <= ({seal[26:0], seal[31:27]} ^ {18'd0, f_a}) + f_d;
 
   always @(posedge clk) begin
     // THE CACHE: a refill writes, the fetch reads (a simple dual port)

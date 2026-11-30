@@ -37,6 +37,7 @@ module zeta_top #(
     output wire        pad_stb,
     output wire [15:0] pad_word,
     output wire [47:0] pad_xword,    // ...and the other three, the same instant
+    output wire [31:0] seal_word,    // ...and the seal as this frame began
     output reg         busy,
     output wire        boot_busy,      // hold the loader: a segment word
                                        // is still going into CRAM
@@ -196,7 +197,11 @@ module zeta_top #(
   reg [13:0] au_addr;
   reg [31:0] frame_no;
   reg [15:0] pad_l;
-  assign pad_stb  = (st == I_WP);
+  wire [31:0] seal;                // spec.REG_SEAL: zvm's fold, written at the frame's end
+  // (the strobe is at I_WF, a clock before the pad's own write: the pads
+  // are latched by then, and the seal has not yet folded this frame in)
+  assign pad_stb  = (st == I_WF);
+  assign seal_word = seal;
   assign pad_word = pad_l;
   // THE OTHER THREE PADS (spec.REG_PAD2..4): latched with the first, and
   // written in the three clocks after it -- pxi counts them.
@@ -841,6 +846,7 @@ module zeta_top #(
     end
   end
   wire        ext_we    = boot_dmem || st == I_WF || st == I_WP || st == I_WPX ||
+                          st == I_FIN ||
                           (dma_we && !dma_imem && dma_mesh == 2'd0) || st == I_DCLR ||
                           st == I_OCLR || st == I_PW ||
                           card_we || st == I_CCLR || st == I_CGO ||
@@ -863,6 +869,7 @@ module zeta_top #(
                           (st == I_WF) ? A_FRAME :
                           (st == I_WP) ? A_PAD :
                           (st == I_WPX) ? A_PADX :
+                          (st == I_FIN) ? REG_SEAL[13:0] :
                           (dma_we && dma_mesh == 2'd0) ? dma_dst[13:0] :
                           (st == I_MRD || st == I_MCK) ? ml_addr :
                           (st == I_DCLR) ? (dma_two ? DMA2_GO[13:0]
@@ -944,6 +951,7 @@ module zeta_top #(
                           (dsel == 6'd4) ? BG_SRC[13:0]
                                           : DMA_SRC[13:0] + {9'd0, dsel};
   wire [31:0] ext_wdata = (st == I_FCLR) ? 32'd0 :
+                          (st == I_FIN) ? seal :
                           (st == I_FRUN) ? f_rd :
                           (st == I_VIS) ? (pwalk ? (pph[1] ? {15'd0, per_q[48:32]}
                                                            : per_q[31:0])
@@ -1022,6 +1030,7 @@ module zeta_top #(
     .start(st == I_VK), .running(vm_running), .trapped(trapped),
     .ext_we(ext_we), .ext_addr(ext_addr), .ext_wdata(ext_wdata),
     .ext_rdata(dl_data),
+    .seal_ext(st == I_WF || st == I_WP || st == I_WPX), .seal(seal),
     .ic_req(ic_req), .ic_line(ic_line), .ic_we(ic_we), .ic_wo(ic_wo),
     .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush));
 
