@@ -2215,7 +2215,11 @@ clocks. Three were over and none was declared:
   floor is six quads square.
 
 Each still witnesses its claim (57 of 57), crosses, and passes the video
-head. The budget gate is not in CI; it should be, or this recurs.
+head. The whole gate passes now, every suite cart, none declared over.
+It was not in CI, which is how three went over unseen; it is a job in
+`gates.yml` from this commit. It reads ten frames a cart, which is how
+`paved` looked like 99% and was 117% when its eye had moved: the three
+above were measured over 120 to 140.
 
 ## 43. One store, counted before it is cut (2026-11-30)
 

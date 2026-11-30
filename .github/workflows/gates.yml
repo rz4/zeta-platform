@@ -36,6 +36,21 @@ jobs:
       - name: zeta suite — cross and glass gates, every claim witnessed
         run: python -m zeta.cli suite --gate both -j 4
 
+  budget:
+    name: budget (every suite cart inside a frame's clocks)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/rz4/zeta-gates:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      # three witnesses ran at 203%, 124% and 117% of a frame with nothing
+      # to say so (FRONTIER 42): the gate existed and nothing ran it
+      - name: zeta budget — the worst frame of every cart against 90% of 864,000
+        run: python -m zeta.cli budget
+
   lint-ratchet:
     name: lint ratchet (count both ways)
     runs-on: ubuntu-latest
