@@ -2059,3 +2059,33 @@ is a place the design could go the other way:
 
 **It did not fit, and what made room.**
 
+| build | seed 19 | seed 3 | M10K | runs |
+|---|---:|---:|---:|---|
+| four pads (section 38) | 18,002 | 18,173 | 302 | 46315955132, 46315958345 |
+| + the seal | 18,331, +0.402 | **did not fit** (18,328 asked) | 302 | 46331890190, 46331892799 |
+| + two memories into blocks | 17,984, +0.453 | 17,976, +0.830 | 304 | 46335553983, 46335556414 |
+
+The seal was guessed at 150 ALMs and cost about 330 at the one seed that
+placed it: 54 in `zvm`, 60 in the recorder, and the rest spread through
+`zeta_top` in a way one fit does not explain. A third wrong estimate in
+three sections, each low by half or more.
+
+The room was not in the seal. Two memories were built out of logic cells
+with memory blocks lying free: the light table's copy (256 x 6, eight
+MLABs and a read mux) and the identity plane's delayed row (322 x 10 --
+its own comment said "one MLAB"; it was eleven). Both already read a
+clock late, so each became a block by changing a word. Together with a
+second copy of the seal dropped from the recorder: 347 ALMs back at seed
+19, for two blocks. The build with the seal is now smaller than the
+build without it was.
+
+Still in logic, and next if room is wanted again: the triangle queue
+(32 x 550 bits, about 28 MLABs -- 14 blocks, which are not there), the
+sound's two event memories and the far FIFO (64 deep each, about ten
+MLABs between them, three blocks).
+
+**What is not in this evidence.** No Pocket. The full suite passed on
+the seal's first commit (56 subsystems, 112 gate runs); the two
+memories' move changes no logic's meaning, and five carts crossed after
+it (sealed, placed, shaded, edged, relief), but the suite has not yet
+run on this exact commit.
