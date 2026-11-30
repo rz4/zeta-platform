@@ -17,7 +17,8 @@
 // reference): four header words, then runs. A run is one word,
 // more << 31 | frames << 16 | pad 1, and when anyone but the first pad
 // spoke (`more`) two words after it: pad 3 << 16 | pad 2, then pad 4
-// (frontier 38). A 32-bit word w lives in SRAM words 2w (low half) and
+// (frontier 38); and last THE SEAL as the run's latest frame began,
+// rewritten with the count each frame the run is held (frontier 41). A 32-bit word w lives in SRAM words 2w (low half) and
 // 2w + 1 (high half).
 //
 // WHOLE AT EVERY INSTANT. The run being held is rewritten in place each
@@ -51,8 +52,8 @@ module zeta_tape #(
     input  wire        pad_stb,
     input  wire [15:0] pad_word,
     input  wire [47:0] pad_xword,       // {pad 4, pad 3, pad 2}, the same instant
-    // THE SEAL (spec.REG_SEAL) as this frame began: header word 3, kept
-    // up with the tape -- the last two half-words of every frame's job
+    // THE SEAL (spec.REG_SEAL) as this frame began: the last word of the
+    // run this frame belongs to
     input  wire [31:0] seal_word,
     // THE COLLECTION HAS BEGUN (the OS is reading the tape out): record
     // nothing more. The bridge samples a core's read data four of ITS
@@ -125,8 +126,8 @@ module zeta_tape #(
   wire       cur_more = |cur_x;       // the held run is three words long
   wire       new_more = |pend_x;
   // where a new run would start, and whether it and the zero after it fit
-  wire [LOG_WORDS-1:0] ni = first ? FIRST : idx + (cur_more ? 2'd3 : 2'd1);
-  wire [LOG_WORDS:0]   ne = {1'b0, ni} + (new_more ? 2'd3 : 2'd1);
+  wire [LOG_WORDS-1:0] ni = first ? FIRST : idx + (cur_more ? 3'd4 : 3'd2);
+  wire [LOG_WORDS:0]   ne = {1'b0, ni} + (new_more ? 3'd4 : 3'd2);
   reg [2:0]  fz_s;                    // freeze, synchronised
   reg [2:0]  rq_s;                    // rd_req, synchronised
   reg        pend_rd;
@@ -141,7 +142,8 @@ module zeta_tape #(
   end
 
   // the half-word a job's step writes: {address, data}
-  wire [LOG_WORDS-1:0] nxt = idx + (cur_more ? 2'd3 : 2'd1);   // the zero's word
+  wire [LOG_WORDS-1:0] nxt = idx + (cur_more ? 3'd4 : 3'd2);   // the zero's word
+  wire [LOG_WORDS-1:0] slot = idx + (cur_more ? 2'd3 : 2'd1);  // the run's seal
   wire [LOG_WORDS-1:0] x1 = idx + 2'd1, x2 = idx + 2'd2;
   reg [16:0] wa;
   reg [15:0] wd;
@@ -156,7 +158,8 @@ module zeta_tape #(
           4'd0: wd = MAGIC[15:0];         4'd1: wd = MAGIC[31:16];
           4'd2: wd = LOADER_BUILD[15:0];  4'd3: wd = 16'd0;
           4'd4: wd = csum[15:0];          4'd5: wd = csum[31:16];
-          default: wd = 16'd0;            // reserved, and the tape's end
+          4'd6: wd = 16'd1;               // flags: a seal a run (tape.SEALED)
+          default: wd = 16'd0;            // ...and the tape's end
         endcase
       end
       J_NEW: begin
@@ -168,10 +171,10 @@ module zeta_tape #(
           5'd19: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b1}; wd = cur_x[31:16]; end  // pad 3
           5'd20: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b0}; wd = cur_x[47:32]; end  // pad 4
           5'd21: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b1}; wd = 16'd0; end
-          5'd2, 5'd22: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
-          5'd3, 5'd23: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end
-          5'd4, 5'd24: begin wa = 17'd6; wd = pend_seal[15:0]; end                         // the seal
-          default: begin wa = 17'd7; wd = pend_seal[31:16]; end
+          5'd2, 5'd22: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b0}; wd = pend_seal[15:0]; end   // its seal
+          5'd3, 5'd23: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b1}; wd = pend_seal[31:16]; end
+          5'd4, 5'd24: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
+          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end     // LAST
         endcase
         // (17 bits hold {idx, half} for any LOG_WORDS up to 16)
       end
@@ -179,8 +182,8 @@ module zeta_tape #(
         last_step = 4'd2;
         case (step)
           4'd0: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, cur_n}; end
-          4'd1: begin wa = 17'd6; wd = pend_seal[15:0]; end
-          default: begin wa = 17'd7; wd = pend_seal[31:16]; end
+          4'd1: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b0}; wd = pend_seal[15:0]; end
+          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b1}; wd = pend_seal[31:16]; end
         endcase
       end
       default: ;

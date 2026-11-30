@@ -58,6 +58,11 @@ module cram_burst #(
                                      // or its count lags and underflows
     input  wire [15:0] w_data,
     output reg         r_step,       // read: r_data is valid this cycle
+    // (HELD AT THE PINS. This register samples the chip's data lines, and
+    // the fitter's retiming once moved it away from them: seed 3 of run
+    // 46352290987 missed setup by 0.106 ns on cram0_dq -> r_data, a path
+    // no change had touched. It stays in the I/O cell now -- frontier 40.)
+    (* dont_retime, altera_attribute = "-name FAST_INPUT_REGISTER ON" *)
     output reg  [15:0] r_data,
     output wire        idle,
     output reg         done,         // pulse: span finished

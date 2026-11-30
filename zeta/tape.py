@@ -40,12 +40,21 @@ TWO FORMS, one content.
          the build that latches four pads; ZTP0 is still read, and is
          what every tape made before it is.
 
-         Header word 3, reserved in ZTP0, is THE SEAL (spec.REG_SEAL,
-         frontier 39): the word the machine held as the last recorded
-         frame began -- everything asked of it and everything its
-         program stored, up to that frame. A replay that reaches the
-         same frame with a different seal was not the same session:
-         another cart, another card, another machine. 0 is "not kept".
+         THE SEAL, A RUN (spec.REG_SEAL, frontiers 39 and 41). Header
+         word 3, reserved in ZTP0, is flags; bit 0 says every run ends
+         with one more word:
+
+             the seal as the run's LAST frame began
+
+         -- everything asked of the machine and everything its program
+         stored, up to that frame. It is rewritten in place each frame
+         the run is held, like the count. A replay that reaches a run's
+         last frame with another seal was not the same session, and the
+         first run that says so names where: the session is proven up
+         to the run before it. A solo run is then two words and a run
+         with company four. Without the flag (a tape made by hand, or
+         by a tool that had no machine) runs are as above and the tape
+         proves nothing either way.
 
 `encode` is the reference recorder: the silicon's image must equal it,
 word for word, for the same pads.
@@ -64,6 +73,7 @@ HEADER_WORDS = 4
 RUN_MAX0 = 0xFFFF
 RUN_MAX = 0x7FFF
 MORE = 1 << 31
+SEALED = 1                      # header word 3, bit 0: a seal a run
 PAD_MASK = 0xFFFF
 #: the recorder's tape: 64 KiB of the Pocket's 256 KiB SRAM
 #: (pocket/zeta_tape.v LOG_WORDS) -- 16,380 runs
@@ -107,24 +117,33 @@ def runs(pads, run_max: int = RUN_MAX) -> list[tuple[int, int]]:
 
 
 def encode(pads, cart_sum_: int = 0, build: int | None = None,
-           form: int = 1, seal: int = 0) -> bytes:
+           form: int = 1, seals=None) -> bytes:
     """The image the recorder holds after these pads: ZTP1, or with
     `form` 0 the ZTP0 a recorder before four pads held (one pad only).
-    A frame is a pad word or up to four of them."""
+    A frame is a pad word or up to four of them. `seals`, one a frame --
+    the machine's seal as that frame BEGAN -- makes it the sealed tape
+    the recorder writes; without them the runs carry none."""
+    pads = list(pads)
     head = [spec.LOADER_BUILD if build is None else build,
-            cart_sum_ & 0xFFFFFFFF, seal & 0xFFFFFFFF if form else 0]
+            cart_sum_ & 0xFFFFFFFF, SEALED if (form and seals is not None) else 0]
     if form == 0:
         if any(four(p)[1:] != (0, 0, 0) for p in pads):
             raise ValueError("ZTP0 holds one pad")
         words = [MAGIC0] + head
         words += [(n << 16) | p for n, p in runs(pads, RUN_MAX0)]
     else:
+        if seals is not None and len(seals) != len(pads):
+            raise ValueError("a seal a frame, or none")
         words = [MAGIC] + head
+        f = 0
         for n, (a, b, c, d) in runs4(pads):
+            f += n
             if b or c or d:
                 words += [MORE | (n << 16) | a, (c << 16) | b, d]
             else:
                 words.append((n << 16) | a)
+            if seals is not None:
+                words.append(seals[f - 1] & 0xFFFFFFFF)
     if len(words) > WORDS - 1:              # (and the zero that ends it)
         raise ValueError(f"{len(words) - HEADER_WORDS} words of runs do not "
                          f"fit the recorder's {WORDS - HEADER_WORDS - 1}")
@@ -152,7 +171,9 @@ def from_card(blob: bytes) -> bytes:
 
 
 def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
-    """-> ({'build', 'cart_sum', 'runs', 'form'}, four pad words a frame)."""
+    """-> ({'build', 'cart_sum', 'runs', 'form', 'seals'}, four pad words
+    a frame). 'seals' is [(frame, seal)]: for each run of a sealed tape,
+    its last frame and the machine's seal as that frame began."""
     n = len(blob) // 4
     if n < HEADER_WORDS:
         raise ValueError("too short to be a tape")
@@ -160,25 +181,30 @@ def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
     if words[0] not in MAGICS:
         raise ValueError(f"not a ZTP0 or ZTP1 tape (magic {words[0]:#010x})")
     form = MAGICS.index(words[0])
+    sealed_ = bool(form and words[3] & SEALED)
     pads: list[tuple] = []
+    seals: list[tuple[int, int]] = []
     count, i = 0, HEADER_WORDS
     while i < n:
         w = words[i]
         frames = (w >> 16) & (RUN_MAX if form else RUN_MAX0)
         if frames == 0:
             break
+        more = bool(form and w & MORE)
+        size = 1 + 2 * more + sealed_
+        if i + size > n:                    # cut inside a run: it is not one
+            break
         rest = (0, 0, 0)
-        if form and w & MORE:
-            if i + 2 >= n:                  # cut inside a run: it is not one
-                break
+        if more:
             rest = (words[i + 1] & PAD_MASK, words[i + 1] >> 16,
                     words[i + 2] & PAD_MASK)
-            i += 2
-        i += 1
         pads += [(w & PAD_MASK,) + rest] * frames
+        if sealed_:
+            seals.append((len(pads) - 1, words[i + size - 1]))
+        i += size
         count += 1
     return {"build": words[1], "cart_sum": words[2], "runs": count,
-            "form": form, "seal": words[3] if form else 0}, pads
+            "form": form, "seals": seals}, pads
 
 
 def decode(blob: bytes) -> tuple[dict, list[int]]:
@@ -238,9 +264,9 @@ def replay(cart: dict, pads, each=None):
     `each(frame, machine)` is called after every frame."""
     from . import cabinet
     m = cabinet.VirtualMachine(cart)
-    m.tape_seal = 0                  # what a recorder would have written:
-    for f, p in enumerate(pads):     # the seal as the last frame began
-        m.tape_seal = m.vm.seal
+    m.frame_seals = []               # what a recorder would have been handed:
+    for f, p in enumerate(pads):     # the seal as each frame began
+        m.frame_seals.append(m.vm.seal)
         m.frame(*four(p))
         if each:
             each(f, m)
@@ -249,12 +275,19 @@ def replay(cart: dict, pads, each=None):
 
 def sealed(header: dict, machine) -> str | None:
     """Why this replay is not the session the tape recorded, or None.
-    (A tape without a seal -- ZTP0, or word 3 zero -- proves nothing
-    either way, and says nothing.)"""
-    want = header.get("seal", 0)
-    if want and want != machine.tape_seal:
-        return (f"the tape was sealed {want:#010x} at its last frame and "
-                f"this replay holds {machine.tape_seal:#010x}")
+    The first run whose seal differs says where: everything up to the
+    run before it happened as recorded. (A tape that kept no seals
+    proves nothing either way, and says nothing.)"""
+    proven = -1
+    for f, want in header.get("seals", ()):
+        if f >= len(machine.frame_seals):
+            break
+        got = machine.frame_seals[f]
+        if got != want:
+            return (f"the replay is the recorded session up to frame "
+                    f"{proven + 1} and is another by frame {f + 1}: the tape "
+                    f"was sealed {want:#010x} there and this holds {got:#010x}")
+        proven = f
     return None
 
 

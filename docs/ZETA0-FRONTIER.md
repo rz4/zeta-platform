@@ -2122,6 +2122,61 @@ Crossed 60 frames, through the video head.
 | the cell never read | cross, frame 0 |
 | law: the clear ignores the cell | the suite's claim |
 
+**Fitted at one seed of two, and why the other missed.**
+
+| seed | ALMs | worst setup | run |
+|---:|---:|---:|---|
+| 19 | 17,938 | +0.677 | 46352288230 |
+| 3 | 17,911 | **-0.106** | 46352290987 |
+
+Seed 3's miss is not the clear's. The path is `cram0_dq -> r_data`: the
+framebuffer chip's data pins into the register that samples them, which
+the fitter's retiming had moved away from the pins. Nothing in this
+change is near it; the seed was. The register is now held in the I/O
+cell (`dont_retime`, `FAST_INPUT_REGISTER`), and section 41's fits are
+the test of that. The suite on this commit, alone: 57 subsystems, 114
+gate runs.
+
 **What it has not done.** The design measured the palace's sky triangle
 at 3.7 points of a frame. That saving is the game's to take: no cart but
 the witness sets the cell, and TEAR NOT DEMON is unchanged.
+
+## 41. A seal a run (2026-11-30)
+
+Section 39's tape held one seal, the last: a replay was convicted or
+not, and nothing said where. The developer's loop is play, replay,
+change the game -- and "the replay is good up to here" is the sentence
+it needs. Asked for by the developer on 2026-11-30, who accepted the
+price below.
+
+**The tape.** `ZTP1`'s header word 3 is flags now; bit 0 says every run
+ends in one more word, the seal as the run's LAST frame began. The
+recorder rewrites it with the count each frame the run is held, and at a
+new run writes the zero that ends the tape, the other pads' words, the
+seal, and the run's own word last -- still whole at every instant.
+`tape.sealed` walks the runs and returns the first that differs: "the
+replay is the recorded session up to frame A and is another by frame B".
+A tape made without seals (by hand, by a tool) sets no flag, costs what
+it did, and proves nothing either way.
+
+**The price.** A solo run is two words where it was one, and a run with
+company four where it was three: the recorder's 64 KiB holds 8,190 solo
+runs where it held 16,380.
+
+**How fine it is.** As fine as the runs. A pad held still for nine
+minutes is one run and one seal; a fight is a seal every few frames.
+
+| broken on purpose (the recorder) | caught by the tape tests |
+|---|---|
+| a run with company keeps its seal one word on | 3 fail |
+| a held run's seal is not refreshed | 1 fails |
+| the flag is not set | 7 fail |
+| the next run starts as if unsealed | 7 fail |
+| the seal's two halves exchanged | 1 fails |
+
+In the law: one bit of any of the four pads changed at frame 17 of a
+40-frame session is placed between the last run that ended before it and
+the first that ended after (`tests/test_tape.py`).
+
+**Superseded in section 39:** "header word 3 is the seal". No Pocket ever
+wrote that form.

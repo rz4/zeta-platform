@@ -201,8 +201,9 @@ def main(argv=None) -> int:
             if why:
                 print(f"NOT THE SESSION: {why}")
                 return 1
-            if head.get("seal"):
-                print(f"the seal holds: {head['seal']:#010x}")
+            if head.get("seals"):
+                print(f"the seals hold: {len(head['seals'])} runs, the last "
+                      f"{head['seals'][-1][1]:#010x}")
         print(f"replayed {len(pads):,} frames; the machine "
               f"{'TRAPPED' if getattr(m.vm, 'trapped', False) else 'ran clean'}")
         for slot, img in sorted(m.vm.sd.items()):
