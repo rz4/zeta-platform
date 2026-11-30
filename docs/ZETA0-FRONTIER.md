@@ -2053,6 +2053,13 @@ is a place the design could go the other way:
   (VIS, PICK, the card's words) is sealed only through what the program
   did with it.
 - It is a check, not a signature. The fold is an adder.
+- It is the seal of the SESSION, from power-on. A game launched through
+  the film and the shelf holds a different seal from the same game
+  booted directly (`tests/test_shelf.py` found this: the one cell of the
+  game's world the column changes). So a cart that reads its seal can
+  tell how it was launched. The other way -- the seal begun again at a
+  launch -- would make the column invisible and a tape's seal blind to
+  everything before the launch.
 - The paper design (`ZETA-RECIPROCAL-DESIGN.md`, 4.5) kept the tape in
   far memory the mover refuses to write. This one is in the recorder's
   SRAM, because a tape in the SDRAM has no way off the Pocket yet.

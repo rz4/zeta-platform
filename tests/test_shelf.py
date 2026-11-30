@@ -239,7 +239,14 @@ def test_the_column(game, btn):
             #                     mover clears GO and the law leaves
             #                     these as written (a cart sets all four
             #                     before asking, so this is inert)
-            allowed = {spec.SEG_BASE, spec.OVL_SRC, spec.OVL_LEN}
+            #   REG_SEAL          the seal is of the SESSION (frontier
+            #                     39), and a session that came through
+            #                     the film and the shelf is not the one
+            #                     that began at the game. Not inert: a
+            #                     game that READS its seal can tell how
+            #                     it was launched. None in the tree does.
+            allowed = {spec.SEG_BASE, spec.OVL_SRC, spec.OVL_LEN,
+                       spec.REG_SEAL}
             bad = [a for a in range(spec.DMEM_WORDS)
                    if a not in allowed and m.vm.dmem[a] != direct.vm.dmem[a]]
             assert not bad, (f"{game}: the column delivered a different "
