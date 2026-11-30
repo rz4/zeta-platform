@@ -2084,8 +2084,6 @@ Still in logic, and next if room is wanted again: the triangle queue
 sound's two event memories and the far FIFO (64 deep each, about ten
 MLABs between them, three blocks).
 
-**What is not in this evidence.** No Pocket. The full suite passed on
-the seal's first commit (56 subsystems, 112 gate runs); the two
-memories' move changes no logic's meaning, and five carts crossed after
-it (sealed, placed, shaded, edged, relief), but the suite has not yet
-run on this exact commit.
+**What is not in this evidence.** No Pocket. The full suite ran alone on
+the commit with the two memories moved: 56 subsystems, 112 gate runs,
+every cart witnessed; TEAR NOT DEMON crossed 120 frames after it.
