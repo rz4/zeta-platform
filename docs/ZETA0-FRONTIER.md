@@ -2180,3 +2180,94 @@ the first that ended after (`tests/test_tape.py`).
 
 **Superseded in section 39:** "header word 3 is the seal". No Pocket ever
 wrote that form.
+
+**Fitted** (sections 40 and 41 together: the clear's colour, the capture
+register held at its pins, a seal a run):
+
+| seed | ALMs | M10K | worst setup | worst hold | run |
+|---:|---:|---:|---:|---:|---|
+| 19 | 17,955 | 304 | +0.176 | +0.292 | 46355875282 |
+| 3 | 17,986 | 304 | +0.857 | +0.297 | 46355877531 |
+
+Seed 3, which missed by 0.106 ns on the chip's data pins, has 0.857 ns
+with the register held there. Seed 19 passes with less than it had
+(+0.677 before): one fit each way is not a measurement of the change.
+
+## 42. Three witnesses that could not run (2026-11-30)
+
+`zeta budget` on every suite cart, worst frame against 90% of 864,000
+clocks. Three were over and none was declared:
+
+| cart | was | why | now |
+|---|---:|---|---:|
+| `cartmesh` | 203% | its near-plane pass reused a ninety-face lump half a unit across, 0.4 from the lens: the glass painted ninety times | 61% |
+| `mural` | 124% | the joined mural, three units square at 6.5 | 82% |
+| `paved` | 99% at rest, 117% as the eye advanced | the eye travelled ten units, through the boxes; a box filling the glass on the per-pixel path | 82% |
+
+- `cartmesh` has a lump of fourteen faces for the near plane. Two
+  guesses were wrong first (the rank of big lumps: their size, then
+  their place) and the frame's cost did not move by a clock for either,
+  which is what said to print the cost a frame and look.
+- `mural` is 2.3 units square at 7.5.
+- `paved` lists nearest first (a hidden textured pixel leaves early,
+  section 26: seven points by order alone), its eye travels a quarter as
+  far, its wall stands further off and is read a level a row, and its
+  floor is six quads square.
+
+Each still witnesses its claim (57 of 57), crosses, and passes the video
+head. The budget gate is not in CI; it should be, or this recurs.
+
+## 43. One store, counted before it is cut (2026-11-30)
+
+The developer asked for the Zeta-1 design's stage 1 to be started. The
+contract says count bits first. Counted, it does not close on this
+build, and the reasons are below so that the choice is made knowingly.
+
+**What the picture reads from DMEM after its first band today** (from
+`silicon/zseq.v`): for every face in every band, the face's index word
+and its second word; for a gouraud or textured face, its three corners'
+attribute words as well. Cart meshes read the same shapes from `zmesh`.
+One store means all of that comes from memories of the machine's own.
+
+**What those memories must hold, exactly** (from `zeta/gpu.py`):
+
+| | bits | why not fewer |
+|---|---:|---|
+| a face's second word | 31 | a lit face's corners are its own 8:8:8 colour times each corner's level, so the colour cannot be lit once and stored at 15; blend takes 5 bits of sixteenths and 2 of mode |
+| a corner's attribute | 24 | a gouraud corner is 8:8:8 through the clipper; uv is 14 |
+
+**Blocks** (308 on the chip, 304 used):
+
+| | today | one store |
+|---|---:|---:|
+| faces' index words, 4,096 x 25 | 10 | 10 |
+| faces' second words, 4,096 deep | 6 (15 bits) | 14 (32 bits) |
+| cart vertices in model space, 2,048 x 48 | 10 | 0, if vertices are transformed as the loader streams them |
+| corners' attributes, 4,096 x 24 | 0 | 10 |
+| | **26** | **34** |
+
+Eight more, four free. The census (every suite cart and the palace,
+maxima over their runs): the palace peaks at 1,710 vertices and 2,340
+faces; only `binfull`, whose subject is the limit, passes 4,096 faces.
+So the limit is not what stops it. The blocks are.
+
+**Three ways it could close, none of them mine to pick:**
+
+1. Texture pages 20 -> 12, as the design assumed (about 21 blocks).
+   Changes what `pagemax` and `pages` mean, and any game using more than
+   twelve.
+2. Gouraud corners and lit faces at 5:5:5 (attributes 15 bits, second
+   words 22: 10 + 6 = 30 blocks in all, which fits). Every gouraud and
+   lit picture moves by rounding. No cart's picture stays bit-identical.
+3. The cart loader's FIFO in the Pocket shell is 12 blocks (2,048 x 57).
+   Halved it gives 6. Its depth was set against the bridge on a real
+   Pocket; nothing here can say what is safe.
+
+And in every case the model-space store goes only if the loader feeds
+the transform directly, which is the largest edit to the sequencer since
+the clipper, with the device at 97%.
+
+**Not started.** What stage 1 would buy without stage 2 (the program
+beside the picture) is corner attributes for cart meshes; the face limit
+is already 4,096 for every mesh. Its larger purpose is stage 2, which
+waits on a decision of its own: PICK and VIS a frame older.
