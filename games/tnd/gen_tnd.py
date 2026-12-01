@@ -1072,7 +1072,7 @@ WROWS = ((3.7, 4.6), (6.5, 7.4))             # the floors' windows
 TOWN = ((40, 26, 26), (48, 38, 36), (30, 26, 32), (54, 32, 26), (36, 30, 28))
 SHOPS = ((176, 58, 26), (16, 14, 18), (44, 40, 40), (16, 14, 18), (40, 24, 20))   # ember, glass, shutter, glass, door
 WIN_LIT, WIN_DARK = (196, 70, 30), (20, 18, 22)
-PAL_NEON = PALACE and os.environ.get("TND_NEON", "1") == "1"
+PAL_NEON = PALACE and os.environ.get("TND_NEON", "0") == "1"   # (turned down: "i like the old red better")
 PAL_FOG = 0x1A0A2A                            # (P120: ultraviolet, where it was the town's rust dusk)
 if PAL_NEON:
     # P120: NEON GOTHIC (the player's direction, 2026-12-01, docs/TND-DIRECTION.md: "Blackened stone and polished
@@ -1929,6 +1929,9 @@ if LAB:
             assert len(YARD_BOXES) <= PARK_K, len(YARD_BOXES)
             if PALACE:                                      # (P102: the plaza is the town's: none of the yard's structures --
                 YARD_BOXES = [dict(YARD_BOXES[0], u0=90.0, u1=91.0, v0=90.0, v1=91.0)]     # one, far out of it, for the tables)
+                # P121: ROOM. ...and it kept the yard's 56 rows' words for that one: 896 of data memory, the most of any
+                # table in the palace. A ring of eight is the window's own size.
+                PARK_K = 8
         PARK_TUTOR = tuple(range(14))                       # the middle lane's first fourteen: each kind once, in order
         PARK_KINDS = len(PARK_STATIONS)
         PARK_SHIFT = 8                                      # (a box's corner, 16 bits << 8: to 127 units)
@@ -13217,6 +13220,48 @@ if BASE:
                  (f"load {spec.REG_FRAME}",) + _mw(4) + ("mul",) + _mw(1) + ("add", f"push {(1 << 18) - 1}", "and", f"push {int(0.15 * ONE)}", "add"),
                  _box(2, PZ), (f"load {spec.CAM_YAW}",), spec.OBJ_BLEND)
         p.addi(MI, 6).load(MI).push(72).emit("eq", f"jz {ml_}")
+        if os.environ.get("TND_SIGIL", "1") == "1":
+            # P122: THE SEAL (the player's direction, section 5: "luminous inscriptions and technological sigils ...
+            # religious iconography whose original meaning has been forgotten"; of the colours, "i like the old red
+            # better"). An octagon of crimson script set in the plaza's floor about its middle, turning once in
+            # seventeen seconds: one texture page (four glyphs, made here: each mirrored down its middle, as a seal's
+            # letters are), eight quads, two glyphs to a quad -- ADDED to the floor, so it burns and does not cover.
+            # The first texture the palace has used, and the crown at anchors (spec.TEX_ANCHOR) its first use on glass.
+            _sg = np.random.default_rng(122)
+            _pg = np.zeros((32, 32), np.int64)
+            for q_ in range(4):
+                oy_, ox_ = 16 * (q_ // 2), 16 * (q_ % 2)
+                _pg[oy_ + 1, ox_:ox_ + 16] = _pg[oy_ + 14, ox_:ox_ + 16] = 2          # the band's rules, above and below
+                for _ in range(5):                                                   # strokes, half a glyph, mirrored
+                    x_, y_ = int(_sg.integers(2, 8)), int(_sg.integers(3, 12))
+                    dx_, dy_ = [(1, 0), (0, 1), (1, 1), (1, -1)][int(_sg.integers(0, 4))]
+                    for t_ in range(int(_sg.integers(3, 7))):
+                        xx_, yy_ = x_ + dx_ * t_, y_ + dy_ * t_
+                        if 1 <= xx_ <= 7 and 3 <= yy_ <= 12:
+                            _pg[oy_ + yy_, ox_ + xx_] = _pg[oy_ + yy_, ox_ + 15 - xx_] = 3
+            _pal = {0: 0, 2: (14 << 10) | (1 << 5) | 2, 3: (31 << 10) | (4 << 5) | 5}
+            _lv = [np.vectorize(_pal.get)(_pg)]
+            for _ in range(3):                                                       # the smaller levels: the brighter of four
+                a_ = _lv[-1]; _lv.append(np.maximum.reduce([a_[0::2, 0::2], a_[1::2, 0::2], a_[0::2, 1::2], a_[1::2, 1::2]]))
+            _tx = [int(v_) for l_ in _lv for v_ in l_.reshape(-1)]
+            assert len(_tx) == 2 * spec.TEX_WORDS
+            SIGIL_PG = cart.data(Table([_tx[2 * i_] | _tx[2 * i_ + 1] << 16 for i_ in range(spec.TEX_WORDS)]), "palace_seal_page")
+            cart.boot(spec.TEX_SRC, int(SIGIL_PG))          # (into page 0, before every paint: nothing else in the palace has one)
+            cart.boot(spec.TEX_ANCHOR, 1)
+            _sv, _su, _sf = [], [], []
+            _sc = (16 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
+            R0_, R1_ = 4.9, 6.5
+            for k_ in range(8):
+                a0_, a1_ = 2 * np.pi * k_ / 8, 2 * np.pi * (k_ + 1) / 8
+                v0_ = 0 if k_ % 2 == 0 else 16
+                n0_ = len(_sv)
+                for (r_, a_), uv_ in (((R0_, a0_), (0, v0_ + 15)), ((R0_, a1_), (31, v0_ + 15)), ((R1_, a1_), (31, v0_)), ((R1_, a0_), (0, v0_))):
+                    _sv.append((r_ * np.cos(a_), 0.03, r_ * np.sin(a_))); _su.append(uv_[0] | uv_[1] << 8)
+                _sf += [(n0_, n0_ + 1, n0_ + 2, _sc), (n0_, n0_ + 2, n0_ + 3, _sc)]
+            SEAL_M = int(cart.data(Mesh([int(round(c_ * ONE)) for v_ in _sv for c_ in v_], _sf, uvs=_su), "palace_seal"))
+            _scx, _scz = lab_xz(0.0, 0.0)
+            p.object(NOBJ, SEAL_M, lambda h: h.push32(_scx), (f"load {int(GYC)}",), lambda h: h.push32(_scz),
+                     (f"load {spec.REG_FRAME}", "push 1023", "and"), spec.OBJ_TEX | spec.OBJ_LODSPAN | spec.OBJ_BLEND)
         for g_, n_ in list(zip(getattr(p, "progs", None) or (p,), _there))[1:]:
             del g_._out[n_:]
 if L2:

@@ -4384,3 +4384,21 @@ cyan, the haze a deep ultraviolet (0x1A0A2A: the first try, 0x3A1450, washed eve
 lost in it), the motes violet sparks. His pads on it play the same as on P119 (his session 20261201-152954, 20,000
 frames: his place, stance, floor and deaths equal frame for frame). Crossed; 23 tests; layers 0, 12, 13, 14 and the
 full cart unchanged.
+
+## P121-P122: the old red again; room; the seal (2026-12-01)
+
+The player, of P120: "inlike the old red better. do 1 -4 as well" (1 room, 2 luminous inscriptions, 3 rank-coloured
+demons, 4 the Palace remembers him). P120's colours are behind `TND_NEON=1` and in REJECTED.
+
+P121, ROOM: the palace kept the yard's 56 course rows (896 words of data memory, its largest table) for the one row
+P102 left it, far out of the plaza. A ring of eight: 862 words free where there were 94. His 9.6-minute session
+(20261201-152954) on it against P119: 607 game cells equal on all 34,489 frames, and the glass equal.
+
+P122, THE SEAL (section 5, "luminous inscriptions and technological sigils"): an octagon of crimson script in the
+plaza's floor about its middle, turning once in seventeen seconds, added to the floor. One texture page made in the
+generator (four glyphs, each mirrored), eight quads; TEX_ANCHOR on. The palace's first texture, and the first texture
+of any game on the new core. Law and silicon glass equal in play; the frame 75.7% -> 78.3% where it was measured.
+680 + 162 words of the room P121 made; 20 left. `TND_SIGIL=0` leaves it out.
+
+3, rank-coloured demons, was found already in the game (P115: pawns pale, underlings their own cast, the Tyrant his
+shadow; the tell yellow, the sting silver). 4 waits on his rule for what the Palace does with what it learns.
