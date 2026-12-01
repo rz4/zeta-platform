@@ -11718,6 +11718,22 @@ if PALACE and os.environ.get("TND_CCTV") == "1":
     # stand to the next by an eighth a frame. Past the wall's reach it comes back the same way. Only the lens: his
     # steering is his own.
     CC_NEAR, CC_BACK, CC_UP, CC_TIP = 3.0, 7.5, 3.6, 50
+    # TND_PLATE: "bake" -- the plate wall's cameras, the room still listed (tools read it and draw the plates);
+    # "use" -- the plates in the cart (TND_PLATES, an .npz of five), up when a camera is locked, the room not listed
+    CC_PLATE = os.environ.get("TND_PLATE", "")
+    PL_BACK, PL_UP, PL_TIP = 10.0, 4.4, 104
+    if CC_PLATE:
+        YPL, YPW, YPI = cart.var("plate_on"), cart.var("plate_wall"), cart.var("plate_i")
+        # where each of the five cameras stands (x, z): found by experiments/plates/stands.py -- the plaza is not
+        # an empty box, and a stand by rule can be inside a house
+        _st = [tuple(float(v_) for v_ in q_.split(",")) for q_ in os.environ["TND_STANDS"].split(";")] if os.environ.get("TND_STANDS") \
+            else [(x_, HALL_Z + HALL_U - PL_BACK) for x_ in (-16.0, -8.0, 0.0, 8.0, 16.0)]
+        assert len(_st) == 5
+        PL_STAND = cart.data(Table([int(round(c_ * ONE)) & 0xFFFFFFFF for q_ in _st for c_ in q_]), "plate_stands")
+    if CC_PLATE == "use":
+        _pl = np.load(os.environ["TND_PLATES"])["plates"]
+        assert _pl.shape == (5, spec.BG_WORDS)
+        PLATE_T = cart.cram(Table([int(w_) for w_ in _pl.reshape(-1)]), "palace_plates")
     CCB, CCU, CCV, CSX, CSZ, CSYAW = (cart.var("cctv_" + k_) for k_ in ("blend", "u", "v", "x", "z", "yaw"))
     print("cctv: the hall's half", HALL_U, "near past", HALL_U - CC_NEAR)
     cc = p.label("cctv")
@@ -11740,10 +11756,24 @@ if PALACE and os.environ.get("TND_CCTV") == "1":
     p.mark(f"{cc}_vn")
     p.push32(int((HALL_X + HALL_U - CC_BACK) * ONE)).store(W["bx"]).set(W["c"], 768)
     p.mark(f"{cc}_t")
+    if CC_PLATE:
+        # THE PLATE'S WALL (the +u one): its cameras do not pan -- a plate is one place and one way. Five stands,
+        # eight units apart, PL_BACK from the wall and PL_UP high, square to it. (W k: 1 on this wall.)
+        pw_ = p.label("platewall")
+        p.set(YPW, 0)
+        p.load(W["c"]).emit(f"jz {pw_}_u", f"jmp {pw_}_pan")                 # (facing +z: the wall at u > 0)
+        p.mark(f"{pw_}_u")
+        p.load(W["bx"]).emit(f"mini {16 * ONE}", f"maxi {-16 * ONE}", "shr 19").push(2).emit("add").store(YPI)
+        p.load(YPI).emit("shl 1").push(int(PL_STAND)).emit("add").store(LS0)
+        p.load(LS0).emit("loadi").store(W["bx"]).load(LS0).push(1).emit("add", "loadi").store(W["bz"])    # (the stand, from its table)
+        p.set(YPW, 1).emit(f"jmp {pw_}")
+        p.mark(f"{pw_}_pan")
     # (it PANS: from its stand it looks at him, not square at the wall)
     p.load(PX).load(W["bx"]).emit("sub").store(W["qx"]).load(PZ).load(W["bz"]).emit("sub").store(W["qz"])
     p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
     p.load(F["brg"]).store(W["c"]).load(LS1).store(F["brg"])
+    if CC_PLATE:
+        p.mark(pw_)
     p.load(CCB).emit(f"jz {cc}_snap")                                      # (already up: go to the stand by an eighth)
     p.load(W["bx"]).load(CSX).emit("sub", "shr 3").load(CSX).emit("add").store(CSX)
     p.load(W["bz"]).load(CSZ).emit("sub", "shr 3").load(CSZ).emit("add").store(CSZ)
@@ -11756,14 +11786,39 @@ if PALACE and os.environ.get("TND_CCTV") == "1":
     p.mark(f"{cc}_far")
     p.load(CCB).push(2).emit("sub", "maxi 0").store(CCB)
     p.mark(f"{cc}_go")
+    if CC_PLATE:
+        p.set(YPL, 0)
+        if CC_PLATE == "use":
+            p.set(spec.BG_SRC, 0)
     p.load(CCB).emit(f"jz {cc}")
     for cam_, to_ in ((spec.CAM_X, CSX), (spec.CAM_Z, CSZ)):
         p.load(to_).load(cam_).emit("sub").load(CCB).emit("mul", "shr 5").load(cam_).emit("add").store(cam_)
-    p.load(GYC).push(int(CC_UP * ONE)).emit("add").load(spec.CAM_Y).emit("sub").load(CCB).emit("mul", "shr 5").load(spec.CAM_Y).emit("add").store(spec.CAM_Y)
+    p.push(int(CC_UP * ONE)).store(LS0).push(CC_TIP).store(LS2)
+    if CC_PLATE:                                                           # (the plate wall's cameras hang higher, look steeper)
+        ph_ = p.label("plateup")
+        p.load(YPW).emit(f"jz {ph_}")
+        p.push(int(PL_UP * ONE)).store(LS0).push(PL_TIP).store(LS2)
+        p.mark(ph_)
+    p.load(GYC).load(LS0).emit("add").load(spec.CAM_Y).emit("sub").load(CCB).emit("mul", "shr 5").load(spec.CAM_Y).emit("add").store(spec.CAM_Y)
     p.load(CSYAW).load(spec.CAM_YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
     p.load(CCB).emit("mul", "shr 5").load(spec.CAM_YAW).emit("add").push(1023).emit("and").store(spec.CAM_YAW)
-    p.push(CC_TIP).load(spec.CAM_PITCH).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.load(LS2).load(spec.CAM_PITCH).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
     p.load(CCB).emit("mul", "shr 5").load(spec.CAM_PITCH).emit("add").push(1023).emit("and").store(spec.CAM_PITCH)
+    if CC_PLATE:
+        # LOCKED: the lens all the way over and within a hair of its stand -- then it IS the stand, to the bit (the
+        # plate was drawn from exactly there), and the plate goes up in place of the room.
+        lk_ = p.label("platelock")
+        p.load(YPW).emit(f"jz {lk_}")
+        p.load(CCB).push(32).emit("eq", f"jz {lk_}")
+        p.load(CSX).load(W["bx"]).emit("sub", "abs").push(64).emit("swap", "lt", f"jz {lk_}_c", f"jmp {lk_}")   # (not yet there)
+        p.mark(f"{lk_}_c")
+        p.load(CSZ).load(W["bz"]).emit("sub", "abs").push(64).emit("swap", "lt", f"jz {lk_}_d", f"jmp {lk_}")
+        p.mark(f"{lk_}_d")
+        p.load(W["bx"]).emit("dup").store(CSX).store(spec.CAM_X).load(W["bz"]).emit("dup").store(CSZ).store(spec.CAM_Z)
+        p.push(int(PL_UP * ONE)).store(spec.CAM_Y).set(spec.CAM_YAW, 0).set(CSYAW, 0).set(spec.CAM_PITCH, PL_TIP).set(YPL, 1)
+        if CC_PLATE == "use":
+            p.load(YPI).push(spec.BG_WORDS).emit("mul").push32(int(PLATE_T)).emit("add").store(spec.BG_SRC)
+        p.mark(lk_)
     p.mark(cc)
 sin_of(p, cell=spec.CAM_PITCH)                    # P12: the cull's pitch
 p.store(VPS)
@@ -12395,6 +12450,11 @@ p.store(VIS["rz"])
 
 # ---- the object list --------------------------------------------------------
 p.set(NOBJ, 0)
+_PLATE_USE = PALACE and os.environ.get("TND_CCTV") == "1" and os.environ.get("TND_PLATE") == "use"
+if _PLATE_USE:
+    _tp = p.label("underplate")                  # (the plate IS the room: nothing of it is listed)
+    p.load(YPL).emit(f"jz {_tp}_live", f"jmp {_tp}")
+    p.mark(f"{_tp}_live")
 if YARD:
     p.set(YCF, 0)
 if LAB:
@@ -12529,6 +12589,8 @@ for d in range(4):
     p.load(CT["n1"]).push(int(CMAP)).emit("add", "loadi").store(CT["w1"])
     p.mark(sk)
 p.mark(cw_)
+if _PLATE_USE:
+    p.mark(_tp)
 # the next gate shut, if it can be seen (gate LVL + 1: the way out of the
 # district being fought; every gate before it is open, every one after it
 # behind it)
