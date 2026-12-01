@@ -839,11 +839,17 @@ module zeta_top #(
   wire [22:0] boot_cram_addr = CRAM_CART_BASE[22:0] + {bc_addr[21:0], 1'b0};
   wire [31:0] boot_cram_data = bc_data;
   wire        boot_cram_busy;
-  // ...and until the far memory holds the law's zeros (silicon/zfar.v):
-  // the loader waits, so the console cannot start before it does
+  // ...and until the far memory holds the law's zeros (silicon/zfar.v) THE
+  // CONSOLE waits (core_rst_n, below) -- NOT THE LOADER. It was the loader:
+  // boot_busy carried !f_ready, so for the two thirds of a second the clear
+  // takes nothing left the loader's FIFO. The Pocket loads the core and
+  // sends the cart at once and cannot be made to wait; the FIFO is 2,048
+  // words; the rest of what arrived in that time was lost, the program's
+  // first words among it. On glass (2026-11-30): a blank screen, a tape of
+  // one frame, and a cart sum that was different every time. The
+  // simulation clears nothing (FAR_CLEAR 0), so no gate ever saw it.
   wire        f_ready;
-  assign      boot_busy = boot_cram || bc_we || boot_cram_busy || prog_busy
-                       || !f_ready;
+  assign      boot_busy = boot_cram || bc_we || boot_cram_busy || prog_busy;
   always @(posedge clk) begin
     bc_we <= 1'b0;
     if (rst_n && boot_cram) begin
@@ -983,7 +989,7 @@ module zeta_top #(
                           (st == I_WF) ? frame_no :
                           (st == I_WPX) ? {16'd0, padx_w} : {16'd0, pad_l};
 
-  wire core_rst_n = rst_n && core_en;
+  wire core_rst_n = rst_n && core_en && f_ready;   // (the far memory's zeros first: see boot_busy)
 
   // ---- THE PROGRAM, IN THE SRAM (frontier 19) ----------------------------
   // The loader's words go straight to zimem (the loader waits on boot_busy).
