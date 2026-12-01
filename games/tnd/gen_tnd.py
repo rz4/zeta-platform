@@ -11709,6 +11709,88 @@ if PALACE and os.environ.get("TND_THERE") == "1":
         p.load(cam_).load(me_).emit("sub").load(THK).emit("mulq").load(me_).emit("add").store(cam_)
     p.load(F["py"]).load(GYC).emit("add").push(int(1.45 * ONE)).emit("add").store(LS0)
     p.load(spec.CAM_Y).load(LS0).emit("sub").load(THK).emit("mulq").load(LS0).emit("add").store(spec.CAM_Y)
+if PALACE and os.environ.get("TND_FCAM") == "1":
+    # AN EXPERIMENT, its own cart (TND_FCAM=1; the palace without it is the same bytes). The player, of the plate wall's
+    # cameras (2026-12-01): "i dont like where the cameras are placed it should be cinemeatic and not be to hard to
+    # work the base controls in thise views. I think it makes sense to have the cameras not just on the exits". Asked:
+    # where -- "only around a fight"; how -- "low and behind you"; may it turn -- "turn now, plates later".
+    # THE FIGHT'S CAMERA. Open ground is the follow lens, as it was. When he LOCKS, or a body that is up comes
+    # within FC_IN of him, the lens goes over sixteen frames to a place that then STAYS: FC_D behind him on the line
+    # from the body to him, FC_SH to his right, at his chest's height -- so the body is before him in the glass and
+    # forward on the pad is still away from the lens. From there it only TURNS, to the middle of the two of them.
+    # If he goes more than FC_FAR from it, comes within FC_NEAR, or gets round behind it, it takes a new place the
+    # same way and goes there by an eighth a frame.
+    # No body within FC_OUT for a second, and not locked: the follow lens comes back.
+    FC_IN, FC_OUT, FC_FAR, FC_NEAR, FC_D, FC_SH, FC_UP, FC_TIP = 3.2, 5.0, 5.2, 1.7, 2.9, 0.9, 1.5, 8
+    FCB, FTX, FTZ, FSX, FSZ, FYAW, FOUT, FND, FNX, FNZ = (cart.var("fcam_" + k_) for k_ in ("blend", "to_x", "to_z", "x", "z", "yaw", "out", "d2", "foe_x", "foe_z"))
+    fc = p.label("fcam")
+    p.push32(int(900 * ONE)).store(FND)
+    for e_ in ENEMY:                                                       # the nearest body that is up
+        fn_ = p.label("fcfoe")
+        p.load(e_["st"]).push(1).emit("eq", f"jz {fn_}")
+        p.load(int(e_["pos"])).load(PX).emit("sub", "dup", "mulq").load(int(e_["pos"]) + 1).load(PZ).emit("sub", "dup", "mulq", "add").store(W["k"])
+        p.load(W["k"]).load(FND).emit("lt", f"jz {fn_}")
+        p.load(W["k"]).store(FND).load(int(e_["pos"])).store(FNX).load(int(e_["pos"]) + 1).store(FNZ)
+        p.mark(fn_)
+    p.load(FND).push32(int(899 * ONE)).emit("lt", f"jz {fc}_off")          # (nobody up: the follow lens)
+    p.load(FND).push32(int(FC_IN ** 2 * ONE)).emit("lt").load(LOCK).emit("or", f"jz {fc}_hold")
+    p.set(FOUT, 0).emit(f"jmp {fc}_on")
+    p.mark(f"{fc}_hold")                                                   # (not in reach now: it holds a second, within FC_OUT)
+    p.load(FCB).emit(f"jz {fc}_off")
+    p.load(FND).push32(int(FC_OUT ** 2 * ONE)).emit("lt", f"jz {fc}_off")
+    p.load(FOUT).push(1).emit("add", "mini 255").store(FOUT)
+    p.load(FOUT).push(60).emit("lt", f"jz {fc}_off")
+    p.mark(f"{fc}_on")
+    # its place: a new one when it comes up, or when he has gone too far from the one it has
+    p.load(FCB).emit(f"jz {fc}_place")
+    p.load(FTX).load(PX).emit("sub", "dup", "mulq").load(FTZ).load(PZ).emit("sub", "dup", "mulq", "add").store(W["k"])
+    p.push32(int(FC_FAR ** 2 * ONE)).load(W["k"]).emit("lt")                     # too far from it...
+    p.load(W["k"]).push32(int(FC_NEAR ** 2 * ONE)).emit("lt", "or")               # ...or come right up to it...
+    # ...or gone round it: he is no longer before the lens (his place along the lens's own way, under half a unit)
+    sin_of(p, cell=FYAW)
+    p.push(0).emit("swap", "sub").load(PX).load(FSX).emit("sub", "mulq")
+    sin_of(p, 256, cell=FYAW)
+    p.load(PZ).load(FSZ).emit("sub", "mulq", "add").push(ONE // 2).emit("lt", "or", f"jz {fc}_kept")
+    p.mark(f"{fc}_place")
+    p.load(FNX).load(PX).emit("sub").store(W["qx"]).load(FNZ).load(PZ).emit("sub").store(W["qz"])
+    p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
+    p.load(F["brg"]).store(W["c"]).load(LS1).store(F["brg"])
+    sin_of(p, cell=W["c"])
+    p.store(LS0)
+    sin_of(p, 256, cell=W["c"])
+    p.store(LS2)                                                           # (LS0 sin, LS2 cos of the way from him to the body)
+    p.load(LS0).push(int(FC_D * ONE)).emit("mulq").load(LS2).push(int(FC_SH * ONE)).emit("mulq", "add").load(PX).emit("add").store(FTX)
+    p.load(LS0).push(int(FC_SH * ONE)).emit("mulq").load(LS2).push(int(FC_D * ONE)).emit("mulq", "sub").load(PZ).emit("add").store(FTZ)
+    p.load(FCB).emit(f"jz {fc}_snap", f"jmp {fc}_kept")
+    p.mark(f"{fc}_snap")
+    p.load(FTX).store(FSX).load(FTZ).store(FSZ)
+    p.mark(f"{fc}_kept")
+    p.load(FTX).load(FSX).emit("sub", "shr 3").load(FSX).emit("add").store(FSX)
+    p.load(FTZ).load(FSZ).emit("sub", "shr 3").load(FSZ).emit("add").store(FSZ)
+    # it turns to the middle of the two of them
+    p.load(PX).load(FNX).emit("add", "shr 1").load(FSX).emit("sub").store(W["qx"])
+    p.load(PZ).load(FNZ).emit("add", "shr 1").load(FSZ).emit("sub").store(W["qz"])
+    p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
+    p.load(F["brg"]).store(W["c"]).load(LS1).store(F["brg"])
+    p.load(FCB).emit(f"jz {fc}_ysnap")
+    p.load(W["c"]).load(FYAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "shr 3")
+    p.load(FYAW).emit("add").push(1023).emit("and").store(FYAW).emit(f"jmp {fc}_up")
+    p.mark(f"{fc}_ysnap")
+    p.load(W["c"]).store(FYAW)
+    p.mark(f"{fc}_up")
+    p.load(FCB).push(2).emit("add", "mini 32").store(FCB).emit(f"jmp {fc}_go")
+    p.mark(f"{fc}_off")
+    p.load(FCB).push(2).emit("sub", "maxi 0").store(FCB)
+    p.mark(f"{fc}_go")
+    p.load(FCB).emit(f"jz {fc}")
+    for cam_, to_ in ((spec.CAM_X, FSX), (spec.CAM_Z, FSZ)):
+        p.load(to_).load(cam_).emit("sub").load(FCB).emit("mul", "shr 5").load(cam_).emit("add").store(cam_)
+    p.load(F["py"]).emit("shr 1").load(GYC).emit("add").push(int(FC_UP * ONE)).emit("add").load(spec.CAM_Y).emit("sub").load(FCB).emit("mul", "shr 5").load(spec.CAM_Y).emit("add").store(spec.CAM_Y)
+    p.load(FYAW).load(spec.CAM_YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.load(FCB).emit("mul", "shr 5").load(spec.CAM_YAW).emit("add").push(1023).emit("and").store(spec.CAM_YAW)
+    p.push(FC_TIP).load(spec.CAM_PITCH).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.load(FCB).emit("mul", "shr 5").load(spec.CAM_PITCH).emit("add").push(1023).emit("and").store(spec.CAM_PITCH)
+    p.mark(fc)
 if PALACE and os.environ.get("TND_CCTV") == "1":
     # AN EXPERIMENT, its own cart (TND_CCTV=1; the palace without it is the same bytes). The player, 2026-12-01: "we
     # have the 3D be in open ground, but as players get close to the wall then its smoothly switches to them fighting
