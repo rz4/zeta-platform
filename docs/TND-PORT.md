@@ -4374,3 +4374,13 @@ box that goes with him; the lens at seven tenths of each mode's distance, out to
 off the floor. (`TND_THERE=0` builds the palace before it.) The wall cameras and the fight's camera are in
 experiments/tnd/REJECTED.md with his words; their code stays behind its flags.
 His sessions on THERE: 20261201-095240 (the first lens), -133135, -144226.
+
+## P120: neon Gothic, the first colours (2026-12-01)
+
+The player gave the game's direction (docs/TND-DIRECTION.md, word for word) and said "finish". Its section 5, the
+first slice, in colours only (the same meshes, the same words; `TND_NEON=0` is the palace before): the town's stone
+black with violet in it, obsidian underfoot, the shops neon magenta, the windows electrified crimson, the lanterns
+cyan, the haze a deep ultraviolet (0x1A0A2A: the first try, 0x3A1450, washed every frame violet and the neon was
+lost in it), the motes violet sparks. His pads on it play the same as on P119 (his session 20261201-152954, 20,000
+frames: his place, stance, floor and deaths equal frame for frame). Crossed; 23 tests; layers 0, 12, 13, 14 and the
+full cart unchanged.

@@ -1072,6 +1072,18 @@ WROWS = ((3.7, 4.6), (6.5, 7.4))             # the floors' windows
 TOWN = ((40, 26, 26), (48, 38, 36), (30, 26, 32), (54, 32, 26), (36, 30, 28))
 SHOPS = ((176, 58, 26), (16, 14, 18), (44, 40, 40), (16, 14, 18), (40, 24, 20))   # ember, glass, shutter, glass, door
 WIN_LIT, WIN_DARK = (196, 70, 30), (20, 18, 22)
+PAL_NEON = PALACE and os.environ.get("TND_NEON", "1") == "1"
+PAL_FOG = 0x1A0A2A                            # (P120: ultraviolet, where it was the town's rust dusk)
+if PAL_NEON:
+    # P120: NEON GOTHIC (the player's direction, 2026-12-01, docs/TND-DIRECTION.md: "Blackened stone and polished
+    # obsidian. Electrified crimson and magenta. Ultraviolet and deep violet illumination. Electric blue and cyan
+    # machinery ... A crimson cathedral should feel fundamentally different from an ultraviolet industrial chamber").
+    # The plaza is the first room given its own colours: the soot and old brick go black with violet in it, what
+    # burned ember burns neon -- the shops magenta, the windows crimson, the lanterns cyan -- and the air it all
+    # dissolves into is ultraviolet. Colours only: the same meshes, the same words. TND_NEON=0 is the palace before.
+    TOWN = ((24, 18, 28), (30, 22, 34), (18, 15, 24), (34, 20, 30), (22, 18, 26))
+    SHOPS = ((236, 34, 168), (16, 14, 18), (34, 30, 40), (16, 14, 18), (30, 18, 34))
+    WIN_LIT, WIN_DARK = (255, 34, 74), (14, 12, 18)
 CLOSED, ARMS, OPEN = 0, 1, 2
 CSTEP = [CS, 1, -CS, -1]                     # N E S W, in node numbers
 
@@ -1336,8 +1348,10 @@ def piece_light(b):
 
 
 CURB_C, LAMP_C = (104, 100, 100), (255, 128, 52)
+if PAL_NEON:
+    CURB_C, LAMP_C = (70, 60, 84), (40, 224, 255)
 if BASE:                         # (P22: lit, the walk is darker stone -- at full it was white)
-    SIDEWALK, CURB_C = (80, 74, 76), (90, 84, 86)
+    SIDEWALK, CURB_C = ((40, 34, 48), (70, 60, 84)) if PAL_NEON else ((80, 74, 76), (90, 84, 86))
     # (P25: and dark glass is not a hole -- under the grade (16, 14, 18) was
     # a black rectangle in the wall)
     SHOPS = tuple((30, 27, 34) if c_ == (16, 14, 18) else c_ for c_ in SHOPS)
@@ -1624,7 +1638,7 @@ if LAB:
         # P101: THE PALACE IS THE TOWN'S COLOURS -- asphalt and its paler check underfoot, brick and its shadow for the
         # walls and what stands in the room -- under the town's own dusk, DENSE (below). Not yet its first plaza: the
         # same room, dressed.
-        _GRN, _WHT, _GRY = (38, 34, 40), (58, 50, 54), (104, 38, 32)
+        _GRN, _WHT, _GRY = ((20, 17, 26), (34, 28, 40), (88, 26, 92)) if PAL_NEON else ((38, 34, 40), (58, 50, 54), (104, 38, 32))
     BODY_W = round(float(np.ptp(to_zeta(d["V_idle"][0])[:, 0])), 2)   # his width: the unit a body's moves are counted in
     # P48 (the player, 2026-11-23: "for the boxing I think we want an exact
     # left right up down flip jump, not the double press one, this is to
@@ -1741,11 +1755,12 @@ if LAB:
             # corners fell past the ground's nearest edge onto nothing. So the plaza has a floor of its own, in the
             # world, as the hall had: nine tiles of the town's asphalt, 48 by 48 about its middle.)
             _fb = Build()
+            _PFC = (22, 19, 28) if PAL_NEON else ASPHALT            # (P120: polished obsidian, not asphalt)
             for i_ in range(4):
                 for j_ in range(4):
                     x0_, y0_ = -HT + 4 * i_, -HT + 4 * j_
                     _fb.quad([(x0_, y0_, 0.0), (x0_ + 4, y0_, 0.0), (x0_ + 4, y0_ + 4, 0.0), (x0_, y0_ + 4, 0.0)], (0, 0, 1),
-                             shade(ASPHALT, (0, 0, 1)) if (i_ + j_) % 2 == 0 else tuple(int(c_ * 1.08) for c_ in shade(ASPHALT, (0, 0, 1))))
+                             shade(_PFC, (0, 0, 1)) if (i_ + j_) % 2 == 0 else tuple(int(c_ * 1.08) for c_ in shade(_PFC, (0, 0, 1))))
             PAL_FM = int(cart.data(_fb.mesh(), "palace_floor_tile"))
             PAL_FT = cart.data(Table([c_ for i_ in (-1, 0, 1) for j_ in (-1, 0, 1) for c_ in lab_xz(TILE * i_, TILE * j_)]), "palace_floor_at")
     elif PARK:
@@ -3287,7 +3302,7 @@ NOBJ = cart.var("nobj")
 
 cart.boot(spec.CAM_Y, int(2.15 * ONE))           # the archive's follow height
 cart.boot(spec.CAM_PITCH, 20)                    # ~0.12 rad DOWN: positive pitches down (the first cut had the sign backwards and put the horizon below centre)
-cart.boot(spec.FOG_RGB, 0x6A2420)             # the dusk the street dissolves into
+cart.boot(spec.FOG_RGB, PAL_FOG if PALACE and PAL_NEON else 0x6A2420)   # the dusk the street dissolves into
 cart.boot(spec.FOG_NEAR, int((1.5 if PALACE else FOG_FROM) * 512))   # P20b: the haze is HEAVY:
 cart.boot(spec.FOG_SHIFT, 9 if PALACE else 10)                   # from 2, full at 2 + 32 = 34 (the
                                                 # crossroads' was 15 to 47)
@@ -5575,7 +5590,7 @@ p.store(spec.FOG_RGB)
 if LAB:                                          # (P42: the lab's haze is white: the far wall goes to it)
     p.mark(du_)
     du_ = p.label("labfog")
-    p.push32(0x6A2420 if PALACE else 0xE6E6E2).store(spec.FOG_RGB)      # (P101: the palace's is the town's dusk)
+    p.push32((PAL_FOG if PAL_NEON else 0x6A2420) if PALACE else 0xE6E6E2).store(spec.FOG_RGB)      # (P101: the palace's is the town's dusk)
 if BASE:
     # P22: THE LIGHT, each frame. The town's own dark is the light knob's
     # level, a notch darker a district toward the core (to 3 of 32); what
@@ -13184,7 +13199,7 @@ if BASE:
             p.mark(f"{ey_}_n")
             p.addi(EI, 4).load(EI).push(4 * len(ENEMY)).emit("eq", f"jz {ey_}")
         _ms = 0.02
-        _mc = (255 << 16 | 150 << 8 | 70) | (10 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
+        _mc = ((210 << 16 | 80 << 8 | 255) if PAL_NEON else (255 << 16 | 150 << 8 | 70)) | (10 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
         MOTE_M = int(cart.data(Mesh([int(round(c * ONE)) for v_ in ((-_ms, -_ms, 0.0), (_ms, -_ms, 0.0), (_ms, _ms, 0.0), (-_ms, _ms, 0.0)) for c in v_],
                                     [(0, 1, 2, _mc), (0, 2, 3, _mc)]), "palace_mote"))
         _rng = np.random.default_rng(118)
