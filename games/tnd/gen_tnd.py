@@ -2489,6 +2489,18 @@ if LAB:
         assert len(GB_STATE) == len(d["V_gun"]) and max(GB_STATE) < GB_N
     HAND_T = cart.data(Table([int(round(float(c_) * ONE)) for h_ in _hand for c_ in h_]), "lab_hand")
     HAND_N, HAND_UP, HAND_OUT = len(_hand), int(round(float(_hand[4][1]) * ONE)), int(0.36 * ONE)
+    if PALACE:
+        # P117 (the player: "fix the laser on the boxer side jump gun shoot"): HIS HAND THROUGH A FLIP. In a flip his
+        # hand is not "out" (P90), and the laser began at the standing gun's place -- half a unit ahead of his feet
+        # at his hand's standing height -- while his body was upside down beside it. The same twelve vertices, a
+        # word a pose of the three flips (right, up, ahead of his feet; 1/128 of a unit, ten bits each).
+        _fseq = ("flip_fwd", "flip_back", "flip_cart")
+        assert base["flip_back"] == base["flip_fwd"] + NPOSE["flip_fwd"] and base["flip_cart"] == base["flip_back"] + NPOSE["flip_back"]
+        _fh = [to_zeta(V_)[_hid].mean(0) for s_ in _fseq for V_ in d["V_" + CLIP_OF.get(s_, s_)]]
+        assert max(abs(float(c_)) for h_ in _fh for c_ in h_) < 3.9
+        FLIPHAND_N = len(_fh)
+        FLIPHAND_T = cart.data(Table([sum((int(round(float(c_) * 128)) & 1023) << (10 * k_) for k_, c_ in enumerate(h_)) for h_ in _fh]), "palace_flip_hand")
+        YFH = cart.var("palace_flip_hand_on")
     _gb = Build()                                  # the gun: a slide and a grip (archive axes: x ahead, y left, z up), about his hand
     _gb.box(-0.05, 0.24, -0.024, 0.024, 0.0, 0.06, (46, 50, 60))
     _gb.box(-0.06, 0.005, -0.02, 0.02, -0.14, 0.0, (22, 22, 26), top=False)
@@ -8334,11 +8346,42 @@ if YARD:
     p.load(F["sty"]).push(2).emit("eq", f"jz {fq_}")
     p.load(F["bmv"]).store(F["mv"]).set(F["buf"], 0)
     p.push(MOVE["gun"] - 1).load(F["mv"]).emit("lt", f"jz {fq_}_k")
-    p.load(HEAD).store(W["head"]).emit(f"call {L_FIRE}", f"jmp {L['walk']}_q")
+    p.load(HEAD).store(W["head"])
+    if PALACE:
+        # P118 (the player: "the gun laser points in the direction but the model and gun shot is not in that
+        # direction"; asked which, "the second": the round goes somewhere other than where the laser ends). A flip's
+        # shot left the way his BODY faced (P96) while the laser (P90) went the way TO what he had chosen, or the
+        # pad's. The round goes the laser's way: the same rule, in the same order.
+        fw_ = p.label("flipshotway")
+        p.load(AIMED).load(LOCK).emit("or", f"jz {fw_}_p")
+        p.load(LOCK).emit(f"jz {fw_}")
+        p.load(LBRG).store(W["head"]).emit(f"jmp {fw_}")
+        p.mark(f"{fw_}_p")
+        held(15)
+        p.emit(f"jz {fw_}")
+        p.push(int(OCTANT)).emit("load 1").push(15).emit("and", "add", "loadi")
+        p.load(YAW).emit("add").push(1023).emit("and").store(W["head"])
+        p.mark(fw_)
+    p.emit(f"call {L_FIRE}", f"jmp {L['walk']}_q")
     p.mark(f"{fq_}_k")
     p.load(YFK).emit(f"jz {fq_}_new", f"jmp {L['walk']}_q")        # (one kick at a time: a press inside one is spent)
     p.mark(f"{fq_}_new")
     p.set(YFK, FLIPKICK_N).set(F["con"], 0).set(YCON, 0)
+    if PALACE:
+        # P118 (the player: "a boxer flip into hit still leads to floaty continual flights"). OBSERVED, his session on
+        # the new core (35 boxer flights with a kick): 13 were second jumps -- the flip begun in the air climbs again,
+        # to 3.4 units where a flip from the floor makes 1.4 -- the flip's twenty frames were over at the top, the
+        # kick's hitstop held him there, and he fell the 3.4 with no flip left, up to 36 frames (slowed, with the
+        # fist held). Shown three ways to end it, he said "all the above": THE KICK IS A DIVE. The climb stops where
+        # the fist was pressed; he comes down at DIVE_V and twice the flip's own fall; and the flip's frames left
+        # are cut to the frames the drop will take (a third of a unit a frame, and one), so it ends as he lands.
+        dv_ = p.label("flipdive")
+        p.load(F["py"]).emit(f"jz {dv_}")
+        p.push(-int(0.30 * ONE)).store(F["pvy"]).set(GFALL, 2 * FLIP_FALL)
+        p.load(F["py"]).push(3).emit("mul", "shr 16").push(1).emit("add").store(LS0)
+        p.load(LS0).load(F["evf"]).emit("lt", f"jz {dv_}")
+        p.load(LS0).store(F["evf"])
+        p.mark(dv_)
     p.emit(f"jmp {L['walk']}_q")
     p.mark(fq_)
 if L3:
@@ -11642,6 +11685,86 @@ p.load(spec.CAM_X).push(J).emit("add").store(spec.CAM_X).emit(f"jmp {sk}")
 p.mark(f"{sk}_l")
 p.load(spec.CAM_X).push(J).emit("sub").store(spec.CAM_X)
 p.mark(sk)
+if PALACE and os.environ.get("TND_THERE") == "1":
+    # THE LENS, NEARER (the player, 2026-12-01, of the THERE cart: "work on the lense"). Every mode's shot as it is --
+    # its way, its lean, its tilt -- from seven tenths as far: the lens is brought in along its own line to his
+    # chest, so he stands where he stood in the glass and is half again as large, and the lens is lower by the same
+    # share. One number (THERE_IN); the modes' own distances are not touched.
+    THERE_IN = int(0.70 * ONE)
+    # (the player, of the first: "maybe a bit close for flips. i should be able to know extactly where im landing
+    # even off the wall". OFF THE FLOOR THE LENS GOES BACK OUT to the mode's own shot -- the one that was made to
+    # show where he comes down (P48, P64) -- by an eighth of the way a frame, and comes in again when he stands.)
+    THK = cart.var("there_in")
+    tk_ = p.label("therein")
+    p.load(THK).emit(f"jz {tk_}_0", f"jmp {tk_}_1")
+    p.mark(f"{tk_}_0")
+    p.set(THK, THERE_IN)
+    p.mark(f"{tk_}_1")
+    p.push(THERE_IN).store(LS1)
+    p.load(F["py"]).load(F["evf"]).emit("or", f"jz {tk_}")
+    p.push(ONE).store(LS1)
+    p.mark(tk_)
+    p.load(LS1).load(THK).emit("sub", "shr 3").load(THK).emit("add").store(THK)
+    for cam_, me_ in ((spec.CAM_X, PX), (spec.CAM_Z, PZ)):
+        p.load(cam_).load(me_).emit("sub").load(THK).emit("mulq").load(me_).emit("add").store(cam_)
+    p.load(F["py"]).load(GYC).emit("add").push(int(1.45 * ONE)).emit("add").store(LS0)
+    p.load(spec.CAM_Y).load(LS0).emit("sub").load(THK).emit("mulq").load(LS0).emit("add").store(spec.CAM_Y)
+if PALACE and os.environ.get("TND_CCTV") == "1":
+    # AN EXPERIMENT, its own cart (TND_CCTV=1; the palace without it is the same bytes). The player, 2026-12-01: "we
+    # have the 3D be in open ground, but as players get close to the wall then its smoothly switches to them fighting
+    # on a plate. Think surveillance cameras." THE CAMERA ON THE WALL, live (no plate yet: experiments/plates): within
+    # CC_NEAR of a wall the lens leaves him over sixteen frames for a place that does not move -- CC_BACK from that
+    # wall, CC_UP high, turned to him, tipped down; along the wall it stands on a grid of eight units, and goes from one
+    # stand to the next by an eighth a frame. Past the wall's reach it comes back the same way. Only the lens: his
+    # steering is his own.
+    CC_NEAR, CC_BACK, CC_UP, CC_TIP = 3.0, 7.5, 3.6, 50
+    CCB, CCU, CCV, CSX, CSZ, CSYAW = (cart.var("cctv_" + k_) for k_ in ("blend", "u", "v", "x", "z", "yaw"))
+    print("cctv: the hall's half", HALL_U, "near past", HALL_U - CC_NEAR)
+    cc = p.label("cctv")
+    p.load(PZ).push32(int(HALL_Z * ONE)).emit("sub").store(CCU)
+    p.push32(int(HALL_X * ONE)).load(PX).emit("sub").store(CCV)
+    p.load(CCU).emit("abs").store(W["k"]).load(CCV).emit("abs").store(W["d2"])
+    p.push32(int((HALL_U - CC_NEAR) * ONE)).load(W["k"]).emit("lt")
+    p.push32(int((HALL_U - CC_NEAR) * ONE)).load(W["d2"]).emit("lt", "or", f"jz {cc}_far")
+    # near a wall: where its camera stands (W bx, bz) and which way it looks (W c)
+    p.load(W["d2"]).load(W["k"]).emit("lt", f"jz {cc}_v")                 # |v| < |u|: the wall is along u
+    p.load(PX).push(4 * ONE).emit("add", "shr 19", "shl 19").store(W["bx"])
+    p.push(0).load(CCU).emit("lt", f"jz {cc}_un")                          # u > 0
+    p.push32(int((HALL_Z + HALL_U - CC_BACK) * ONE)).store(W["bz"]).set(W["c"], 0).emit(f"jmp {cc}_t")
+    p.mark(f"{cc}_un")
+    p.push32(int((HALL_Z - HALL_U + CC_BACK) * ONE)).store(W["bz"]).set(W["c"], 512).emit(f"jmp {cc}_t")
+    p.mark(f"{cc}_v")
+    p.load(PZ).push(4 * ONE).emit("add", "shr 19", "shl 19").store(W["bz"])
+    p.push(0).load(CCV).emit("lt", f"jz {cc}_vn")                          # v > 0: x is less
+    p.push32(int((HALL_X - HALL_U + CC_BACK) * ONE)).store(W["bx"]).set(W["c"], 256).emit(f"jmp {cc}_t")
+    p.mark(f"{cc}_vn")
+    p.push32(int((HALL_X + HALL_U - CC_BACK) * ONE)).store(W["bx"]).set(W["c"], 768)
+    p.mark(f"{cc}_t")
+    # (it PANS: from its stand it looks at him, not square at the wall)
+    p.load(PX).load(W["bx"]).emit("sub").store(W["qx"]).load(PZ).load(W["bz"]).emit("sub").store(W["qz"])
+    p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
+    p.load(F["brg"]).store(W["c"]).load(LS1).store(F["brg"])
+    p.load(CCB).emit(f"jz {cc}_snap")                                      # (already up: go to the stand by an eighth)
+    p.load(W["bx"]).load(CSX).emit("sub", "shr 3").load(CSX).emit("add").store(CSX)
+    p.load(W["bz"]).load(CSZ).emit("sub", "shr 3").load(CSZ).emit("add").store(CSZ)
+    p.load(W["c"]).load(CSYAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "shr 3")
+    p.load(CSYAW).emit("add").push(1023).emit("and").store(CSYAW).emit(f"jmp {cc}_up")
+    p.mark(f"{cc}_snap")
+    p.load(W["bx"]).store(CSX).load(W["bz"]).store(CSZ).load(W["c"]).store(CSYAW)
+    p.mark(f"{cc}_up")
+    p.load(CCB).push(2).emit("add", "mini 32").store(CCB).emit(f"jmp {cc}_go")
+    p.mark(f"{cc}_far")
+    p.load(CCB).push(2).emit("sub", "maxi 0").store(CCB)
+    p.mark(f"{cc}_go")
+    p.load(CCB).emit(f"jz {cc}")
+    for cam_, to_ in ((spec.CAM_X, CSX), (spec.CAM_Z, CSZ)):
+        p.load(to_).load(cam_).emit("sub").load(CCB).emit("mul", "shr 5").load(cam_).emit("add").store(cam_)
+    p.load(GYC).push(int(CC_UP * ONE)).emit("add").load(spec.CAM_Y).emit("sub").load(CCB).emit("mul", "shr 5").load(spec.CAM_Y).emit("add").store(spec.CAM_Y)
+    p.load(CSYAW).load(spec.CAM_YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.load(CCB).emit("mul", "shr 5").load(spec.CAM_YAW).emit("add").push(1023).emit("and").store(spec.CAM_YAW)
+    p.push(CC_TIP).load(spec.CAM_PITCH).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.load(CCB).emit("mul", "shr 5").load(spec.CAM_PITCH).emit("add").push(1023).emit("and").store(spec.CAM_PITCH)
+    p.mark(cc)
 sin_of(p, cell=spec.CAM_PITCH)                    # P12: the cull's pitch
 p.store(VPS)
 sin_of(p, 256, cell=spec.CAM_PITCH)
@@ -12878,6 +13001,41 @@ if BASE:
     p.mark(kd_)
     p.object(NOBJ, SHADOW_M, (f"load {int(PX)}",), (f"load {int(GYC)}",), (f"load {int(PZ)}",),
              (f"load {int(HEAD)}",), spec.OBJ_BLEND)
+    if PALACE and os.environ.get("TND_THERE") == "1":
+        # AN EXPERIMENT, its own cart (TND_THERE=1; the palace without it is the same bytes). The player, 2026-12-01:
+        # "improve immersion, need to feel like I'm there". Two things the room lacked, both blended, listed after
+        # everything solid:
+        #   EVERY BODY HAS ITS WEIGHT: his shadow's blot under each enemy the frame drew (only he had one);
+        #   THE AIR HAS SOMETHING IN IT: twelve motes of ember light, ADDED to what is behind them (spec.BLEND_ADD:
+        #   its first use here), each on its own slow way up through a box of eight units that goes where he goes --
+        #   so they slide past the lens as he moves, nearer ones faster: the room's depth, seen.
+        _there = _cut_at()                           # (the game's own program only: the start screen and the pause go without)
+        for e_ in ENEMY:
+            sh_ = p.label("eshadow")
+            p.load(int(YSEEN) + e_["k"]).emit(f"jz {sh_}")
+            p.object(NOBJ, SHADOW_M, (f"load {int(e_['pos'])}",), (f"load {int(GYC)}",), (f"load {int(e_['pos']) + 1}",), 0, spec.OBJ_BLEND)
+            p.mark(sh_)
+        _ms = 0.02
+        _mc = (255 << 16 | 150 << 8 | 70) | (10 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
+        MOTE_M = int(cart.data(Mesh([int(round(c * ONE)) for v_ in ((-_ms, -_ms, 0.0), (_ms, -_ms, 0.0), (_ms, _ms, 0.0), (-_ms, _ms, 0.0)) for c in v_],
+                                    [(0, 1, 2, _mc), (0, 2, 3, _mc)]), "palace_mote"))
+        _rng = np.random.default_rng(118)
+        _mt = []
+        for i_ in range(12):                         # a mote: where it starts in the box, and its way a frame
+            _mt += [int(v_) for v_ in _rng.integers(0, 1 << 19, 3)] + [int(_rng.integers(-90, 90)), int(_rng.integers(120, 420)), int(_rng.integers(-90, 90))]
+        MOTE_T, MI = cart.data(Table([v_ & 0xFFFFFFFF for v_ in _mt]), "palace_motes"), cart.var("palace_mote_i")
+        _mw = lambda k_: (f"load {int(MI)}", f"push {int(MOTE_T) + k_}", "add", "loadi")
+        _box = lambda k_, me_: ((f"load {spec.REG_FRAME}",) + _mw(3 + k_) + ("mul",) + _mw(k_) + ("add", f"load {int(me_)}", "sub", f"push {(1 << 19) - 1}", "and",
+                                f"push {1 << 18}", "sub", f"load {int(me_)}", "add"))
+        ml_ = p.label("motes")
+        p.set(MI, 0)
+        p.mark(ml_)
+        p.object(NOBJ, MOTE_M, _box(0, PX),
+                 (f"load {spec.REG_FRAME}",) + _mw(4) + ("mul",) + _mw(1) + ("add", f"push {(1 << 18) - 1}", "and", f"push {int(0.15 * ONE)}", "add"),
+                 _box(2, PZ), (f"load {spec.CAM_YAW}",), spec.OBJ_BLEND)
+        p.addi(MI, 6).load(MI).push(72).emit("eq", f"jz {ml_}")
+        for g_, n_ in list(zip(getattr(p, "progs", None) or (p,), _there))[1:]:
+            del g_._out[n_:]
 if L2:
     # P34: THE SIGHT (the player, of the movement: "I should be able to have
     # accurate prediction of where I'll land or be" -- and the gun "more
@@ -12963,11 +13121,43 @@ if L2:
     p.load(YAW).emit("add").push(1023).emit("and").store(W["head"])
     p.mark(f"{sg_}_h")
     p.emit(f"call {L_RAY}")
+    if PALACE:
+        # P117: in a flip the laser is DRAWN from his hand, to where the round's own ray ends. The round is not
+        # touched: its ray is kept on the stack and put back when the laser is listed.
+        fh = p.label("fliphand")
+        p.set(YFH, 0)
+        p.load(HNDON).emit(f"jz {fh}_t", f"jmp {fh}")
+        p.mark(f"{fh}_t")
+        p.load(F["evf"]).emit(f"jz {fh}")
+        p.load(POSE).push(base["flip_fwd"]).emit("sub").store(LS0)
+        p.push(-1).load(LS0).emit("lt").load(LS0).push(FLIPHAND_N).emit("lt", "and", f"jz {fh}")
+        p.push(int(FLIPHAND_T)).load(LS0).emit("add", "loadi").store(LS0)
+        p.set(YFH, 1)
+        for c_ in (RAY["ox"], RAY["oz"], RAY["dx"], RAY["dz"], RAY["len"], W["head"]):
+            p.load(c_)                                                  # (the round's ray: back below)
+        # where the ray ends
+        p.load(RAY["ox"]).load(RAY["dx"]).load(RAY["len"]).emit("mulq", "add").store(W["bx"])
+        p.load(RAY["oz"]).load(RAY["dz"]).load(RAY["len"]).emit("mulq", "add").store(W["bz"])
+        # his hand: right and ahead turned by his heading, up from his feet
+        p.load(LS0).emit("shl 22", "shr 22", "shl 9").store(LS1)
+        p.load(LS0).emit("shl 2", "shr 22", "shl 9").store(LS2)
+        p.load(LS0).emit("shl 12", "shr 22", "shl 9").load(F["py"]).emit("add").load(GYC).emit("add").store(SGY)
+        p.load(LS1).load(F["pc"]).emit("mulq").load(LS2).load(F["ps"]).emit("mulq", "sub").load(PX).emit("add").store(RAY["ox"])
+        p.load(LS1).load(F["ps"]).emit("mulq").load(LS2).load(F["pc"]).emit("mulq", "add").load(PZ).emit("add").store(RAY["oz"])
+        p.load(W["bx"]).load(RAY["ox"]).emit("sub").store(W["qx"]).load(W["bz"]).load(RAY["oz"]).emit("sub").store(W["qz"])
+        p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
+        p.load(F["brg"]).store(W["head"]).load(LS1).store(F["brg"])
+        sin_of(p, cell=W["head"])
+        p.push(0).emit("swap", "sub").store(RAY["dx"])
+        sin_of(p, 256, cell=W["head"])
+        p.store(RAY["dz"])
+        p.load(W["qx"]).load(RAY["dx"]).emit("mulq").load(W["qz"]).load(RAY["dz"]).emit("mulq", "add").store(RAY["len"])
+        p.mark(fh)
     if LAB:
         # THE LASER: from his hand to where the round will land. Its slope
         # is rise over run; its pitch the angle of that (s / (1 + 0.28 s^2),
         # good to a third of a degree); each piece is put where the line is.
-        p.push(int(0.75 * ONE)).load(RAY["len"]).emit("lt", f"jz {sg_}_d")
+        p.push(int(0.75 * ONE)).load(RAY["len"]).emit("lt", f"jz {sg_}_lr" if PALACE else f"jz {sg_}_d")
         p.load(W["oy"]).load(SGY).emit("sub").store(DVR).load(RAY["len"]).store(DVD).emit(f"call {L_QDIV}")
         p.load(DVQ).store(SGD)
         p.load(SGD).store(DVR)
@@ -12987,6 +13177,11 @@ if L2:
                      (f"load {int(W['head'])}", f"load {int(LS0)}", "shl 10", "or"), 0)
             p.load(LS2).load(W["k"]).emit("add").store(LS2).load(W["d2"]).load(W["k"]).emit("sub").store(W["d2"])
             p.mark(lz)
+        if PALACE:
+            p.mark(f"{sg_}_lr")
+            p.load(YFH).emit(f"jz {sg_}_d")
+            for c_ in (W["head"], RAY["len"], RAY["dz"], RAY["dx"], RAY["oz"], RAY["ox"]):
+                p.store(c_)
         p.emit(f"jmp {sg_}_d")
     p.push(6)
     knob(p, "mag")

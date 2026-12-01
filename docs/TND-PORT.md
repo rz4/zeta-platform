@@ -4298,3 +4298,69 @@ Tyrant every round; the counter is a blow landing while they tell or wind up.
 Tests: the palace's 23 (the Tyrant's rounds and the counter new; the tell's and the untouchable frames' ask for a
 pawn's tell and look while the blow is slipped -- the Tyrant is on the first floor now). Layers 0 to 14 and the full
 cart byte-identical.
+
+## P117: the palace on the retina's law; the laser from his hand through a flip (2026-11-30; not yet on glass)
+
+The player, shown the palace's frames on the new core and asked whether the enemies keep the old 1,287 faces or take
+what the law's 4,096 gives: "larger duh, also fix the laser on the boxer side jump gun shoot".
+
+THE LAW UNDER IT. P109-P116 merged onto `retina/law` (68 commits: the vertex cache at 3,832, 4,096 cart faces, the
+far memory, plates, anchors and more; `docs/ZETA0-FRONTIER.md` 21-43) with no conflict. Layers 0, 4, 8, 10, 11, 12 and
+the full cart byte-identical to their baselines; 13, 14 and 15 are NOT: they read `spec.CM_FMAX`, so the board's
+faces went from 1,287 to 3,335 by the merge alone. His P113 session, the cart it was played on, on the new silicon's
+meter (the law's state the same on both): the busiest sampled frame 97.4% -> 81.0%, a dense one 85.3% -> 75.5%, one
+at random 68.6% -> 66.3%. THE LARGER BOARD (his word): the palace as this tree builds it, his pads on it (plausible
+play, not his session: the cart is another): cart faces listed median 1,337, peak 2,327; the eight frames listing
+most, on the meter: 74% to 86% once the program's cache is warm.
+
+THE LASER. Observed on his session (60,000 frames): the gun's button held through 1,465 frames of the boxer's
+strafe jump, the laser listed in 1,394 -- it is ON. Drawn, it began in the air beside him: in a flip his hand is not
+"out" (P90), so the laser started where the standing gun would be -- half a unit ahead of his feet at his hand's
+standing height -- while his body was upside down next to it. SUPPOSED: that is the fault he means. Now the laser
+is drawn from his hand in each of the flips' 120 poses (the same twelve vertices the gun's clips use; a word a
+pose) to where the round's own ray ends. The round is not touched: its ray is put back when the laser is listed.
+Palace only (121 words of data, 123 of program). Before and after on the same frames, looked at. 23 tests.
+
+## P118: on glass with the new core; the flip's kick is a dive; a flip's shot goes the laser's way (2026-12-01)
+
+ON GLASS. The first core from `retina/law` gave a blank screen. Found with thirteen test cores side by side on the
+card and the tapes' cart sums (docs/ZETA0-FRONTIER.md, the far memory's clear): the loader was made to wait for the
+far memory's power-on clear and the Pocket does not wait. Mended on `fix/far-boot` (fitted at two seeds); the card's
+core is its seed-19 build (+1.07 ns worst setup; seed 3 has +0.085). His sessions on both replay with every seal held.
+
+The player, of P117 on it: "there are some glitches from design, those being that a boxer flip into hit still leads
+to floaty continual flights, and the gun laser points in the direction but the model and gun shot is not in that
+direction. The dogde animation makes it hard to identify a hit box zone." Asked which of each: the float is "probably
+over flows and the grounded is not reading it"; the laser, "the second" (the round goes elsewhere than the laser
+ends); the dodge, "both?".
+
+THE FLOAT, OBSERVED (his 15 minutes on the new palace, its first 32,102 frames; 35 boxer flights with a kick): the
+ground reads him every time. 13 of the 35 were SECOND JUMPS: a flip begun in the air climbs again (P18's double
+jump) to 3.4 units where a flip from the floor makes 1.4; its twenty frames are over at the top; the kick's hitstop
+holds him there; he falls the 3.4 with no flip left, up to 36 frames, slowed when the fist is held. Flights with a
+kick: 35 frames at the median, 81 the longest; without, 27 and 47. Shown three ways to end it (the kick a dive; no
+second rise with a kick; the flip stretched to the landing) he said "and all the above". NOW: a fist in a flip
+stops the climb where it was pressed, he comes down at 0.30 a frame and twice the flip's fall, and the flip's
+frames left are cut to the frames the drop takes. His pads replayed on it: from the kick to the floor 4 frames at
+the median, 13 at the most (it was 18 and 52).
+
+THE SHOT. In a flip the round left the way his BODY faced (P96) and the laser went the way to what he had chosen,
+or the pad's (P90). The round follows the laser's rule, in its order. Palace only. 23 tests.
+
+NOT DONE: the dodge's zone, either way.
+
+## Three experiments, each its own cart (2026-12-01; none is the palace's until he says)
+
+- **TND PALACE CCTV** (`TND_CCTV=1`). The player: "we have the 3D be in open ground, but as players get close to the
+  wall then its smoothly switches to them fighting on a plate. Think surveillance cameras." The plate is proven as a
+  picture and a cost only (`experiments/plates/surveil.py`: the room drawn by the law from the camera and kept as
+  colour and depth, against everything live -- 0 of 92,160 pixels differ; the picture alone 58.9% -> 39.0% of a
+  frame). The cart is the CAMERA, live: within 3 units of a wall the lens goes over sixteen frames to a stand 7.5
+  from that wall and 3.6 up, pans to him, and comes back in open ground. He played it 19.4 minutes (tape
+  20261201-092648, full). His verdict is not yet given.
+- **TND PALACE THERE** (`TND_THERE=1`). The player: "improve immersion, need to feel like I'm there", then "work on
+  the lense", then "maybe a bit close for flips. i should be able to know extactly where im landing even off the
+  wall". His shadow's blot under every enemy drawn; twelve motes of added light (spec.BLEND_ADD's first use here)
+  drifting in a box that goes with him; the lens at seven tenths of each mode's distance along its own line to his
+  chest, eased back out to the mode's own shot whenever he is off the floor. Tapes 20261201-095240 (the first
+  lens) and 20261201-133135.
