@@ -4402,3 +4402,22 @@ of any game on the new core. Law and silicon glass equal in play; the frame 75.7
 
 3, rank-coloured demons, was found already in the game (P115: pawns pale, underlings their own cast, the Tyrant his
 shadow; the tell yellow, the sting silver). 4 waits on his rule for what the Palace does with what it learns.
+
+## P123: forward, whole, behind, home (2026-12-01)
+
+The player, of P122 on glass: "some of the sigil get not rendered maybe its with the floor? also the quit does not
+take the game to the same start menu. its th old one. the gun play in running needs work, it needs a down looking to
+point at grounded enemies, and when jumping specifically aiming at the yellow landing indicator. the slide is not yet
+fun to play with or useful. that one should be able to hurt already grounded enemies. and maybe feel better. the
+boxing non targeted gun should alrays be forward, directions are for strafing, the laser points to the direction."
+And: "the player starts with the camera facing his face", "the boxing quick feels like it snaps instead of
+complettling the flip."
+
+DONE: the boxer's untargeted round, its laser and a flip's untargeted shot go FORWARD (his steering), the pad his
+steps; a flip's kick drops him straight to the floor over the flip's own frames left (P118 cut the flip, and its pose
+jumped: on his pads now the flip steps one frame at a time and has 0 frames left at every landing; kick to floor is 19
+frames at the median, where P118's cut made it 4); a run starts with the lens behind him; QUIT goes to the stretch of
+his play the game boots into, not P101's plate.
+NOT DONE: the seal's missing pieces (not seen on the law or the silicon: asked); the run's gun at grounded bodies and
+at the landing mark, and the slide on grounded bodies -- P99's rule ("the down stomp and ground gun execution should
+be only on targetted enemies") stands in the way of both, and is his to change.

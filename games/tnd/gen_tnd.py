@@ -6964,6 +6964,8 @@ if L2:
             p.load(YFLR).push(1).emit("eq", f"jz {pf_}_nr")                  # (a run's first: the rows as they were)
             p.push(int(YTP0)).store(CP["src"]).push(int(YTP)).store(CP["dst"]).push(len(YTP_WORDS)).store(CP["n"])
             p.emit(f"call {L_COPY}").set(YBRK, 0)
+            p.load(YAW).store(CY)                                            # (P123, the player: "the player starts with the
+                                                                             #  camera facing his face": behind him)
             for e_ in ENEMY:                                                 # (...and an empty board: P114)
                 p.set(e_["st"], 0)
             p.mark(f"{pf_}_nr")
@@ -8375,10 +8377,7 @@ if YARD:
         p.load(LOCK).emit(f"jz {fw_}")
         p.load(LBRG).store(W["head"]).emit(f"jmp {fw_}")
         p.mark(f"{fw_}_p")
-        held(15)
-        p.emit(f"jz {fw_}")
-        p.push(int(OCTANT)).emit("load 1").push(15).emit("and", "add", "loadi")
-        p.load(YAW).emit("add").push(1023).emit("and").store(W["head"])
+        p.load(YAW).store(W["head"])              # (P123: untargeted, forward)
         p.mark(fw_)
     p.emit(f"call {L_FIRE}", f"jmp {L['walk']}_q")
     p.mark(f"{fq_}_k")
@@ -8391,14 +8390,15 @@ if YARD:
         # to 3.4 units where a flip from the floor makes 1.4 -- the flip's twenty frames were over at the top, the
         # kick's hitstop held him there, and he fell the 3.4 with no flip left, up to 36 frames (slowed, with the
         # fist held). Shown three ways to end it, he said "all the above": THE KICK IS A DIVE. The climb stops where
-        # the fist was pressed; he comes down at DIVE_V and twice the flip's own fall; and the flip's frames left
-        # are cut to the frames the drop will take (a third of a unit a frame, and one), so it ends as he lands.
+        # the fist was pressed, and he comes straight down to the floor over the flip's own frames left.
         dv_ = p.label("flipdive")
         p.load(F["py"]).emit(f"jz {dv_}")
-        p.push(-int(0.30 * ONE)).store(F["pvy"]).set(GFALL, 2 * FLIP_FALL)
-        p.load(F["py"]).push(3).emit("mul", "shr 16").push(1).emit("add").store(LS0)
-        p.load(LS0).load(F["evf"]).emit("lt", f"jz {dv_}")
-        p.load(LS0).store(F["evf"])
+        # (P123, the player: "the boxing quick feels like it snaps instead of complettling the flip": cutting the
+        #  flip's frames jumped its pose. Now the drop is timed to them -- straight down at his height over the
+        #  frames the flip has left -- so the flip is whole and ends as he lands.)
+        p.load(F["evf"]).emit(f"jz {dv_}")
+        p.load(F["py"]).store(DVR).load(F["evf"]).emit("shl 16").store(DVD).emit(f"call {L_QDIV}")
+        p.push(0).load(DVQ).emit("sub").store(F["pvy"]).set(GFALL, 0)
         p.mark(dv_)
     p.emit(f"jmp {L['walk']}_q")
     p.mark(fq_)
@@ -8571,7 +8571,10 @@ if L2:
     p.set(AIMED, 0).emit(f"jmp {gf}_g")
     p.mark(f"{gf}_pa")
     if PALACE:                                    # (P109, the player: "The player boxing should have remove the directional
-        p.load(F["sty"]).push(2).emit("eq", f"jz {gf}_pb", f"jmp {gf}_g")   # gun firing. that way strafe gunning is a
+        p.load(F["sty"]).push(2).emit("eq", f"jz {gf}_pb")   # gun firing. that way strafe gunning is a
+        # (P123, the player: "the boxing non targeted gun should alrays be forward, directions are for strafing, the
+        #  laser points to the direction": forward is his steering, not where a blow last turned his body)
+        p.load(YAW).store(HEAD).emit(f"jmp {gf}_g")
         p.mark(f"{gf}_pb")                        # thing": the boxer's round goes where he faces; the pad is his feet)
     held(15)
     p.emit(f"jz {gf}_g")
@@ -12494,6 +12497,8 @@ for d in range(3):
     pz.set(dslot(d, "st"), 4)
 pz.set(F["wave"], -1)
 pz.set(int(MODE), 0).set(TT, 0)
+if FILM:                                         # (P123, the player: "the quit does not take the game to the same start
+    pz.set(FLM, 1).push(int(FILM_IMG)).store(FIMG)   #  menu. its th old one": the stretch of his play, as at the boot)
 if SONG:
     for c in ("cur", "pos", "pend", "acc", "bib", "phr", "ref", "ret", "j", "last"):
         pz.set(SM[c], 0)                         # the record back to its intro lock
@@ -13339,6 +13344,10 @@ if L2:
         # P83 (the player: "making aure the laser is fixed when slow mo shooting in running"; scripted: Left held in
         # the run, the laser stood an eighth of a turn off his heading the whole turn -- the pad's way, which in the
         # tank is where the gun snaps): in the run the pad STEERS him; the laser is his heading's, and so is the round
+        if PALACE:                                # (P123: the boxer's laser is forward, as his round is)
+            p.load(F["sty"]).push(2).emit("eq", f"jz {sg_}_bx")
+            p.load(YAW).store(W["head"]).emit(f"jmp {sg_}_h")
+            p.mark(f"{sg_}_bx")
         p.load(F["sty"]).push(1).emit("eq", f"jz {sg_}_ar")
         p.load(YAD).emit(f"jz {sg_}_h")
         p.load(YADH).store(W["head"]).emit(f"jmp {sg_}_h")              # (P84: Down held in the air: the way to where he lands)
