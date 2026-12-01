@@ -4364,3 +4364,13 @@ NOT DONE: the dodge's zone, either way.
   drifting in a box that goes with him; the lens at seven tenths of each mode's distance along its own line to his
   chest, eased back out to the mode's own shot whenever he is off the floor. Tapes 20261201-095240 (the first
   lens) and 20261201-133135.
+
+## P119: THERE is the palace (2026-12-01)
+
+The player, with five palaces on the card (the dive-kick one, CCTV, THERE, PLATE, FIGHTCAM): "the there one feels the
+best lets go with that, i want better graphics, the game should feel more tactical mature and demonic".
+THE PALACE NOW HAS, as its own: his shadow's blot under every body the frame draws; twelve motes of added light in a
+box that goes with him; the lens at seven tenths of each mode's distance, out to the mode's own shot whenever he is
+off the floor. (`TND_THERE=0` builds the palace before it.) The wall cameras and the fight's camera are in
+experiments/tnd/REJECTED.md with his words; their code stays behind its flags.
+His sessions on THERE: 20261201-095240 (the first lens), -133135, -144226.

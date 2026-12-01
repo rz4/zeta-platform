@@ -11685,7 +11685,7 @@ p.load(spec.CAM_X).push(J).emit("add").store(spec.CAM_X).emit(f"jmp {sk}")
 p.mark(f"{sk}_l")
 p.load(spec.CAM_X).push(J).emit("sub").store(spec.CAM_X)
 p.mark(sk)
-if PALACE and os.environ.get("TND_THERE") == "1":
+if PALACE and os.environ.get("TND_THERE", "1") == "1":
     # THE LENS, NEARER (the player, 2026-12-01, of the THERE cart: "work on the lense"). Every mode's shot as it is --
     # its way, its lean, its tilt -- from seven tenths as far: the lens is brought in along its own line to his
     # chest, so he stands where he stood in the glass and is half again as large, and the lens is lower by the same
@@ -13145,8 +13145,9 @@ if BASE:
     p.mark(kd_)
     p.object(NOBJ, SHADOW_M, (f"load {int(PX)}",), (f"load {int(GYC)}",), (f"load {int(PZ)}",),
              (f"load {int(HEAD)}",), spec.OBJ_BLEND)
-    if PALACE and os.environ.get("TND_THERE") == "1":
-        # AN EXPERIMENT, its own cart (TND_THERE=1; the palace without it is the same bytes). The player, 2026-12-01:
+    if PALACE and os.environ.get("TND_THERE", "1") == "1":
+        # P119: THE PALACE'S OWN since he played it against the cameras and said "the there one feels the best lets go
+        # with that" (it was an experiment, its own cart; TND_THERE=0 is the palace before it). The player, 2026-12-01:
         # "improve immersion, need to feel like I'm there". Two things the room lacked, both blended, listed after
         # everything solid:
         #   EVERY BODY HAS ITS WEIGHT: his shadow's blot under each enemy the frame drew (only he had one);
@@ -13159,6 +13160,29 @@ if BASE:
             p.load(int(YSEEN) + e_["k"]).emit(f"jz {sh_}")
             p.object(NOBJ, SHADOW_M, (f"load {int(e_['pos'])}",), (f"load {int(GYC)}",), (f"load {int(e_['pos']) + 1}",), 0, spec.OBJ_BLEND)
             p.mark(sh_)
+        if os.environ.get("TND_DEMON") == "1":
+            # AN EXPERIMENT (TND_DEMON=1), toward "the game should feel more tactical mature and demonic" (the
+            # player, 2026-12-01): EVERY BODY THAT IS UP HAS EYES THAT BURN -- two slits of added red on its face,
+            # turned with its own facing, so a body is read through the fog by where it is LOOKING: which of them
+            # have turned to him. (From behind its own head hides them.)
+            _ec = (255 << 16 | 40 << 8 | 20) | (16 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
+            _ev, _ef = [], []
+            for sx_ in (-0.062, 0.062):
+                n0_ = len(_ev)
+                _ev += [(sx_ - 0.034, 1.585, 0.125), (sx_ + 0.034, 1.585, 0.125), (sx_ + 0.034, 1.615, 0.125), (sx_ - 0.034, 1.615, 0.125)]
+                _ef += [(n0_, n0_ + 1, n0_ + 2, _ec), (n0_, n0_ + 2, n0_ + 3, _ec)]
+            EYES_M = int(cart.data(Mesh([int(round(c * ONE)) for v_ in _ev for c in v_], _ef), "palace_eyes"))
+            # (one loop over a table of the bodies' cells: seven unrolled did not fit the program)
+            EYE_T = cart.data(Table([c_ for e_ in ENEMY for c_ in (int(e_["st"]), int(e_["pos"]), int(EY) + e_["k"], int(e_["yaw"]))]), "palace_eye_cells")
+            EI = cart.var("palace_eye_i")
+            _ew = lambda k_: (f"load {int(EI)}", f"push {int(EYE_T) + k_}", "add", "loadi")
+            ey_ = p.label("eyes")
+            p.set(EI, 0)
+            p.mark(ey_)
+            p.emit(*_ew(0)).emit("loadi").push(1).emit("eq", f"jz {ey_}_n")
+            p.object(NOBJ, EYES_M, _ew(1) + ("loadi",), _ew(2) + ("loadi",), _ew(1) + ("push 1", "add", "loadi"), _ew(3) + ("loadi",), spec.OBJ_BLEND)
+            p.mark(f"{ey_}_n")
+            p.addi(EI, 4).load(EI).push(4 * len(ENEMY)).emit("eq", f"jz {ey_}")
         _ms = 0.02
         _mc = (255 << 16 | 150 << 8 | 70) | (10 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
         MOTE_M = int(cart.data(Mesh([int(round(c * ONE)) for v_ in ((-_ms, -_ms, 0.0), (_ms, -_ms, 0.0), (_ms, _ms, 0.0), (-_ms, _ms, 0.0)) for c in v_],
