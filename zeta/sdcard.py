@@ -109,13 +109,14 @@ def tape(card: Path, out_dir: Path | None = None, cart=None) -> Path | None:
     after = saves_home(card, out_dir, stamp)
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / f"{stamp}.ztp"
-    used = 4 * (ztape.HEADER_WORDS + head["runs"] + 1)
+    head4, _ = ztape.decode4(blob)                   # (a sealed run is two words, a four-pad run three)
+    used = 4 * (head4["used"] + 1)
     dst.write_bytes(blob[:used])                     # the session, not the blank after it
     secs = len(pads) / 60
     print(f"  {dst}: {len(pads):,} frames ({int(secs // 60)}m{secs % 60:04.1f}s), "
           f"{head['runs']:,} runs, build {head['build']}, "
           f"cart sum {head['cart_sum']:#010x} (the Pocket wrote it {wrote}, by its clock)")
-    if head["runs"] >= ztape.WORDS - ztape.HEADER_WORDS - 1:
+    if head4["used"] >= ztape.WORDS - 3:
         print("  THE TAPE IS FULL: the session ran on after it")
     if cart is not None:
         why = ztape.check(head, cart)

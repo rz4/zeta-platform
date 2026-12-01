@@ -166,7 +166,15 @@ def from_card(blob: bytes) -> bytes:
         return blob
     first, last = (struct.unpack("<I", blob[o:o + 4])[0] for o in (0, 4 * (n - 1)))
     if first not in MAGICS and last in MAGICS:
-        return blob[4 * (n - 1):4 * n] + blob[:4 * (n - 1)]
+        blob = blob[4 * (n - 1):4 * n] + blob[:4 * (n - 1)]
+    # THE MAGIC'S LOW BIT COMES BACK CLEAR (on glass, 2026-11-30, fix/far-boot's core at both seeds and every
+    # sealed tape since): the recorder writes 'ZTP1' and the file's rotated last word reads 'ZTP0'. Why is not
+    # established -- it is the one word fetched after the image's end. A ZTP0 recorder never set header word 3
+    # (it wrote 0 there), so a 'ZTP0' whose word 3 says SEALED is a ZTP1 tape, and is read as one.
+    if n >= HEADER_WORDS:
+        w0, w3 = struct.unpack("<I", blob[:4])[0], struct.unpack("<I", blob[12:16])[0]
+        if w0 == MAGIC0 and w3 & SEALED:
+            blob = struct.pack("<I", MAGIC) + blob[4:]
     return blob
 
 
@@ -204,7 +212,7 @@ def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
         i += size
         count += 1
     return {"build": words[1], "cart_sum": words[2], "runs": count,
-            "form": form, "seals": seals}, pads
+            "form": form, "seals": seals, "used": i}, pads      # used: the image's words, header and runs
 
 
 def decode(blob: bytes) -> tuple[dict, list[int]]:

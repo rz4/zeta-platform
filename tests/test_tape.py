@@ -25,7 +25,8 @@ def test_a_tape_is_its_pads_and_nothing_else():
     head, back = tape.decode(tape.encode(pads, cart_sum_=0x1234))
     assert back == pads
     assert head == {"build": spec.LOADER_BUILD, "cart_sum": 0x1234,
-                    "runs": len(tape.runs(pads)), "form": 1, "seals": []}
+                    "runs": len(tape.runs(pads)), "form": 1, "seals": [],
+                    "used": tape.HEADER_WORDS + len(tape.runs(pads))}
     assert head["runs"] < 20, "a tape of runs should be far shorter than its frames"
 
 
@@ -498,3 +499,19 @@ def test_the_session_again_writes_the_save_the_pocket_wrote(tmp_path, capsys):
     other = tmp_path / "tear.zbin"
     deploy.write_zbin(asm.assemble(carts.path("tear")), other)
     assert cli.main(["replay", str(got), str(other)]) == 1
+
+
+def test_a_sealed_tape_whose_magic_lost_its_low_bit_is_read_as_what_it_is():
+    """On glass (2026-11-30) every sealed tape came back rotated a word and with 'ZTP0' where the recorder wrote
+    'ZTP1'. from_card puts both right; a true ZTP0 (word 3 clear) passes untouched."""
+    import struct
+    pads = _session()
+    img = tape.encode(pads, cart_sum_=7, seals=list(range(len(pads))))
+    img += bytes(4 * tape.WORDS - len(img))
+    bad = struct.pack("<I", tape.MAGIC0) + img[4:]
+    card = bad[4:] + bad[:4]                                   # rotated a word: the magic is the file's last
+    head, back = tape.decode4(tape.from_card(card))
+    assert [p[0] for p in back] == pads and head["form"] == 1 and len(head["seals"]) == head["runs"]
+    assert head["used"] == tape.HEADER_WORDS + 2 * head["runs"]
+    old = tape.encode(pads, cart_sum_=7, form=0)
+    assert tape.from_card(old) == old
