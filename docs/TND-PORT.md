@@ -4156,3 +4156,145 @@ so the record above the verse was never heard. Tank 22%, run 37, boxer 41.
   (A reading: his 482 would have been SS. The way, the spent rule and the link are as they were.)
 
 Tests: the palace's 4. Layers 0 to 14 and the full cart byte-identical.
+
+## P109: layer 15 -- the boxer's gun ahead, a yellow tell that quickens, untouchable frames (2026-11-25)
+
+The player: "The player boxing should have remove the directional gun firing. that way strafe gunning is a thing.
+When enemies are telegraphing their attacks, there they should use the color yellow and blink the more quickly as
+they get close to hitting. The player should have some involnerability frames during the dodges and jumps."
+
+- **THE BOXER'S GUN GOES AHEAD.** B tapped with a way held turned his body and the round to the pad's way; held, B
+  turned him to it until the aim came in. In the boxer now the round goes where he faces and B down brings him round
+  to his steering: the pad is only his steps, so he strafes under the gun. (The held, aimed shot already went ahead.
+  The tank, the run and the lock are as they were.) Checked against the build before: the same steps, every round
+  -256 off his steering there, 0 here.
+- **THE TELL IS YELLOW, AND QUICKENS.** A body telling a string is cast yellow while its tell is lit (OTINT darkens,
+  so it is a cast, as the red flash is), not the red flash every eighth frame: eight lit and eight dark while 16 or
+  more frames are left, four and four from 8, two and two at the last. The double's tell is 12, so it is all quick.
+  (Only the tell before a string: the blows inside a string are not told again.)
+- **UNTOUCHABLE FRAMES.** Fourteen from the frame a dodge, a flip or a roll begins, or he leaves the ground (the
+  frames the evade already had are kept, and a jump's high part, as before). A blow that finds him in them, in reach
+  and before it, is SLIPPED and spent: it does not land as they end. Fourteen is my number (the tank's dodge was
+  six frames long, the jump is about thirty).
+
+Layer 14 is not changed: these cost 107 words and its program had 88 fewer than that left.
+
+## P110: layer 15 -- nobody stood up beside him (2026-11-25)
+
+The player: "enemies should not spawn right next to you". A floor's bodies stand at their marks, an arc eight from
+the room's middle; a floor begun with him on or by one stood a body at his shoulder. Now a mark within six units of
+him stands its body at the mark's other side of the middle instead, sixteen from the mark and at least ten from him.
+(Checked: the build before stood it 0.04 from him.)
+
+Tests: the palace's 8. Layers 0 to 14 and the full cart byte-identical.
+
+## P111: the pogo -- his discovery, kept (2026-11-26)
+
+No change to the game. Two tapes read on their own builds:
+
+- **20261125-235536, P108, 36.7 minutes**: nine deaths, floor 15 at best; the rank D half the time, SSS never. Tank
+  49%, run 24, boxer 27. Of 2,130 ways 1,208 paid nothing (the tank's jab 783 times, 569 of them spent); the next way
+  the same as the last 70% of the time, the style changed between ways 5%.
+- **20261126-001809, P110, 9.8 minutes**: one death, floor 15; **SSS 23% of the time**, floors 11 to 14. Run 51%,
+  boxer 41, tank 7. 20 blows slipped in P109's untouchable frames, 25 landed; 21 of his 24 blows taken were in the
+  boxer.
+
+**THE POGO** (observed, both tapes): in the run, off a jump, a way held and X mashed -- the air dive drives him
+down, its landing is P90's handspring (up again), X in the handspring is a dive again, and so on: his longest 40
+springs, 901 frames off the floor; on a body each dive and spring strikes, and the hitstop holds him in the air.
+No blow landed on him in any chain (2.8 to 5.2 a minute otherwise). At SS and SSS the ways that paid were mostly the
+run's four -- its gun 19, the slam 17, the handspring 16, the dive 14 -- so the spent rule, which counts WAYS, never
+caught it.
+
+His verdict: "This is the type of play that we would like to reward. finding a strong way to to remain stylish
+while using precision tools." It is imprint **tnd-024**. Measured: it holds while the dive comes inside the spring's
+flight -- X at a cycle of 12 frames or less (his: held 5 to 10, let go 4 to 7) is ten seconds and never down; at 17
+or 24 he is down inside half a second. `test_the_pogo_holds_at_his_pace_and_not_slower` holds it.
+
+## P112: layer 15 -- the jab and the gun paid by rhythm (2026-11-26)
+
+The player: "jab spams and gun spams should be valued based on dealing out damage at a rhythm without missing or not
+landing a hit"; asked what a rhythm is (his own steady tempo, a clean streak, or the music's beat): **his own steady
+tempo**.
+
+- **THE RUN.** A jab (any stance, any part) or a round (any stance, charged or not) that lands IN TEMPO -- the same
+  kind as the last, its gap from the last within a fifth and four frames of the gap before, and inside a second and a
+  half -- adds one to the run; otherwise a run begins. The gap is counted in the world's frames: a hitstop is not his.
+- **A MISS ENDS IT.** A jab whose live frames end having struck nothing, a jab cut into by the next move having struck
+  nothing, a round that comes to the end of its line on no body.
+- **THE PAY.** 4 of 20 for each blow in the run, to 24 at the sixth: whichever is more, that or the spent rule's
+  (20, 12, 4, then nothing) -- so a steady sixth jab pays more than a fresh way, and ragged spam still pays nothing.
+  (The numbers are mine.)
+- Measured (scripted): rounds locked every 30 frames build a run of six; the same rounds 10 frames early or late at
+  random top out at four. A reload is a gap: it begins a new run. His tapes: tank jabs about 29% landed on P108, the
+  boxer's gun 92% -- the rule asks what the boxer's gun already does.
+- **The meter does not feed the fight**: his P110 session replays on this build position for position, health for
+  health, all 35,188 frames.
+
+IMEM: the palace was 49 words over. Code the palace never runs is no longer emitted in it (the card's best on the
+title, the attract flight, the key's draw, its fist and its ray, the horde's bar): about 360 words back. P109's
+untouchable count, and the rhythm's clock, now run at the top of every frame the world moves (a blow jumped round
+where they were).
+
+## P113: layer 15 -- the start screen is his play (2026-11-26)
+
+The player: "cool footage from this as the thing that plays behind the title screen" -- "then make the new start
+screen". From power-on the palace IS a stretch of his own play -- his P110 tape, floor 12 at SSS, 25 seconds
+(20261126-001809, frames 22,440 to 23,940) -- played by the game's own code, with his pad every frame. Over it TND
+large (the T and D in bone, the N in blood), a blood rule under it, START on the beat. Start or A: a run from the
+first floor. At its end it plays again; five seconds idle on the title and it plays again.
+
+- **How.** `tools/tnd_title_film.py` replays the tape to the stretch and writes `assets/tnd/title_film.npz` (his
+  play: untracked): every DMEM symbol by name, the same words as that build boots them, his pads as 275 runs, and
+  where he stood each frame. The generator lays the symbols over this build's own boot image BY NAME -- only words
+  play has changed: a word still at its boot value may be an ADDRESS in the other build's layout (a size's row points
+  at its strings; carrying it over sent the elite down the wrong string 1,281 frames in). Two images in CRAM, the
+  stretch's and the boot's, each moved in over two frames by both movers; the film's own cells and his runs sit in
+  the gap above the loader's mirror, which the images do not cover. The minds read the frame counter: in the stretch
+  they read the tape's (`frame_of`).
+- **The gate.** `test_the_start_screen_is_his_stretch_as_he_played_it`: from power-on, where he stands each frame is
+  where he stood on the tape (all 1,500 frames on both builds). A change to the game that makes the stretch play
+  otherwise fails there: cut it again on the new build (one command). The other palace tests now enter the game
+  through Start, as he does.
+- IMEM: 24 words free (the song build: 199).
+
+Tests: the palace's 21. Layers 0 to 14 and the full cart byte-identical.
+
+## P114-P116: layer 15 -- the chessboard: the Tyrant's rounds, the counter's silver sting, the ranks' ways (2026-11-26)
+
+His 41 minutes of P113 (20261126-024254): floor 25, five deaths, **SSS 53% of the time**; run 69%, boxer 19, tank
+11. The rhythm (P112) paid the gun: the run's round into a head 790 ways and charged 332, the boxer's 353 -- spent 40
+of 2,193 ways in all; a run of 23 at the longest, a fifth of his time in a run of three or more. The pogo 56 seconds,
+no blow taken. (Observed; whether the run's gun is now too much the game is his.)
+
+The player: "lets move on to the enemies ... it looks like things are getting demonic on its own. the players
+resemble zomebies at times. We want the shadow man to be the Tyrant. some more zombie is than others, tyrant is the
+head, and theres underlings and under the pawns." Then: "DMC3 chessboard. we have all the peices. but here we have
+ways of movement . tHe goal is to be able to resond to their attack with a quicker response, it cancels out, leaving
+a silver sting, yellow must be brighter like neon. The meta game is picking which specific piece to take out. Killing
+the tyrant ends the round, but the enemies that weren't killed remain." Asked: each rank moves its own way; the
+Tyrant every round; the counter is a blow landing while they tell or wind up.
+
+- **P114 THE TYRANT'S ROUNDS.** His double -- the shadow man -- is in every round, and only his going ends it: the
+  white light, the next floor. Who is left stays where they are, as they are; the floor's new pieces (as many as its
+  number, to six) take the free places. The first floor: the Tyrant and a pawn. Put out the Tyrant alone there and
+  the second floor is that pawn, two new ones, and the Tyrant again; by the third the board is full.
+- **P115 THE COUNTER.** A body struck while it tells, or in its blow's wind-up (before the blow is live, and not
+  after it has landed), is COUNTERED: its string is lost (as any struck body's is), and the SILVER STING -- the body
+  silver and outlined in silver for 24 frames, a silver burst on it, the ring -- and the meter pays the counter as a
+  way of its own (40). **THE NEON TELL**: a body telling is outlined, and while any tell is lit the outline is neon
+  yellow (the outline is a colour, not a darkening, so it can be bright). The outline's colour is one a frame: silver
+  while a sting lasts, neon while a tell is lit, else the lock's red -- a locked body's outline takes them too.
+- **P116 THE RANKS' WAYS** (mine, for him to judge). THE TYRANT GLIDES: no stride -- in his guard -- and twice the pace
+  more than four units off. THE UNDERLINGS (the elite, the common) come like KNIGHTS: three units off and more, half a
+  second across his line at half as much again, then half a second at him. THE PAWNS LURCH: a step and a drag. And in
+  their skins: the pawns pallid -- ash and green -- the underlings a little of it, the Tyrant his shadow.
+- The start screen plays his stretch by the rules it was played under: the rounds' rule and the ranks' ways stand
+  aside while it plays (it matches the tape all 1,500 frames, on both builds). The counter and the outline change
+  only what is seen and paid.
+- IMEM: the imps' four placing routines (996 words in every program of the page) are called by nothing when there is
+  no swarm: not emitted in the palace. 687 words free.
+
+Tests: the palace's 23 (the Tyrant's rounds and the counter new; the tell's and the untouchable frames' ask for a
+pawn's tell and look while the blow is slipped -- the Tyrant is on the first floor now). Layers 0 to 14 and the full
+cart byte-identical.

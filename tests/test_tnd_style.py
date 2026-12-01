@@ -287,6 +287,7 @@ def test_the_palaces_floors(palace):
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
     import bot
     g = bot.Park(palace)
+    _into_the_game(g)
     for _ in range(8):
         g.step(0)
     up = lambda: [g.cell(f"e{k}_st") for k in range(7)]
@@ -310,10 +311,19 @@ def test_the_palaces_floors(palace):
         assert white == 16, f"the light at its most {white} of 16"
 
 
+def _into_the_game(g):
+    """P113: a palace with his stretch boots into it; Start, as he would press it, is the game"""
+    if "film_state" in g.syms and g.cell("film_state"):
+        for p_ in [spec.PAD_START] * 6 + [0] * 4:
+            g.step(p_)
+        assert not g.cell("film_state") and g.cell("mode") == 1
+
+
 def _palace_bot(palace):
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
     import bot
     g = bot.Park(palace)
+    _into_the_game(g)
     for _ in range(8):
         g.step(0)
     return g
@@ -385,3 +395,214 @@ def test_the_palace_pays_the_rank(palace):
         g.step(spec.PAD_X if (i // 4) % 6 == 0 else 0)
         paid = max(paid, g.cell("s_pts"))
     assert paid > 0, "nothing paid the meter in fifteen seconds of jabs"
+
+
+def test_a_tell_is_yellow_and_quickens(palace):
+    """P109 ("When enemies are telegraphing their attacks, there they should use the color yellow and blink the more
+    quickly as they get close to hitting"): a body telling is lit and dark by turns, eight frames, then four, then two"""
+    g = _palace_bot(palace)
+    seen, cur = {}, {}                           # (P114: the Tyrant is on the first floor -- his tell is twelve frames, all quick)
+    for _ in range(1800):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        for k in range(7):
+            if g.cell("yard_act", k) == 1:
+                cur.setdefault(k, []).append(1 if g.cell("yard_tell", k) else 0)
+            elif k in cur:
+                seen.setdefault(k < 6, cur.pop(k))
+        if len(seen) == 2:
+            break
+    assert True in seen and False in seen, f"tells seen: {list(seen)}"
+    runs = lambda t_: [len(r) for r in "".join(map(str, t_)).strip("0").replace("10", "1 0").replace("01", "0 1").split()]
+    pawn, tyrant = runs(seen[True]), runs(seen[False])
+    assert pawn[0] >= 8 and max(pawn[-3:]) <= 2 and all(b_ <= a_ + 1 for a_, b_ in zip(pawn, pawn[1:])), seen[True]   # (a hitstop holds a frame)
+    assert max(tyrant) <= 2, seen[False]
+
+
+def test_dodges_and_jumps_are_untouchable_and_a_blow_slipped_is_spent(palace):
+    """P109 ("The player should have some involnerability frames during the dodges and jumps"): a dodge or leaving the
+    ground gives him fourteen frames nothing lands in; a blow that finds him in them is spent, not landed after"""
+    g = _palace_bot(palace)                      # (P112: seen at the top of the frame after it began)
+    g.step(spec.PAD_A | spec.PAD_LEFT)
+    g.step(spec.PAD_A | spec.PAD_LEFT)
+    assert g.cell("p_iframes") == 14, g.cell("p_iframes")
+    for _ in range(30):
+        g.step(0)
+    g.d[g.syms["f_py"]] = 1
+    g.step(0)
+    assert g.cell("p_iframes") == 14, "leaving the ground was not untouchable"
+    g = _palace_bot(palace)
+    first = None
+    for f in range(1500):
+        g.step(0)
+        if g.cell("p_hp") < 140:
+            first = f
+            break
+    assert first is not None
+    g = _palace_bot(palace)
+    slipped = False
+    for f in range(first + 40):
+        if first - 4 <= f <= first + 2:
+            g.d[g.syms["p_iframes"]] = 5
+        g.step(0)
+        if first - 4 <= f <= first + 2:          # (P114: the Tyrant's strings move on quickly -- look while it is slipped)
+            slipped |= any(g.cell("yard_landed", k) for k in range(7))
+    assert g.cell("p_hp") == 140 and slipped
+
+
+def test_the_boxers_shot_goes_where_he_faces(palace):
+    """P109 ("The player boxing should have remove the directional gun firing. that way strafe gunning is a thing"):
+    in the boxer, B tapped with Right held fires ahead while he steps right"""
+    g = _palace_bot(palace)
+    for _ in range(10):
+        g.step(spec.PAD_L)
+    yaw, z0, shots = g.cell("yaw"), g.cell("pz"), 0
+    for i in range(60):
+        g.step(spec.PAD_L | spec.PAD_RIGHT | (spec.PAD_B if i % 20 < 3 else 0))
+        if g.cell("f_mv") >= 7:
+            shots += 1
+            assert g.cell("head") == yaw, (i, g.cell("head"), yaw)
+    assert shots and abs(g.cell("pz") - z0) > 1 << 16, (shots, g.cell("pz") - z0)
+
+
+def test_nobody_is_stood_up_beside_him(palace):
+    """P110 ("enemies should not spawn right next to you"): a floor begun with him on a body's mark stands that body at
+    the mark's other side of the room, not at his shoulder"""
+    g = _palace_bot(palace)
+    mk = g.syms["yard_marks"] + 2 * g.d[g.syms["palace_order"]]
+    for k in range(7):                           # (everybody out, and him on the mark of the first a floor stands)
+        if g.cell(f"e{k}_st"):
+            g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_st"]], g.d[g.syms[f"e{k}_t"]] = 0, 2, 0
+    near = 99.0
+    for _ in range(200):
+        g.d[g.syms["p_hp"]] = 140
+        g.d[g.syms["px"]], g.d[g.syms["pz"]] = g.d[mk], g.d[mk + 1]
+        was = g.cell("palace_floor")
+        g.step(0)
+        if g.cell("palace_floor") != was:
+            near = min(((g.cell(f"e{k}_pos") - g.cell("px")) ** 2 + (g.cell(f"e{k}_pos", 1) - g.cell("pz")) ** 2) ** 0.5 / (1 << 16)
+                       for k in range(7) if g.cell(f"e{k}_st"))
+            break
+    assert near >= 6.0, f"a body stood up {near:.1f} from him"
+
+
+def test_the_pogo_holds_at_his_pace_and_not_slower(palace):
+    """tnd-024, HIS DISCOVERY (P111, his tapes of P108 and P110; his verdict: "This is the type of play that we would
+    like to reward. finding a strong way to to remain stylish while using precision tools"): in the run, off a jump,
+    X mashed at his pace (held 5 to 7 frames, let go 4 to 6) dives, springs off the landing and dives again -- ten
+    seconds and never down. Mashed at half that pace he comes down: the dive must come inside the spring's flight"""
+    def aloft(on, off):
+        g = _palace_bot(palace)
+        L, U, X, A = spec.PAD_L, spec.PAD_UP, spec.PAD_X, spec.PAD_A
+        for p_ in [L] * 4 + [0] * 4 + [L] * 12 + [L | U] * 30 + [L | U | A] * 3 + [L | U] * 10:
+            g.step(p_)
+        best = cur = 0
+        for i in range(600):
+            g.d[g.syms["p_hp"]] = 140
+            g.step(L | U | (X if i % (on + off) < on else 0))
+            cur = cur + 1 if g.cell("f_py") > 0 else 0
+            best = max(best, cur)
+        return best
+    assert [aloft(7, 5), aloft(5, 4), aloft(6, 6)] == [600, 600, 600]
+    assert aloft(12, 12) < 60
+
+
+def test_rounds_in_his_own_steady_tempo_build_a_run(palace):
+    """P112 ("jab spams and gun spams should be valued based on dealing out damage at a rhythm without missing or not
+    landing a hit" -- a rhythm: his own steady tempo): locked rounds every 30 frames build a run to six; the same
+    rounds thrown ten frames early or late at random do not get past four"""
+    def most(jit):
+        g = _palace_bot(palace)
+        for _ in range(900):
+            g.d[g.syms["p_hp"]] = 140
+            g.step(0)
+            if any(g.cell(f"e{k}_st") and ((g.cell(f"e{k}_pos") - g.cell("px")) ** 2 + (g.cell(f"e{k}_pos", 1) - g.cell("pz")) ** 2)
+                   < (6 << 16) ** 2 for k in range(7)):
+                break
+        rng = np.random.default_rng(1)
+        at, best = 0, 0
+        for i in range(330):
+            g.d[g.syms["p_hp"]] = 140
+            for k in range(7):
+                if g.cell(f"e{k}_st"):
+                    g.d[g.syms[f"e{k}_hp"]] = 99
+            if i == at + 30 + (int(rng.integers(-jit, jit + 1)) if jit else 0) or i == 0:
+                at = i
+            g.step(spec.PAD_R | (spec.PAD_B if i - at < 3 else 0))
+            best = max(best, g.cell("yard_rhythm_n"))
+        return best
+    assert most(0) >= 6 and most(10) <= 4, (most(0), most(10))
+
+
+FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
+
+
+@pytest.mark.skipif(not FILMF.is_file(), reason="no stretch of his play cut (tools/tnd_title_film.py)")
+def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
+    """P113 ("cool footage from this as the thing that plays behind the title screen" -- "then make the new start
+    screen"): from power-on, no hand on the pad, the game is his stretch -- where he stands every frame of it is where
+    he stood on the tape (a change to the game that makes it play otherwise fails HERE: cut it again on the new build);
+    then Start puts a run on its first floor"""
+    film = np.load(FILMF, allow_pickle=True)
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    from zeta import cabinet, experience as X
+    sy = X.symbols(palace.read_text())
+    m = cabinet.VirtualMachine(cabinet.load_cart(palace))
+    d = m.vm.dmem
+    for _ in range(4):
+        m.frame(0)
+        if d[sy["film_state"][0]] == 3:
+            break
+    assert d[sy["film_state"][0]] == 3, "the stretch did not begin"
+    n = min(len(film["px"]), 600)
+    for i in range(n):
+        m.frame(0)
+        got = (spec.s32(d[sy["px"][0]]), spec.s32(d[sy["pz"][0]]))
+        assert got == (int(film["px"][i]), int(film["pz"][i])), f"the stretch plays otherwise from its frame {i}"
+    for p_ in [spec.PAD_START] * 6 + [0] * 10:
+        m.frame(p_)
+    assert d[sy["film_state"][0]] == 0 and d[sy["mode"][0]] == 1 and spec.s32(d[sy["palace_floor"][0]]) == 1
+    assert spec.s32(d[sy["p_hp"][0]]) == 140 and spec.s32(d[sy["s_pts"][0]]) == 0
+
+
+def test_only_the_tyrants_going_ends_the_round_and_the_rest_remain(palace):
+    """P114 ("Killing the tyrant ends the round, but the enemies that weren't killed remain"; asked: the Tyrant every
+    round): the first floor is the Tyrant and a pawn; put out the Tyrant alone and the pawn is still there on the second,
+    with the floor's new pieces; put out all but the Tyrant and the round goes on"""
+    g = _palace_bot(palace)
+    up = lambda: [g.cell(f"e{k}_st") for k in range(7)]
+    assert g.cell("palace_floor") == 1 and up()[6] and sum(1 for s_ in up() if s_) == 2, up()
+    pawn = next(k for k in range(6) if up()[k])
+    g.d[g.syms["e6_hp"]], g.d[g.syms["e6_st"]], g.d[g.syms["e6_t"]] = 0, 2, 0
+    for _ in range(200):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        if g.cell("palace_floor") == 2 and not g.cell("palace_light"):
+            break
+    assert g.cell("palace_floor") == 2 and up()[pawn] and up()[6] and sum(1 for s_ in up() if s_) == 4, up()
+    for k in range(6):
+        if up()[k]:
+            g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_st"]], g.d[g.syms[f"e{k}_t"]] = 0, 2, 0
+    for _ in range(300):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+    assert g.cell("palace_floor") == 2 and up()[6], "the round ended with the Tyrant still on the board"
+
+
+def test_a_blow_in_their_tell_counters_with_a_silver_sting(palace):
+    """P115 ("respond to their attack with a quicker response, it cancels out, leaving a silver sting, yellow must be
+    brighter like neon"): while a tell is lit the outline is neon yellow; a locked jab that lands in a tell stings --
+    silver outline, the counter paid as its own way -- and the string is lost"""
+    g = _palace_bot(palace)
+    neon = stung = 0
+    for f in range(2400):
+        g.d[g.syms["p_hp"]] = 140
+        telling = any(g.cell("yard_act", k) == 1 for k in range(7))
+        g.step(spec.PAD_R | (spec.PAD_X if telling and f % 6 < 3 else 0))
+        neon += g.d[spec.EDGE_RGB] == 0xF4FF1C
+        k = next((k for k in range(7) if g.cell("yard_stung", k)), None)
+        if k is not None:
+            stung = 1
+            assert g.d[spec.EDGE_RGB] == 0xE8F0FF and g.cell("yard_way") == 0x200F and g.cell("yard_act", k) != 1
+            break
+    assert neon and stung, (neon, stung)
