@@ -5328,33 +5328,36 @@ if BASE:
     p.set(KTUNE, 0)
     p.emit("load 1").load(KPV).push(-1).emit("xor", "and").store(W["qy"])   # pressed now
     p.emit("load 1").store(KPV)
-    held(spec.PAD_SELECT)
-    if L8:                                           # (P41: the knobs are put away -- SELECT is medicine)
-        p.emit("drop").push(0)
-    p.emit(f"jz {tn}")
-    p.set(KTUNE, 1)
-    for bit, dv in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, len(KNOBS) - 1)):
-        ns = p.label("ksel")
-        p.load(W["qy"]).push(bit).emit("and", f"jz {ns}")
-        p.load(KSEL).push(dv).emit("add", "dup").push(len(KNOBS)).emit("lt", f"jz {ns}_w")
-        p.emit(f"jmp {ns}_s")
-        p.mark(f"{ns}_w")
-        p.push(len(KNOBS)).emit("sub")
-        p.mark(f"{ns}_s")
-        p.store(KSEL)
-        p.mark(ns)
-    for k, (_, _, step, lo_, hi_) in enumerate(KNOBS):
-        nk = p.label("knob")
-        p.load(KSEL).push(k).emit("eq", f"jz {nk}")
-        p.load(W["qy"]).push(spec.PAD_UP).emit("and", f"jz {nk}_d")
-        p.load(int(KN) + k).push32(step).emit("add").push32(hi_ + 1).emit("lt", f"jz {nk}_d")
-        p.addi(int(KN) + k, step).addi(int(KNOTCH) + k, 1)
-        p.mark(f"{nk}_d")
-        p.load(W["qy"]).push(spec.PAD_DOWN).emit("and", f"jz {nk}")
-        p.push32(lo_ - 1).load(int(KN) + k).push32(step).emit("sub", "lt", f"jz {nk}")
-        p.addi(int(KN) + k, -step).addi(int(KNOTCH) + k, -1)
-        p.mark(nk)
-    p.push(0).store(spec.REG_PAD)                 # (the game sees nothing meanwhile)
+    if not PALACE:                                   # (ASCENSION A2, IMEM: from L8 the panel is never reached -- SELECT
+                                                     #  is medicine, and the branch to it is a push of 0 -- yet its
+                                                     #  580 words were emitted, out of the yard's reach() sight)
+        held(spec.PAD_SELECT)
+        if L8:                                           # (P41: the knobs are put away -- SELECT is medicine)
+            p.emit("drop").push(0)
+        p.emit(f"jz {tn}")
+        p.set(KTUNE, 1)
+        for bit, dv in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, len(KNOBS) - 1)):
+            ns = p.label("ksel")
+            p.load(W["qy"]).push(bit).emit("and", f"jz {ns}")
+            p.load(KSEL).push(dv).emit("add", "dup").push(len(KNOBS)).emit("lt", f"jz {ns}_w")
+            p.emit(f"jmp {ns}_s")
+            p.mark(f"{ns}_w")
+            p.push(len(KNOBS)).emit("sub")
+            p.mark(f"{ns}_s")
+            p.store(KSEL)
+            p.mark(ns)
+        for k, (_, _, step, lo_, hi_) in enumerate(KNOBS):
+            nk = p.label("knob")
+            p.load(KSEL).push(k).emit("eq", f"jz {nk}")
+            p.load(W["qy"]).push(spec.PAD_UP).emit("and", f"jz {nk}_d")
+            p.load(int(KN) + k).push32(step).emit("add").push32(hi_ + 1).emit("lt", f"jz {nk}_d")
+            p.addi(int(KN) + k, step).addi(int(KNOTCH) + k, 1)
+            p.mark(f"{nk}_d")
+            p.load(W["qy"]).push(spec.PAD_DOWN).emit("and", f"jz {nk}")
+            p.push32(lo_ - 1).load(int(KN) + k).push32(step).emit("sub", "lt", f"jz {nk}")
+            p.addi(int(KN) + k, -step).addi(int(KNOTCH) + k, -1)
+            p.mark(nk)
+        p.push(0).store(spec.REG_PAD)                 # (the game sees nothing meanwhile)
     p.mark(tn)
     # P21b: THE GLASS'S CURVE (spec.GRADE_SRC, free at the scanout): the
     # shadows sunk, the reds kept -- off, or one of two weights
@@ -9504,12 +9507,35 @@ if LAB and PARK:
     po_ = p.label("pkouts")
     p.load(F["py"]).emit(f"jz {po_}_g", f"jmp {po_}")
     p.mark(f"{po_}_g")
-    for s_ in range(PARK_NS):
+    if PALACE:
+        # ASCENSION A2 (IMEM): the slots' eight copies of this are ONE, walked by a pointer -- each bound copied to a
+        # cell of its own the moment it is first asked for, so the tests give up where they gave up, in the order
+        # they did, and what follows reads the cells. (1,208 words were this; the walk is ~190.)
+        PKSP, PKB = cart.var("pk_slot"), cart.var("pk_bound", 5)
+        p.push(int(PARK_SLOTS)).store(PKSP)
+        p.mark(f"{po_}_w")
+
+        def _bound(k_, f_):
+            p.load(PKSP).push(f_).emit("add", "loadi", "dup").store(int(PKB) + k_)
+    for s_ in range(1 if PALACE else PARK_NS):
         dp_ = p.label("pkout")
-        X0_, X1_, Z0_, Z1_ = (SLC(s_, k_) for k_ in (S_XX0, S_XX1, S_ZZ0, S_ZZ1))
-        p.load(X0_).load(PX).emit("lt", f"jz {dp_}").load(PX).load(X1_).emit("lt", f"jz {dp_}")
-        p.load(Z0_).load(PZ).emit("lt", f"jz {dp_}").load(PZ).load(Z1_).emit("lt", f"jz {dp_}")
-        p.load(SLC(s_, S_TOP)).load(PARK_STEPV).emit("sub").load(F["py"]).load(PGH).emit("add", "lt", f"jz {dp_}_in", f"jmp {dp_}")
+        if PALACE:
+            X0_, X1_, Z0_, Z1_ = (int(PKB) + k_ for k_ in range(4))
+            _bound(0, S_XX0)
+            p.load(PX).emit("lt", f"jz {dp_}").load(PX)
+            _bound(1, S_XX1)
+            p.emit("lt", f"jz {dp_}")
+            _bound(2, S_ZZ0)
+            p.load(PZ).emit("lt", f"jz {dp_}").load(PZ)
+            _bound(3, S_ZZ1)
+            p.emit("lt", f"jz {dp_}")
+            p.load(PKSP).push(S_TOP).emit("add", "loadi")
+        else:
+            X0_, X1_, Z0_, Z1_ = (SLC(s_, k_) for k_ in (S_XX0, S_XX1, S_ZZ0, S_ZZ1))
+            p.load(X0_).load(PX).emit("lt", f"jz {dp_}").load(PX).load(X1_).emit("lt", f"jz {dp_}")
+            p.load(Z0_).load(PZ).emit("lt", f"jz {dp_}").load(PZ).load(Z1_).emit("lt", f"jz {dp_}")
+            p.load(SLC(s_, S_TOP))
+        p.load(PARK_STEPV).emit("sub").load(F["py"]).load(PGH).emit("add", "lt", f"jz {dp_}_in", f"jmp {dp_}")
         p.mark(f"{dp_}_in")
         for i_, (c_, b_, far_) in enumerate(((PX, X0_, False), (PX, X1_, True), (PZ, Z0_, False), (PZ, Z1_, True))):
             (p.load(b_).load(c_) if far_ else p.load(c_).load(b_)).emit("sub").store(int(OUTD) + i_)
@@ -9529,6 +9555,9 @@ if LAB and PARK:
             p.load(cell_).load(OUTM).push(64).emit("add", "add" if sign_ > 0 else "sub").store(cell_)
             p.mark(fc_)
         p.mark(dp_)
+    if PALACE:
+        p.load(PKSP).push(PARK_SW).emit("add", "dup").store(PKSP)
+        p.push(int(PARK_SLOTS) + PARK_NS * PARK_SW).emit("lt", f"jz {po_}", f"jmp {po_}_w")
     p.mark(po_)
 if LAB:
     # P48 ("The running should feel very good at figuring out where your

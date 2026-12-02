@@ -4609,3 +4609,20 @@ under it:
 choice (P103: the card's best is the full game's; P112: not emitted in the palace at all, for IMEM). The proposal
 replaces it with a versioned palace record (best floor, best rank, runs) in its own slot, which belongs with the
 frontend: the screen that shows it.
+
+## ASCENSION A2 -- room: 1,734 words of the fight's program back, the game unchanged
+
+Two cuts, palace only (every other layer and the full cart byte-identical):
+- **The park's way out of a structure, rolled.** On the ground, each of the eight slots of the park's window was its
+  own copy of the same tests (a structure's bounds, then the nearest clear face): 8 x 151 words. It is one copy now,
+  walked by a pointer over the slots; each bound is copied to a cell the moment it is first asked for, so every test
+  gives up where it gave up, in the order it did, and the faces read the cells. 1,143 words.
+- **The knobs' panel, which nothing reaches.** From layer 8 SELECT is medicine: the branch into the panel is a push
+  of 0 -- but the panel's 580 words were still emitted, and the yard's reach() cannot see a branch that is never
+  taken. Not emitted in the palace. 591 words.
+- The fight's program: 28,742 -> 27,008 words in the tests' build (which A1 had left exactly full), 28,572 -> 26,838
+  in the card's.
+- Witnessed: the A1 and A2 carts on three of his tapes (142,866 frames), every word of every named game cell
+  compared every frame: nothing differs but three POINTERS (ms_r, sg_d, palace_laser_i), which hold addresses and
+  so move by exactly the layout's shift -- the instrument (same3.py) now tells those apart instead of stopping at
+  the first; and the picture every 3,000 frames identical; 24 tests pass.
