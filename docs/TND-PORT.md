@@ -4751,3 +4751,27 @@ two halves of two poses, the join P91 baked away for the run.
   both hands on the gun); 28 tests pass; every other layer and the full cart byte-identical.
 - What it gives up: the shot's own recoil in the arms -- the hold stays locked out through the shot (the flash and
   the round are as they were). His eye on the glass decides.
+
+## ASCENSION S4 -- the strafe's draw and fall back, the gun in his hand, and the shooter's lens
+
+The player, on glass, of S3: "i dont like losing the recoil and the gun is not there. the not targetting strafe feels
+better, the targetting one still does not align the player shooting arm with the target and the camera. the boxing
+strafe camera needs to be useful for shooting targets strafing at this close of camera distance. it just needs some
+polish".
+- THE DRAW, RISE AND FALL ("the recoil"): the gun clip's arms come up (frames 2-5), hold locked out through the round
+  (5-10) and come down (11-15) -- S3 held them locked out. tools/tnd_strafebody.py now bakes the four steps at
+  tools/tnd_gunbody.py's five heights of the draw (320 poses, legs still bone for bone, 0.00000), and the strafe
+  plays them by the shot's frame through P91's own table (GB_STATE): 1, 1, 2, 4 x 6, 3, 3, 2 ...
+- THE GUN: drawn at his hand only while his upper pose is one the hand table knows -- S3's bodies had no entry, so no
+  gun. Five entries now (his hand at each height over the steps): the gun is in his hand from the shot's fourth
+  frame (at the low ready his hand is not "out", as for the standing gun).
+- THE SHOOTER'S LENS: in the boxer with the gun up, strafing a shot, locked or circling -- a unit to his right
+  (S2's), it does NOT WANDER (the boxer's lens trails him at 8% of the way a frame and then LOOKS AT HIM: that held
+  his body in the glass's middle, over S2's shoulder), it comes behind his shoulder in about sixteen frames, and,
+  last of all the lens's stages, it TURNS TO LOOK AT HIS AIM -- the chosen body, or a point six units before him --
+  by the shoulder's eased share, so it comes and goes without a cut. The middle of the glass is the line his rounds
+  go down, his body to its left.
+- Witnessed: the strafe test now asks the heights (rise to 4, down again) and the gun in his hand through the round;
+  renders of his own tape 20261202-175715 at S3 and S4 (his body off the middle, the bodies about it); 28 tests;
+  every other layer and the full cart byte-identical. (The lens changes which bodies are drawn, and R takes only a
+  drawn body -- P74 -- so his tape parts from S3 on the new cart: not a measure of the fight.)

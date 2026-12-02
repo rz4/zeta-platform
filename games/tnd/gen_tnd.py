@@ -2513,6 +2513,12 @@ if LAB:
         # (state 0 is the hold HALF-TAKEN: the frame the gun comes to hand -- and, below, the two it goes from it)
         GB_STATE = [0, 1, 1, 1, 2, 4, 4, 4, 4, 4, 4, 3, 3, 2, 2, 2, 2, 2]
         assert len(GB_STATE) == len(d["V_gun"]) and max(GB_STATE) < GB_N
+        if PALACE:
+            # S4: the strafe's one body at the same five heights (tools/tnd_strafebody.py) -- his hand at each, over the
+            # boxer's steps: five entries more, so the gun is drawn in it (S3's had none: "the gun is not there")
+            SG_HAND0 = len(_hand)
+            _hand += [np.mean([to_zeta(V_)[_hid].mean(0) for k_ in ("fwd", "back", "left", "right")
+                               for V_ in d["V_sg_" + k_][s_ * 16:(s_ + 1) * 16]], axis=0) for s_ in range(GB_N)]
     HAND_T = cart.data(Table([int(round(float(c_) * ONE)) for h_ in _hand for c_ in h_]), "lab_hand")
     HAND_N, HAND_UP, HAND_OUT = len(_hand), int(round(float(_hand[4][1]) * ONE)), int(0.36 * ONE)
     if PALACE:
@@ -3998,6 +4004,7 @@ if SONG:                     # P7's record state (here: the pause's QUIT resets 
 TANK_D, DT_D, BOX_D, FENCE_D = 3.0, 2.6, 4.0, 5.4
 TGT_D, TGT_SH, FOCUS_D = 2.8, -0.55, 2.2          # P18: targeting, over the shoulder
 BOXT_SH = -1.0                                    # (ASCENSION S2: the boxer's, wide of him)
+AIM_AHEAD = 6.0                                   # (S4: with nobody chosen, the shooter's lens looks this far before him)
 DT_SH, BOX_SH, DIST_EASE = -0.5, -0.12, 0.07
 PROWL_D, PROWL_UP, PROWL_PITCH = 4.3, 2.5, 0.34
 PROWL_SURGE, PROWL_CROUCH, PROWL_FLAT = 1.0, 0.45, 0.12
@@ -8531,7 +8538,7 @@ if PALACE:
     # the shot goes where he faces, and his legs step under the gun (S_POSE: the shot's own frame for his upper half).
     # The CHARGED shot stays planted (TND-KINETIC II 4: "a planted shot matters because movement has been sacrificed
     # for precision") -- his to change.
-    SSTR = cart.var("strafe")
+    SSTR, SGS = cart.var("strafe"), cart.var("strafe_draw")
     p.set(SSTR, 0)
 p.load(ANIM).push(2).emit("eq", f"jz {L['free']}")
 p.addi(AF, 1)
@@ -10236,7 +10243,9 @@ if PALACE:                                   # (S1: strafing, his legs are the s
     p.load(SSTR).emit(f"jz {sp_}")
     # (S3: the ONE BODY baked for it -- the step's legs, bone for bone, with both hands on the gun, locked out: S1 set
     #  the shot's own frame on the step's hips, two halves of two poses, and he saw "extra elbows")
-    p.load(F["ph"]).emit("shr 16").push(15).emit("and")
+    # (S4: at the height of the draw the shot's frame is at -- the gun's own clip's rise, hold and fall, as P91's)
+    p.push(int(GB_ST)).load(AF).emit("mini 17", "add", "loadi").emit("dup").store(SGS).push(16).emit("mul")
+    p.load(F["ph"]).emit("shr 16").push(15).emit("and", "add")
     for k, seq in enumerate(("sg_fwd", "sg_back", "sg_left", "sg_right")):
         nk = p.label("skp")
         p.load(F["kdir"]).push(k).emit("eq", f"jz {nk}")
@@ -10859,6 +10868,10 @@ if LAB:
         p.load(YGB).emit(f"jz {ab}_ob")
         p.load(YGS).push(HAND_GUNS).emit("add").store(LS0).emit(f"jmp {ab}_ok")
         p.mark(f"{ab}_ob")
+        if PALACE:                                               # (S4: or the strafe's one body, by its height)
+            p.load(SSTR).emit(f"jz {ab}_ns")
+            p.load(SGS).push(SG_HAND0).emit("add").store(LS0).emit(f"jmp {ab}_ok")
+            p.mark(f"{ab}_ns")
         p.push(-1).load(LS0).emit("lt").load(LS0).push(HAND_GUNS).emit("lt", "and", f"jz {ab}_h")
         p.mark(f"{ab}_ok")
     else:
@@ -11387,15 +11400,25 @@ if L3:                                           # P35: locked -- targeting's le
     p.load(F["sty"]).push(1).emit("eq", f"jz {lc_}_t", f"jmp {lc_}")   # (the run: its own lens)
     p.mark(f"{lc_}_t")
     p.push(int(TGT_D * ONE)).store(W["dmg"]).push(int(TGT_SH * ONE)).store(W["stop"])
-    if PALACE:
-        # S2 (the player: "the camera makes it a bit difficult to strafe firing, line of sight is important"; asked,
-        # "over the shoulder"): IN THE BOXER the targeting lens stands a whole unit to his right, not 0.55. At 0.55
-        # and 2.8 behind, a body five units off sat 4 degrees from the lens's line and his own shoulders spanned
-        # about 11 +/- 5 -- the body at the edge of him, or behind him (his tape 20261202-171046). At 1.0: 13 degrees
-        # clear. Distance and height as they were; the tank's targeting lens as it was.
-        p.load(F["sty"]).push(2).emit("eq", f"jz {lc_}")
-        p.push(int(BOXT_SH * ONE)).store(W["stop"])
     p.mark(lc_)
+if PALACE:
+    # S2 (the player: "the camera makes it a bit difficult to strafe firing, line of sight is important"; asked,
+    # "over the shoulder"): IN THE BOXER the targeting lens stands a whole unit to his right, not 0.55. At 0.55
+    # and 2.8 behind, a body five units off sat 4 degrees from the lens's line and his own shoulders spanned
+    # about 11 +/- 5 -- the body at the edge of him, or behind him (his tape 20261202-171046). At 1.0: 13 degrees
+    # clear. Distance and height as they were; the tank's targeting lens as it was.
+    # S4 (the player, of S3: "the targetting one still does not align the player shooting arm with the target and
+    # the camera. the boxing strafe camera needs to be useful for shooting targets strafing at this close of camera
+    # distance"): THE SHOOTER'S LENS -- in the boxer with the gun up (B down), strafing a shot, locked or circling:
+    # a unit to his right, and (below) TURNED TO LOOK AT HIS AIM: the chosen body, or a point AIM_AHEAD before him.
+    # Its line through the screen's middle is then the line his rounds go down, his body beside it, not on it.
+    SHC = cart.var("shooter_lens")
+    sc_ = p.label("shooterlens")
+    p.set(SHC, 0)
+    p.load(F["sty"]).push(2).emit("eq", f"jz {sc_}")
+    p.load(LOCK).load(CIRC).emit("or").load(SSTR).emit("or").load(DRAW).emit("or", f"jz {sc_}")
+    p.set(SHC, 1).push(int(BOXT_SH * ONE)).store(W["stop"])
+    p.mark(sc_)
 if LAB:
     # P48: IN THE AIR THE LENS STEPS TO HIS RIGHT -- the floor he is coming
     # down on is straight ahead of him, and from square behind his own
@@ -11498,6 +11521,9 @@ if L2:
     # the stance the share climbs back to all of it: the follow, as it was.
     wn_ = p.label("wander")
     p.load(F["sty"]).push(2).emit("eq", f"jz {wn_}_o")
+    if PALACE:                                    # (S4: the shooter's lens does not wander: it comes behind his shoulder)
+        p.load(SHC).emit(f"jz {wn_}_sw", f"jmp {wn_}_o")
+        p.mark(f"{wn_}_sw")
     knob(p, "wander").load(WR).emit("sub", "shr 2").load(WR).emit("add").store(WR)
     p.emit(f"jmp {wn_}")
     p.mark(f"{wn_}_o")
@@ -12051,6 +12077,34 @@ if L2:
     if YARD:
         p.load(F["brg"]).store(YLKY)
     p.mark(lk2)
+    if PALACE:
+        # S4: THE SHOOTER'S LENS LOOKS AT HIS AIM -- the bearing from the lens to the chosen body (locked or circling) or to
+        # AIM_AHEAD before him, by as much of it as the shoulder has eased out (0 square behind him, all of it at a unit),
+        # from wherever the lens looked: so it comes and goes with the shoulder, never a cut. LAST, after the boxer's
+        # wandering lens has looked at HIM (which, first, it did over this -- and held him in the glass's middle). (L_YAW's scratch is kept and given back.)
+        al_ = p.label("aimlens")
+        p.load(SHC).emit(f"jz {al_}")
+        _keep = (F["brg"], W["x"], W["z"], W["qx"], W["qz"], W["bx"], W["bz"])
+        _kept = [cart.var(f"lens_keep{i_}") for i_ in range(len(_keep))]
+        for a_, b_ in zip(_keep, _kept):
+            p.load(a_).store(b_)
+        p.load(LOCK).load(CIRC).emit("or", f"jz {al_}_ahead")
+        p.load(TGX).store(W["x"]).load(TGZ).store(W["z"]).emit(f"jmp {al_}_at")
+        p.mark(f"{al_}_ahead")
+        sin_of(p, cell=YAW)
+        p.push(int(AIM_AHEAD * ONE)).emit("mulq").load(PX).emit("swap", "sub").store(W["x"])      # fwd x = -sin
+        sin_of(p, 256, cell=YAW)
+        p.push(int(AIM_AHEAD * ONE)).emit("mulq").load(PZ).emit("add").store(W["z"])
+        p.mark(f"{al_}_at")
+        p.load(W["x"]).load(spec.CAM_X).emit("sub").store(W["qx"])
+        p.load(W["z"]).load(spec.CAM_Z).emit("sub").store(W["qz"])
+        p.emit(f"call {L_YAW}")
+        p.load(F["brg"]).load(spec.CAM_YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+        p.push(0).load(CWd["sh"]).emit("sub", "mul", "shr 16")                       # the turn, x the shoulder's share
+        p.load(spec.CAM_YAW).emit("add").push(1023).emit("and").store(spec.CAM_YAW)
+        for a_, b_ in zip(_keep, _kept):
+            p.load(b_).store(a_)
+        p.mark(al_)
     # the blow's place: a reach ahead of his body, eased (it is where he
     # will hit before he has turned to it)
     for have, me, plus, neg in ((HX, PX, 0, True), (HZ, PZ, 256, False)):

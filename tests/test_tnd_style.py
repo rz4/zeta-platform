@@ -756,6 +756,18 @@ def test_the_boxers_plain_shot_strafes_and_the_charged_one_plants(palace):
         return pace, yaw, g
     pace, yaw, g = sidestep(3)
     assert min(pace) > 5.5 and g.cell("yaw") == yaw, (min(pace), yaw, g.cell("yaw"))
+    # S4 ("i dont like losing the recoil and the gun is not there"): through the shot the one body rises, holds and
+    # comes down by the gun's own clip, and the gun is in his hand once it is out
+    g = sidestep(0)[2]
+    seen = []
+    for q in [spec.PAD_L | spec.PAD_LEFT | spec.PAD_B] * 3 + [spec.PAD_L | spec.PAD_LEFT] * 16:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+        seen.append((g.cell("af"), g.cell("strafe_draw"), g.cell("aim_hand_on")))
+    shot = [r for r in seen if 2 <= r[0] <= 17]
+    heights = [h for _, h, _ in shot]
+    assert max(heights) == 4 and heights[-1] < 4 and heights[0] < 4, shot
+    assert all(on for a_, _, on in shot if 5 <= a_ <= 12), shot
     pace, _, g = sidestep(70)                    # (held: the charge, then let go)
     assert min(pace[70:]) < 2.0, pace[70:]
 

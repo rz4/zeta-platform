@@ -7,10 +7,12 @@
 # So the strafe is baked here as what it is: ONE skinned body on the archive's own rig.
 #   the legs   the boxer's own steps, bone for bone: tools/tnd_extract.py's hop() -- its feet, its sit, its lean --
 #              read from that file's text (THE EXTRACTOR IS NOT RUN: its own outputs are not touched)
-#   the arms   the two-handed hold of tools/tnd_gunbody.py, locked out (the archive's _repose_aim, its own targets)
+#   the arms   the two-handed hold of tools/tnd_gunbody.py at ITS FIVE HEIGHTS OF THE DRAW (half-taken, low ready,
+#              coming up, nearly out, locked out) -- S4: he missed the shot's own rise and fall ("i dont like losing the
+#              recoil"); the cart plays the heights by the shot's frame, as P91's one body does (GB_STATE)
 #
-# Written to its own file, assets/tnd/strafebody.npz (sg_fwd, sg_back, sg_left, sg_right: 16 poses each); nothing
-# else is touched.
+# Written to its own file, assets/tnd/strafebody.npz (sg_fwd, sg_back, sg_left, sg_right: 5 heights x 16 poses each,
+# the height the slower index); nothing else is touched.
 #
 #   python3 tools/tnd_strafebody.py [path/to/archive/TND]
 
@@ -36,16 +38,19 @@ cfg = bm._SHAPE_CFG["aim"]
 DOWN = np.array((0.0, 0.0, -1.0))
 OUT_AT = {"gun_aim": np.asarray((0.46, -0.03, 1.20)), "sup_aim": np.asarray((0.40, 0.04, 1.165))}   # (tnd_gunbody.py's)
 
-def held(r=1.0):
-    """both hands on the piece at raise r of the draw (tnd_gunbody.py's hold, its weight whole)"""
+RAISE = ((0.0, 0.5), (0.0, 1.0), (0.45, 1.0), (0.85, 1.0), (1.0, 1.0))   # (tnd_gunbody.py's: height, how much of the hold)
+
+def held(rw):
+    """both hands on the piece at raise r of the draw, w of the hold (tnd_gunbody.py's hold)"""
+    r, w = rw
     def repose(Vt, skel_, angles):
         body = anat.pose(angles)
         for rk, ak, who in (("gun_ready", "gun_aim", "rear"), ("sup_ready", "sup_aim", "lead")):
             arm = anat.arm(who)
-            bm._reach_arm(Vt, arm, body, cfg[rk] + (OUT_AT[ak] - cfg[rk]) * r, arm.outward * 0.35 + DOWN, 1.0)
+            bm._reach_arm(Vt, arm, body, cfg[rk] + (OUT_AT[ak] - cfg[rk]) * r, arm.outward * 0.35 + DOWN, w)
     return repose
 
-def frame_gun(k):
+def frame_gun(k, rw):
     """frame() as the extractor has it -- the same pose, the same planted feet -- with the hold for its arms"""
     pose = dict(G)
     tw, ln = float(k["twist"]), float(k["lean"])
@@ -56,11 +61,11 @@ def frame_gun(k):
     pose["Neck"] = [G["Neck"][0] + float(k["head"]), G["Neck"][1] - 0.55 * tw, G["Neck"][2]]
     sh = SIT + np.asarray(k["shift"], float)
     plant = [(w, tuple(FOOT[w] + np.asarray(k[w + "_foot"], float) - sh), 1.0) for w in ("lead", "rear")]
-    faces, cols = bm._pose_and_skin(pose, np.zeros(3), plant, held(1.0))
+    faces, cols = bm._pose_and_skin(pose, np.zeros(3), plant, held(rw))
     return frozen((np.asarray(faces) + sh, cols))
 
-def hop_gun(direction, n=16, reach=0.13, lift=0.05):
-    """hop() to the letter -- the same k each frame -- through frame_gun"""
+def hop_gun(direction, rw, n=16, reach=0.13, lift=0.05):
+    """hop() to the letter -- the same k each frame -- through frame_gun, at one height of the draw"""
     u = np.array(HOP[direction], float)
     first = "lead" if (u[0] > 0 or u[1] > 0) else "rear"
     out = []
@@ -77,18 +82,18 @@ def hop_gun(direction, n=16, reach=0.13, lift=0.05):
         c = np.cos(2 * np.pi * (t - 0.2))
         k["shift"] = (0.012 * u[0], 0.012 * u[1], -0.022 * c - 0.004)
         k["lean"] = 2.5 * u[0] + 1.5 * c
-        out.append(frame_gun(k))
+        out.append(frame_gun(k, rw))
     return out
 
 sg = {}
 legs = np.asarray(anat.leg("lead").shin_foot | anat.leg("rear").shin_foot)
 ref = np.load(sys.argv[2])
 for d in HOP:
-    fr = hop_gun(d)
+    fr = [x for rw in RAISE for x in hop_gun(d, rw)]
     V, S = (np.stack(x) for x in zip(*fr))
     sg["V_sg_" + d], sg["S_sg_" + d] = V, S
     if "V_hop_" + d in ref.files:
-        print("sg_" + d, V.shape, "shins and feet off the step's own (hop_%s) by at most %.5f" % (d, np.abs(V[:, legs] - ref["V_hop_" + d][:, legs]).max()))
+        print("sg_" + d, V.shape, "shins and feet off the step's own (hop_%s) by at most %.5f" % (d, np.abs(V.reshape(len(RAISE), 16, -1, 3)[:, :, legs] - ref["V_hop_" + d][None][:, :, legs]).max()))
     else:
         print("sg_" + d, V.shape, "(no hop_%s in the reference to check the legs against)" % d)
 np.savez_compressed(sys.argv[1], **sg)
