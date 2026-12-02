@@ -16672,6 +16672,7 @@ def _imem(g, lens=None):
         f.write("\n".join(head + body) + "\n")
     words = asm.assemble(f.name)["imem"]
     os.unlink(f.name)
+    g._paged_body = body                         # (ASCENSION A3: what the page holds, for the boot to be the same)
     assert len(words) <= PAGE, f"a program of {len(words)} words"
     return words
 
@@ -16726,6 +16727,14 @@ if FILM:
                 if _val[_off[i_] + j_] != _bt[_off[i_] + j_]:
                     _img[a_ - FILM_LO + j_] = int(_val[_off[i_] + j_])
     _FILM_T._w, _BOOT_T._w = _img[:FILM_N], _boot[:FILM_N]
+if PALACE:
+    # ASCENSION A3: THE BOOT IS THE PAGE. The cart's own program -- what runs from power-on until the first page swap,
+    # which in the palace is most of a session (the pause is the only swap) -- was the main program's RAW text,
+    # neither fused (isa2) nor cut to what is reached (reach): 31,535 words against the page's 27,599, and it was the
+    # raw one that IMEM's 32,768 bounded ("cart is 32,769 words"). The page is the same program by construction --
+    # every session that pauses already runs it after the first pause -- so the cart boots it. (docs/TND-ASCENSION.md
+    # 2.1: "replace the unpruned main executable as the initial boot image".)
+    p_main._out = list(p_main._paged_body)
 out = cart.write(OUT)
 print(cart.report())
 print(f"programs: the game {len(_main_w)} words, the intro {len(_intro_w)}, "

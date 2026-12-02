@@ -4629,3 +4629,20 @@ Palace only (every other layer and the full cart byte-identical):
   catch it: he did not hold SELECT in them, and a tape only proves what it exercises. Restored; the rule for what
   follows: a cut needs a reason it CANNOT run, read off the flags as layer 15 actually sets them, not a tape's
   silence.
+
+## ASCENSION A3 -- the boot is the page: 5,169 words of IMEM free, the game unchanged
+
+Found by an audit of the coverage instrument (it had counted the wrong program): THE CART BOOTED THE RAW PROGRAM. The
+main program goes into the cart twice -- as the cart's own program (cart.write of p_main's lines: what runs from
+power-on) and as MAIN_PROG, the page the pause and the intro swap back in (_imem: the same lines fused by isa2 and cut
+by reach to what is reached). The cart's own copy was never fused nor cut: 31,535 words in the tests' build against
+the page's 27,599 -- and it was THAT copy that IMEM's 32,768 bounded ("cart is 32,769 words; IMEM holds 32768", A1).
+In the palace the pause is the only swap, so most of every session ran the raw copy.
+
+- In the palace the cart's own program is now the page's body: the boot and the page are the same 27,599 words (the
+  tests' build; 27,429 the card's), checked word for word against the page in the cart. The proposal's 2.1 ("replace
+  the unpruned main executable as the initial boot image") in its smallest form: no bootstrap, no frame lost.
+- IMEM: 32,768 - 27,599 = 5,169 words free in the tests' build (A1 had left 0); 5,339 in the card's.
+- Witnessed: the A2 and A3 carts on three of his tapes (142,866 frames) -- every word of every named cell equal, every
+  frame (no pointer even moves: the layout is the same); the cross passes 120 frames (law and silicon bit-equal,
+  picture and sound); 24 tests pass; every other layer and the full cart byte-identical.
