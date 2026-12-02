@@ -551,7 +551,7 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
     sy = X.symbols(palace.read_text())
     m = cabinet.VirtualMachine(cabinet.load_cart(palace))
     d = m.vm.dmem
-    for _ in range(4):
+    for _ in range(4 + 16):                      # (P127: first the HUD's plates go out to the far memory, a run a frame)
         m.frame(0)
         if d[sy["film_state"][0]] == 3:
             break

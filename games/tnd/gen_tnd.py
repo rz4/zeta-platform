@@ -3513,6 +3513,7 @@ S_STRS = cart.data(Table([int(x) for x in STR_RANK]), "str_ranks", borrow="auto"
 # and the title takes the press -- a run from the first floor. At its end the stretch begins again.
 FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
 FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
+HUDPL = False                                                 # (P127: the HUD in plates -- the film's boot carries it)
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -3539,6 +3540,20 @@ if FILM:
     FLM = _above("film_state", [1])
     FIMG = _above("film_img", [int(FILM_IMG)])
     FT, FP, FR, FPD, FRP, FOFS = (_above("film_" + k_, [0]) for k_ in ("t", "p", "r", "pad", "real", "fofs"))
+    # P127: THE HUD IN PLATES (the player: "Why cant we have nice font with the plates?"; the lettering: "Something
+    # resmebling resudent evil") -- games/tnd/hud_plates.py draws them; they are in the cart, and at boot they are moved
+    # into the far memory a mover's run a frame (HLD runs left), through the film's own state region, before the film
+    # moves its state in over it
+    HUDPL = os.environ.get("TND_HUDPLATES", "1") != "0"
+    if HUDPL:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import hud_plates as _hp
+        _hw, HP_LAY = _hp.images()
+        HP_RUNS = -(-len(_hw) // spec.DMA_MAX)
+        HP_CRAM = cart.cram(Table([int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))), "palace_hud_img")
+        HP_FAR = 0x100000                                    # (the far memory's: nothing else of the palace's is there)
+        HLD = _above("hud_runs", [HP_RUNS])
+        print("hud plates:", len(_hw), "words,", HP_RUNS, "runs at boot")
     STR_START = cart.data(Table(glyphs("START")), "str_start", borrow="auto")
 
 
@@ -4813,6 +4828,16 @@ if FILM:
     L_HALT = p.label("halt")
     fh_ = p.label("film")
     SA_ = spec.PAD_START | spec.PAD_A
+    if HUDPL:                                                                   # (P127: the HUD's plates go out first)
+        hl_ = p.label("hudload")
+        p.load(HLD).emit(f"jz {hl_}")
+        p.addi(HLD, -1)
+        p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
+        p.set(spec.DMA_DST, FILM_LO).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
+        p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, FILM_LO).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+        p.emit(f"jmp {L_HALT}")
+        p.mark(hl_)
     p.load(FLM).emit(f"jz {fh_}")
     p.load(FLM).push(3).emit("eq", f"jz {fh_}_mv")
     p.emit("load 1").push(SA_).emit("and").push(0).emit("eq")                  # a FRESH Start or A (his, real)
@@ -13933,6 +13958,8 @@ for k, v in (("str", int(STR_RETRY)), ("x", 141), ("y", 80), ("sc", 2), ("rgb", 
 p.emit(f"call {L_TEXT}", f"jmp {hk}_out")
 p.mark(f"{hk}_fight")
 p.load(SY["g"]).emit(f"jz {hk}_out")
+if HUDPL:                                             # (P127: the rank is the badge's -- a plate)
+    p.emit(f"jmp {hk}_rkp")
 p.push(int(S_RGBY if PALACE else S_RGB)).load(SY["rank"]).emit("add", "loadi").store(TX["rgb"])
 # the rank's string: a small table of their addresses
 p.push(int(S_STRS)).load(SY["rank"]).emit("add", "loadi").store(TX["str"])
@@ -13945,17 +13972,19 @@ else:
     p.store(TX["x"])
     p.set(TX["y"], 10).set(TX["sc"], 3)
 p.emit(f"call {L_TEXT}")
+if HUDPL:
+    p.mark(f"{hk}_rkp")
 if PALACE:
     # P126: THE STANCES, under the rank: a dash for each -- tank, run, boxer -- in the colour of its own rank (SSS
     # white-hot), and a short neon-yellow dash over the floor's critical one
     for i_ in range(3):
         p.push(int(PIP_RGB)).load(int(MRK) + i_).emit("add", "loadi").store(TX["rgb"])
-        for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 30), ("sc", 3)):
+        for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 44 if HUDPL else 30), ("sc", 3)):
             p.set(TX[k_], v_)
         p.emit(f"call {L_TEXT}")
     p.push(int(PIPX_T) - 1).load(CRITM).emit("add", "loadi").store(TX["x"])
     p.load(TX["x"]).push(2).emit("add").store(TX["x"])
-    for k_, v_ in (("str", int(STR_PIP)), ("y", 26), ("sc", 2), ("rgb", 0xF0F020)):
+    for k_, v_ in (("str", int(STR_PIP)), ("y", 40 if HUDPL else 26), ("sc", 2), ("rgb", 0xF0F020)):
         p.set(TX[k_], v_)
     p.emit(f"call {L_TEXT}")
 for sym_, x_, col_ in ([] if PALACE else WORDMARK):   # (P94: not in the palace: the words are rebuilt at every paid blow)
@@ -13981,7 +14010,7 @@ p.mark(cz)
 p.push(int(STR_COMBO)).store(TX["str"])
 if PALACE:                                            # (P94: under the meter, to the same edge -- not over his legs)
     p.push(312).load(int(STR_COMBO)).push(8).emit("mul", "sub").store(TX["x"])
-    p.set(TX["y"], 56).set(TX["sc"], 2).set(TX["rgb"], 0xE8D8C0)
+    p.set(TX["y"], 62 if HUDPL else 56).set(TX["sc"], 2).set(TX["rgb"], 0xE8D8C0)
 else:
     p.set(TX["x"], 158).set(TX["y"], 218).set(TX["sc"], 3)
 p.emit(f"call {L_TEXT}")
@@ -14253,6 +14282,46 @@ if L5:
             p.mark(f"{pt_}_mp{i_}")
     p.load(spec.DL_BASE).store(PIPE)
 
+if HUDPL:
+    # P127: THE PLATES, each frame: the heart monitor (its strip's window slid along by his condition's pace: the plate
+    # reads a window of a wider image, so it scrolls for nothing), his condition's word on it, and the rank's badge --
+    # top right, where the rank's letters were. Down, none: the floor's number is the glass's.
+    from zeta.forge import Sym as _HSym
+    _L = HP_LAY
+    HP_ECG = cart.data(Table([HP_FAR + _L[f"ecg{k_}"][0] for k_ in range(3)]), "hud_ecg_at")
+    HP_WRD = cart.data(Table([HP_FAR + _L[f"word{k_}"][0] for k_ in range(3)]), "hud_word_at")
+    HP_RNK = cart.data(Table([HP_FAR + _L[f"rank{k_}"][0] for k_ in range(7)]), "hud_rank_at")
+    HP_PACE = cart.data(Table([1, 2, 3]), "hud_ecg_pace")
+    HCOND, HEPOS = cart.var("hud_cond"), cart.var("hud_ecg_pos")
+    _ew, _eh = _L["ecg0"][1], _L["ecg0"][2]
+    _bw, _bh = _L["rank0"][1], _L["rank0"][2]
+    _ww, _wh = _L["word0"][1], _L["word0"][2]
+    PB = spec.PLATE_BASE
+    hp_ = p.label("hudplates")
+    p.set(PB, 0)
+    p.load(F["dead"]).emit(f"jz {hp_}_on", f"jmp {hp_}")
+    p.mark(f"{hp_}_on")
+    p.set(HCOND, 0)
+    p.push(84).load(PHP).emit("lt", f"jz {hp_}_c1", f"jmp {hp_}_cd")        # (84 < hp: FINE)
+    p.mark(f"{hp_}_c1")
+    p.set(HCOND, 1)
+    p.push(40).load(PHP).emit("lt", f"jz {hp_}_c2", f"jmp {hp_}_cd")        # (40 < hp: CAUTION; else DANGER)
+    p.mark(f"{hp_}_c2")
+    p.set(HCOND, 2)
+    p.mark(f"{hp_}_cd")
+    p.push(int(HP_PACE)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add", "dup").push(_hp.ECG_PERIOD).emit("lt", f"jz {hp_}_w", f"jmp {hp_}_s")
+    p.mark(f"{hp_}_w")
+    p.push(_hp.ECG_PERIOD).emit("sub")
+    p.mark(f"{hp_}_s")
+    p.store(HEPOS)
+    p.set(PB, 3)
+    p.push(int(HP_ECG)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add").store(PB + 1)
+    p.set(PB + 2, (20 << 16) | 6).set(PB + 3, (_eh << 16) | _hp.ECG_WIN).set(PB + 4, _ew)
+    p.push(int(HP_WRD)).load(HCOND).emit("add", "loadi").store(PB + 5)
+    p.set(PB + 6, (22 << 16) | 9).set(PB + 7, (_wh << 16) | _ww).set(PB + 8, 0)
+    p.push(int(HP_RNK)).load(SY["rank"]).emit("add", "loadi").store(PB + 9)
+    p.set(PB + 10, (2 << 16) | (spec.W - _bw - 2)).set(PB + 11, (_bh << 16) | _bw).set(PB + 12, 0)
+    p.mark(hp_)
 # ---- THE GAUGE (P6 dresses it): his health, on the compositor's free
 # rectangles, from the first blow either way -- an untouched opening is
 # the street and nothing else. And going down, the frame darkens -- to
@@ -14297,7 +14366,7 @@ p.push(int(S_FAC)).load(SY["rank"]).emit("add", "loadi", "mulq")
 p.mark(f"{mh}_w")
 if PALACE:                                            # (P94: under the letter)
     p.push(212).emit("add", "shl 10").push(212).emit("or").store(HB + 9)
-    p.set(HB + 10, 44 | (49 << 10))
+    p.set(HB + 10, (56 | (59 << 10)) if HUDPL else (44 | (49 << 10)))       # (P127: under the badge's drips and the pips)
 else:
     p.push(208).emit("add", "shl 10").push(208).emit("or").store(HB + 9)
     p.set(HB + 10, 272 | (276 << 10))

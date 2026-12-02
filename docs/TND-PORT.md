@@ -4514,3 +4514,23 @@ DONE (my readings: "more SSS" is how many of his stances are at SSS at once; "ea
 - 302 words of program back: the round's test of the seven bodies is one loop (cell-identical to P125 on all 41,494
   frames of his session).
 NOT DONE: stronger animations; the HUD in plates ("Why cant we have nice font with the plates?" -- next).
+
+## P127: the HUD in plates -- the badge and the heart monitor (2026-12-02)
+
+The player: "Why cant we have nice font with the plates?" -- and the lettering: "Something resmebling resudent evil".
+
+The HUD's words were the display list's triangles (a letter a few rectangles of a 3 by 5 grid; 79 triangles at the
+most) and the compositor's four rectangles. The new core's placed plates are images of any size out of the far memory,
+before every face and tested against it: lettering at full resolution, hard-edged (no blending).
+
+DONE (games/tnd/hud_plates.py draws them at build time; original lettering in that spirit, not anybody's logo):
+- THE RANK'S BADGE, top right, in place of the rank's letters: heavy worn serif capitals, a dark rim, specks of wear --
+  D and C dirty bone, B rust, A deep red, S to SSS blood that drips more at each, SSS with a white-hot core.
+- THE HEART MONITOR, top left under his health: a scrolling ECG -- FINE green (over 84 of 140), CAUTION amber (over
+  40), DANGER red -- beating faster as he weakens; his condition's word on it. The plate reads a window of a wider strip,
+  so the scroll is a moved address.
+- AT BOOT the 59,968 words go out to the far memory, 4,096 a frame (15 frames), through the film's state region before
+  the film moves its state in over it; the start screen begins 15 frames later and plays as it did.
+- The stance pips, the bar to the next rank and the combo moved under the badge.
+- Witnessed: the cross's 120 frames list the plates in 103, law and silicon bit-equal. Cost: +1.3 to +3.2 points on
+  four busy frames (worst 83.8%).
