@@ -4711,3 +4711,27 @@ can continue to move and shoot to the sides like a shooting strafe".
 - Witnessed: a test (the plain shot keeps him over 5.5 a second, his facing kept; the charged one under 2); 27 tests
   pass; every other layer and the full cart byte-identical; on his tape 20261202-164515 the K1 and S1 carts first
   part at frame 10,570 -- one frame after his first plain shot in the boxer.
+
+## ASCENSION S2 -- the chosen body kept in sight: circled, and the lens wide of him; the knobs where he left them
+
+The player, on glass, of S1: "the camera makes it a bit difficult do strafe firing, line of sight is important, when
+targetting the enemy must stay in sight. overall its a fun change". Asked, he chose "over the shoulder" and "yes,
+circle it".
+- OBSERVED (his tape 20261202-171046, S1: 264 strafing shots, 46% of the session): R held, his facing kept the body
+  within 1 degree and the lens within 4 -- but the lens was 0.55 to his right at 2.8 behind, so a body five units
+  off sat 4 degrees from its line while his own shoulders spanned about 11 +/- 5: at the edge of him, or behind him.
+  With the body still chosen and R let go, his facing stayed where it was: the body 13 degrees off it typically, 44
+  at the 90th percentile -- at the screen's edge or past it in 16% of those frames.
+- CIRCLED: R let go with a body chosen, in the boxer, he keeps squaring up to it (the lock's own turn, while it is
+  within the lock's range, standing and not out) -- strafing goes round it, the shots to it. The chosen body's place
+  now follows it (it was kept only while R was down).
+- THE LENS: in the boxer, locked or circling, the targeting lens stands a whole unit to his right (BOXT_SH), not
+  0.55 -- 13 degrees clear between him and a body five units off. Distance and height as they were; the tank's
+  targeting lens as it was.
+- THE KNOBS begin where he left them on his tape 20261202-164515 (the tuner forgets at power-off): carry 1.0, plant
+  0.62. (axes_palace.json, mapping v2.)
+- Witnessed: a test -- chosen, R let go, strafing left and firing for two and a half seconds: the body within 1.2
+  degrees of his facing (S1: 68), the lens at -1.0; 28 tests pass; every other layer and the full cart identical.
+- NOT YET: the elbows in the strafe's pose ("the pose has some extra elbows that stay from the model, i assume its
+  from parting the bottom from the top") -- the two halves of two poses, the join P91 baked away for the run. Next:
+  the boxer's steps baked as one body with the gun, on the archive's rig, into a file of their own.

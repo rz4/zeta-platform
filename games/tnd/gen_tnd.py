@@ -3993,6 +3993,7 @@ if SONG:                     # P7's record state (here: the pause's QUIT resets 
 # faces the target.
 TANK_D, DT_D, BOX_D, FENCE_D = 3.0, 2.6, 4.0, 5.4
 TGT_D, TGT_SH, FOCUS_D = 2.8, -0.55, 2.2          # P18: targeting, over the shoulder
+BOXT_SH = -1.0                                    # (ASCENSION S2: the boxer's, wide of him)
 DT_SH, BOX_SH, DIST_EASE = -0.5, -0.12, 0.07
 PROWL_D, PROWL_UP, PROWL_PITCH = 4.3, 2.5, 0.34
 PROWL_SURGE, PROWL_CROUCH, PROWL_FLAT = 1.0, 0.45, 0.12
@@ -4229,8 +4230,11 @@ if PALACE:
     #            friction, 0.82, as before; lower plants him sooner). Only then: the tank's own lunges and knockback
     #            keep the tank's 0.82, which his lunge knob was tuned against.
     _fric = int(round(0.82 * ONE))
-    KNOBS = KNOBS_LAB + (("carry", 0, int(0.1 * ONE), 0, ONE),
-                         ("plant", _fric, int(0.04 * ONE), _fric - 8 * int(0.04 * ONE), _fric + 3 * int(0.04 * ONE)))
+    # (S2: they begin where HE left them on his tape 20261202-164515 -- the carry all the way, 1.0 (ten notches), the
+    #  plant five notches down, 0.62 -- the tuner forgets at power-off, so he asked that they start there)
+    KNOBS = KNOBS_LAB + (("carry", 10 * int(0.1 * ONE), int(0.1 * ONE), 0, ONE),
+                         ("plant", _fric - 5 * int(0.04 * ONE), int(0.04 * ONE), _fric - 8 * int(0.04 * ONE),
+                          _fric + 3 * int(0.04 * ONE)))
     SETTLED.update({k_[0]: k_[1] for k_ in KNOBS})
 if LAYER in (2, 3, 4, 5, 6, 7, 8):
     KNOBS = KNOBS_L2
@@ -5428,6 +5432,12 @@ if BASE:
         # STAYS where it is put. And with R alone the pad is only that: he
         # does not walk or turn, whatever time is doing.
         sel = p.label("select")
+        if PALACE:
+            # ASCENSION S2 (the player: "when targetting the enemy must stay in sight" -- and, asked, "yes, circle it"):
+            # R let go with a body still chosen, the boxer keeps squaring up to it -- strafing circles it. CIRC: this
+            # frame he does; TGTX, TGTZ follow the body (they were only kept while R was down).
+            CIRC = cart.var("circle")
+            p.set(CIRC, 0)
         p.load(RHELD).push(0).emit("eq", "push 1", "xor")
         p.emit("load 1").push(spec.PAD_L).emit("and").push(0).emit("eq", "and").store(PLANT)
         p.load(RHELD).emit(f"jz {sel}_off")
@@ -5586,6 +5596,17 @@ if BASE:
         if YARD:
             p.set(YSPD, 0)
         p.set(TOK, 0)
+        if PALACE:
+            ci_ = p.label("circ")
+            p.load(F["sty"]).push(2).emit("eq", f"jz {sel}")
+            for e_ in ENEMY:
+                n_ = f"{ci_}_{e_['k']}"
+                p.load(TSEL).push(e_["k"]).emit("eq", f"jz {n_}")
+                p.load(e_["st"]).emit(f"jz {sel}")                       # (gone: nothing to circle)
+                p.push(0).load(e_["hp"]).emit("lt", f"jz {sel}")        # (out: nor that)
+                p.load(int(e_["pos"])).store(TGTX).load(int(e_["pos"]) + 1).store(TGTZ)
+                p.set(CIRC, 1).emit(f"jmp {sel}")
+                p.mark(n_)
         p.mark(sel)
         p.load(RHELD).store(RPREV)
     if L2:
@@ -6189,6 +6210,22 @@ if L2:
         p.load(F["brg"]).store(W["head"]).push(LOCK_TURN).store(W["dg"]).emit(f"call {L_STEER}")
         p.load(YAW).store(F["latch"])
         p.mark(lk3)
+        if PALACE:                                # (S2: circling, the boxer's cross is steered to the chosen body)
+            cr_ = p.label("circling")
+            p.load(CIRC).emit(f"jz {cr_}")
+            p.load(TGX).load(PX).emit("sub").store(W["qx"]).load(TGZ).load(PZ).emit("sub").store(W["qz"])
+            for q_ in (W["qx"], W["qz"]):
+                p.load(q_).emit("dup").push(0).emit("lt", f"jz {cr_}_p{int(q_)}")
+                p.push(0).emit("swap", "sub")
+                p.mark(f"{cr_}_p{int(q_)}")
+                p.push32(int(LOCK_RANGE * ONE)).emit("lt", f"jz {cr_}_far")
+            p.emit(f"call {L_YAW}")
+            p.load(F["latch"]).store(YAW)
+            p.load(F["brg"]).store(W["head"]).push(LOCK_TURN).store(W["dg"]).emit(f"call {L_STEER}")
+            p.load(YAW).store(F["latch"]).emit(f"jmp {cr_}")
+            p.mark(f"{cr_}_far")
+            p.set(CIRC, 0)                       # (out of the lock's range: not circling, nor its lens)
+            p.mark(cr_)
     if LAB:
         # P42: THE LAB'S BODIES STAND -- "stationary for now" -- and what
         # they do is ANSWER A BLOW: each has a speed along the floor and a
@@ -11352,10 +11389,21 @@ p.push(int(FOCUS_D * ONE)).store(W["dmg"])
 p.mark(f"{md_}_e")
 if L3:                                           # P35: locked -- targeting's lens (P18): 2.8
     lc_ = p.label("lockcam")                     # behind, over his right shoulder, the
-    p.load(LOCK).emit(f"jz {lc_}")               # item ahead of him in the shot
+    p.load(LOCK)                                 # item ahead of him in the shot
+    if PALACE:
+        p.load(CIRC).emit("or")                  # (S2: circling too)
+    p.emit(f"jz {lc_}")
     p.load(F["sty"]).push(1).emit("eq", f"jz {lc_}_t", f"jmp {lc_}")   # (the run: its own lens)
     p.mark(f"{lc_}_t")
     p.push(int(TGT_D * ONE)).store(W["dmg"]).push(int(TGT_SH * ONE)).store(W["stop"])
+    if PALACE:
+        # S2 (the player: "the camera makes it a bit difficult to strafe firing, line of sight is important"; asked,
+        # "over the shoulder"): IN THE BOXER the targeting lens stands a whole unit to his right, not 0.55. At 0.55
+        # and 2.8 behind, a body five units off sat 4 degrees from the lens's line and his own shoulders spanned
+        # about 11 +/- 5 -- the body at the edge of him, or behind him (his tape 20261202-171046). At 1.0: 13 degrees
+        # clear. Distance and height as they were; the tank's targeting lens as it was.
+        p.load(F["sty"]).push(2).emit("eq", f"jz {lc_}")
+        p.push(int(BOXT_SH * ONE)).store(W["stop"])
     p.mark(lc_)
 if LAB:
     # P48: IN THE AIR THE LENS STEPS TO HIS RIGHT -- the floor he is coming

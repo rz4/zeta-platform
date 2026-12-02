@@ -2,8 +2,8 @@
  "schema": "zeta-axes-1",
  "game": "tnd",
  "page": "palace (TND_LAYER=15)",
- "mapping_version": 1,
- "note": "The palace's tuner (SELECT held, the d-pad turns): the lab's fifteen, as in axes.json (same ids, same meanings), then the two of kinetic continuity (ASCENSION K1, docs/TND-KINETIC.md 5) -- the tuner shows them as F and L.",
+ "mapping_version": 2,
+ "note": "The palace's tuner (SELECT held, the d-pad turns): the lab's fifteen, as in axes.json (same ids, same meanings), then the two of kinetic continuity (ASCENSION K1, docs/TND-KINETIC.md 5) -- the tuner shows them as F and L. [v2, 2026-12-02: carry and plant begin where he left them on his tape 20261202-164515 -- carry 1.0, plant 0.62.]",
  "axes": [
   {
    "id": "tnd.lab.who",
@@ -190,7 +190,7 @@
    "knob": "carry",
    "what": "of the ground he covered the frame before, the share the boxer's step begins with",
    "positive_means": "more of his walk or run carries into the boxer's first steps (0: the step begins from nothing, as before K1)",
-   "default": 0,
+   "default": 65530,
    "step": 6553,
    "min": 0,
    "max": 65536,
@@ -202,7 +202,7 @@
    "knob": "plant",
    "what": "what his body keeps of its speed a frame in the tank while the run's speed is still dying away",
    "positive_means": "he coasts further out of the run (lower: planted sooner); the tank's 0.82 otherwise, untouched",
-   "default": 53740,
+   "default": 40635,
    "step": 2621,
    "min": 32772,
    "max": 61603,
