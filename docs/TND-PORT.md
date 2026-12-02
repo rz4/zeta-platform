@@ -4454,3 +4454,36 @@ DONE:
   by one loop over a table (identical pieces on all 933 laser frames of his tape); 339 words spare there, 514 on the
   card's build.
 NOT DONE: "the slide is not yet fun ... and maybe feel better" beyond striking the floor -- what better is, is his.
+
+## P125: the hold, the aimed fall, the surf (2026-12-01)
+
+The player, of P124: "the gun down should be like a hold key where the longer you hold it the closer it gets the to
+players feet. this way the game you have to hold it to commit to something local, make sure the players body is
+aligned with the laser sight. watch how im trying to play the running gun in air, it should be able being able to use
+the directional depad to manevors the target yellow mark and the body lands on it the sighted target, the arm and gun
+can be the pointer too, i think the lazer goes everywhere cause its following the rolled up body, this should look like
+a stylish shot mid air like matrix and give so much precision that your seesntiall playing a shooting game from the sky
+down. the slide is almost there, depending on the jump state it should gove even more momentum, the height and player
+velocity translates to how far and sticky the emenmies are to you, think like dragging mutiple downed enemies, like
+surfing and they clump. the sigil is now there"
+
+OBSERVED on his 11.5 minutes of P124: 109 flights in the run with the gun held, 92 of them flips; B held a median 27
+frames, 3 presses a flight; a direction held with B in 104 of the 109 (Down most); 20 took anything off a body. On the
+ground, Down held with B 1,706 frames.
+
+DONE:
+- THE HOLD: Down held on the ground in the run brings the gun's floor in from 6 units to 0.8, 48 frames; a body down is
+  met anywhere short of it (it was 2.6 at most). Staged (bodies laid after the hold): short of or at the aim, struck;
+  past it, not.
+- THE AIMED FALL: in the run's air with the gun held he leaves the flip's tumble for the gun's own pose, locked out,
+  bent at the hips toward the mark (60 degrees at most) and turned to face it; the laser leaves a hand that holds still
+  (P117's hand through the flip is not used then). The pad moves the mark in any leap, not only a flip (a plain leap
+  keeps his pace with nothing held). Staged from three moments of his run: facing within 8/1024 of the mark, the mark
+  moved 0.4 to 1.2 units by Left, landed 0.0 to 0.3 from the last mark; laser end 0.05 from it on two, 2.3 on the one
+  beside a wall.
+- THE SURF: a slide out of a lance starts at least at a top-pace slide, and faster by the drop (0.06 a unit): ground
+  0.18, low lance 0.23 to 0.25, a drop of 2.7 units 0.36. Every body the slide strikes is drawn before his feet (0.9,
+  then 0.3 beyond each) and given his pace for as long as the slide has more than 0.08: a faster slide carries them
+  further; let go, they slide on.
+NOT DONE: on the ground the one body (P91) cannot bend at the hips, so with the gun down his arm stays level while the
+laser goes to the floor -- asked.

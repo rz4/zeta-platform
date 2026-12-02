@@ -4295,7 +4295,14 @@ if LAB:
             """THE FLIP BY THE PAD (P62): how far it carries IS the pad -- Up his full pace, nothing half of it, Down
             a seventh, whatever pace he left the ground with (the same from a stand), eased a third of the way a
             frame; Left and Right move him aside, PARK_NUDGE a frame. It does not turn him."""
-            g_.push(PARK_FLIP_HALF)
+            if PALACE:                                         # (P125: aiming in a plain leap, nothing held keeps his pace)
+                g_.load(PARK_FLP).emit(f"jz {tag_}_kp")
+                g_.push(PARK_FLIP_HALF).emit(f"jmp {tag_}_hf")
+                g_.mark(f"{tag_}_kp")
+                g_.load(F["spd"])
+                g_.mark(f"{tag_}_hf")
+            else:
+                g_.push(PARK_FLIP_HALF)
             g_.emit("load 1").push(spec.PAD_UP).emit("and", f"jz {tag_}_nu")
             g_.emit("drop").push(PARK_TOP)
             g_.mark(f"{tag_}_nu")
@@ -4496,6 +4503,15 @@ if LAB:
         # them began nothing; a round fired from the air took something off a body 12% of the time, from the ground 78%)
         YLN, YDV, YBX, YAD, YADH = (cart.var("yard_" + k_) for k_ in ("lance", "air_dive", "burst", "aim_down", "aim_down_way"))
         if PALACE:
+            # P125: Down's frames held (the gun down's floor comes in), the reach a body down is met at; aiming in the
+            # run's air; his highest in this flight and the last flight's; the slide's dragging
+            YDH, YCQ, YAIR, YAPK, YLH, YDK, YDGM, YDD = (cart.var("yard_" + k_) for k_ in (
+                "down_held", "cq_reach", "air_aim", "apex", "landed_from", "drag_k", "drag_m", "drag_d"))
+            GD_FAR, GD_NEAR, GD_N = int(6.0 * ONE), int(0.8 * ONE), 48
+            GD_STEP = (GD_FAR - GD_NEAR) // GD_N
+            DRAG_MIN, DRAG_D0, DRAG_DD, DRAG_PULL = int(0.08 * ONE), int(0.9 * ONE), int(0.3 * ONE), int(0.5 * ONE)
+            SLIDE_FALL = int(0.06 * ONE)            # P125: the slide's pace, more, a unit of the drop it came down from
+            AIR_AIM_F = 6                           # P125: the gun's frame he holds aiming in the air (locked out)
             YSDN = cart.var("yard_slide_down")             # P124: 2 while the slide strikes (a body down's state), else -1
         YHS, HSPRING_N = cart.var("yard_spring_t"), 14
         LANCE_V, DIVE_DN, SPRING_V = int(0.32 * ONE), int(0.20 * ONE), int(0.215 * ONE)
@@ -8788,6 +8804,15 @@ if L1:
         if YARD:
             p.set(YCON, 0)
     p.load(F["spd"]).push(SLIDE_BOOST).emit("mulq").store(SLV)
+    if PALACE:
+        # P125 (the player: "the slide is almost there, depending on the jump state it should gove even more
+        # momentum"): a slide the lance came down into starts at least at his top pace's slide (the lance spends his
+        # pace on the way down: a low one slid slower than one from the ground), and faster by the drop it came down,
+        # SLIDE_FALL a unit
+        sb_ = p.label("slidefall")
+        p.load(YLSL).emit(f"jz {sb_}")
+        p.load(YLH).push(SLIDE_FALL).emit("mulq").load(SLV).emit(f"maxi {PARK_TOP * SLIDE_BOOST // ONE}", "add").store(SLV)
+        p.mark(sb_)
     p.emit(f"jmp {sd_}_on")
     p.mark(sd_)
 if PARK:
@@ -8796,7 +8821,10 @@ if PARK:
     # unit over the flip); the heading and the pace stand
     fn_ = p.label("pkflipnudge")
     p.load(F["py"]).emit(f"jz {fn_}")
-    p.load(PARK_FLP).emit(f"jz {fn_}")
+    p.load(PARK_FLP)
+    if PALACE:                                                 # (P125: aiming in the air, the pad is the mark's, flip or not)
+        p.load(YAIR).emit("or")
+    p.emit(f"jz {fn_}")
     park_flip_pad(p, fn_)
     p.emit(f"jmp {ev}_tr")                                     # (his pace is set: on to the way he goes)
     p.mark(fn_)
@@ -9274,6 +9302,8 @@ if LAB:
         p.mark(_lr)
     p.set(GRISE, JUMP_RISE).set(GFALL, JUMP_FALL).set(JV0, LEAP_TOP).set(LJMP, 0).push32(LEAPK_D).store(LEAPK)
 p.set(F["py"], 0).set(F["pvy"], 0).set(F["flipu"], 0)   # (a landing re-arms the flip)
+if PALACE:                                              # (P125: the drop he came down from, for the slide after it)
+    p.load(YAPK).store(YLH).set(YAPK, 0)
 if LAB:
     # P50: IN THE RUN, A LANDING IS TAKEN: from a flip, going, a ROLL over
     # the shoulder that keeps the speed he has; else ABSORBED in the knees.
@@ -9738,6 +9768,57 @@ if YARD:
     p.mark(f"{ym}_p")
     p.emit("add").store(POSE).emit(f"jmp {L['pd']}")
     p.mark(ym)
+if PALACE:
+    # P125: HIS HIGHEST in this flight (a landing keeps it: the slide after a lance is worth the drop)
+    ax_ = p.label("apex")
+    p.load(YAPK).load(F["py"]).emit("lt", f"jz {ax_}")
+    p.load(F["py"]).store(YAPK)
+    p.mark(ax_)
+    # P125 (the player: "the height and player velocity translates to how far and sticky the emenmies are to you,
+    # think like dragging mutiple downed enemies, like surfing and they clump"): WHAT THE SLIDE STRIKES, IT CARRIES.
+    # Every body this slide has struck (YCON) is drawn half the way a frame to a place before his feet -- the first
+    # DRAG_D0 ahead, each next DRAG_DD beyond it, a clump -- and given his pace, for as long as the slide has more
+    # than DRAG_MIN of it: let go, they slide on from there.
+    dg_ = p.label("drag")
+    p.load(ANIM).push(7).emit("eq", f"jz {dg_}")
+    p.load(YCON).emit(f"jz {dg_}")
+    p.push(DRAG_MIN).load(SLV).emit("lt", f"jz {dg_}")
+    p.set(YDK, 0).set(YDGM, 1).push(DRAG_D0).store(YDD)
+    p.mark(f"{dg_}_l")
+    p.load(YCON).load(YDGM).emit("and", f"jz {dg_}_n")
+    p.push(int(YREC)).load(YDK).emit("add", "loadi").store(YBR)
+    for o_, me_, tr_, sg_ in ((0, PX, "ps", "sub"), (1, PZ, "pc", "add")):
+        p.load(me_).load(F[tr_]).load(YDD).emit("mulq", sg_)
+        p.load(YBR).emit(*(("loadi",) if o_ == 0 else ("push 1", "add", "loadi")), "sub")
+        p.push(DRAG_PULL).emit("mulq")
+        p.load(YBR).emit(*(("loadi",) if o_ == 0 else ("push 1", "add", "loadi")), "add")
+        p.load(YBR).emit(*(("storei",) if o_ == 0 else ("push 1", "add", "storei")))
+    for arr_, v_ in ((EVX, F["vx"]), (EVZ, F["vz"])):
+        p.load(v_).push(int(arr_)).load(YDK).emit("add", "storei")
+    p.load(YDD).push(DRAG_DD).emit("add").store(YDD)
+    p.mark(f"{dg_}_n")
+    p.load(YDGM).emit("shl 1").store(YDGM)
+    p.addi(YDK, 1)
+    p.load(YDK).push(NE).emit("lt", f"jz {dg_}", f"jmp {dg_}_l")
+    p.mark(dg_)
+    # P125 (the player: "it should be able being able to use the directional depad to manevors the target yellow mark
+    # and the body lands on it the sighted target, the arm and gun can be the pointer too, i think the lazer goes
+    # everywhere cause its following the rolled up body, this should look like a stylish shot mid air like matrix"):
+    # IN THE RUN'S AIR, THE GUN HELD, HE AIMS. Not the flip's tumble: the gun's own pose, locked out, leant at the
+    # hips toward the yellow mark (below, the bend) and turned to face it -- the laser leaves a hand that holds still.
+    # (The flip goes on under it; let go of the gun, he is in it where it has got to.)
+    aq_ = p.label("airaim")
+    p.set(YAIR, 0)
+    p.load(F["sty"]).push(1).emit("eq", f"jz {aq_}")
+    p.load(F["py"]).emit(f"jz {aq_}")
+    p.load(GT["shoot"]).emit(f"jz {aq_}")
+    p.load(LNDON).emit(f"jz {aq_}")
+    p.set(YAIR, 1)
+    p.load(YAD).push(1).emit("eq", f"jz {aq_}_h")
+    p.load(YADH).store(HEAD)
+    p.mark(f"{aq_}_h")
+    p.push(base["gun"] + AIR_AIM_F).store(POSE).emit(f"jmp {L['pd']}")
+    p.mark(aq_)
 fp = p.label("flippose")
 p.load(F["evf"]).emit(f"jz {fp}")
 p.load(F["evt"]).load(F["evf"]).emit("sub")
@@ -10006,6 +10087,9 @@ if CARTMESH:                                 # the pose is where its streams are
             p.load(LJMP).emit(f"jz {gr}_dv", f"jmp {gr}")
             p.mark(f"{gr}_dv")
         p.load(DRAW).emit(f"jz {gr}")
+        if PALACE:                               # (P125: aiming in the air he is one body, the gun's)
+            p.load(YAIR).emit(f"jz {gr}_ya", f"jmp {gr}")
+            p.mark(f"{gr}_ya")
         p.load(ANIM).push(2).emit("lt").load(ANIM).push(5).emit("eq", "or", f"jz {gr}")
         p.load(F["evf"]).emit(f"jz {gr}_e", f"jmp {gr}")
         p.mark(f"{gr}_e")
@@ -10034,6 +10118,9 @@ if CARTMESH:                                 # the pose is where its streams are
                 p.load(LJMP).emit(f"jz {ru}_dv", f"jmp {ru}")
                 p.mark(f"{ru}_dv")
             p.load(F["sty"]).push(1).emit("eq").load(ANIM).push(5).emit("eq", "and", f"jz {ru}")
+            if PALACE:
+                p.load(YAIR).emit(f"jz {ru}_ya", f"jmp {ru}")
+                p.mark(f"{ru}_ya")
             p.load(F["evf"]).emit(f"jz {ru}_e", f"jmp {ru}")
             p.mark(f"{ru}_e")
             p.load(RSHOT).emit(f"jz {ru}")
@@ -10392,6 +10479,19 @@ if LAB:
         p.push(int(EY)).load(TSEL).emit("add", "loadi").push(int(0.22 * ONE)).emit("add").store(TGTY)
     p.mark(f"{ab}_ne")
     p.set(WBTO, 0)
+    if PALACE:
+        # P125: aiming in the air, his hips bend to the yellow mark (the slope from his hand to it; 60 degrees at most)
+        wa_ = p.label("airbend")
+        p.load(YAIR).emit(f"jz {wa_}")
+        p.load(LNDY).load(F["py"]).emit("sub").push(HAND_UP).emit("sub").store(DVR)
+        for c_, me_, o_ in ((LNDX, PX, LS0), (LNDZ, PZ, LS1)):
+            p.load(c_).load(me_).emit("sub", "abs").store(o_)
+        p.load(LS0).load(LS1).emit("lt", f"jz {wa_}_o")
+        p.load(LS0).load(LS1).store(LS0).store(LS1)
+        p.mark(f"{wa_}_o")
+        p.load(LS1).push(int(0.41 * ONE)).emit("mulq").load(LS0).emit("add", "maxi 49152").store(DVD).emit(f"call {L_QDIV}")
+        p.push(0).load(DVQ).push(163).emit("mul", "shr 16", "sub", "mini 170", "maxi -170").store(WBTO).emit(f"jmp {ab}_t")
+        p.mark(wa_)
     p.load(LOCK).emit(f"jz {ab}_t")
     p.load(DRAW).emit(f"jz {ab}_f")
     p.load(TGTY).load(F["py"]).emit("sub").push(HAND_UP).emit("sub").store(DVR)
@@ -13324,16 +13424,24 @@ if L2:
         # goes down to it, and the round with it, to a standing body's middle there
         ad_ = p.label("aimdown")
         p.set(YAD, 0)
-        p.load(F["sty"]).push(1).emit("eq", f"jz {ad_}")
+        p.load(F["sty"]).push(1).emit("eq", f"jz {ad_}_z" if PALACE else f"jz {ad_}")
         if PALACE:
             # P124 (the player: "being able to point down when run gunning to hurt grounded enemies, like slide any
-            # that get hit"): ON THE GROUND, DOWN HELD, THE GUN POINTS DOWN -- its line ends on the floor a close
-            # shot's reach ahead (YAD 2), and what lies on it there is struck, chosen or not
+            # that get hit"): ON THE GROUND, DOWN HELD, THE GUN POINTS DOWN -- its line ends on the floor ahead (YAD
+            # 2), and what lies on it there is struck, chosen or not.
+            # P125 (the player: "the gun down should be like a hold key where the longer you hold it the closer it
+            # gets the to players feet. this way the game you have to hold it to commit to something local"): the
+            # floor it ends on comes in from GD_FAR to GD_NEAR over GD_N frames of Down held (YDH)
             p.load(F["py"]).emit(f"jz {ad_}_gd")
-            p.emit(f"jmp {ad_}_air")
+            p.set(YDH, 0).emit(f"jmp {ad_}_air")
             p.mark(f"{ad_}_gd")
-            p.emit("load 1").push(spec.PAD_DOWN).emit("and", f"jz {ad_}")
+            p.emit("load 1").push(spec.PAD_DOWN).emit("and", f"jz {ad_}_z")
+            p.load(YDH).push(GD_N).emit("lt", f"jz {ad_}_hm")
+            p.addi(YDH, 1)
+            p.mark(f"{ad_}_hm")
             p.load(YAW).store(YADH).set(YAD, 2).emit(f"jmp {ad_}")
+            p.mark(f"{ad_}_z")
+            p.set(YDH, 0).emit(f"jmp {ad_}")
             p.mark(f"{ad_}_air")
         p.load(F["py"]).emit(f"jz {ad_}")
         p.load(LNDON).emit(f"jz {ad_}")
@@ -15678,15 +15786,18 @@ if L2:
         # P124: THE RUN'S DOWNWARD LINE STOPS WHERE IT MEETS THE FLOOR -- the yellow mark (YAD 1) or a close shot's
         # reach ahead (YAD 2). A body's width past it is tried for bodies (one standing on the mark is on the line);
         # the line is put back to the floor below if none is.
+        # (P125: the floor's reach is the hold's -- GD_FAR less GD_STEP a frame of Down held; and a body DOWN is met
+        #  anywhere short of where the line ends, as one standing is: YCQ, CQ_REACH when the gun is level)
         cp_ = p.label("raycap")
+        p.set(YCQ, CQ_REACH)
         p.load(YAD).emit(f"jz {cp_}")
-        p.push(CQ_REACH)
+        p.push32(GD_FAR).load(YDH).push(GD_STEP).emit("mul", "sub")
         p.load(YAD).push(1).emit("eq", f"jz {cp_}_d")
         p.emit("drop")
         p.load(LNDX).load(RAY["ox"]).emit("sub").load(RAY["dx"]).emit("mulq")
         p.load(LNDZ).load(RAY["oz"]).emit("sub").load(RAY["dz"]).emit("mulq", "add")
         p.mark(f"{cp_}_d")
-        p.push(E_R).emit("add", "dup").load(RAY["len"]).emit("lt", f"jz {cp_}_k")
+        p.push(E_R).emit("add", "dup", "dup").store(YCQ).load(RAY["len"]).emit("lt", f"jz {cp_}_k")
         p.store(RAY["len"]).set(RAY["hit"], -2).emit(f"jmp {cp_}")
         p.mark(f"{cp_}_k")
         p.emit("drop")
@@ -15720,7 +15831,7 @@ if L2:
             p.load(W["d2"]).load(RAY["len"]).emit("lt", f"jz {rn}")
             if LAB:
                 p.load(e_["st"]).push(2).emit("eq", f"jz {rn}_up")
-                p.load(W["d2"]).push(CQ_REACH).emit("lt", f"jz {rn}")
+                (p.load(W["d2"]).load(YCQ) if PALACE else p.load(W["d2"]).push(CQ_REACH)).emit("lt", f"jz {rn}")
                 p.mark(f"{rn}_up")
             p.load(W["qx"]).load(RAY["dz"]).emit("mulq").load(W["qz"]).load(RAY["dx"]).emit("mulq", "sub")
             p.emit("dup").push(E_R).emit("lt", f"jz {rn}_x")
