@@ -669,3 +669,65 @@ def palace_sym(palace, name):
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
     import bot
     return bot.Park(palace).syms[name]
+
+
+def _knob(g, name, value):
+    """the palace's tuner page: set a knob as his d-pad would leave it"""
+    names = ("who", "weight", "knock", "lift", "stun", "hstop", "slide", "egrav", "pivot", "lunge", "keep", "hold",
+             "slow", "dodge", "jump", "carry", "plant")              # (games/tnd/axes_palace.json, in its order)
+    g.d[g.syms["knobs"] + names.index(name)] = int(value)
+
+
+def _boxer_from_a_walk(palace, carry):
+    """the tank walking (Up), then L held: the boxer, Up still held -> his ground a frame over the boxer's first six"""
+    g = _palace_bot(palace)
+    for k in range(7):
+        if g.cell(f"e{k}_st"):
+            g.d[g.syms[f"e{k}_st"]] = 0                  # (nobody in the way)
+    _knob(g, "carry", carry)
+    for _ in range(40):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(spec.PAD_UP)
+    out = []
+    for _ in range(6):
+        x0, z0 = g.cell("px"), g.cell("pz")
+        g.d[g.syms["p_hp"]] = 140
+        g.step(spec.PAD_UP | spec.PAD_L)
+        out.append(float(np.hypot(g.cell("px") - x0, g.cell("pz") - z0)) / 65536 * 60)
+    assert g.cell("f_sty") == 2, g.cell("f_sty")
+    return out
+
+
+def test_the_carry_hands_his_walk_to_the_boxers_step(palace):
+    """ASCENSION K1 (docs/TND-KINETIC.md 5: "changing from Run to Boxer preserves a portion of forward momentum"):
+    with the carry at 0 the boxer's step begins from nothing, as it always did (the walk's ~4 a second falls under 1
+    on the boxer's first frame); with the carry turned up it begins with that share of the ground he covered"""
+    none, half = _boxer_from_a_walk(palace, 0), _boxer_from_a_walk(palace, 0.5 * 65536)
+    assert none[0] < 1.5 and half[0] > none[0] + 1.0, (none, half)
+    assert half[0] > 2.5, (none, half)
+
+
+def test_the_plant_brings_the_run_to_a_stand_sooner(palace):
+    """ASCENSION K1 ("transitioning into Tank could convert that momentum into a deliberate planted position"): out of
+    the run, while its speed is still dying away, his body keeps the plant's share of its speed a frame -- the tank's
+    0.82 as before; lower, he stands sooner"""
+    def coast(plant):
+        g = _palace_bot(palace)
+        for k in range(7):
+            if g.cell(f"e{k}_st"):
+                g.d[g.syms[f"e{k}_st"]] = 0
+        _knob(g, "plant", plant)
+        for q in [spec.PAD_L] * 3 + [0] * 3 + [spec.PAD_L | spec.PAD_UP] * 60:   # L twice, held: the run, driven
+            g.d[g.syms["p_hp"]] = 140
+            g.step(q)
+        assert g.cell("f_frun") == 1, "not running"
+        d = 0.0
+        for _ in range(20):                                                      # let go: the tank
+            x0, z0 = g.cell("px"), g.cell("pz")
+            g.d[g.syms["p_hp"]] = 140
+            g.step(0)
+            d += float(np.hypot(g.cell("px") - x0, g.cell("pz") - z0)) / 65536
+        return d
+    fric = int(round(0.82 * 65536))
+    before, planted = coast(fric), coast(fric - 8 * int(0.04 * 65536))
+    assert planted < before * 0.8, (before, planted)

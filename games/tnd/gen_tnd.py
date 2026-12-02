@@ -2463,7 +2463,7 @@ if LAB:
     INVW_LO = (_wk[3] - _wk[1]) // _wk[2]                              # the weight knob's lowest notch
     INVW_T = cart.data(Table([int(ONE * ONE / (_wk[1] + n_ * _wk[2])) for n_ in range(INVW_LO, (_wk[4] - _wk[1]) // _wk[2] + 1)]),
                        "lab_invweight")
-    KGLYPH = cart.data(Table([FONT_CH.index(c_) for c_ in "0123456789ABCDE"]), "knob_glyphs")
+    KGLYPH = cart.data(Table([FONT_CH.index(c_) for c_ in "0123456789ABCDE" + ("FL" if PALACE else "")]), "knob_glyphs")
     LIFT_MAX = int(0.24 * ONE)                     # the fastest a body rises: 2.4 units up at the lab's gravity
     HM_STUN, HM_TACKLE = 9, 10                     # KNOCK_T's rows for the pass's blows
     CQ_REACH = int(2.6 * ONE)                      # a round fired at a body nearer than this is a CLOSE-QUARTERS shot
@@ -4218,6 +4218,20 @@ if LAYER == 1:
     KNOBS = KNOBS_L1
 if LAB:
     KNOBS = KNOBS_REACTOR if REACTOR else KNOBS_LAB
+if PALACE:
+    # ASCENSION K1 (docs/TND-KINETIC.md 5, "kinetic continuity": "changing from Run to Boxer preserves a portion of
+    # forward momentum ... Transitioning into Tank could convert that momentum into a deliberate planted position").
+    # HOW MUCH is his: two knobs on his tuner, at values that play exactly as before -- he turns them on the glass.
+    #   F carry  of the ground he covered the frame before, the share the boxer's step begins with (0: none, as
+    #            before -- the step began from nothing, and the tank's 3.96 a second fell to 0.91 on the boxer's
+    #            first frame, measured on his tape 20261202-155838)
+    #   L plant  what his body keeps of its speed a frame in the tank WHILE THE RUN'S IS STILL DYING AWAY (the tank's
+    #            friction, 0.82, as before; lower plants him sooner). Only then: the tank's own lunges and knockback
+    #            keep the tank's 0.82, which his lunge knob was tuned against.
+    _fric = int(round(0.82 * ONE))
+    KNOBS = KNOBS_LAB + (("carry", 0, int(0.1 * ONE), 0, ONE),
+                         ("plant", _fric, int(0.04 * ONE), _fric - 8 * int(0.04 * ONE), _fric + 3 * int(0.04 * ONE)))
+    SETTLED.update({k_[0]: k_[1] for k_ in KNOBS})
 if LAYER in (2, 3, 4, 5, 6, 7, 8):
     KNOBS = KNOBS_L2
 if BASE:
@@ -5990,6 +6004,9 @@ p.set(spec.OVL_SRC, int(PAUSE_PROG)).set(spec.OVL_DST, 0)
 page_len(p, "PAUSE")
 p.set(spec.OVL_GO, 1)
 p.mark(pa_)
+if PALACE:                                               # (K1: and where he stood the frame before)
+    PRVX, PRVZ = cart.var("ar_px"), cart.var("ar_pz")
+    p.load(AR["ox"]).store(PRVX).load(AR["oz"]).store(PRVZ)
 p.load(PX).store(AR["ox"]).load(PZ).store(AR["oz"])     # where he stood
 L = {k: p.label(k) for k in ("dead", "frozen", "free", "walk", "idle",
                              "motion", "anim", "pi", "pj", "pd", "iw",
@@ -8340,6 +8357,12 @@ p.mark(f"{stn}_nr")
 p.emit("dup").store(F["sty"])
 p.emit("dup").push(2).emit("eq", f"jz {stn}_nb")
 p.load(YAW).store(F["latch"])                    # the boxer: this cross, held
+if PALACE:                                       # K1: his step begins with the carry's share of the frame before's ground
+    knob(p, "carry").emit(f"jz {stn}_nc")        # (none at 0: the step as it was)
+    for v_, a_, b_ in ((F["vx"], AR["ox"], PRVX), (F["vz"], AR["oz"], PRVZ)):
+        p.load(a_).load(b_).emit("sub")
+        knob(p, "carry").emit("mulq").store(v_)
+    p.mark(f"{stn}_nc")
 p.mark(f"{stn}_nb")
 p.push(SQ_TARGET).emit("eq", f"jz {stn}")
 p.set(F["aimh"], 1)                              # targeting opens on the body
@@ -9214,6 +9237,10 @@ if BASE:                                          # (a swing, a dodge: the walk 
 # carries him, 0.90 while a swing or a blow commits him; the tank's 0.82)
 fr_ = p.label("fric")
 p.push(FRIC).store(W["dg"])
+if PALACE:                                        # (K1: out of the run, its speed still dying away: the plant)
+    p.load(F["spd"]).emit(f"jz {fr_}_np")
+    knob(p, "plant").store(W["dg"])
+    p.mark(f"{fr_}_np")
 p.load(F["sty"]).load(F["evf"]).emit("or", f"jz {fr_}")
 p.push(int(0.90 * ONE)).store(W["dg"])
 p.load(ANIM).push(5).emit("lt", f"jz {fr_}_f")        # 5 run, 6 step: free
@@ -10196,6 +10223,8 @@ for d in range(3):
     p.set(dslot(d, "st"), 4)
 p.set(F["wave"], -1)
 p.load(PX).store(AR["ox"]).load(PZ).store(AR["oz"])
+if PALACE:                                               # (K1: a run begun again carries nothing in)
+    p.load(PX).store(PRVX).load(PZ).store(PRVZ)
 
 p.mark(L["frozen"])
 # ---- one mover request: the whole posed body ----------------------------------

@@ -4670,3 +4670,28 @@ pointed, the proofs are the code's.
 - The fight's program: 27,599 -> 26,134 words in the tests' build (79.8% of IMEM), 25,964 in the card's.
 - Witnessed: the A3 and A4 carts on three of his tapes (142,866 frames), every word of every named cell equal every
   frame; the cross passes 120 frames; 24 tests pass; every other layer and the full cart byte-identical.
+
+## ASCENSION K1 -- kinetic continuity, on his tuner: carry (F) and plant (L)
+
+The first mechanic of docs/TND-KINETIC.md (5: "changing from Run to Boxer preserves a portion of forward momentum ...
+Transitioning into Tank could convert that momentum into a deliberate planted position"). How much is his, so it is
+two knobs on the palace's tuner (SELECT held; the tuner's 16th and 17th, shown F and L), at values that play exactly
+as before:
+- **carry (F)**, 0 .. 1 by 0.1, from 0: on the boxer's entry his step's velocity begins with that share of the ground
+  he covered the frame before (a new cell keeps where he stood the frame before last; the difference is his motion,
+  whatever moved him -- the tank's walk, the run's coast). Measured on his tape 20261202-155838 at P128: the tank
+  walks him by its own pace (3.96 a second) with the step's velocity at nothing, and on the boxer's first frame he
+  fell to 0.91 and took six frames to come back. At 0 nothing is seeded: the step as it was.
+- **plant (L)**, from the tank's friction 0.82, by 0.04 (0.50 .. 0.94): what his body keeps of its speed a frame in
+  the tank WHILE THE RUN'S IS STILL DYING AWAY -- lower, he stands sooner. Only then: the tank's own lunges and
+  knockback keep 0.82, which his lunge knob was tuned against. (First wired, wrongly, to the run's speed number --
+  which only leans and strides him; the body's coast is the friction. The test caught it: the coast did not move.)
+- games/tnd/axes_palace.json: the palace's tuner registry (it had none): the lab's fifteen, then these two, so the
+  experience loop reads his turns off his tapes.
+- Witnessed: tests -- the carry at 0.5 hands the boxer's first frame his walk (at 0 it begins under 1 a second); the
+  plant at its lowest brings the run to a stand in less ground.
+- At the defaults, the game unchanged: the A4 and K1 carts on four of his tapes (174,132 frames), every named cell
+  equal every frame but one scratch cell, w_qx, for 1-5 frames at frame 49 -- the title film's image (his recorded
+  state) moves into DMEM in three chunks on frames 48-50, nothing else running; K1's four new words shift the layout,
+  so that word lands one chunk, one frame, later. Equal from frame 50 on. 26 tests pass; every other layer and the
+  full cart byte-identical.
