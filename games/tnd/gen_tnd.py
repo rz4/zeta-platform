@@ -1679,9 +1679,12 @@ if LAB:
         assert len(b_.v) <= spec.MESH_NV_MAX and len(b_.f) <= spec.MESH_NF_MAX
         return int(cart.data(b_.mesh(), f"lab_tile{int(west_)}{int(east_)}{int(south_)}"))
     if not REACTOR:
-        _t_sw = None if PARK and not YARD else _lab_tile(True, False, True)
-        _t_s = _lab_tile(False, False, True)
-        _t_se = None if PARK and not YARD else _lab_tile(False, True, True)
+        if PALACE:                          # (P124: the palace draws the town's pieces (P102), never the hall's tiles:
+            _t_sw = _t_s = _t_se = None     #  894 words of data memory back)
+        else:
+            _t_sw = None if PARK and not YARD else _lab_tile(True, False, True)
+            _t_s = _lab_tile(False, False, True)
+            _t_se = None if PARK and not YARD else _lab_tile(False, True, True)
         # (the north row is the south row turned half round: the checks fall the same)
         LAB_TILES = [(lab_xz(-24 + 16 * i_, -8), m_, 0) for i_, m_ in enumerate((_t_sw, _t_s, _t_s, _t_se))] + \
                     [(lab_xz(-24 + 16 * i_, 8), m_, 512) for i_, m_ in enumerate((_t_se, _t_s, _t_s, _t_sw))]
@@ -3832,6 +3835,11 @@ def held(bit):
     p.emit("load 1").push(bit).emit("and")
 
 
+def aim_floor_y(g):
+    """P124: push the height the run's downward line ends at -- the mark's (YAD 1, the air) or the floor's (YAD 2)"""
+    g.load(YAD).push(1).emit("eq").load(LNDY).emit("mul").push(int(0.05 * ONE)).emit("add")
+
+
 def park_turn(also_head):
     """P69 (the player: "make the running left right thurning while running smoother, use the laser in the gun for
     reference"): the park's run turned a notch (the runturn knob: 13, 4.6 degrees) on every frame the pad was held,
@@ -4487,6 +4495,8 @@ if LAB:
         # P84: IN THE RUN'S AIR (his 47 minutes of P83: X pressed in the air or a flip 246 times and Y 92, and 251 of
         # them began nothing; a round fired from the air took something off a body 12% of the time, from the ground 78%)
         YLN, YDV, YBX, YAD, YADH = (cart.var("yard_" + k_) for k_ in ("lance", "air_dive", "burst", "aim_down", "aim_down_way"))
+        if PALACE:
+            YSDN = cart.var("yard_slide_down")             # P124: 2 while the slide strikes (a body down's state), else -1
         YHS, HSPRING_N = cart.var("yard_spring_t"), 14
         LANCE_V, DIVE_DN, SPRING_V = int(0.32 * ONE), int(0.20 * ONE), int(0.215 * ONE)
         BURST_SPRING, BURST_SLAM, BURST_N = int((1.5 - 0.75) * ONE), int((2.2 - 0.75) * ONE), 6
@@ -10656,6 +10666,12 @@ if L4:
     fe_ = p.label("fistenemy")
     p.push(MOVE["gun"] - 1).load(F["mv"]).emit("lt", f"jz {fe_}_f", f"jmp {fe_}")
     p.mark(f"{fe_}_f")
+    if PALACE:
+        # P124 (the player: "the slide ... should be able to hurt already grounded enemies"; "like slide any that get
+        # hit"): THE SLIDE MEETS WHAT LIES ON THE FLOOR TOO -- any body down in its way, chosen or not, is struck where
+        # it lies as his heel strikes it (YSDN 2 while sliding: the state a body down has; else -1, no body's)
+        p.load(ANIM).push(7).emit("eq").load(PARK_SPQ).push(0).emit("eq", "push 1", "xor", "and")
+        p.push(3).emit("mul").push(1).emit("sub").store(YSDN)
     for e_ in ENEMY:
         fn_ = p.label("fe")
         ex_, ez_ = int(e_["pos"]), int(e_["pos"]) + 1
@@ -10665,7 +10681,10 @@ if L4:
             p.load(F["con"]).emit(f"jz {fn_}_c", f"jmp {fe_}")
         p.mark(f"{fn_}_c")
         if STYLE:                                    # (P98: a fist meets a body that is up; the stomp, one that is down)
-            p.load(e_["st"]).push(1).load(YGND).emit("add", "eq", f"jz {fn_}")
+            p.load(e_["st"]).push(1).load(YGND).emit("add", "eq")
+            if PALACE:
+                p.load(e_["st"]).load(YSDN).emit("eq", "or")
+            p.emit(f"jz {fn_}")
         else:
             p.load(e_["st"]).push(1).emit("eq", f"jz {fn_}")
         for c_, f_ in ((ex_, "fx"), (ez_, "fz")):
@@ -10680,7 +10699,10 @@ if L4:
         if YARD:
             p.load(YCON).push(1 << e_["k"]).emit("or").store(YCON)
         if STYLE:
-            p.load(YGND).emit(f"jz {fn_}_ng")
+            if PALACE:                               # (P124: down, it is the heel's -- the stomp's or the slide's)
+                p.load(e_["st"]).push(2).emit("eq", f"jz {fn_}_ng")
+            else:
+                p.load(YGND).emit(f"jz {fn_}_ng")
             p.set(YK, e_["k"]).push(int(e_["pos"])).store(YAB).push(STOMP_WORTH).emit(f"call {L_FLOOR}", f"jmp {fn_}")
             p.mark(f"{fn_}_ng")
         p.push(int(FDMG)).load(F["mv"]).emit("add", "loadi").store(W["dmg"])
@@ -13256,16 +13278,29 @@ if BASE:
             _sv, _su, _sf = [], [], []
             _sc = (16 << spec.BLEND_A_SHIFT) | (spec.BLEND_ADD << spec.BLEND_MODE_SHIFT)
             R0_, R1_ = 4.9, 6.5
+            SEAL_ARC, SEAL_RAD = (int(v_) for v_ in os.environ.get("TND_SEALCUT", "4,1").split(","))
+            SEAL_LIFT = float(os.environ.get("TND_SEALLIFT", "0.03"))
             for k_ in range(8):
                 a0_, a1_ = 2 * np.pi * k_ / 8, 2 * np.pi * (k_ + 1) / 8
                 v0_ = 0 if k_ % 2 == 0 else 16
                 n0_ = len(_sv)
-                for (r_, a_), uv_ in (((R0_, a0_), (0, v0_ + 15)), ((R0_, a1_), (31, v0_ + 15)), ((R1_, a1_), (31, v0_)), ((R1_, a0_), (0, v0_))):
-                    _sv.append((r_ * np.cos(a_), 0.03, r_ * np.sin(a_))); _su.append(uv_[0] | uv_[1] << 8)
-                _sf += [(n0_, n0_ + 1, n0_ + 2, _sc), (n0_, n0_ + 2, n0_ + 3, _sc)]
+                # (P124, the player: "the missing sigil peice is on on certain tiles". MEASURED on his 8.7 minutes: the
+                #  floor hid 45% of its pixels. A pixel's depth is the vertex's own, laid flat across the triangle, and
+                #  that errs FARTHER the larger the triangle -- the seal's long pieces erred more than the floor's
+                #  squares under them and lost to them, square by square. Cut smaller than the floor's, it errs less.)
+                for i_ in range(SEAL_ARC):
+                    for j_ in range(SEAL_RAD):
+                        n0_ = len(_sv)
+                        for ti_, tj_ in ((i_, j_), (i_ + 1, j_), (i_ + 1, j_ + 1), (i_, j_ + 1)):
+                            a_ = a0_ + (a1_ - a0_) * ti_ / SEAL_ARC
+                            r_ = R0_ + (R1_ - R0_) * tj_ / SEAL_RAD
+                            _sv.append((r_ * np.cos(a_), SEAL_LIFT, r_ * np.sin(a_)))
+                            _su.append(int(round(31 * ti_ / SEAL_ARC)) | (v0_ + int(round(15 * (1 - tj_ / SEAL_RAD)))) << 8)
+                        _sf += [(n0_, n0_ + 1, n0_ + 2, _sc), (n0_, n0_ + 2, n0_ + 3, _sc)]
             SEAL_M = int(cart.data(Mesh([int(round(c_ * ONE)) for v_ in _sv for c_ in v_], _sf, uvs=_su), "palace_seal"))
             _scx, _scz = lab_xz(0.0, 0.0)
-            p.object(NOBJ, SEAL_M, lambda h: h.push32(_scx), (f"load {int(GYC)}",), lambda h: h.push32(_scz),
+            p.object(NOBJ, SEAL_M, lambda h: h.push32(_scx), 0, lambda h: h.push32(_scz),    # (P124: on the floor, not
+                     # at the height of what HE stands on -- a crate lifted the whole seal with him)
                      (f"load {spec.REG_FRAME}", "push 1023", "and"), spec.OBJ_TEX | spec.OBJ_LODSPAN | spec.OBJ_BLEND)
         for g_, n_ in list(zip(getattr(p, "progs", None) or (p,), _there))[1:]:
             del g_._out[n_:]
@@ -13290,6 +13325,16 @@ if L2:
         ad_ = p.label("aimdown")
         p.set(YAD, 0)
         p.load(F["sty"]).push(1).emit("eq", f"jz {ad_}")
+        if PALACE:
+            # P124 (the player: "being able to point down when run gunning to hurt grounded enemies, like slide any
+            # that get hit"): ON THE GROUND, DOWN HELD, THE GUN POINTS DOWN -- its line ends on the floor a close
+            # shot's reach ahead (YAD 2), and what lies on it there is struck, chosen or not
+            p.load(F["py"]).emit(f"jz {ad_}_gd")
+            p.emit(f"jmp {ad_}_air")
+            p.mark(f"{ad_}_gd")
+            p.emit("load 1").push(spec.PAD_DOWN).emit("and", f"jz {ad_}")
+            p.load(YAW).store(YADH).set(YAD, 2).emit(f"jmp {ad_}")
+            p.mark(f"{ad_}_air")
         p.load(F["py"]).emit(f"jz {ad_}")
         p.load(LNDON).emit(f"jz {ad_}")
         # (P90, the player: "on running the jump flip shooting lazer should be on the jump landing" -- P84 asked
@@ -13317,7 +13362,11 @@ if L2:
         p.mark(f"{sg_}_ly")
         if YARD:
             p.load(YAD).emit(f"jz {sg_}_ad")
-            p.load(LNDY).push(int(1.0 * ONE)).emit("add").store(W["oy"])
+            if PALACE:                            # (P124, the player: "run gun in air does not focus the laser right on
+                aim_floor_y(p)                    #  the yellow target": it ends ON the mark -- or, Down, on the floor)
+            else:
+                p.load(LNDY).push(int(1.0 * ONE)).emit("add")
+            p.store(W["oy"])
             p.mark(f"{sg_}_ad")
     p.load(GT["shoot"]).emit(f"jz {sg_}")
     if YARD:
@@ -13403,7 +13452,26 @@ if L2:
         sin_of(p, 256, cell=LS0)
         p.store(LS1)
         p.load(RAY["len"]).store(W["d2"]).set(LS2, 0)
-        for len_, mesh_ in LASER:
+        if PALACE:
+            # (P124: the seven pieces from a table, in one loop -- the program had no room for the run's gun down. The
+            #  pieces halve, 8 units to an eighth: the piece's run is the last one's over two)
+            LZT, LZI, LZK = cart.data(Table([m_ for _, m_ in LASER]), "palace_laser_t"), cart.var("palace_laser_i"), cart.var("palace_laser_k")
+            lz = p.label("laserloop")
+            p.push(int(LZT)).store(LZI)
+            p.push32(LASER[0][0]).load(LS1).emit("mulq").store(LZK)
+            p.mark(lz)
+            p.load(W["d2"]).load(LZK).emit("lt", f"jz {lz}_go", f"jmp {lz}_nx")
+            p.mark(f"{lz}_go")
+            p.object(NOBJ, (f"load {int(LZI)}", "loadi"), (f"load {int(RAY['ox'])}", f"load {int(RAY['dx'])}", f"load {int(LS2)}", "mulq", "add"),
+                     (f"load {int(SGY)}", f"load {int(SGD)}", f"load {int(LS2)}", "mulq", "add"),
+                     (f"load {int(RAY['oz'])}", f"load {int(RAY['dz'])}", f"load {int(LS2)}", "mulq", "add"),
+                     (f"load {int(W['head'])}", f"load {int(LS0)}", "shl 10", "or"), 0)
+            p.load(LS2).load(LZK).emit("add").store(LS2).load(W["d2"]).load(LZK).emit("sub").store(W["d2"])
+            p.mark(f"{lz}_nx")
+            p.load(LZK).emit("shr 1").store(LZK)
+            p.load(LZI).push(1).emit("add", "dup").store(LZI).push(int(LZT) + len(LASER)).emit("lt", f"jz {lz}_e", f"jmp {lz}")
+            p.mark(f"{lz}_e")
+        for len_, mesh_ in (() if PALACE else LASER):
             lz = p.label("laser")
             p.push32(len_).load(LS1).emit("mulq").store(W["k"])
             p.load(W["d2"]).load(W["k"]).emit("lt", f"jz {lz}_go", f"jmp {lz}")
@@ -15606,6 +15674,23 @@ if L2:
     if PALACE:
         _cut_off(_cut)
     p.mark(f"{ry}_e")
+    if PALACE:
+        # P124: THE RUN'S DOWNWARD LINE STOPS WHERE IT MEETS THE FLOOR -- the yellow mark (YAD 1) or a close shot's
+        # reach ahead (YAD 2). A body's width past it is tried for bodies (one standing on the mark is on the line);
+        # the line is put back to the floor below if none is.
+        cp_ = p.label("raycap")
+        p.load(YAD).emit(f"jz {cp_}")
+        p.push(CQ_REACH)
+        p.load(YAD).push(1).emit("eq", f"jz {cp_}_d")
+        p.emit("drop")
+        p.load(LNDX).load(RAY["ox"]).emit("sub").load(RAY["dx"]).emit("mulq")
+        p.load(LNDZ).load(RAY["oz"]).emit("sub").load(RAY["dz"]).emit("mulq", "add")
+        p.mark(f"{cp_}_d")
+        p.push(E_R).emit("add", "dup").load(RAY["len"]).emit("lt", f"jz {cp_}_k")
+        p.store(RAY["len"]).set(RAY["hit"], -2).emit(f"jmp {cp_}")
+        p.mark(f"{cp_}_k")
+        p.emit("drop")
+        p.mark(cp_)
     if L4:
         # P37: ...or AN ENEMY that is up: on the line, within its body's
         # width of it, and nearer than whatever the line met before (3 + its
@@ -15650,6 +15735,11 @@ if L2:
             p.load(RAY["hit"]).push(-1).emit("eq", f"jz {rw2}")
             p.load(RAY["len"]).push(int(0.2 * ONE)).emit("sub").store(RAY["len"]).set(RAY["hit"], 1)
             p.mark(rw2)
+            if PALACE:                            # (P124: no body on it: the floor, and the round's burst there)
+                cq_ = p.label("raycap")
+                p.load(RAY["hit"]).push(-2).emit("eq", f"jz {cq_}")
+                p.load(RAY["len"]).push(E_R).emit("sub").store(RAY["len"]).set(RAY["hit"], 1)
+                p.mark(cq_)
             # P47 ("a targeted gun shot should always land"): locked on a
             # body, IT is what the line meets -- whatever else stands on it
             rl = p.label("raylock")
@@ -15704,7 +15794,11 @@ if L2:
             p.load(LS0).store(W["bx"]).set(W["bz"], 3).set(DVQ, 0)
             if YARD:
                 p.load(YAD).emit(f"jz {fy_}_nad")
-                p.load(LNDY).push(int(1.0 * ONE)).emit("add", "dup").store(W["bx"]).load(LS0).emit("sub").store(DVR)
+                if PALACE:
+                    aim_floor_y(p)
+                else:
+                    p.load(LNDY).push(int(1.0 * ONE)).emit("add")
+                p.emit("dup").store(W["bx"]).load(LS0).emit("sub").store(DVR)
                 p.set(W["bz"], 1).emit(f"jmp {fy_}_dv")
                 p.mark(f"{fy_}_nad")
             p.load(LOCK).emit(f"jz {fy_}")

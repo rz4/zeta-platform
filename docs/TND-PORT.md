@@ -4421,3 +4421,36 @@ his play the game boots into, not P101's plate.
 NOT DONE: the seal's missing pieces (not seen on the law or the silicon: asked); the run's gun at grounded bodies and
 at the landing mark, and the slide on grounded bodies -- P99's rule ("the down stomp and ground gun execution should
 be only on targetted enemies") stands in the way of both, and is his to change.
+
+## P124: down, on the mark, through what lies there; the seal whole (2026-12-01)
+
+The player, of P123: "what i should do to add a deeper layer is being able to point down when run gunning to hurt
+grounded  enemies, like slide any that get hit. run gun in air does not  focus the laser right on the yellow target
+the missing sigil peice is on on certain tiles". (P99's "only on targetted enemies" is his to change, and he has: any
+body that gets hit.)
+
+DONE:
+- THE RUN'S GUN DOWN: on the ground in the run, Down held (free there: Up drives, the slide is Y), the gun's line ends
+  on the floor a close shot's reach (2.6) ahead and the round with it; a body down on it is struck, chosen or not.
+  OBSERVED, staged (a body laid down 2 units ahead of four moments of his run): the round takes 3 off it (the close
+  shot's triple) -- and it does WITHOUT Down too: a level round in the run already met a body down within 2.6 on its
+  line (P44). What Down adds is that he can see it: the laser goes to the floor where the round goes.
+- THE AIR'S LINE ON THE MARK: P84 aimed it at a standing body's middle over the mark, along a line as long as the way to
+  the wall -- so it passed a unit over the yellow mark. It ends ON the mark now (a body's width past it is tried, so one
+  standing there is met), the round on the same line. OBSERVED, five jumps from his run with the gun held: the laser's
+  end 0.05 to 0.06 units from the mark on four; 0.44 on the fifth, the mark on a wall.
+- THE SLIDE STRIKES WHAT LIES ON THE FLOOR: any body down in its way, once a slide, as his heel strikes it (2 off; the
+  heel's way pays the meter). OBSERVED, staged (a body down, 3 left, 2.5 ahead of four moments of his run): a Y tap took
+  2 off it every time; no tap, nothing.
+- THE SEAL WHOLE. MEASURED on his 8.7 minutes on P122: the floor hid 45% of the seal's pixels, 35 of 43 sampled frames
+  more than a tenth -- near the lens, square by square of the floor. A pixel's depth here is the vertex's own laid flat
+  across the triangle, which errs FARTHER the larger the triangle; the seal's eight long pieces erred more than the
+  floor's 4-unit squares under them. Lifting it did not do (+0.1: 33% hidden, +0.25: 16%, +0.5: 11%). Cut into 32
+  pieces (16: 3.1% hidden; 32: 0.04%). It was also placed at the height of what HE stood on (a crate lifted it with him):
+  it is on the floor. Cost on the meter: +0.5 to +2 points on four seal-heavy frames (worst 85.1%, was 84.0%).
+- 894 words of data memory back: the hall's three tile meshes were built for the palace and never drawn (P102 draws the
+  town's pieces). 433 free now.
+- Program room: P124 needed 116 words and the palace built without the song had 38. The laser's seven pieces are laid
+  by one loop over a table (identical pieces on all 933 laser frames of his tape); 339 words spare there, 514 on the
+  card's build.
+NOT DONE: "the slide is not yet fun ... and maybe feel better" beyond striking the floor -- what better is, is his.
