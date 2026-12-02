@@ -320,3 +320,400 @@ The most compelling eventual outcome would be watching two experienced players f
 Not by their character appearance, equipment or score.
 
 By the way they fight.
+
+---
+
+# Part II -- A Theory of Embodied Combat
+
+(His second note, the same day, kept as he wrote it. In §7 the symbols were lost in the paste; from his own list:
+u input, K the player's physical state, E the enemy's state, W the environment, H relevant recent history. His
+illustrations -- the airborne situation's continuations, the resistance curve, the combat phrase, the two state
+graphs -- came through as captions only.)
+
+I think there is a deeper distinction to make between TND and conventional character action.
+
+Most action games give the player authority over a character's actions. TND is moving toward giving the player authority over a character's physical existence.
+
+That is a different design problem.
+
+The player is concerned with where the character's weight is, where his momentum is carrying him, how he is oriented, what phase of movement he occupies, what is within reach and what will happen if he makes contact with something.
+
+The objective is to reach a point where the player no longer thinks predominantly in terms of moves. They begin to think in terms of physical possibilities.
+
+A wall becomes a potential reversal. An enemy becomes a potential collision. Elevation becomes potential force. Stillness becomes preparation. A missed attack becomes movement that might be recovered and redirected.
+
+The fundamental unit of kinetic character action is not the attack. It is the transformation of a physical situation.
+
+### 1. From move space to possibility space
+
+Consider the difference between learning a combo and learning to fight.
+
+A combo is a known sequence of actions. Fighting requires recognizing what the current situation permits.
+
+Traditional character action contains both, but the design of TND could increasingly emphasize the latter.
+
+Suppose the protagonist is airborne, moving forward, with two demons beneath him and a wall ahead. The player has several possible intentions.
+
+The important property is that the player did not enter an abstract menu of five attacks. Their preceding movement created the conditions in which these possibilities became available.
+
+The possibilities are situated.
+
+This suggests that the depth of a kinetic character-action game should not be measured by the number of moves in its command list. It should be measured by the number of meaningful situations its mechanics can generate, and the number of ways those situations can be transformed.
+
+A relatively small vocabulary can produce an enormous expressive space if its actions are composable.
+
+### 2. The grammar of the body
+
+TND's existing controls suggest something more sophisticated than a conventional command system.
+
+The same X button can produce a jab, a dive, a handspring or a slam. Its meaning is determined by the physical state of the protagonist.
+
+I would develop this into a formal grammar of embodied action.
+
+| Input       | Physical intention  | Contextual realization                    |
+| ----------- | ------------------- | ----------------------------------------- |
+| X — Carve   | Apply force         | Strike, dive, rebound, slam               |
+| Y — Special | Resolve or redirect | Terminate a string, lance, slide          |
+| A — Jump    | Reposition or evade | Jump, flip, dodge, reverse                |
+| B — Shoot   | Project force       | Ordinary, charged, planted or aerial shot |
+
+The physical intentions in this table are proposed design interpretations of the existing controls.
+
+The buttons could increasingly represent fundamental intentions rather than specific techniques.
+
+X means the player wants to impose their body's force upon the world. A means they want to change their physical relationship with it.
+
+The machine determines the precise realization from the current state.
+
+In linguistic terms, the button is a verb, the stance is its grammatical context, and the world provides the object.
+
+This gives TND a language that players can learn intuitively.
+
+It also creates a useful restriction on future development: a new move should ideally be understandable through the existing grammar. Players should occasionally discover that they can perform a new action simply because it seems like the natural thing to do in a particular situation.
+
+That is a powerful form of discoverability.
+
+### 3. Mastery as the perception of opportunities
+
+There is a psychological dimension to this that I find particularly interesting.
+
+A beginner and a master can look at exactly the same arena and perceive fundamentally different things.
+
+**Beginner:** three enemies, a wall and the immediate need to attack.
+
+**Master:** trajectories, collision chains, openings, rebound surfaces and possible sequences.
+
+The game world has not changed. The player's perception of it has.
+
+In ecological psychology, an affordance describes an opportunity for action arising from the relationship between an organism and its environment.
+
+That concept is particularly useful here. A wall affords different actions to a character who can merely walk than it does to a character who can run, flip and rebound.
+
+TND's mastery curve could be organized around the progressive discovery of affordances.
+
+The player initially learns the controls. Then they learn how those controls relate to one another. Eventually, they begin to recognize opportunities that were always present but previously invisible to them.
+
+This is a more satisfying form of progression than simply unlocking stronger attacks.
+
+The experienced player inhabits a richer world without the game having to add anything to it.
+
+### 4. Physical resistance and the sensation of power
+
+One of the mistakes TND could make as it becomes faster and more elaborate is eliminating resistance.
+
+Perfectly frictionless movement, instantaneous turns, universal animation cancellation and attacks without recovery might make a game more immediately responsive. They would also remove much of what gives physical movement its meaning.
+
+Power needs something to overcome.
+
+A haymaker feels powerful because the body commits to it. A rapid turn is meaningful because the character has momentum to redirect. A planted shot matters because movement has been sacrificed for precision.
+
+The three stances already encode different relationships with resistance.
+
+Tank accepts inertia and commitment. Boxer works within short, disciplined intervals. Run accumulates momentum and requires the player to manage it.
+
+The design objective is controllable resistance: the player should encounter physical constraints but possess the techniques necessary to overcome, redirect or exploit them.
+
+This is why I would preserve the eccentricities of TND's control models.
+
+Tank controls, for example, are frequently treated as an outdated limitation. In TND they can become a deliberate martial discipline. The player chooses a physically constrained mode because that constraint provides something valuable.
+
+The ability to alternate between freedom and commitment makes both conditions more expressive.
+
+### 5. Violence as punctuation
+
+There is another way to understand hyperviolence.
+
+Think about the structure of a musical phrase. It contains tension, movement, anticipation, accents and resolution.
+
+A TND encounter could have the same structure.
+
+The player approaches. Establishes a rhythm. Interrupts an enemy. Changes stance. Builds momentum. Delivers an overwhelming impact.
+
+The violence is the punctuation of the sequence.
+
+The implication is that an encounter should have a dynamic range.
+
+Sometimes the protagonist should walk. Sometimes he should stand perfectly still. Sometimes he should fight with measured precision. Sometimes the entire arena should erupt into supernatural destruction.
+
+If TND is always operating at maximum intensity, it cannot communicate escalation.
+
+The most satisfying impact may occur after a prolonged moment of restraint.
+
+This also explains why the adaptive soundtrack matters so much. The game is already beginning to compose an audiovisual interpretation of the player's performance.
+
+I would eventually make the camera, impact effects, environmental responses and music understand the same combat phrase.
+
+Not through predetermined cinematic sequences, but through their common observation of the player's actions.
+
+### 6. The fight as a composition
+
+I would distinguish three levels of combat design.
+
+At the first level, the designer authors moves.
+
+At the second level, the designer authors combinations of moves.
+
+At the third level, the designer authors a system of physical relationships through which the player composes their own fight.
+
+The third level is where TND should concentrate its development.
+
+Consider these two players fighting the same Tyrant.
+
+**The Executioner** — deliberate footwork, narrow movements, precise contacts, rhythmic pressure and sudden bursts of force. *Stillness · timing · precision.*
+
+**The Acrobat** — wide trajectories, constant repositioning, aerial approaches, redirection and momentum-driven impacts. *Speed · elevation · continuity.*
+
+Both players could achieve SSS. Both could use the same character, equipment and basic attack vocabulary.
+
+Yet their performances would possess entirely different identities.
+
+This is the difference between customization and expression.
+
+Customization allows the player to select an identity before playing. Expression allows an identity to emerge through playing.
+
+I would much rather have TND produce the latter.
+
+### 7. The physical history of an action
+
+One of the most valuable technical directions would be making the consequences of an action depend more meaningfully on its preceding history.
+
+Currently, TND already carries some history through the height-dependent lance-to-slide conversion, jab counts, rhythm streaks and stance meters.
+
+I would expand that principle.
+
+Consider a strike as a function:
+
+A = F(u, K, E, W, H)
+
+Where u is input, K is the player's physical state, E is the enemy's state, W is the environment and H is relevant recent history.
+
+Under this formulation, pressing X is only one component of the action.
+
+The physical context determines the result.
+
+| Historical property         | Possible consequence              |
+| --------------------------- | --------------------------------- |
+| Distance recently traveled  | Momentum available for conversion |
+| Height recently reached     | Descent intensity                 |
+| Recent change in direction  | Rotational commitment             |
+| Previous stance             | Transition characteristics        |
+| Established rhythm          | Timing and style payment          |
+| Previous enemy collision    | Rebound opportunities             |
+| Existing body damage        | Altered reaction and destruction  |
+| Recent contact with terrain | Available movement continuations  |
+
+These are proposed dimensions, not all implemented P128 mechanics.
+
+The engineering challenge is to retain meaningful history without constructing an enormous simulation.
+
+Zeta is particularly suitable for experimenting with compact state representations. A few carefully chosen fixed-point accumulators could preserve enough information to make an action feel connected to everything that preceded it.
+
+The goal is that the player feels the history of their movement in its consequences.
+
+### 8. How much freedom can a small machine contain?
+
+There is a computer science question hiding inside kinetic character action.
+
+How much expressive complexity can be generated from a small set of deterministic rules?
+
+TND is already approaching this question through hardware constraints. You cannot casually add hundreds of independent gameplay systems when the executable is nearly full.
+
+You have to discover primitives that interact productively.
+
+Suppose a game has 30 attacks. If each attack operates independently, most of its complexity comes from the authored content of those 30 attacks.
+
+Now consider a game with ten physical actions that can interact with momentum, elevation, orientation, enemy states, terrain, timing and one another.
+
+Its content is partially generated by the interaction of those systems.
+
+A useful abstraction would be a directed graph in which nodes are meaningful physical situations and edges are available player actions.
+
+**Reset-oriented combat:** actions largely return to a common condition.
+
+**Kinetic combat:** each action can generate different subsequent possibilities.
+
+The second graph produces depth through connectivity.
+
+This suggests a new kind of benchmark for TND and Zeta: expressive complexity per computational resource.
+
+Rather than asking exclusively how many polygons, entities or animations the machine supports, you could also investigate how many meaningfully different player performances emerge from a bounded computational system.
+
+This would require a careful definition of meaningful difference. Raw state counts would be misleading because tiny numerical variations could inflate them enormously.
+
+But the question itself is worthwhile.
+
+TND could become an experiment in generating large behavioral spaces from compact computational laws.
+
+### 9. Designing for improvisation
+
+A masterful performance should not necessarily be a rehearsed performance.
+
+Some of the most satisfying moments in physical activity occur when something unexpected happens and the person adapts without interrupting their movement.
+
+The same should be possible in TND.
+
+An enemy dodges an intended strike. The player redirects the resulting movement. Another enemy enters the trajectory. The player changes stance, finds a new opening and converts an apparent mistake into a successful sequence.
+
+The fight becomes something the player discovers while performing it.
+
+This requires a different approach to failure.
+
+| Conventional failure      | Potential kinetic interpretation            |
+| ------------------------- | ------------------------------------------- |
+| Missed attack             | Unspent or redirected momentum              |
+| Unsuccessful approach     | New orientation and position                |
+| Interrupted sequence      | Opportunity to recover differently          |
+| Unexpected enemy movement | Emerging collision or targeting opportunity |
+| Poor landing              | Compromised but recoverable physical state  |
+
+Not every mistake should be recoverable. Punishment is necessary, especially at high difficulty.
+
+However, the player should sometimes have the opportunity to transform a mistake through skill.
+
+I would call this expressive recovery.
+
+It could become one of the defining characteristics of advanced TND play: recognizing an undesirable situation and physically transforming it into something useful.
+
+A perfect combo demonstrates execution. A beautiful recovery demonstrates understanding.
+
+### 10. Measuring expression without destroying it
+
+This is probably the hardest design problem you will encounter.
+
+The moment you define a score for expressive behavior, players begin optimizing that score.
+
+If a particular sequence becomes the mathematically best way to reach SSS, some players will abandon everything else. The system intended to encourage individual expression can inadvertently eliminate it.
+
+The solution may be to distinguish three categories of measurement.
+
+**Effectiveness** — did the player survive, control the encounter and defeat the Tyrant?
+
+**Execution** — did the player maintain timing, continuity, precision and defensive awareness?
+
+**Expression** — what recognizable physical characteristics distinguished this performance from another?
+
+The existing SSS system can continue measuring performance and rewarding power. A separate fighting-signature system could describe the player's expression without ranking every characteristic from bad to good.
+
+For example, a player who spends little time airborne is not necessarily inferior to an aerial specialist.
+
+The two players might simply prefer different relationships with space.
+
+This is important for the reciprocal intelligence. It should learn the player's individual tendencies without reducing them to deficiencies that must be corrected.
+
+### 11. The reciprocal: resistance that understands the player
+
+There is a distinction between an adaptive difficulty system and the intelligence you have envisioned for Zeta.
+
+Adaptive difficulty attempts to maintain an appropriate challenge level.
+
+The reciprocal could attempt to maintain an interesting relationship.
+
+That relationship would include recognition, resistance, familiarity, surprise and opportunities for discovery.
+
+A traditional difficulty director might observe that the player relies heavily on slides and introduce enemies that resist sliding.
+
+A reciprocal Palace could do something richer. It could construct situations in which the player's established slide technique has an entirely new application, or design an encounter where their familiar approach unexpectedly connects with another system.
+
+The distinction is between an intelligence that merely prevents success and one that expands the player's understanding of the game.
+
+This gives us a concrete research hypothesis:
+
+> An environment that understands and responds to a player's physical expression can increase the diversity and depth of that expression over time.
+
+That is measurable.
+
+You could compare players interacting with a static Palace against players interacting with a reciprocal Palace. Examine whether they discover more techniques, develop more varied trajectories, sustain engagement, improvise more frequently or retain a stronger individual fighting signature.
+
+The controller tapes give you a way to examine that behavior reproducibly.
+
+This would not demonstrate consciousness. It would demonstrate whether persistent computational observation and adaptation can deepen the expressive relationship between a player and a simulated world.
+
+That is already a substantial research problem.
+
+### 12. The body, the machine and the world
+
+I think the deepest philosophical connection between TND and Zeta lies in embodiment.
+
+You, the physical person, interact with a physical machine through a controller. Your input is interpreted through a computational law. That law realizes another body inside another world.
+
+Your physical intentions acquire a different physical existence.
+
+Over time, the controller becomes less noticeable. The player begins anticipating the simulated body's movement as though its physical capabilities were an extension of their own.
+
+This is what I would regard as the highest achievement of kinetic character action.
+
+The player stops consciously translating intention into button presses. They simply intend to move, evade, strike, redirect or accelerate.
+
+The machine disappears from conscious attention precisely because its physical laws have become familiar.
+
+And yet Zeta can preserve and reconstruct the entire experience.
+
+That gives TND an unusual dual identity. It is an intensely subjective experience for the person playing it, but an objectively reproducible computational process for the machine.
+
+### Where I would take TND next
+
+I would concentrate the next generation of gameplay development on six principles:
+
+| Principle                | Concrete direction                                                             |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| Kinetic continuity       | Preserve meaningful momentum and orientation across stance transitions.        |
+| Physical composition     | Expand interactions between bodies, surfaces and trajectories.                 |
+| Expressive recovery      | Allow certain failed actions to become new opportunities.                      |
+| Player-authored cadence  | Recognize richer rhythmic patterns without enforcing a musical beat.           |
+| Hyperviolent consequence | Make impact intensity and destruction reflect the preceding physical sequence. |
+| Individual identity      | Record fighting signatures independently of conventional scores.               |
+
+These are more important to the proposed subgenre than increasing the number of weapons or moves.
+
+They also create specific engineering requirements for Zeta: better animation transitions, more expressive collision systems, persistent state, low-latency execution, deterministic event histories and richer audiovisual responses.
+
+I would treat these as hypotheses to test through actual play rather than doctrines that override what already makes P128 enjoyable.
+
+### A definition of the genre
+
+Kinetic character action is a form of action-game design in which the player's primary expressive medium is the continuous transformation of physical state, and combat emerges from the manipulation of movement, momentum, space, time, rhythm and contact.
+
+Hyperviolence is not necessarily a requirement of the genre. Another kinetic character-action game could have a completely different aesthetic.
+
+But hyperviolence is the artistic language through which TND expresses it.
+
+| | |
+|---|---|
+| TEAR NOT DEMON | The physical expression of violence. |
+| THE ART | Hyperviolence |
+| THE LANGUAGE | Kinetic character action |
+| THE INSTRUMENT | The body |
+| THE MEDIUM | Zeta |
+| THE AMBITION | Reciprocal expression |
+
+Ultimately, I don't think the highest achievement of TND would be creating the most complicated combat system.
+
+It would be creating a sufficiently coherent physical world that players begin inventing their own martial disciplines within it.
+
+Techniques you never explicitly designed. Sequences you never anticipated. Fighting styles recognizable to other players. Performances worth preserving and studying.
+
+At that point, you would have created something closer to a fictional martial art than a conventional combat system.
+
+You would provide the laws of movement and violence.
+
+The players would discover what those laws permit.
