@@ -293,7 +293,8 @@ INTRO_TRIS = 2 * max(_rects(INTRO_BEAT1), _rects(INTRO_BEAT2),
                      3 * _rects("TEAR") + _rects("NOT DEMON"))   # (+2 ghosts)
 INTRO_RW = 16                    # a frame's row: camera, colours, rects
 INTRO_CELLS = 4                  # ...and the intro's own cells after it
-FONT_CH = "DCBASRETYXN0123456789" + ("FLO" if os.environ.get("TND_LAYER") == "15" else "")   # (P101: the palace's FLOOR)
+FONT_CH = "DCBASRETYXN0123456789" + ("FLO-" if os.environ.get("TND_LAYER") == "15" else "")   # (P101: the palace's FLOOR;
+                                                                                                  #  P126: the stances' pips)
 assert len(INTRO_FONT_CH) <= len(FONT_CH)
 _digit = max(_rects(d) for d in "0123456789")
 _rank = max(_rects(r) for r in ("D", "C", "B", "A", "S", "SS", "SSS"))
@@ -2992,6 +2993,8 @@ if L2:
         SDOT_M = int(cart.data(tetra_mesh(0.06, (255, 48, 36)), "lab_dot"))
         SHOT_M = int(cart.data(tetra_mesh(0.075, (255, 244, 214)), "lab_dot_hot"))
         RHIT_M = int(cart.data(tetra_mesh(0.12, (255, 36, 28)), "lab_round_hit"))
+        if PALACE:                               # (P126: a critical blow's burst: blood, four times a round's)
+            GORE_M = int(cart.data(tetra_mesh(0.48, (176, 6, 10)), "palace_gore"))
         # P47 (the player: "are we able to do a laser sight? like a line to the target?"): THE LASER. The machine draws
         # no lines and scales no mesh, so the line is LAID from pieces -- eight units, four, two ... an eighth -- each
         # two thin blades crossed along its length, the longest that still fits put down first.
@@ -3494,6 +3497,8 @@ def glyphs(text):
 
 STR_RANK = [cart.data(Table(glyphs(r)), "str_" + r, borrow="auto") for r in RANKS]
 STR_RETRY = cart.data(Table(glyphs("RETRY")), "str_retry", borrow="auto")
+if PALACE:
+    STR_PIP = cart.data(Table(glyphs("-")), "str_pip")              # P126: a stance's pip
 # the wordmark, top left under the gauge: T and D in bone, the N in blood
 # (the archive draws its N demonic -- horned, ember-tipped -- in blood)
 WORDMARK = [(cart.data(Table(glyphs(c)), "str_wm_" + c, borrow="auto"), x, col)
@@ -4512,7 +4517,20 @@ if LAB:
             DRAG_MIN, DRAG_D0, DRAG_DD, DRAG_PULL = int(0.08 * ONE), int(0.9 * ONE), int(0.3 * ONE), int(0.5 * ONE)
             SLIDE_FALL = int(0.06 * ONE)            # P125: the slide's pace, more, a unit of the drop it came down from
             AIR_AIM_F = 6                           # P125: the gun's frame he holds aiming in the air (locked out)
-            YSDN = cart.var("yard_slide_down")             # P124: 2 while the slide strikes (a body down's state), else -1
+            YSDN = cart.var("yard_slide_down")
+            YRYK, YRYR = cart.var("yard_ray_k"), cart.var("yard_ray_rec")      # P126: the round's loop over the bodies
+            # P126: THE STANCES' OWN METERS (tank -- targeting is the tank's --, run, boxer), what each reaches, how many
+            # are at SSS, the floor's critical stance (1..3)
+            MPT, MRK = cart.var("yard_stance_pts", 3), cart.var("yard_stance_rank", 3)
+            NSSS, CRITM, MRI, MRJ = cart.var("yard_sss"), cart.var("yard_crit"), cart.var("yard_mr_i"), cart.var("yard_mr_j")
+            M_CAP = int(1.5 * 720 * 16)             # a stance's meter fills to half again past SSS
+            M_BLEED = 2                             # ...and cools 2/16 of a point a frame, used or not (tuned on his P124
+                                                    # session: tank and run each at SSS a quarter of the fighting)
+            DMGX_T = cart.data(Table([4, 6, 8, 12]), "yard_sss_dmg")      # x/4: none, one, two, all three at SSS
+            L_DMGX = p.label("dmgx")
+            PIP_X = (279, 291, 303)
+            PIPX_T = cart.data(Table(list(PIP_X)), "yard_pip_x")
+            PIP_RGB = cart.data(Table([0x585050, 0x786860, 0x20B040, 0x40D060, 0xE6C010, 0xE04020, 0xFFFFFF]), "yard_pip_rgb")             # P124: 2 while the slide strikes (a body down's state), else -1
         YHS, HSPRING_N = cart.var("yard_spring_t"), 14
         LANCE_V, DIVE_DN, SPRING_V = int(0.32 * ONE), int(0.20 * ONE), int(0.215 * ONE)
         BURST_SPRING, BURST_SLAM, BURST_N = int((1.5 - 0.75) * ONE), int((2.2 - 0.75) * ONE), 6
@@ -4717,6 +4735,8 @@ def enemy_hurt(g, e):
     """w_dmg off what enemy e can take, and w_stop frames it is held: it
     flashes; with nothing left it goes down"""
     eh = g.label("ehurt")
+    if PALACE:                                   # (P126: his stances at SSS, and the floor's critical one)
+        g.emit(f"call {L_DMGX}")
     g.load(e["hp"]).load(W["dmg"]).emit("sub", "dup").store(e["hp"])
     g.push(1).emit("lt", f"jz {eh}")
     g.set(e["st"], 2).set(e["t"], 0)
@@ -6511,6 +6531,8 @@ if L2:
             if PALACE:
                 # (P94: and it costs him the meter, as a demon's does: 45% kept, the combo and the last five gone)
                 p.load(SY["pts"]).push(int(round(0.45 * ONE))).emit("mulq").store(SY["pts"])
+                for i_ in range(3):                                    # (P126: each stance keeps 70%)
+                    p.load(int(MPT) + i_).push(int(0.7 * ONE)).emit("mulq").store(int(MPT) + i_)
                 p.set(SY["combo"], 0).set(YLST, 0)
                 for i_ in range(5):
                     p.set(int(S_REC) + i_, 255)
@@ -6762,6 +6784,8 @@ if L2:
                 g_.load(YPS).store(YLST)
                 g_.mark(f"{yp}_add")
                 g_.load(SY["pts"]).load(YPV).emit("add").store(SY["pts"])
+                if PALACE:                                 # (P126: ...and the stance's own meter)
+                    g_.push(int(MPT) - 1).load(YPS).emit("add", "dup", "loadi").load(YPV).emit("add", f"mini {M_CAP}", "swap", "storei")
                 g_.addi(SY["combo"], 1).set(SY["idle"], 0)
                 g_.emit(f"jmp {yp}_rec")
                 g_.mark(f"{yp}_spent")
@@ -6780,6 +6804,8 @@ if L2:
                 g_.load(YCON).emit("dup").push(1).emit("sub", "and", f"jz {yp}_w1")
                 g_.load(YPB).emit(f"jz {yp}_w0")                                              # (a spent way's: nothing)
                 g_.load(SY["pts"]).load(YPB).emit("add").store(SY["pts"])
+                if PALACE:
+                    g_.push(int(MPT) - 1).load(YLST).emit("add", "dup", "loadi").load(YPB).emit("add", f"mini {M_CAP}", "swap", "storei")
                 g_.addi(SY["combo"], 1).set(SY["idle"], 0)
                 g_.mark(f"{yp}_w0")
                 g_.emit("ret")
@@ -6811,6 +6837,18 @@ if L2:
                 g_.push(0x1000).emit("or").store(YWAY)
                 g_.load(YCH).push(28).emit("mul").push(12).emit("add").store(YSV)
                 g_.emit(f"jmp {L_YPAY}")
+                # P126 (the player: "as you get more SSS then there more damage output, and each level has a critical
+                # mode that if used will land vicious damage"): ( -- ) w_dmg, what a blow of his takes off a body, x1,
+                # x1.5, x2, x3 for none, one, two, all three of his stances at SSS (rounded up); and from the floor's
+                # critical stance x2.5 more -- the world held six frames longer for it, the lens thrown
+                g_.mark(L_DMGX)
+                g_.push(int(DMGX_T)).load(NSSS).emit("add", "loadi").load(W["dmg"]).emit("mul").push(3).emit("add", "shr 2").store(W["dmg"])
+                g_.load(F["sty"]).emit("dup").push(SQ_TARGET).emit("eq").push(SQ_TARGET).emit("mul", "sub").push(1).emit("add")
+                g_.load(CRITM).emit("eq", f"jz {yp}_nc")
+                g_.load(W["dmg"]).push(5).emit("mul").push(1).emit("add", "shr 1").store(W["dmg"])
+                g_.load(F["stop"]).push(6).emit("add").store(F["stop"]).set(F["shake"], 16).set(SPKM, GORE_M)
+                g_.mark(f"{yp}_nc")
+                g_.emit("ret")
                 g_.mark(f"{yp}_over")
             yard_pay_emit(p)
         if STYLE:
@@ -6981,6 +7019,10 @@ if L2:
             p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
             p.mark(f"{pf_}_go")
             p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
+            # (P126: the floor's critical stance: tank, run, boxer in turn, the first floor the tank's)
+            p.addi(CRITM, 1).load(CRITM).push(4).emit("eq", f"jz {pf_}_cm")
+            p.set(CRITM, 1)
+            p.mark(f"{pf_}_cm")
             # (P107: the floor cleared, he gets a quarter of himself back -- the light is a breath)
             p.load(PHP).push(35).emit("add").push(140).emit("swap", "lt", f"jz {pf_}_hk")         # (140 < hp + 35)
             p.set(PHP, 140).emit(f"jmp {pf_}_hd")
@@ -6989,7 +7031,9 @@ if L2:
             p.mark(f"{pf_}_hd")
             p.load(YFLR).push(1).emit("eq", f"jz {pf_}_nr")                  # (a run's first: the rows as they were)
             p.push(int(YTP0)).store(CP["src"]).push(int(YTP)).store(CP["dst"]).push(len(YTP_WORDS)).store(CP["n"])
-            p.emit(f"call {L_COPY}").set(YBRK, 0)
+            p.emit(f"call {L_COPY}").set(YBRK, 0).set(CRITM, 1)
+            for i_ in range(3):                                              # (P126: a run's stances start cold)
+                p.set(int(MPT) + i_, 0)
             p.load(YAW).store(CY)                                            # (P123, the player: "the player starts with the
                                                                              #  camera facing his face": behind him)
             for e_ in ENEMY:                                                 # (...and an empty board: P114)
@@ -7016,7 +7060,9 @@ if L2:
             p.mark(f"{pf_}_nh")
             # (P114: in the order the pieces come, one standing is passed over; the Tyrant is stood again; of the rest,
             #  as many as the floor's number, to six -- the places the left-over hold are not anybody's new)
-            p.set(YBJ, 0).load(YFLR).emit("mini 6").store(YRQ)
+            # (P126, the player: "The game can progress a bit more evenly in difficulty": one more body every SECOND
+            #  floor, to six -- on his P124 session floor 7, the first with all of them, cost him 262 of his health)
+            p.set(YBJ, 0).load(YFLR).push(1).emit("add", "shr 1", "mini 6").store(YRQ)
             p.mark(f"{pf_}_s")
             p.push(int(YORD)).load(YBJ).emit("add", "loadi", "dup").store(YK).push(int(YREC)).emit("add", "loadi").store(YAB)
             p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr", f"jmp {pf_}_nx")
@@ -13687,6 +13733,9 @@ p.load(F["dead"]).emit(f"jz {sb}_a", f"jmp {sb}")
 p.mark(f"{sb}_a")
 p.load(F["skip"]).emit(f"jz {sb}_k", f"jmp {sb}")    # (not while FOCUS holds the world)
 p.mark(f"{sb}_k")
+if PALACE:                                        # (P126: the stances' meters cool, used or not)
+    for i_ in range(3):
+        p.load(int(MPT) + i_).push(M_BLEED).emit("sub", "maxi 0").store(int(MPT) + i_)
 p.addi(SY["idle"], 1)
 # THE METER COOLS, IT DOES NOT DROP (P17, kept): 0.25 a frame after a
 # second idle, 0.75 after two -- it bled 0.6 after 45 frames and 2.2 after
@@ -13711,6 +13760,22 @@ p.mark(f"{rk}_e")
 p.addi(SY["rank"], 1).addi(SY["src"], 1)
 p.load(SY["rank"]).push(6).emit("lt", f"jz {rk}_e2", f"jmp {rk}")
 p.mark(f"{rk}_e2")
+if PALACE:
+    # P126: each stance's rank by its own meter, and how many are at SSS
+    mr_ = p.label("stancerank")
+    p.set(NSSS, 0).set(MRI, 0)
+    p.mark(mr_)
+    p.set(MRJ, 0)
+    p.mark(f"{mr_}_j")
+    p.push(int(S_AT) + 1).load(MRJ).emit("add", "loadi").push(int(MPT)).load(MRI).emit("add", "loadi", "swap", "lt", f"jz {mr_}_up")
+    p.emit(f"jmp {mr_}_d")                                     # (below the next threshold: this is its rank)
+    p.mark(f"{mr_}_up")
+    p.addi(MRJ, 1).load(MRJ).push(6).emit("lt", f"jz {mr_}_d", f"jmp {mr_}_j")
+    p.mark(f"{mr_}_d")
+    p.load(MRJ).push(int(MRK)).load(MRI).emit("add", "storei")
+    p.load(MRJ).push(6).emit("eq").load(NSSS).emit("add").store(NSSS)
+    p.addi(MRI, 1).load(MRI).push(3).emit("lt", f"jz {mr_}_e", f"jmp {mr_}")
+    p.mark(f"{mr_}_e")
 if PALACE:                                      # (P101: the best rank of this run, for the floor's end)
     p.load(YBRK).load(SY["rank"]).emit("lt", f"jz {rk}_nbr")
     p.load(SY["rank"]).store(YBRK)
@@ -13805,7 +13870,10 @@ p.emit("drop").push(99)
 p.mark(f"{hk}_k")
 p.load(SY["g"]).emit("add").store(SY["g"])
 p.mark(f"{hk}_c")
-if LAB and (PLATS or PARK):                           # (P56: and the course's clock: what it shows, and his best --
+if PALACE:                                            # (P126: and the stances' ranks and the floor's critical one)
+    p.load(int(MRK) + 1).push(7).emit("mul").load(int(MRK) + 2).push(49).emit("mul", "add").load(int(MRK)).emit("add")
+    p.load(CRITM).push(343).emit("mul", "add", "shl 11").load(SY["g"]).emit("add").store(SY["g"])
+elif LAB and (PLATS or PARK):                         # (P56: and the course's clock: what it shows, and his best --
     p.load(CRST).push(1 << 12).emit("mul").load(SY["g"]).emit("add").store(SY["g"])   # fighting or not)
     p.load(CRSB).push(1 << 22).emit("mul").load(SY["g"]).emit("add").store(SY["g"])
     p.load(CRS).push(1 << 11).emit("mul").load(SY["g"]).emit("add").store(SY["g"])
@@ -13877,6 +13945,19 @@ else:
     p.store(TX["x"])
     p.set(TX["y"], 10).set(TX["sc"], 3)
 p.emit(f"call {L_TEXT}")
+if PALACE:
+    # P126: THE STANCES, under the rank: a dash for each -- tank, run, boxer -- in the colour of its own rank (SSS
+    # white-hot), and a short neon-yellow dash over the floor's critical one
+    for i_ in range(3):
+        p.push(int(PIP_RGB)).load(int(MRK) + i_).emit("add", "loadi").store(TX["rgb"])
+        for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 30), ("sc", 3)):
+            p.set(TX[k_], v_)
+        p.emit(f"call {L_TEXT}")
+    p.push(int(PIPX_T) - 1).load(CRITM).emit("add", "loadi").store(TX["x"])
+    p.load(TX["x"]).push(2).emit("add").store(TX["x"])
+    for k_, v_ in (("str", int(STR_PIP)), ("y", 26), ("sc", 2), ("rgb", 0xF0F020)):
+        p.set(TX[k_], v_)
+    p.emit(f"call {L_TEXT}")
 for sym_, x_, col_ in ([] if PALACE else WORDMARK):   # (P94: not in the palace: the words are rebuilt at every paid blow)
     for k, v in (("str", int(sym_)), ("x", x_), ("y", 18), ("sc", 2), ("rgb", col_)):
         p.set(TX[k], v)
@@ -15817,7 +15898,34 @@ if L2:
             p.load(RAY["hit"]).push(1).emit("eq", f"jz {rw}")
             p.load(RAY["len"]).push(int(0.2 * ONE)).emit("add").store(RAY["len"]).set(RAY["hit"], -1)
             p.mark(rw)
-        for e_ in ENEMY:
+        if PALACE:
+            # (P126: the seven bodies by one loop over their records -- the same tests, in the same order; the program
+            #  needed the room)
+            rl_ = p.label("raybodies")
+            assert all(int(e_["st"]) == int(e_["pos"]) + 5 and e_["k"] == i_ for i_, e_ in enumerate(ENEMY))
+            p.set(YRYK, 0)
+            p.mark(rl_)
+            p.push(int(YREC)).load(YRYK).emit("add", "loadi").store(YRYR)
+            p.load(YRYR).push(5).emit("add", "loadi", f"jz {rl_}_n")
+            p.load(YRYR).emit("loadi").load(RAY["ox"]).emit("sub").store(W["qx"])
+            p.load(YRYR).push(1).emit("add", "loadi").load(RAY["oz"]).emit("sub").store(W["qz"])
+            p.load(W["qx"]).load(RAY["dx"]).emit("mulq").load(W["qz"]).load(RAY["dz"]).emit("mulq", "add").store(W["d2"])
+            p.push(0).load(W["d2"]).emit("lt", f"jz {rl_}_n")
+            p.load(W["d2"]).load(RAY["len"]).emit("lt", f"jz {rl_}_n")
+            p.load(YRYR).push(5).emit("add", "loadi").push(2).emit("eq", f"jz {rl_}_up")
+            p.load(W["d2"]).load(YCQ).emit("lt", f"jz {rl_}_n")
+            p.mark(f"{rl_}_up")
+            p.load(W["qx"]).load(RAY["dz"]).emit("mulq").load(W["qz"]).load(RAY["dx"]).emit("mulq", "sub")
+            p.emit("dup").push(E_R).emit("lt", f"jz {rl_}_x")
+            p.push(-E_R).emit("swap", "lt", f"jz {rl_}_n")
+            p.load(W["d2"]).store(RAY["len"]).load(YRYK).push(3).emit("add").store(RAY["hit"])
+            p.emit(f"jmp {rl_}_n")
+            p.mark(f"{rl_}_x")
+            p.emit("drop")
+            p.mark(f"{rl_}_n")
+            p.addi(YRYK, 1).load(YRYK).push(len(ENEMY)).emit("lt", f"jz {rl_}_e", f"jmp {rl_}")
+            p.mark(f"{rl_}_e")
+        for e_ in (() if PALACE else ENEMY):
             rn = p.label("rayenemy")
             if LAB:                               # (P44: one that is DOWN can be shot too -- from close: below)
                 p.load(e_["st"]).emit(f"jz {rn}")
@@ -16104,6 +16212,8 @@ if L2:
             # whole count again, and the world stops for that as for any last blow.
             p.mark(L_FLOOR)
             p.store(YSR)
+            if PALACE:                                         # (P126: his heel too)
+                p.load(YSR).store(W["dmg"]).emit(f"call {L_DMGX}").load(W["dmg"]).store(YSR)
             if PALACE:                                         # (P101: his heel pays the meter: a way of its own, worth 30)
                 p.set(YWAY, 0x10E).set(YSV, 30).emit(f"call {L_YPAY}")
             p.load(YAB).push(6).emit("add", "loadi").load(YSR).emit("sub").load(YAB).push(6).emit("add", "storei")

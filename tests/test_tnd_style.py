@@ -283,7 +283,8 @@ def palace():
 def test_the_palaces_floors(palace):
     """P100 ("im thinkig bloody palace kind of like dmc" -- "when last enemy dies the floor resets, a blinding white
     light, and more enemies are added"): the first floor stands two up and they come for him; what is out is gone;
-    with the last one gone the glass goes white and the next floor stands one more, to all seven"""
+    with the last one gone the glass goes white and the next floor stands more, to all seven (P126: one more every
+    second floor -- "The game can progress a bit more evenly in difficulty")"""
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
     import bot
     g = bot.Park(palace)
@@ -307,7 +308,7 @@ def test_the_palaces_floors(palace):
             white = max(white, g.d[spec.CO_BASE + 1 + 3 * spec.CO_STRIDE + 2] >> 24)
             if g.cell("palace_floor") == floor and not g.cell("palace_light"):
                 break
-        assert g.cell("palace_floor") == floor and sum(1 for s_ in up() if s_) == min(floor + 1, 7), (floor, g.cell("palace_floor"), up())
+        assert g.cell("palace_floor") == floor and sum(1 for s_ in up() if s_) == min((floor + 1) // 2 + 1, 7), (floor, g.cell("palace_floor"), up())
         assert white == 16, f"the light at its most {white} of 16"
 
 
@@ -363,7 +364,8 @@ def test_past_the_sixth_floor_they_are_quicker_and_tougher(palace):
     assert g.d[a] > row0[0] and g.d[a + 1] < row0[1] and g.d[a + 2] < row0[2], (row0[:3], [g.d[a + i] for i in range(3)])
     whole = dict(enumerate([8, 5, 3, 3, 3, 3, 12]))
     hp = [g.cell(f"e{k}_hp") for k in range(7)]
-    assert all(h > whole[k] for k, h in enumerate(hp)), hp
+    stood = [k for k in range(7) if g.cell(f"e{k}_st")]                 # (P126: not every body stands every floor now)
+    assert len(stood) >= 5 and all(hp[k] > whole[k] for k in stood), (hp, stood)
     _die(g)
     for i in range(80):
         g.step(spec.PAD_A if i % 10 < 3 else 0)
@@ -568,7 +570,7 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
 def test_only_the_tyrants_going_ends_the_round_and_the_rest_remain(palace):
     """P114 ("Killing the tyrant ends the round, but the enemies that weren't killed remain"; asked: the Tyrant every
     round): the first floor is the Tyrant and a pawn; put out the Tyrant alone and the pawn is still there on the second,
-    with the floor's new pieces; put out all but the Tyrant and the round goes on"""
+    with the floor's new piece (P126: one new body every second floor); put out all but the Tyrant and the round goes on"""
     g = _palace_bot(palace)
     up = lambda: [g.cell(f"e{k}_st") for k in range(7)]
     assert g.cell("palace_floor") == 1 and up()[6] and sum(1 for s_ in up() if s_) == 2, up()
@@ -579,7 +581,7 @@ def test_only_the_tyrants_going_ends_the_round_and_the_rest_remain(palace):
         g.step(0)
         if g.cell("palace_floor") == 2 and not g.cell("palace_light"):
             break
-    assert g.cell("palace_floor") == 2 and up()[pawn] and up()[6] and sum(1 for s_ in up() if s_) == 4, up()
+    assert g.cell("palace_floor") == 2 and up()[pawn] and up()[6] and sum(1 for s_ in up() if s_) == 3, up()
     for k in range(6):
         if up()[k]:
             g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_st"]], g.d[g.syms[f"e{k}_t"]] = 0, 2, 0

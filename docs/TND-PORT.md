@@ -4487,3 +4487,30 @@ DONE:
   further; let go, they slide on.
 NOT DONE: on the ground the one body (P91) cannot bend at the hips, so with the gun down his arm stays level while the
 laser goes to the floor -- asked.
+
+## P126: the stances' own ranks, the SSS that cuts, the floor's critical stance (2026-12-02)
+
+The player: "see how to improve the combat, i want something really hyper violent and the modes are starting to feel
+very expressive, its still about the flow between all possible modes that need dto feel good, each mode should be able
+to SSS rank on their own. as you get more SSS then there more damage output, and each level has a critical mode that if
+used will land vicious damage. The game can progress a bit more evenly in difficulty, but still savage and hyper
+violent. stronger animations and maybe an even beeter hud"
+
+OBSERVED on his 16.9 minutes of P124: four runs, to floors 14, 8, 12, 4; the tank 68% of the time, the run 25%, the
+boxer 7%; the run pays most a blow (509 points, the tank 280, the boxer 312); at SSS 68% of the run's time and mostly A
+or under in the tank; health lost by floor uneven -- floor 7, the first with every body up, 262; floor 4, 115.
+
+DONE (my readings: "more SSS" is how many of his stances are at SSS at once; "each level" is each floor):
+- EACH STANCE ITS OWN METER -- tank (targeting its own), run, boxer: what a blow pays the rank it pays its stance too;
+  each fills to half again past SSS, cools 2/16 of a point a frame, used or not, and keeps 70% of itself when he is
+  struck. Tuned on his session's own pay: tank at SSS 13% of the fighting, run 22%.
+- THE SSS THAT CUTS: his blows take x1, x1.5, x2, x3 off a body for none, one, two, three stances at SSS (his heel too).
+- THE FLOOR'S CRITICAL STANCE: tank, run, boxer in turn, a floor each; its blows take x2.5 more, the world held six
+  frames longer, the lens thrown, a burst of blood four times a round's. Staged (a close round, 3): critical 8; three
+  stances at SSS 9; both 23.
+- THE HUD: under the rank, a dash for each stance in its own rank's colour (SSS white-hot) and a neon-yellow dash over
+  the floor's critical one.
+- MORE EVENLY: one more body every second floor (it was every floor), to six and the Tyrant.
+- 302 words of program back: the round's test of the seven bodies is one loop (cell-identical to P125 on all 41,494
+  frames of his session).
+NOT DONE: stronger animations; the HUD in plates ("Why cant we have nice font with the plates?" -- next).
