@@ -4649,3 +4649,24 @@ In the palace the pause is the only swap, so most of every session ran the raw c
 - Witnessed: the A2 and A3 carts on three of his tapes (142,866 frames) -- every word of every named cell equal, every
   frame (no pointer even moves: the layout is the same); the cross passes 120 frames (law and silicon bit-equal,
   picture and sound); 24 tests pass; every other layer and the full cart byte-identical.
+
+## ASCENSION A4 -- the archive's three, gone: 1,465 words of code that cannot run in the palace
+
+The palace is built on the archive's game, whose three demons (the DS slots: the first TND's enemies, before the
+yard's seven bodies) are still emitted in it -- and in the palace they are GONE (st 4) in every frame: the new game
+and the quit set 4, the respawn needs a district he is in (city_node is -1 off the map, P77) and WOKE (written 1
+only outside BASE), and the title's film (his recorded state) holds 4. Every path through their code that wants
+one standing therefore never runs. Found by an audit of the coverage (hours of his tapes; an agent read the
+generator for each never-run block, and every fact used below was read again here, in the code): the coverage only
+pointed, the proofs are the code's.
+- Seven loops over the three whose bodies are nothing when all three are gone (each begins "if it is not standing,
+  next"): the lock's flick, the threading, the threat, the tokens, L_NEAR, L_FOE, L_LINE -- not emitted.
+- The draw of each: its "gone?" test is a jump in the palace; reach drops the draw, the skeleton (L_FK) and the
+  rotation only it called.
+- CONSTANT CELLS: a cell proved the same in every frame reads as its constant, so reach sees every test of it
+  (its stores stay). f_tgt (the lock's demon + 1) is 0; f_acmb (the air combo's frames) is 0 -- the jump-cancel
+  that begins it follows L_FOE, which has just set f_foe to -1 (and that test is a jump too). f_foe itself is NOT
+  constant: it boots 0, before the first L_FOE.
+- The fight's program: 27,599 -> 26,134 words in the tests' build (79.8% of IMEM), 25,964 in the card's.
+- Witnessed: the A3 and A4 carts on three of his tapes (142,866 frames), every word of every named cell equal every
+  frame; the cross passes 120 frames; 24 tests pass; every other layer and the full cart byte-identical.

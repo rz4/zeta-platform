@@ -3781,6 +3781,24 @@ F = {k: cart.var("f_" + k) for k in
       "tgt", "plc", "aimh", "sec", "lrp", "brg", "dmi")}
 # (P18: slow, aim, skip, aimh and sec were the quick turn's qtw, qtc and
 # qts and METEOR's met and metd -- the same cells, so nothing else moves)
+if PALACE:
+    # ASCENSION A4: CONSTANT CELLS. A cell that is the same in every frame of this build READS as its constant, so
+    # forge.reach can see every test of it and drop what the test never reaches; its stores stay (they store that
+    # constant). Each is proved, not observed (docs/TND-PORT.md, A4):
+    #   f_tgt  the archive lock's demon (+1): 0. It is only ever its demon's index + 1 from L_NEAR, and the archive's
+    #          three are gone (st 4) every frame of the palace -- so -1 + 1 -- or stored 0, or itself.
+    #   f_acmb the air combo's frames: 0. Begun only by the jump-cancel when L_FOE finds a body aloft (none: the same
+    #          three); every other write is 0, a count down from a nonzero, or a top-up of a nonzero.
+    # Both boot 0, and the title's film (his recorded state) leaves them at their boot values.
+    from zeta.forge import Program as _Prog
+    CONST_CELLS = {int(F["tgt"]): 0, int(F["acmb"]): 0}
+    _load0 = _Prog.load
+
+    def _load_const(self, a):
+        if int(a) in CONST_CELLS:
+            return self.push(CONST_CELLS[int(a)])
+        return _load0(self, a)
+    _Prog.load = _load_const
 AIM = F["aim"]
 TOKC = F["alt"]                 # (P18: f_alt, the old string's hand -- unused since
                                 # the rhythm -- counts the attack tokens held)
@@ -7932,7 +7950,10 @@ p.emit(f"jmp {jp}")
 p.mark(dg_)
 p.load(F["uwin"]).emit(f"jz {jp}_p")
 p.emit(f"call {L_FOE}")                          # the jump-cancel: a body aloft?
-p.load(F["foe"]).push(0).emit("lt", f"jz {jp}_c", f"jmp {jp}_p")
+if PALACE:                                        # (ASCENSION A4: L_FOE has just set f_foe -1 -- none of the gone three
+    p.emit(f"jmp {jp}_p")                         #  is aloft -- so the cancel is never begun)
+else:
+    p.load(F["foe"]).push(0).emit("lt", f"jz {jp}_c", f"jmp {jp}_p")
 p.mark(f"{jp}_c")
 p.set(F["acmb"], ACMB_F).set(F["pvy"], 0).set(F["uwin"], 0).set(F["py"], 1)
 p.set(ANIM, 0)                                   # P18: the follow CANCELS the launcher's
@@ -8248,7 +8269,7 @@ p.load(F["tgt"]).push(1).emit("sub").store(F["brg"]).emit(f"call {L_BRG}")
 p.load(F["brg"]).store(W["head"])                # its bearing
 p.push(1024).store(W["dmg"])                     # the best gap so far
 p.load(F["tgt"]).store(W["stop"])                # ...and who
-for d in range(3):
+for d in range(0 if PALACE else 3):   # (ASCENSION A4: in the palace the archive's three are gone, st 4, every frame -- the body is nothing)
     nx = p.label("cy")
     p.load(F["tgt"]).push(d + 1).emit("eq", f"jz {nx}_a", f"jmp {nx}")
     p.mark(f"{nx}_a")
@@ -9762,7 +9783,7 @@ p.load(ANIM).push(2).emit("eq", f"jz {th}_a", f"jmp {th}")
 p.mark(f"{th}_a")
 p.push(PK_STYLE_SPEED - 1).load(F["spd"]).emit("lt", f"jz {th}")   # running, not jogging
 p.push32(int(PK_NEAR * PK_NEAR * ONE)).store(W["d2"])
-for d in range(3):                               # the nearest live demon, squared
+for d in range(0 if PALACE else 3):                               # the nearest live demon, squared
     nx = p.label("th_n")
     p.load(dslot(d, "st")).push(3).emit("lt", f"jz {nx}")
     p.load(dslot(d, "x")).load(PX).emit("sub", "dup", "mulq")
@@ -11139,7 +11160,7 @@ if LAB:
 # left to targeting.
 th_ = p.label("threat")
 p.push(DREST - 30).store(W["dc"]).push(-1).store(W["k"])
-for d in range(3):
+for d in range(0 if PALACE else 3):   # (ASCENSION A4: in the palace the archive's three are gone, st 4, every frame -- the body is nothing)
     nx = p.label("th_n")
     p.load(dslot(d, "st")).push(2).emit("lt", f"jz {nx}")          # free or swinging
     p.load(dslot(d, "ai")).load(dslot(d, "st")).push(DREST).emit("mul", "add", "dup")
@@ -12212,7 +12233,7 @@ DTEMP = {k: cart.var("dt_" + k) for k in
 # the threshold, squared up, until both are true. TOKC counts the tokens
 # held now: every demon swinging or already told.
 p.set(TOKC, 0)
-for d in range(3):
+for d in range(0 if PALACE else 3):   # (ASCENSION A4: in the palace the archive's three are gone, st 4, every frame -- the body is nothing)
     nx = p.label("tok")
     p.load(dslot(d, "st")).push(1).emit("eq")
     p.load(dslot(d, "st")).emit(f"jz {nx}_w")
@@ -13308,7 +13329,10 @@ for d in range(3 if "demons" not in OMIT else 0):     # the demons, last
     p.set(W["k"], dslot(d, "x")).emit(f"call {L_TELE}")   # P15: its swing, told
     flash_flags(dslot(d, "hs"), FK["flags"])
     gone = p.label("gone")
-    p.load(dslot(d, "st")).push(4).emit("eq", f"jz {gone}_n", f"jmp {gone}")
+    if PALACE:                                   # (ASCENSION A4: gone, st 4, every frame of the palace -- the draw is
+        p.emit(f"jmp {gone}")                    #  never reached; reach drops it, and what only it called)
+    else:
+        p.load(dslot(d, "st")).push(4).emit("eq", f"jz {gone}_n", f"jmp {gone}")
     p.mark(f"{gone}_n")
     # AGAINST THE LENS, NOT DRAWN. A demon within 1.3 of the camera is a
     # wall of near-clipped faces, and the clipper is the sequencer's most
@@ -15925,7 +15949,7 @@ p.emit("ret")
 # NEAR: f_foe = the nearest live demon, or -1 (tear.py _nearest_enemy)
 p.mark(L_NEAR)
 p.set(F["foe"], -1).push32(1 << 30).store(W["d2"])
-for d in range(3):
+for d in range(0 if PALACE else 3):   # (ASCENSION A4: in the palace the archive's three are gone, st 4, every frame -- the body is nothing)
     nx = p.label("ne")
     p.load(dslot(d, "st")).push(3).emit("lt", f"jz {nx}")
     p.load(dslot(d, "x")).load(PX).emit("sub", "dup", "mulq")
@@ -15941,7 +15965,7 @@ p.emit("ret")
 fo = p.label("fo")
 p.mark(L_FOE)
 p.set(F["foe"], -1).push32(1 << 30).store(W["d2"])
-for d in range(3):
+for d in range(0 if PALACE else 3):   # (ASCENSION A4: in the palace the archive's three are gone, st 4, every frame -- the body is nothing)
     nx = p.label("fo_n")
     p.load(dslot(d, "st")).push(3).emit("lt", f"jz {nx}")         # alive
     p.load(dslot(d, "py")).load(dslot(d, "vy")).emit("or", f"jz {nx}")   # aloft (or
@@ -16476,7 +16500,7 @@ if L2:
 p.mark(L_LINE)
 p.push(GUN_CONE + 1).store(W["dc"]).set(AIM, 0)
 p.load(W["head"]).store(W["oy"])
-for d in range(3):
+for d in range(0 if PALACE else 3):   # (ASCENSION A4: in the palace the archive's three are gone, st 4, every frame -- the body is nothing)
     nx = p.label("ln_n")
     p.load(dslot(d, "st")).push(3).emit("lt", f"jz {nx}")
     p.load(dslot(d, "x")).load(PX).emit("sub", "dup", "mulq")
