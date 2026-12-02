@@ -336,8 +336,7 @@ def images():
     for k in range(len(RANKS)):
         for lvl in range(FILL_N):
             add(f"rank{k}_{lvl}", _block(k, lvl))
-    for k, (rgb, (beats, amp)) in enumerate(zip(CONDS, ((1, 1.0), (2, 0.85), (2, 0.6)))):
-        add(f"ecg{k}", _ecg(rgb, beats, amp))
+    # (ASCENSION H1, the player: "drop the heart rate monitor, the health bar is enough": its traces are not loaded)
     for n in range(100):
         add(f"count{n}", _count(n))
     words = np.concatenate(parts).astype(np.int64)

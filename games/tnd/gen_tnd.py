@@ -14553,17 +14553,13 @@ if HUDPL:
     # heart monitor's trace -- only once he is hurt (its strip's window slid by his condition's pace: the plate reads a
     # window of a wider image, so it scrolls for nothing)
     _L = HP_LAY
-    HP_ECG = cart.data(Table([HP_FAR + _L[f"ecg{k_}"][0] for k_ in range(3)]), "hud_ecg_at")
-    HP_PACE = cart.data(Table([1, 2, 3]), "hud_ecg_pace")
-    HCOND, HEPOS = cart.var("hud_cond"), cart.var("hud_ecg_pos")
-    _ew, _eh = _L["ecg0"][1], _L["ecg0"][2]
     _bw, _bh = _L["rank0_0"][1], _L["rank0_0"][2]
     _nw, _nh = _L["count0"][1], _L["count0"][2]
     HP_X = spec.W - 3
     RANK_XY, COUNT_XY, FEED_XY = (2 << 16) | (HP_X - _bw), (44 << 16) | (HP_X - _nw), (57 << 16) | (HP_X - HP_CW)
     PB = spec.PLATE_BASE
-    for k_, v_ in ((2, (14 << 16) | 8), (4, _ew), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
-                   (14, FEED_XY), (16, 0)):
+    for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
+                   (14, FEED_XY), (16, 0)):                 # (H1: the first plate, the heart monitor's, is nothing)
         cart.boot(PB + k_, v_)                         # (what never changes is laid once, at boot)
     hp_ = p.label("hudplates")
     # THE FEED: a combo begun again begins it again; a queued line is moved out, one copy a frame
@@ -14596,13 +14592,7 @@ if HUDPL:
     p.set(PB, 0)
     p.load(FLM).load(F["dead"]).emit("or", f"jz {hp_}_on", f"jmp {hp_}")    # (down, or under the start's film: none)
     p.mark(f"{hp_}_on")
-    # (his condition: 0 FINE over 84 of 140, 1 CAUTION over 40, 2 DANGER)
-    p.push(2).push(84).load(PHP).emit("lt", "sub").push(40).load(PHP).emit("lt", "sub").store(HCOND)
-    assert _hp.ECG_PERIOD == 128
-    p.push(int(HP_PACE)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add").push(127).emit("and").store(HEPOS)
     p.set(PB, 4)
-    p.push(int(HP_ECG)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add").store(PB + 1)
-    p.load(PHP).push(140).emit("lt").push((_eh << 16) | _hp.ECG_WIN).emit("mul").store(PB + 3)          # (whole: no trace)
     p.load(SY["rank"]).push(_hp.FILL_N).emit("mul").load(HLV).emit("add").push(_bw * _bh).emit("mul")
     p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 5)
     p.load(RSH).emit("dup", "shr 2", "dup").push(RANK_XY >> 16).emit("add", "shl 16").emit("swap")
@@ -14635,6 +14625,41 @@ if PALACE:
     p.push(10).load(PHP).emit("maxi 0").push(190).emit("mul", "shr 8").push(10).emit("add")
     p.emit("shl 10", "or").store(HB + 3)           # x1 = 10 + hp * 103/140
     p.set(HB + 4, (9 | (10 << 10)) if HUDPL else (10 | (13 << 10)))
+    if HUDPL:
+        # ASCENSION H1 (the player: "drop the heart rate monitor, the health bar is enough. the health bar could just
+        # be animated to be more urgent looking"): THE BAR CARRIES HIS CONDITION. Bone and still over 84 of 140; ember
+        # under, and beating -- lub-dub, a beat every 64 frames; blood at 40 and under, beating twice as fast, the bar
+        # swelling a pixel each way on the beat and the well under it flushing red. And A BLOW LEAVES ITS MARK: what it
+        # took stays lit, hot, for 12 frames, then drains back to him a point a frame (the compositor's third
+        # rectangle -- the hit flash's, which takes it back through his hitstop: the mark shows as the flash goes).
+        HGH, HGT = cart.var("hud_ghost"), cart.var("hud_ghost_t")
+        HB_INK = cart.data(Table([0xE8D8C0, 0xF0A62C, 0xF8242C]), "hud_bar_ink")       # (hud_plates' BONE, EMBER, OLD_RED)
+        p.push(0).load(PHP).emit("lt", f"jz {hud}_gh")
+        p.push(2).push(84).load(PHP).emit("lt", "sub").push(40).load(PHP).emit("lt", "sub").store(W["k"])   # 0, 1, 2
+        # the beat: lub on frames 0-3 of the period, dub on 7-10; 64 frames a beat in caution, 32 in danger
+        p.load(spec.REG_FRAME).push(63).load(W["k"]).push(2).emit("eq").push(32).emit("mul", "sub", "and").store(W["d2"])
+        p.load(W["d2"]).push(4).emit("lt").load(W["d2"]).push(11).emit("lt", "add").load(W["d2"]).push(7).emit("lt", "sub")
+        p.load(W["k"]).push(0).emit("eq", "push 1", "xor", "and").store(W["d2"])      # (1 on a beat; never when FINE)
+        p.push(int(HB_INK)).load(W["k"]).emit("add", "loadi")
+        p.push(11).load(W["d2"]).push(5).emit("mul", "add").load(W["k"]).push(0).emit("eq").push(5).emit("mul", "add")
+        p.emit("mini 16", "shl 24", "or").store(HB + 5)                                 # (still bone: whole)
+        p.load(W["k"]).push(2).emit("eq").load(W["d2"]).emit("and", f"jz {hud}_gh")     # danger, on the beat:
+        p.set(HB + 4, 8 | (11 << 10))                                                   # the bar swells,
+        p.push32(14 << 24 | 0x3A0A10).store(HB + 2)                                     # the well flushes
+        p.mark(f"{hud}_gh")
+        # the mark of a blow: the ghost of what he had, held, then drained
+        p.load(PHP).emit("maxi 0").load(HGH).emit("lt", f"jz {hud}_gu")
+        p.load(HGT).emit(f"jz {hud}_gd")
+        p.addi(HGT, -1).emit(f"jmp {hud}_gs")
+        p.mark(f"{hud}_gd")
+        p.addi(HGH, -1).emit(f"jmp {hud}_gs")
+        p.mark(f"{hud}_gu")
+        p.load(PHP).emit("maxi 0").store(HGH).set(HGT, 12).emit(f"jmp {hud}")      # (up to him: nothing to show)
+        p.mark(f"{hud}_gs")
+        p.load(HGH).push(190).emit("mul", "shr 8").push(10).emit("add", "shl 10")
+        p.load(PHP).emit("maxi 0").push(190).emit("mul", "shr 8").push(10).emit("add", "or").store(HB + 6)
+        p.set(HB + 7, 9 | (10 << 10)).push32(16 << 24 | 0xFF7048).store(HB + 8)
+        p.emit(f"jmp {hud}")
     p.push(0).load(PHP).emit("lt", f"jz {hud}")
     p.push32(16 << 24 | 0xE8D8C0).load(PHP).push(40).emit("lt", f"jz {hud}_c")
     p.emit("drop").load(spec.REG_FRAME).emit("shr 3").push(1).emit("and").push(5).emit("mul").push(11).emit("add", "shl 24")

@@ -4775,3 +4775,18 @@ polish".
   renders of his own tape 20261202-175715 at S3 and S4 (his body off the middle, the bodies about it); 28 tests;
   every other layer and the full cart byte-identical. (The lens changes which bodies are drawn, and R takes only a
   drawn body -- P74 -- so his tape parts from S3 on the new cart: not a measure of the fight.)
+
+## ASCENSION H1 -- the heart monitor dropped; the health bar carries his condition
+
+The player: "if you can too drop the heart rate monitor, the health bar is enough. the health bar could just be
+animated to be more urgent looking".
+- THE MONITOR: gone -- its plate is nothing (laid at boot), its per-frame code removed, its three traces no longer
+  drawn into the HUD's sheet nor loaded: the boot's load is 192,248 words in 47 runs (it was 200,204 in 49).
+- THE BAR (the HUD's own inks): bone and still over 84 of 140; EMBER under it, beating lub-dub every 64 frames; BLOOD
+  at 40 and under, beating every 32, the bar swelling a pixel each way on the beat and the well under it flushing red.
+- THE MARK OF A BLOW: what a blow took stays lit, hot (0xFF7048), for 12 frames, then drains back to him a point a
+  frame -- on the compositor's third rectangle, which the hit flash takes back through his hitstop (the mark shows as
+  the flash goes). The compositor has four rectangles and no more.
+- Witnessed: renders of each state (still, ember on the beat, blood off and on it, a blow's mark held and draining);
+  28 tests pass (the boot two frames shorter; the minds' frame takes the boot off, P128); the cross passes 120 frames;
+  every other layer and the full cart byte-identical.
