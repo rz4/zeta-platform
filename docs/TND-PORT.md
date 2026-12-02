@@ -4735,3 +4735,19 @@ circle it".
 - NOT YET: the elbows in the strafe's pose ("the pose has some extra elbows that stay from the model, i assume its
   from parting the bottom from the top") -- the two halves of two poses, the join P91 baked away for the run. Next:
   the boxer's steps baked as one body with the gun, on the archive's rig, into a file of their own.
+
+## ASCENSION S3 -- the strafe, one body: the elbows gone
+
+The player, of S1: "the pose has some extra elbows that stay from the model, i assume its from parting the bottom from
+the top of the model". It was: S1 set the shot's own standing frame (upper half) on the step's hips (lower half) --
+two halves of two poses, the join P91 baked away for the run.
+- tools/tnd_strafebody.py (new): the boxer's four steps BAKED AS ONE BODY on the archive's rig -- the legs are
+  tools/tnd_extract.py's hop() to the letter (read from that file's text: the extractor is NOT run, its outputs
+  untouched), the arms tools/tnd_gunbody.py's two-handed hold, locked out. Its own file, assets/tnd/strafebody.npz:
+  sg_fwd, sg_back, sg_left, sg_right, 16 poses each. Checked: the shins and feet off the step's own by 0.00000.
+- In the palace the strafe's pose is that body, by the step's way and the stride's clock: no upper half set on
+  another pose's legs (S1's override is gone). His mesh as it was; 64 more poses in the cart (1,461).
+- Witnessed: renders of the same strafing frames, S1 and S3 (the arms splayed over the step's hips, against one body,
+  both hands on the gun); 28 tests pass; every other layer and the full cart byte-identical.
+- What it gives up: the shot's own recoil in the arms -- the hold stays locked out through the shot (the flash and
+  the round are as they were). His eye on the glass decides.

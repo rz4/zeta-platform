@@ -157,6 +157,8 @@ if LAYER in (10, 11, 12, 13):
         d = _Bake(np.load(ROOT / "assets" / "tnd" / "moves.npz"), d)
         if STYLE:                  # (P98: his heel into what lies before him -- tools/tnd_falls.py, gs_stomp and gs_stomp_r)
             d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "falls.npz"))
+        if PALACE:                 # (ASCENSION S3: the boxer's steps with the gun, one body -- tools/tnd_strafebody.py)
+            d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "strafebody.npz"))
 F, C = d["F"], d["C"]
 PLAYER_NF = len(F)               # (his own faces: of the 2,048 a frame's cart meshes may have)
 SEQS = ("idle", "walk", "air", "jab", "cross", "lead_hook", "rear_hook", "special",
@@ -217,6 +219,8 @@ if LAYER == 13:
     SEQS += ("ga_gun", "ga_gun_charged")                       # P93: the standing gun, aimed
     if STYLE:
         SEQS += ("gs_stomp", "gs_stomp_r")                     # P98: the jab's and the cross's frames, on a body that is down
+    if PALACE:
+        SEQS += ("sg_fwd", "sg_back", "sg_left", "sg_right")   # S3: the boxer's steps with the gun, one body
 
 
 def to_zeta(V):
@@ -8527,7 +8531,7 @@ if PALACE:
     # the shot goes where he faces, and his legs step under the gun (S_POSE: the shot's own frame for his upper half).
     # The CHARGED shot stays planted (TND-KINETIC II 4: "a planted shot matters because movement has been sacrificed
     # for precision") -- his to change.
-    SSTR, SPOSE = cart.var("strafe"), cart.var("strafe_pose")
+    SSTR = cart.var("strafe")
     p.set(SSTR, 0)
 p.load(ANIM).push(2).emit("eq", f"jz {L['free']}")
 p.addi(AF, 1)
@@ -10230,9 +10234,10 @@ p.mark(L["pd"])
 if PALACE:                                   # (S1: strafing, his legs are the step's; the shot's frame is kept for above)
     sp_ = p.label("strafepose")
     p.load(SSTR).emit(f"jz {sp_}")
-    p.load(POSE).store(SPOSE)
+    # (S3: the ONE BODY baked for it -- the step's legs, bone for bone, with both hands on the gun, locked out: S1 set
+    #  the shot's own frame on the step's hips, two halves of two poses, and he saw "extra elbows")
     p.load(F["ph"]).emit("shr 16").push(15).emit("and")
-    for k, seq in enumerate(("kite_fwd", "kite_back", "kite_left", "kite_right")):
+    for k, seq in enumerate(("sg_fwd", "sg_back", "sg_left", "sg_right")):
         nk = p.label("skp")
         p.load(F["kdir"]).push(k).emit("eq", f"jz {nk}")
         p.push(base[seq]).emit("add").store(POSE).emit(f"jmp {sp_}")
@@ -10368,20 +10373,6 @@ if CARTMESH:                                 # the pose is where its streams are
             p.load(LS0)
         p.push(SPAN).emit("mul").push(int(BANK)).emit("add", "dup").store(UPPER + 1).push(CM_LEN[0]).emit("add").store(UPPER + 3)
         p.mark(gr)
-        if PALACE:                               # (S1: strafing a shot, his upper half is the shot's own frame)
-            su_ = p.label("strafeup")
-            p.load(SSTR).emit(f"jz {su_}")
-            p.load(SPOSE).emit("dup").store(LS0).store(UPOSE)
-            if DEDUPE:
-                p.load(LS0).emit("shr 1").push(int(PSLOT)).emit("add", "loadi")
-                p.load(LS0).push(1).emit("and", f"jz {su_}_s")
-                p.emit("shr 16")
-                p.mark(f"{su_}_s")
-                p.push(0xFFFF).emit("and")
-            else:
-                p.load(LS0)
-            p.push(SPAN).emit("mul").push(int(BANK)).emit("add", "dup").store(UPPER + 1).push(CM_LEN[0]).emit("add").store(UPPER + 3)
-            p.mark(su_)
         if PARK:
             # P66: ON THE RUN his upper half is the gun's, fired (B) -- over the stride, the leap or the landing,
             # whichever his legs are in
