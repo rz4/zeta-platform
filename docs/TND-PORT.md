@@ -4577,3 +4577,35 @@ DONE (games/tnd/hud_plates.py; all in plates; layer 15 only):
   four busy frames of his tape: worst 84.1% (P127 83.8%) -- not like for like, the frame shift moves the scenes.
 - Measured with a corrected instrument: the earlier game-state comparison script read each cell at its SIZE, not its
   address, so its "identical" for P127 checked nothing.
+
+## ASCENSION A1 -- the first step of docs/TND-ASCENSION.md: the audit, and his heel in the critical stance
+
+The player's proposal (docs/TND-ASCENSION.md, his, kept as written) takes TND to a full game. Its first phase is
+LIBERATION: recover the room before building anything. This is where it starts.
+
+**The audit (the palace's program, card build, after the yard's reach):** about 31,300 words of ZOL, and NO block
+dominates -- the largest families (the minds' frame `fe` 5.0%, the enemies `labenemy` 4.5%, landing `lande` 4.4%,
+the yard's minds `yardai` 4.2%) are each a twentieth. It is flat code: load / push / store are 58% of every word.
+The one waste that shows: **1,835 constant stores** (`push k; store A`, 3,670 words, 11.7%), and the longest run is
+the new game's reset, 165 of them to 53 scattered places (330 words). Two ways at that, neither built yet: a
+store-immediate instruction (a Zeta-1 ISA candidate: 1,835 words back, but silicon, cross and fit), or the cart's
+own reset image copied by the mover. The structural one is the proposal's own: a FRONTEND overlay that takes the
+title, the death screen and the film out of the fight's program, and gives the menus a program of their own.
+
+**Fixed: his heel in the critical stance (A1).** The systems reference's open point, and a second cause found
+under it:
+- the floor's routine (L_FLOOR) set its own stop, shake and burst AFTER the critical stance's x2.5 had added six
+  frames, shake 16 and the gore: in the palace they are now set first, and the critical's land on them;
+- and on a heel's FIRST frame (it lands on its first frame) the air's spark (P29: shadow boxing's spark at his fist,
+  the frame a blow comes out) put the burst back to a fist's spark and the shake to a jab's -- every stomp, critical
+  or not. In the palace the air's spark is not set for a blow that landed that frame (its frame plus F.con: two
+  words; con is 0 from a blow's start until it lands).
+- Witnessed: a new test (test_his_heel_in_the_critical_stance_lands_in_blood) -- critical: 5 off, 11 frames, shake
+  16, the gore; not: 2 off, 5 frames, shake 9, the zone's burst. P128's cart gives 5 frames and a fist's spark for
+  both. 24 tests pass; every other layer and the full cart byte-identical. The tests' build is now EXACTLY full
+  (32,768 of 32,768): the next word needs the room this phase is for.
+
+**Not fixed, on purpose: the card.** The palace does not write the card's best rank or its runs -- and that was a
+choice (P103: the card's best is the full game's; P112: not emitted in the palace at all, for IMEM). The proposal
+replaces it with a versioned palace record (best floor, best rank, runs) in its own slot, which belongs with the
+frontend: the screen that shows it.

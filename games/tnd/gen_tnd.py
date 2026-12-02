@@ -11013,6 +11013,10 @@ if L2:
     # landed.
     sk2 = p.label("airspark")
     p.load(AF)
+    if PALACE:                                    # (ASCENSION A1: not when it LANDED this frame -- a heel struck on its
+        p.load(F["con"]).emit("add")              # first frame had its burst, its shake and the critical stance's gore
+                                                  # put back to a fist's spark here, every stomp. con is 0 from the
+                                                  # blow's start until it lands, so AF + con is the start only unlanded)
     row(PMT, F["mv"], "start")
     p.emit("eq", f"jz {sk2}")
     for k_, c_ in enumerate(("fx", "fy", "fz")):
@@ -16347,17 +16351,22 @@ if L2:
             # whole count again, and the world stops for that as for any last blow.
             p.mark(L_FLOOR)
             p.store(YSR)
-            if PALACE:                                         # (P126: his heel too)
-                p.load(YSR).store(W["dmg"]).emit(f"call {L_DMGX}").load(W["dmg"]).store(YSR)
+
+            def _floor_fx():
+                p.set(F["stop"], 5).set(F["shake"], 9).set(SFX_T, 0).set(SFX_H, 0)
+                p.load(YAB).emit("loadi").store(int(SPK)).load(YAB).push(1).emit("add", "loadi").store(int(SPK) + 2)
+                p.set(int(SPK) + 1, int(0.25 * ONE)).set(int(SPK) + 3, SPARK_FOR)
+                p.push(int(ZMESH_T) + 1).emit("loadi").store(SPKM)
+            if PALACE:                                         # (P126: his heel too. ASCENSION A1: the floor's own stop,
+                _floor_fx()                                    #  shake and spark FIRST, so the critical stance's +6 frames,
+                p.load(YSR).store(W["dmg"]).emit(f"call {L_DMGX}").load(W["dmg"]).store(YSR)   # shake 16 and gore land
             if PALACE:                                         # (P101: his heel pays the meter: a way of its own, worth 30)
                 p.set(YWAY, 0x10E).set(YSV, 30).emit(f"call {L_YPAY}")
             p.load(YAB).push(6).emit("add", "loadi").load(YSR).emit("sub").load(YAB).push(6).emit("add", "storei")
             p.push(8).load(YAB).push(8).emit("add", "storei")
             p.push(6).push(int(YJOLT)).load(YK).emit("add", "storei")
-            p.set(F["stop"], 5).set(F["shake"], 9).set(SFX_T, 0).set(SFX_H, 0)
-            p.load(YAB).emit("loadi").store(int(SPK)).load(YAB).push(1).emit("add", "loadi").store(int(SPK) + 2)
-            p.set(int(SPK) + 1, int(0.25 * ONE)).set(int(SPK) + 3, SPARK_FOR)
-            p.push(int(ZMESH_T) + 1).emit("loadi").store(SPKM)
+            if not PALACE:                                     # (they were written over here: the floor's after the critical's)
+                _floor_fx()
             p.emit("ret")
             # ( heavy -- ) P97, P98: how the body YK (its record YAB) will go down; or, down already, that it bucks
             p.mark(L_YFK)

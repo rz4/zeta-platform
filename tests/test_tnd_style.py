@@ -616,3 +616,56 @@ def test_a_blow_in_their_tell_counters_with_a_silver_sting(palace):
             assert g.d[spec.EDGE_RGB] == 0xE8F0FF and g.cell("yard_way") == 0x200F and g.cell("yard_act", k) != 1
             break
     assert neon and stung, (neon, stung)
+
+
+def _heel_on_the_floor(palace, critical):
+    """one body of the floor before him, chosen and tripped down; the floor's critical stance his own or not; his
+    heel on it -> (what it took off, the world's stop, the lens's shake, the burst) at their most"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    Y13._stand(y, k, 0.0, 1.1)
+    y.put(0.0, 0.0, 256)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 60
+    for q in TRIP:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    assert g.cell(f"e{k}_st") == 2 and g.cell(f"e{k}_hp") > 0
+    bu, bv = y.body(k)
+    y.put(bu, bv - 1.0, 256)
+    for _ in range(2):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(R)
+    g.d[g.syms["yard_crit"]] = g.cell("f_sty") + 1 if critical else (g.cell("f_sty") + 1) % 3 + 1
+    hp, stop, shake, burst = g.cell(f"e{k}_hp"), 0, 0, set()
+    for q in [R | X] * 3 + [R] * 14:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+        if g.cell("f_stop"):
+            stop, shake = max(stop, g.cell("f_stop")), max(shake, g.cell("f_shake"))
+            burst.add(g.cell("spark_mesh"))
+    return hp - g.cell(f"e{k}_hp"), stop, shake, burst
+
+
+def test_his_heel_in_the_critical_stance_lands_in_blood(palace):
+    """ASCENSION A1 (the P128 systems reference's open point): on the floor the critical stance's six more frames,
+    its shake and its gore were written over -- by the floor's own (set after them) and, on a heel's first frame,
+    by the air's spark at his fist. A heel in it takes x2.5, holds the world 11 frames and bursts in blood; out of
+    it, 5 and the zone's burst"""
+    took, stop, shake, burst = _heel_on_the_floor(palace, True)
+    assert took == 5 and stop == 11 and shake >= 15 and burst == {palace_sym(palace, "palace_gore")}, (took, stop, shake, burst)
+    took, stop, shake, burst = _heel_on_the_floor(palace, False)
+    assert took == 2 and stop == 5 and 8 <= shake < 15 and palace_sym(palace, "palace_gore") not in burst, (took, stop, shake, burst)
+
+
+def palace_sym(palace, name):
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    import bot
+    return bot.Park(palace).syms[name]
