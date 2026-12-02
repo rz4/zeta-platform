@@ -3553,7 +3553,22 @@ if FILM:
         HP_CRAM = cart.cram(Table([int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))), "palace_hud_img")
         HP_FAR = 0x100000                                    # (the far memory's: nothing else of the palace's is there)
         HLD = _above("hud_runs", [HP_RUNS])
-        print("hud plates:", len(_hw), "words,", HP_RUNS, "runs at boot")
+        # P128: THE COMBO STRING (the player: "it would be cool if we cluld see the combo string" -- in words, his
+        # pick): a line for every way he lands -- its word and his stance's mark, in blood if it paid, in ash if it was
+        # spent, white-hot from the floor's critical stance -- the last FEED_SHOW of them. Its lines are in the cart;
+        # when one lands it is queued (CSQ, CSH queued), and the HUD moves one a frame into a ring of COL_N lines in the
+        # far memory -- twice, at k and k + COL_N, so that any run of them in a row is one run of words a plate can read
+        # (CSW written, CSS which copy is next; CSR where this combo's string began). The line is moved through the
+        # display list's leased tail (its free words: nothing else is there)
+        _cw, HP_CW, HP_CH = _hp.cells()
+        HP_CWH = HP_CW * HP_CH
+        HP_CELLS = cart.cram(Table([int(w_) for w_ in _cw]), "palace_hud_cells")
+        HP_COL = HP_FAR + HP_RUNS * spec.DMA_MAX
+        CSBUF = cart.tail_top(Table([0] * HP_CWH), "hud_cell_buf")
+        CSQ = cart.data(Table([0] * _hp.COL_N), "hud_cell_q")
+        CSH, CSW, CSS, CSR = (cart.var("hud_cs_" + k_) for k_ in ("h", "w", "s", "r"))
+        HLV, RSH, RLAST, CPN, CLAST = (cart.var("hud_" + k_) for k_ in ("fill", "shake", "rank_was", "punch", "combo_was"))
+        print("hud plates:", len(_hw), "words,", HP_RUNS, "runs at boot;", len(_cw), "words of the string's cells")
     STR_START = cart.data(Table(glyphs("START")), "str_start", borrow="auto")
 
 
@@ -4545,7 +4560,8 @@ if LAB:
             L_DMGX = p.label("dmgx")
             PIP_X = (279, 291, 303)
             PIPX_T = cart.data(Table(list(PIP_X)), "yard_pip_x")
-            PIP_RGB = cart.data(Table([0x585050, 0x786860, 0x20B040, 0x40D060, 0xE6C010, 0xE04020, 0xFFFFFF]), "yard_pip_rgb")             # P124: 2 while the slide strikes (a body down's state), else -1
+            PIP_RGB = cart.data(Table([0x585050, 0x786860, 0x20B040, 0x40D060, 0xE6C010, 0xE04020, 0xFFFFFF] if not HUDPL else
+                                       [(r_ << 16) | (g_ << 8) | b_ for r_, g_, b_ in _hp.RANK_INK]), "yard_pip_rgb")   # (P128: the rank's own inks)             # P124: 2 while the slide strikes (a body down's state), else -1
         YHS, HSPRING_N = cart.var("yard_spring_t"), 14
         LANCE_V, DIVE_DN, SPRING_V = int(0.32 * ONE), int(0.20 * ONE), int(0.215 * ONE)
         BURST_SPRING, BURST_SLAM, BURST_N = int((1.5 - 0.75) * ONE), int((2.2 - 0.75) * ONE), 6
@@ -4865,7 +4881,7 @@ if FILM:
     p.mark(f"{fh_}_m2")
     p.load(FIMG).push(2 * spec.DMA_MAX).emit("add").store(spec.DMA_SRC)
     p.set(spec.DMA_DST, FILM_LO + 2 * spec.DMA_MAX).set(spec.DMA_LEN, FILM_N - 2 * spec.DMA_MAX).set(spec.DMA_GO, 1)
-    p.set(FOFS, 0).set(FLM, 0)
+    p.set(FOFS, HP_RUNS if HUDPL else 0).set(FLM, 0)   # (P128: the frames the HUD took to load are not the game's)
     p.load(FIMG).push(int(FILM_IMG)).emit("eq", f"jz {L_HALT}")                 # (the boot image: the title is next)
     p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP)
     p.load(spec.REG_FRAME).push(1 - int(_film["frame0"])).emit("add").store(FOFS).emit(f"jmp {L_HALT}")
@@ -6816,6 +6832,22 @@ if L2:
                 g_.mark(f"{yp}_spent")
                 g_.set(YPV, 0)
                 g_.mark(f"{yp}_rec")
+                if HUDPL:                                  # (P128: the way's line, queued for the feed: its kind, his stance,
+                    #                                         its ink -- 0 paid, 1 spent, 2 from the critical stance)
+                    g_.load(YWAY).emit("shr 8").push(3).emit("and", "dup").push(SQ_TARGET).emit("eq").push(SQ_TARGET).emit("mul", "sub").store(YRF)
+                    g_.load(YPV).emit(f"jz {yp}_cs")
+                    g_.load(YRF).push(1).emit("add").load(CRITM).emit("eq").push(2).emit("mul", f"jmp {yp}_ci")
+                    g_.mark(f"{yp}_cs")
+                    g_.push(1)
+                    g_.mark(f"{yp}_ci")
+                    g_.push(3).emit("mul").load(YRF).emit("add").push(_hp.CELL_N).emit("mul")
+                    g_.load(YWAY).emit("dup").push(0x1000).emit("and", f"jz {yp}_cf")
+                    g_.push(3).emit("and").push(16).emit("add", f"jmp {yp}_ck")                   # (a round: 16 + its kind)
+                    g_.mark(f"{yp}_cf")
+                    g_.push(15).emit("and")
+                    g_.mark(f"{yp}_ck")
+                    g_.emit("add").push(int(CSQ)).load(CSH).push(_hp.COL_N - 1).emit("and", "add", "storei")
+                    g_.addi(CSH, 1)
                 g_.load(YWAY).push(int(S_REC)).load(SY["rp"]).emit("add", "storei")
                 g_.addi(SY["rp"], 1)
                 g_.load(SY["rp"]).push(5).emit("eq", f"jz {yp}_r")
@@ -13958,62 +13990,60 @@ for k, v in (("str", int(STR_RETRY)), ("x", 141), ("y", 80), ("sc", 2), ("rgb", 
 p.emit(f"call {L_TEXT}", f"jmp {hk}_out")
 p.mark(f"{hk}_fight")
 p.load(SY["g"]).emit(f"jz {hk}_out")
-if HUDPL:                                             # (P127: the rank is the badge's -- a plate)
-    p.emit(f"jmp {hk}_rkp")
-p.push(int(S_RGBY if PALACE else S_RGB)).load(SY["rank"]).emit("add", "loadi").store(TX["rgb"])
-# the rank's string: a small table of their addresses
-p.push(int(S_STRS)).load(SY["rank"]).emit("add", "loadi").store(TX["str"])
-if PALACE:                                            # (P94: x4, hard against the top right)
-    p.push(312).push(16).push(int(S_LEN)).load(SY["rank"]).emit("add", "loadi", "mul", "sub")
-    p.store(TX["x"])
-    p.set(TX["y"], 8).set(TX["sc"], 4)
-else:
-    p.push(310).push(GW).push(int(S_LEN)).load(SY["rank"]).emit("add", "loadi", "mul", "sub")
-    p.store(TX["x"])
-    p.set(TX["y"], 10).set(TX["sc"], 3)
-p.emit(f"call {L_TEXT}")
-if HUDPL:
-    p.mark(f"{hk}_rkp")
+if not HUDPL:                                         # (P127: the rank is a plate)
+    p.push(int(S_RGBY if PALACE else S_RGB)).load(SY["rank"]).emit("add", "loadi").store(TX["rgb"])
+    # the rank's string: a small table of their addresses
+    p.push(int(S_STRS)).load(SY["rank"]).emit("add", "loadi").store(TX["str"])
+    if PALACE:                                            # (P94: x4, hard against the top right)
+        p.push(312).push(16).push(int(S_LEN)).load(SY["rank"]).emit("add", "loadi", "mul", "sub")
+        p.store(TX["x"])
+        p.set(TX["y"], 8).set(TX["sc"], 4)
+    else:
+        p.push(310).push(GW).push(int(S_LEN)).load(SY["rank"]).emit("add", "loadi", "mul", "sub")
+        p.store(TX["x"])
+        p.set(TX["y"], 10).set(TX["sc"], 3)
+    p.emit(f"call {L_TEXT}")
 if PALACE:
     # P126: THE STANCES, under the rank: a dash for each -- tank, run, boxer -- in the colour of its own rank (SSS
     # white-hot), and a short neon-yellow dash over the floor's critical one
     for i_ in range(3):
         p.push(int(PIP_RGB)).load(int(MRK) + i_).emit("add", "loadi").store(TX["rgb"])
-        for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 44 if HUDPL else 30), ("sc", 3)):
+        for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 30 if HUDPL else 30), ("sc", 3)):
             p.set(TX[k_], v_)
         p.emit(f"call {L_TEXT}")
     p.push(int(PIPX_T) - 1).load(CRITM).emit("add", "loadi").store(TX["x"])
     p.load(TX["x"]).push(2).emit("add").store(TX["x"])
-    for k_, v_ in (("str", int(STR_PIP)), ("y", 40 if HUDPL else 26), ("sc", 2), ("rgb", 0xF0F020)):
+    for k_, v_ in (("str", int(STR_PIP)), ("y", 35 if HUDPL else 26), ("sc", 2), ("rgb", 0xFFF6E2 if HUDPL else 0xF0F020)):
         p.set(TX[k_], v_)
     p.emit(f"call {L_TEXT}")
 for sym_, x_, col_ in ([] if PALACE else WORDMARK):   # (P94: not in the palace: the words are rebuilt at every paid blow)
     for k, v in (("str", int(sym_)), ("x", x_), ("y", 18), ("sc", 2), ("rgb", col_)):
         p.set(TX[k], v)
     p.emit(f"call {L_TEXT}")
-p.load(SY["g"]).push(255).emit("and", f"jz {hk}_out")       # the combo
-# X and the combo, as the archive writes it (X5, X12): the digits are
-# glyphs from index 10 of the font; no leading zero
-D0 = FONT_CH.index("0")
-cz = p.label("cz")
-p.load(SY["g"]).push(255).emit("and", "dup").push(205).emit("mul", "shr 11")  # /10
-p.emit("dup").store(TX["j"])                               # tens
-p.push(10).emit("mul", "sub").push(D0).emit("add").store(TX["r"])   # units glyph
-p.set(int(STR_COMBO), 3)
-p.load(TX["j"]).push(D0).emit("add").store(int(STR_COMBO) + 2)
-p.load(TX["r"]).store(int(STR_COMBO) + 3)
-p.load(TX["j"]).emit(f"jz {cz}_one", f"jmp {cz}")
-p.mark(f"{cz}_one")
-p.set(int(STR_COMBO), 2)
-p.load(TX["r"]).store(int(STR_COMBO) + 2)
-p.mark(cz)
-p.push(int(STR_COMBO)).store(TX["str"])
-if PALACE:                                            # (P94: under the meter, to the same edge -- not over his legs)
-    p.push(312).load(int(STR_COMBO)).push(8).emit("mul", "sub").store(TX["x"])
-    p.set(TX["y"], 62 if HUDPL else 56).set(TX["sc"], 2).set(TX["rgb"], 0xE8D8C0)
-else:
-    p.set(TX["x"], 158).set(TX["y"], 218).set(TX["sc"], 3)
-p.emit(f"call {L_TEXT}")
+if not HUDPL:                                         # (P128: the count is a plate)
+    p.load(SY["g"]).push(255).emit("and", f"jz {hk}_out")       # the combo
+    # X and the combo, as the archive writes it (X5, X12): the digits are
+    # glyphs from index 10 of the font; no leading zero
+    D0 = FONT_CH.index("0")
+    cz = p.label("cz")
+    p.load(SY["g"]).push(255).emit("and", "dup").push(205).emit("mul", "shr 11")  # /10
+    p.emit("dup").store(TX["j"])                               # tens
+    p.push(10).emit("mul", "sub").push(D0).emit("add").store(TX["r"])   # units glyph
+    p.set(int(STR_COMBO), 3)
+    p.load(TX["j"]).push(D0).emit("add").store(int(STR_COMBO) + 2)
+    p.load(TX["r"]).store(int(STR_COMBO) + 3)
+    p.load(TX["j"]).emit(f"jz {cz}_one", f"jmp {cz}")
+    p.mark(f"{cz}_one")
+    p.set(int(STR_COMBO), 2)
+    p.load(TX["r"]).store(int(STR_COMBO) + 2)
+    p.mark(cz)
+    p.push(int(STR_COMBO)).store(TX["str"])
+    if PALACE:                                            # (P94: under the meter, to the same edge -- not over his legs)
+        p.push(312).load(int(STR_COMBO)).push(8).emit("mul", "sub").store(TX["x"])
+        p.set(TX["y"], 62 if HUDPL else 56).set(TX["sc"], 2).set(TX["rgb"], 0xE8D8C0)
+    else:
+        p.set(TX["x"], 158).set(TX["y"], 218).set(TX["sc"], 3)
+    p.emit(f"call {L_TEXT}")
 p.mark(f"{hk}_out")
 if LAB and PLATS:
     # P56: the course's clock, top middle: seconds, their tenth, and his best under them
@@ -14283,44 +14313,78 @@ if L5:
     p.load(spec.DL_BASE).store(PIPE)
 
 if HUDPL:
-    # P127: THE PLATES, each frame: the heart monitor (its strip's window slid along by his condition's pace: the plate
-    # reads a window of a wider image, so it scrolls for nothing), his condition's word on it, and the rank's badge --
-    # top right, where the rank's letters were. Down, none: the floor's number is the glass's.
-    from zeta.forge import Sym as _HSym
+    # P127: THE PLATES, each frame. P128 (the player: "slieaker and less obstructive ... the font was more like the
+    # sigils style ... the combo string"; then "make it look sexy, its hoenstly ugly"): one lettering, cut by a leaned
+    # broad nib, set smooth in its own dark; one red, bone, and white-hot only for the critical and SSS. Top right the
+    # rank -- its letter filling toward the next, its name (his pick, set II) under it -- stamped down and shaken when
+    # it rises; under it the combo's count, punched at every blow; under that the feed. Top left, under his health, the
+    # heart monitor's trace -- only once he is hurt (its strip's window slid by his condition's pace: the plate reads a
+    # window of a wider image, so it scrolls for nothing)
     _L = HP_LAY
     HP_ECG = cart.data(Table([HP_FAR + _L[f"ecg{k_}"][0] for k_ in range(3)]), "hud_ecg_at")
-    HP_WRD = cart.data(Table([HP_FAR + _L[f"word{k_}"][0] for k_ in range(3)]), "hud_word_at")
-    HP_RNK = cart.data(Table([HP_FAR + _L[f"rank{k_}"][0] for k_ in range(7)]), "hud_rank_at")
     HP_PACE = cart.data(Table([1, 2, 3]), "hud_ecg_pace")
     HCOND, HEPOS = cart.var("hud_cond"), cart.var("hud_ecg_pos")
     _ew, _eh = _L["ecg0"][1], _L["ecg0"][2]
-    _bw, _bh = _L["rank0"][1], _L["rank0"][2]
-    _ww, _wh = _L["word0"][1], _L["word0"][2]
+    _bw, _bh = _L["rank0_0"][1], _L["rank0_0"][2]
+    _nw, _nh = _L["count0"][1], _L["count0"][2]
+    HP_X = spec.W - 3
+    RANK_XY, COUNT_XY, FEED_XY = (2 << 16) | (HP_X - _bw), (44 << 16) | (HP_X - _nw), (57 << 16) | (HP_X - HP_CW)
     PB = spec.PLATE_BASE
+    for k_, v_ in ((2, (14 << 16) | 8), (4, _ew), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
+                   (14, FEED_XY), (16, 0)):
+        cart.boot(PB + k_, v_)                         # (what never changes is laid once, at boot)
     hp_ = p.label("hudplates")
+    # THE FEED: a combo begun again begins it again; a queued line is moved out, one copy a frame
+    p.load(SY["combo"]).emit(f"jz {hp_}_c0")
+    p.load(CSW).load(CSH).emit("eq", f"jz {hp_}_cw", f"jmp {hp_}_cn")
+    p.mark(f"{hp_}_c0")
+    p.load(CSH).emit("dup").store(CSR).store(CSW).set(CSS, 0).emit(f"jmp {hp_}_cn")
+    p.mark(f"{hp_}_cw")
+    p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {hp_}_cm", f"jmp {hp_}_cn")   # (the movers are another's)
+    p.mark(f"{hp_}_cm")
+    p.push(int(CSQ)).load(CSW).push(_hp.COL_N - 1).emit("and", "add", "loadi").push(HP_CWH).emit("mul")
+    p.push32(int(HP_CELLS)).emit("add").store(spec.DMA_SRC)
+    p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, HP_CWH).set(spec.DMA_GO, 1)
+    p.load(CSW).push(_hp.COL_N - 1).emit("and").load(CSS).push(_hp.COL_N).emit("mul", "add").push(HP_CWH).emit("mul")
+    p.push32(HP_COL).emit("add").store(spec.FAR_ADDR)
+    p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, HP_CWH).set(spec.FAR_GO, spec.FAR_STORE)
+    p.load(CSS).push(1).emit("xor", "dup").store(CSS).emit(f"jz {hp_}_cx", f"jmp {hp_}_cn")
+    p.mark(f"{hp_}_cx")
+    p.addi(CSW, 1)
+    p.mark(f"{hp_}_cn")
+    # THE STAMP: a rank risen shakes its letter sixteen frames; THE PUNCH: a count changed, six
+    p.load(RLAST).load(SY["rank"]).emit("dup").store(RLAST).emit("lt", f"jz {hp_}_r0")
+    p.set(RSH, 16)
+    p.mark(f"{hp_}_r0")
+    p.load(SY["combo"]).emit("dup").load(CLAST).emit("eq", f"jz {hp_}_p1")
+    p.emit("drop", f"jmp {hp_}_p0")
+    p.mark(f"{hp_}_p1")
+    p.store(CLAST).set(CPN, 6)
+    p.mark(f"{hp_}_p0")
     p.set(PB, 0)
-    p.load(F["dead"]).emit(f"jz {hp_}_on", f"jmp {hp_}")
+    p.load(FLM).load(F["dead"]).emit("or", f"jz {hp_}_on", f"jmp {hp_}")    # (down, or under the start's film: none)
     p.mark(f"{hp_}_on")
-    p.set(HCOND, 0)
-    p.push(84).load(PHP).emit("lt", f"jz {hp_}_c1", f"jmp {hp_}_cd")        # (84 < hp: FINE)
-    p.mark(f"{hp_}_c1")
-    p.set(HCOND, 1)
-    p.push(40).load(PHP).emit("lt", f"jz {hp_}_c2", f"jmp {hp_}_cd")        # (40 < hp: CAUTION; else DANGER)
-    p.mark(f"{hp_}_c2")
-    p.set(HCOND, 2)
-    p.mark(f"{hp_}_cd")
-    p.push(int(HP_PACE)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add", "dup").push(_hp.ECG_PERIOD).emit("lt", f"jz {hp_}_w", f"jmp {hp_}_s")
-    p.mark(f"{hp_}_w")
-    p.push(_hp.ECG_PERIOD).emit("sub")
-    p.mark(f"{hp_}_s")
-    p.store(HEPOS)
-    p.set(PB, 3)
+    # (his condition: 0 FINE over 84 of 140, 1 CAUTION over 40, 2 DANGER)
+    p.push(2).push(84).load(PHP).emit("lt", "sub").push(40).load(PHP).emit("lt", "sub").store(HCOND)
+    assert _hp.ECG_PERIOD == 128
+    p.push(int(HP_PACE)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add").push(127).emit("and").store(HEPOS)
+    p.set(PB, 4)
     p.push(int(HP_ECG)).load(HCOND).emit("add", "loadi").load(HEPOS).emit("add").store(PB + 1)
-    p.set(PB + 2, (20 << 16) | 6).set(PB + 3, (_eh << 16) | _hp.ECG_WIN).set(PB + 4, _ew)
-    p.push(int(HP_WRD)).load(HCOND).emit("add", "loadi").store(PB + 5)
-    p.set(PB + 6, (22 << 16) | 9).set(PB + 7, (_wh << 16) | _ww).set(PB + 8, 0)
-    p.push(int(HP_RNK)).load(SY["rank"]).emit("add", "loadi").store(PB + 9)
-    p.set(PB + 10, (2 << 16) | (spec.W - _bw - 2)).set(PB + 11, (_bh << 16) | _bw).set(PB + 12, 0)
+    p.load(PHP).push(140).emit("lt").push((_eh << 16) | _hp.ECG_WIN).emit("mul").store(PB + 3)          # (whole: no trace)
+    p.load(SY["rank"]).push(_hp.FILL_N).emit("mul").load(HLV).emit("add").push(_bw * _bh).emit("mul")
+    p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 5)
+    p.load(RSH).emit("dup", "shr 2", "dup").push(RANK_XY >> 16).emit("add", "shl 16").emit("swap")
+    p.load(RSH).push(2).emit("and").push(1).emit("sub", "mul").emit("add").push(RANK_XY & 0xFFFF).emit("add").store(PB + 6)
+    p.emit(f"jz {hp_}_r1")
+    p.addi(RSH, -1)
+    p.mark(f"{hp_}_r1")
+    p.load(SY["combo"]).emit("mini 99").push(_nw * _nh).emit("mul").push32(HP_FAR + _L["count0"][0]).emit("add").store(PB + 9)
+    p.push32(COUNT_XY).load(CPN).emit("dup", f"jz {hp_}_q", "shr 1", "sub")
+    p.addi(CPN, -1).push(0)
+    p.mark(f"{hp_}_q")
+    p.emit("drop").store(PB + 10)
+    p.load(CSW).load(CSR).emit("sub", f"mini {_hp.FEED_SHOW}", "dup").push(HP_CH).emit("mul", "shl 16").push(HP_CW).emit("or").store(PB + 15)
+    p.load(CSW).emit("swap", "sub").push(_hp.COL_N - 1).emit("and").push(HP_CWH).emit("mul").push32(HP_COL).emit("add").store(PB + 13)
     p.mark(hp_)
 # ---- THE GAUGE (P6 dresses it): his health, on the compositor's free
 # rectangles, from the first blow either way -- an untouched opening is
@@ -14335,10 +14399,10 @@ if PALACE:
     # palace never sets: he had no gauge at all, and the thin red line under where it would be was the full game's
     # horde count, which never moved. Here it is always on, and reads on the dusk: a dark well, his health in bone
     # across it -- in blood under forty, beating -- and the gauge is the full width of the well at full health.
-    p.rect(0, 7, 7, 114, 16, 0x0C0608, 14)
+    p.rect(0, 7, 7, 114, 12 if HUDPL else 16, 0x0C0608, 14)       # (P128: a thinner well, the trace under it)
     p.push(10).load(PHP).emit("maxi 0").push(190).emit("mul", "shr 8").push(10).emit("add")
     p.emit("shl 10", "or").store(HB + 3)           # x1 = 10 + hp * 103/140
-    p.set(HB + 4, 10 | (13 << 10))
+    p.set(HB + 4, (9 | (10 << 10)) if HUDPL else (10 | (13 << 10)))
     p.push(0).load(PHP).emit("lt", f"jz {hud}")
     p.push32(16 << 24 | 0xE8D8C0).load(PHP).push(40).emit("lt", f"jz {hud}_c")
     p.emit("drop").load(spec.REG_FRAME).emit("shr 3").push(1).emit("and").push(5).emit("mul").push(11).emit("add", "shl 24")
@@ -14364,9 +14428,11 @@ p.emit("drop")
 p.load(SY["pts"]).push(int(S_AT)).load(SY["rank"]).emit("add", "loadi", "sub")
 p.push(int(S_FAC)).load(SY["rank"]).emit("add", "loadi", "mulq")
 p.mark(f"{mh}_w")
+if HUDPL:                                             # (P128: the letter itself fills toward the next rank)
+    p.push(13).emit("mul", "shr 8", f"mini {_hp.FILL_N - 1}").store(HLV).emit(f"jmp {mh}")
 if PALACE:                                            # (P94: under the letter)
     p.push(212).emit("add", "shl 10").push(212).emit("or").store(HB + 9)
-    p.set(HB + 10, (56 | (59 << 10)) if HUDPL else (44 | (49 << 10)))       # (P127: under the badge's drips and the pips)
+    p.set(HB + 10, 44 | (49 << 10))
 else:
     p.push(208).emit("add", "shl 10").push(208).emit("or").store(HB + 9)
     p.set(HB + 10, 272 | (276 << 10))

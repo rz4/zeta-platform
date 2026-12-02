@@ -1,26 +1,116 @@
-"""P127: THE PALACE'S HUD IN PLATES (the player: "Why cant we have nice font with the plates?" -- and, asked for a
-lettering: "Something resmebling resudent evil"). Original lettering in that spirit -- heavy, worn serif capitals in
-blood, and a heart monitor for his condition -- drawn here once, at build time, as plate words: (z16 << 16) | 5:5:5
-colour, depth 0 (before everything); bit 15 (spec.PLATE_CLEAR) set is a pixel that is not there. A plate has no blending, so every edge is a hard cut: the wear and the drips
-are made of that.
+"""THE PALACE'S HUD IN PLATES.
 
-    images()  -> (words, layout): the words, laid end to end, and where each image starts and its size
+P127 (the player: "Why cant we have nice font with the plates?" -- the lettering: "Something resmebling resudent
+evil") drew a worn blood serif and a boxed heart monitor. P128 (the player: "Would be great if it was slieaker and
+less obstructive and also if the font was more like the sigils style. it not all yet cohesive, and it would be cool if
+we cluld see the combo string"): one lettering for everything, cut the way the seal's script in the plaza floor is cut
+(P122) -- straight strokes and their diagonals only, between thin rules, in the old red; thinner and smaller; the
+monitor is its trace and nothing round it; and the combo string, a column of a sigil for every way that paid.
+
+Plate words: (z16 << 16) | 5:5:5 colour, depth 0 (before everything); bit 15 (spec.PLATE_CLEAR) set is a pixel that
+is not there. A plate has no blending: every edge is a hard cut.
+
+    images()  -> (words, layout): the far memory's images, laid end to end -- the rank's band (7), the monitor's
+                 strip (3 conditions), the combo's count (100) -- and where each starts and its size
+    cells()   -> (words, w, h): the combo string's sigils, CELL_N kinds x 4 inks, each w x h, end to end -- the cart
+                 moves one into the far memory's column when a way pays
 """
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
-SERIF = "/usr/share/fonts/noto/NotoSerif-Black.ttf"          # (heavy serif capitals; SIL Open Font License)
-SERIF_BOLD = "/usr/share/fonts/noto/NotoSerif-Bold.ttf"
+# ---- THE SEAL'S INKS (gen_tnd.py, P122: its rules 14,1,2 and its script 31,4,5 in 5:5:5) --------------------------
+OLD_RED = (248, 36, 44)
+RULE = (112, 10, 18)
+RIM = (12, 3, 4)
+BONE = (232, 216, 192)
+EMBER = (240, 166, 44)
+WHITE_HOT = (255, 246, 226)
+# the rank's ink, D to SSS: from the rule's dark red up to the script's, SSS white-hot at its heart
+RANK_INK = [(118, 26, 30), (150, 32, 36), (186, 34, 40), (220, 36, 42), OLD_RED, (255, 70, 60), WHITE_HOT]
 RANKS = ("D", "C", "B", "A", "S", "SS", "SSS")
-BADGE_W, BADGE_H = 112, 46
-ECG_WIN, ECG_H, ECG_PERIOD = 112, 30, 128                  # the window shown, its height, one beat's run of strip
-WORD_W, WORD_H = 64, 12
-CONDS = (("FINE", (60, 236, 96)), ("CAUTION", (250, 176, 30)), ("DANGER", (255, 36, 28)))
-# (D, C dirty bone; B rust; A deep red; S up: blood, wetter and brighter, SSS white-hot at its heart)
-RANK_INK = [((120, 112, 104), (70, 64, 60)), ((214, 200, 176), (120, 108, 90)), ((178, 96, 48), (96, 44, 20)),
-            ((170, 24, 20), (80, 8, 8)), ((220, 28, 22), (100, 6, 6)), ((240, 36, 26), (110, 4, 4)),
-            ((255, 236, 200), (200, 10, 10))]
-RANK_DRIPS = (0, 0, 1, 2, 4, 6, 9)
+
+# ---- THE LETTERING: strokes on a 4 x 6 grid, straight or at 45 degrees, as the seal's are ---------------------------
+GLYPH = {
+    "D": [[(0, 0), (3, 0), (4, 1), (4, 5), (3, 6), (0, 6), (0, 0)]],
+    "C": [[(4, 0), (1, 0), (0, 1), (0, 5), (1, 6), (4, 6)]],
+    "B": [[(0, 3), (3, 3), (4, 2), (4, 1), (3, 0), (0, 0), (0, 6), (3, 6), (4, 5), (4, 4), (3, 3)]],
+    "A": [[(0, 6), (0, 2), (2, 0), (4, 2), (4, 6)], [(0, 4), (4, 4)]],
+    "S": [[(4, 0), (1, 0), (0, 1), (0, 2), (1, 3), (3, 3), (4, 4), (4, 5), (3, 6), (0, 6)]],
+    "X": [[(0, 1), (4, 5)], [(4, 1), (0, 5)]],
+    "0": [[(1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0)], [(1, 4), (3, 2)]],
+    "1": [[(1, 1), (2, 0), (2, 6)], [(1, 6), (3, 6)]],
+    "2": [[(0, 1), (1, 0), (3, 0), (4, 1), (4, 2), (0, 6), (4, 6)]],
+    "3": [[(0, 0), (3, 0), (4, 1), (4, 2), (3, 3), (1, 3)], [(3, 3), (4, 4), (4, 5), (3, 6), (0, 6)]],
+    "4": [[(3, 6), (3, 0), (0, 3), (0, 4), (4, 4)]],
+    "5": [[(4, 0), (0, 0), (0, 3), (3, 3), (4, 4), (4, 5), (3, 6), (0, 6)]],
+    "6": [[(3, 0), (1, 0), (0, 1), (0, 5), (1, 6), (3, 6), (4, 5), (4, 4), (3, 3), (0, 3)]],
+    "7": [[(0, 0), (4, 0), (4, 1), (2, 3), (2, 6)]],
+    "8": [[(1, 3), (0, 2), (0, 1), (1, 0), (3, 0), (4, 1), (4, 2), (3, 3), (1, 3), (0, 4), (0, 5), (1, 6), (3, 6),
+           (4, 5), (4, 4), (3, 3)]],
+    "9": [[(4, 3), (1, 3), (0, 2), (0, 1), (1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6)]],
+}
+
+GLYPH.update({
+    "E": [[(4, 0), (0, 0), (0, 6), (4, 6)], [(0, 3), (3, 3)]],
+    "F": [[(4, 0), (0, 0), (0, 6)], [(0, 3), (3, 3)]],
+    "G": [[(4, 1), (3, 0), (1, 0), (0, 1), (0, 5), (1, 6), (3, 6), (4, 5), (4, 3), (2, 3)]],
+    "H": [[(0, 0), (0, 6)], [(4, 0), (4, 6)], [(0, 3), (4, 3)]],
+    "I": [[(2, 0), (2, 6)], [(1, 0), (3, 0)], [(1, 6), (3, 6)]],
+    "K": [[(0, 0), (0, 6)], [(4, 0), (1, 3), (4, 6)]],
+    "L": [[(0, 0), (0, 6), (4, 6)]],
+    "M": [[(0, 6), (0, 0), (2, 3.5), (4, 0), (4, 6)]],
+    "N": [[(0, 6), (0, 0), (4, 6), (4, 0)]],
+    "O": [[(1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0)]],
+    "P": [[(0, 6), (0, 0), (3, 0), (4, 1), (4, 2), (3, 3), (0, 3)]],
+    "R": [[(0, 6), (0, 0), (3, 0), (4, 1), (4, 2), (3, 3), (0, 3)], [(2, 3), (4, 6)]],
+    "T": [[(0, 0), (4, 0)], [(2, 0), (2, 6)]],
+    "U": [[(0, 0), (0, 5), (1, 6), (3, 6), (4, 5), (4, 0)]],
+    "V": [[(0, 0), (0, 3), (2, 6), (4, 3), (4, 0)]],
+    "W": [[(0, 0), (0, 6), (2, 4), (4, 6), (4, 0)]],
+    "Y": [[(0, 0), (2, 3), (4, 0)], [(2, 3), (2, 6)]],
+    "'": [[(1, 0), (1, 2)]],
+    "J": [[(4, 0), (4, 5), (3, 6), (1, 6), (0, 5)]],
+    "|": [[(1, 1), (1, 5)], [(2.4, 1), (2.4, 5)]],         # (the tank's mark)
+    ">": [[(0, 1), (2, 3), (0, 5)], [(2, 1), (4, 3), (2, 5)]],   # (the run's)
+    "^": [[(2, 1), (4, 3), (2, 5), (0, 3), (2, 1)]],          # (the boxer's)
+    " ": [],
+})
+
+# ---- THE COMBO STRING'S SIGILS: a way's kind (gen_tnd.py's yard_way: a fist's move 0-8, the run's 9-13, the heel
+# 14, the sting 15; a round 16 + charged + 2 x from the air), each on a 4 x 4 grid -------------------------------------
+_DOT = [[(2, 1.4), (2, 2.6)]]
+_RING = [[(2, 0), (4, 2), (2, 4), (0, 2), (2, 0)]]
+SIGIL = [
+    [[(2, 0), (2, 4)]],                                                   # 0  jab: a stroke
+    [[(0, 0), (4, 4)], [(4, 0), (0, 4)]],                                 # 1  cross
+    [[(4, 0), (1, 2), (4, 4)], [(1, 0), (1, 4)]],                         # 2  lead hook: in from the left
+    [[(0, 0), (3, 2), (0, 4)], [(3, 0), (3, 4)]],                         # 3  rear hook: from the right
+    _RING + [[(2, 1), (2, 3)]],                                           # 4  special
+    [[(0, 4), (2, 1), (4, 4)]],                                           # 5  lead uppercut
+    [[(0, 3), (2, 0), (4, 3)], [(0, 4), (2, 2), (4, 4)]],                 # 6  rear uppercut
+    [[(1, 1), (3, 1), (3, 3), (1, 3), (1, 1)]],                           # 7  a shot in the string
+    [[(0, 0), (4, 0), (4, 4), (0, 4), (0, 0)], [(2, 2), (2, 2)]],         # 8  ...charged
+    [[(2, 0), (2, 4)], [(0, 2), (2, 4), (4, 2)]],                         # 9  the dive
+    [[(0, 4), (4, 4)], [(1, 4), (4, 1)]],                                 # 10 the slide
+    [[(1, 0), (3, 0), (4, 1), (4, 3), (3, 4), (1, 4), (0, 3), (0, 1), (1, 0)]],   # 11 the handspring
+    [[(0, 4), (4, 4)], [(2, 0), (2, 4)], [(0, 2), (2, 0), (4, 2)]],       # 12 the slam
+    [[(0, 4), (4, 0)], [(2, 0), (4, 0), (4, 2)]],                         # 13 the lance
+    [[(0, 0), (2, 3), (4, 0)], [(0, 4), (4, 4)]],                         # 14 the heel
+    [[(3, 0), (1, 2), (3, 2), (1, 4)]],                                   # 15 the sting
+    _DOT,                                                                 # 16 a round
+    _RING + _DOT,                                                         # 17 ...charged
+    [[(0, 0), (4, 0)], [(2, 1), (2, 4)]],                                 # 18 a round from the air
+    [[(0, 0), (4, 0)], [(2, 1), (4, 3), (2, 5), (0, 3), (2, 1)]],        # 19 ...charged
+]
+CELL_N = len(SIGIL)
+CELL_W, CELL_H = 11, 12                                    # the column's cell: the sigil, and the band's rules either side
+CELL_INK = [OLD_RED, EMBER, BONE, WHITE_HOT]               # tank, run, boxer; and the floor's critical stance's
+COL_N = 8                                                  # the column shows the last eight
+
+RANK_W, RANK_H = 60, 22
+ECG_WIN, ECG_H, ECG_PERIOD = 76, 13, 128                   # the window shown, its height, one beat's run of strip
+COUNT_W, COUNT_H = 28, 11
+CONDS = (BONE, EMBER, OLD_RED)                             # FINE, CAUTION, DANGER: the trace's ink
 
 
 def _to_words(rgba):
@@ -30,102 +120,211 @@ def _to_words(rgba):
     return np.where(a, (r << 10) | (g << 5) | b, 1 << 15).reshape(-1)
 
 
-def _badge(text, k, rng):
-    """one rank's badge: the letters right-aligned, a dark rim, a gradient of the ink, worn, and drips"""
-    S = 4                                                   # drawn four times over, cut hard on the way down
-    W, H = BADGE_W * S, BADGE_H * S
-    font = ImageFont.truetype(SERIF, int(34 * S))
-    m = Image.new("L", (W, H), 0)
+HALO = (16, 2, 6)                                          # (the dark the letters are set in: a wine, not a black)
+NIB_ANGLE = np.radians(20)                                 # (the broad nib's: thick downstrokes, hairline across)
+SHEAR = 0.2                                                # (the lean: forward)
+
+
+def _cover(paths, W, H, ox, oy, ux, uy, nib, S=8, shear=SHEAR, base=None):
+    """the strokes' COVER of each pixel (0..1): each segment swept by a broad nib, the whole leaned forward about the
+    baseline -- drawn S times over and averaged down"""
+    m = Image.new("L", (W * S, H * S), 0)
     d = ImageDraw.Draw(m)
-    bb = d.textbbox((0, 0), text, font=font)
-    tw = bb[2] - bb[0]
-    x0, y0 = W - tw - 3 * S - bb[0], 2 * S - bb[1]
-    d.text((x0, y0), text, font=font, fill=255)
-    ink = np.array(m) > 127
-    # drips: from the bottom edge of the letters, straight down, a round end
-    rows = np.where(ink.any(1))[0]
-    bottom = rows.max() if len(rows) else H // 2
-    cols = np.where(ink[bottom - 2 * S])[0]
-    for _ in range(RANK_DRIPS[k] if len(cols) else 0):
-        cx = int(rng.choice(cols))
-        ln = int(rng.integers(3 * S, (BADGE_H * S - bottom) - 1))
-        w = int(rng.integers(S, 2 * S + 1))
-        y = bottom - 2 * S
-        ink[y:y + ln, max(0, cx - w // 2):cx + (w + 1) // 2] = True
-        yy, xx = np.ogrid[:H, :W]
-        ink |= (xx - cx) ** 2 + (yy - (y + ln)) ** 2 <= (w * 0.9) ** 2
-    # the rim: two pixels (of the final) round the ink
-    from scipy.ndimage import binary_dilation, binary_erosion
-    rim = binary_dilation(ink, iterations=2 * S) & ~ink
-    # wear: specks out of the ink (not out of the rim -- the shape holds)
-    wear = rng.random((H // S, W // S)) < (0.10 if k < 4 else 0.06)
-    wear = np.kron(wear, np.ones((S, S), bool)) & binary_erosion(ink, iterations=S)
-    # down to size: a pixel is ink, rim or nothing by its majority
-    def dn(b):
-        return b.reshape(BADGE_H, S, BADGE_W, S).mean((1, 3)) > 0.5
-    ink_s, rim_s, wear_s = dn(ink), dn(rim), dn(wear)
-    hi, lo = (np.array(c, float) for c in RANK_INK[k])
-    t = np.linspace(0, 1, BADGE_H)[:, None, None]
-    col = hi * (1 - t) + lo * t
-    if k == 6:                                              # (SSS: blood with a white-hot core along the top of each stroke)
-        core = ink_s & ~np.roll(ink_s, 2, 0)
-        col = np.where(core[..., None], np.array((255, 244, 220.0)), np.broadcast_to(np.array((214, 18, 14.0)) * (1 - t) + np.array((120, 0, 0.0)) * t, col.shape))
-    out = np.zeros((BADGE_H, BADGE_W, 4), np.uint8)
-    out[rim_s & ~ink_s] = (14, 4, 4, 255)
-    sel = ink_s & ~wear_s
-    out[sel, :3] = np.clip(np.broadcast_to(col, (BADGE_H, BADGE_W, 3))[sel], 0, 255)
-    out[sel, 3] = 255
-    out[ink_s & wear_s] = (30, 6, 6, 255)                   # (worn to the dark under it)
+    by = base if base is not None else oy + 6 * uy
+    nx, ny = nib / 2 * np.cos(NIB_ANGLE), -nib / 2 * np.sin(NIB_ANGLE)
+
+    def at(x, y):
+        X, Y = ox + x * ux, oy + y * uy
+        return ((X + shear * (by - Y)) * S, Y * S)
+    for path in paths:
+        pts = [at(x, y) for x, y in path]
+        if len(set(pts)) == 1:
+            pts = [pts[0], (pts[0][0] + 0.01, pts[0][1] + 0.01)]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            q = [(x0 - nx * S, y0 - ny * S), (x0 + nx * S, y0 + ny * S), (x1 + nx * S, y1 + ny * S), (x1 - nx * S, y1 - ny * S)]
+            d.polygon(q, fill=255)
+            d.line([(x0, y0), (x1, y1)], fill=255, width=max(1, int(0.8 * S)))   # (a hairline is never lost)
+    return np.array(m, float).reshape(H, S, W, S).mean((1, 3)) / 255
+
+
+def _set(cov, ink, halo=HALO, out=None, thick=1):
+    """the cover set in its halo: the edge's half-tones are mixed toward the halo, not the world (a plate cannot blend,
+    so the letter carries its own dark to be smooth against). ink: an (H, W, 3) array or a colour"""
+    from scipy.ndimage import binary_dilation
+    H, W = cov.shape
+    if out is None:
+        out = np.zeros((H, W, 4), np.uint8)
+    lit = cov > 0.06
+    ring = (binary_dilation(lit, structure=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool), iterations=thick) & ~lit
+            if thick else np.zeros_like(lit))
+    ink = np.broadcast_to(np.array(ink, float), (H, W, 3))
+    c = np.clip(cov, 0, 1)[..., None] ** 0.8
+    col = np.array(halo, float) * (1 - c) + ink * c
+    out[ring] = (*halo, 255)
+    out[lit, :3] = np.clip(col[lit], 0, 255).astype(np.uint8)
+    out[lit, 3] = 255
     return out
 
 
-def _beat(n, amp, rng):
+def _grad(H, top, bottom, mid=None):
+    t = np.linspace(0, 1, H)[:, None, None]
+    top, bottom = np.array(top, float), np.array(bottom, float)
+    if mid is None:
+        g = top * (1 - t) + bottom * t
+    else:
+        mid = np.array(mid, float)
+        g = np.where(t < 0.5, top * (1 - 2 * t) + mid * 2 * t, mid * (2 - 2 * t) + bottom * (2 * t - 1))
+    return g
+
+
+def _text_cover(text, W, H, u, nib, right, gap, top, S=8):
+    adv = 4 * u + nib * 0.9 + gap
+    x = W - right - len(text) * adv + gap + nib / 2 - 6 * SHEAR * u
+    cov = np.zeros((H, W))
+    left = x
+    for c in text:
+        cov = np.maximum(cov, _cover(GLYPH[c], W, H, x, top, u, u, nib, S))
+        x += adv
+    return cov, left
+
+
+# the rank's inks, top to bottom: D and C ash and old blood, up to S, SS the script's red lit from above, SSS white-hot
+RANK_GRAD = [((150, 120, 112), (70, 30, 32)), ((200, 150, 130), (110, 34, 36)), ((236, 120, 96), (130, 20, 26)),
+             ((255, 110, 90), (170, 14, 22)), ((255, 140, 110), OLD_RED, (150, 8, 18)), ((255, 200, 170), (255, 50, 50), (160, 6, 16)),
+             (WHITE_HOT, (255, 190, 150), (230, 20, 30))]
+
+
+def _rank_band(k):
+    """the rank, leaned and cut by the nib, white-hot to blood by rank; under it the seal's rule, a hairline ticked as its
+    band is, running out to the left the further the higher the rank, a diamond at its end"""
+    W, H = RANK_W, RANK_H
+    u = 2.6
+    cov, x0 = _text_cover(RANKS[k], W, H, u, 3.4, right=2, gap=1.2, top=1.5)
+    out = np.zeros((H, W, 4), np.uint8)
+    ry = H - 3
+    rl = int(max(4, x0 - 4 - 4 * k))
+    rule = np.zeros((H, W))
+    rule[ry, rl:W - 2] = 1.0
+    for x in range(rl + 3, W - 2, 5):
+        rule[ry + 1, x] = 0.7
+    for dx, dy in ((0, 0), (-1, 0), (-2, 0), (-1, -1), (-1, 1)):
+        rule[ry + dy, rl + dx - 1] = 1.0
+    _set(rule, (150, 14, 24) if k < 4 else (220, 30, 36), out=out)
+    g = RANK_GRAD[k]
+    _set(cov, _grad(H, *g) if len(g) == 3 else _grad(H, g[0], g[1]), out=out)
+    return out
+
+
+def _beat(n, amp):
     """one PQRST beat over n pixels: heights in [-1, 1]"""
     x = np.arange(n) / n
     g = lambda c, w, a: a * np.exp(-((x - c) / w) ** 2)
     return g(0.20, 0.035, 0.18) - g(0.36, 0.012, 0.25) + g(0.40, 0.014, 1.0) * amp - g(0.44, 0.014, 0.40) + g(0.66, 0.06, 0.30)
 
 
-def _ecg(rgb, beats, amp, rng):
-    """the strip: ECG_PERIOD + ECG_WIN wide, so any window of ECG_WIN starting within the period is whole"""
-    W = ECG_PERIOD + ECG_WIN
-    img = np.zeros((ECG_H, W, 4), np.uint8)
-    img[...] = (6, 12, 10, 255)                             # the monitor's black, a touch of green
-    for gx in range(0, W, 8):                               # its grid, faint
-        img[:, gx, :3] = (14, 28, 22)
-    for gy in range(2, ECG_H, 8):
-        img[gy, :, :3] = (14, 28, 22)
-    img[0, :, :3] = img[-1, :, :3] = (40, 44, 40)           # its frame, top and bottom
+def _ecg(rgb, beats, amp):
+    """the trace and nothing round it, smooth in its halo: ECG_PERIOD + ECG_WIN wide, so any window of ECG_WIN within the
+    period is whole"""
+    W, S = ECG_PERIOD + ECG_WIN, 8
     per = ECG_PERIOD // beats
-    trace = np.concatenate([_beat(per, amp, rng) for _ in range(beats)])
+    trace = np.concatenate([_beat(per, amp) for _ in range(beats)])
     trace = np.concatenate([trace, trace[:ECG_WIN]])
-    mid = ECG_H * 0.62
-    ys = np.clip(np.round(mid - trace * (ECG_H * 0.45)), 2, ECG_H - 3).astype(int)
-    hi = np.array(rgb, float)
-    for x in range(W):
-        y0, y1 = sorted((ys[x], ys[x - 1] if x else ys[x]))
-        for y in range(y0 - 1, y1 + 2):                     # a glow a pixel wide, dimmer
-            if 1 <= y < ECG_H - 1:
-                img[y, x, :3] = np.maximum(img[y, x, :3], (hi * 0.35).astype(np.uint8))
-        img[y0:y1 + 1, x, :3] = hi.astype(np.uint8)
-    return img
+    mid = ECG_H * 0.6
+    ys = np.clip(mid - trace * (ECG_H * 0.5), 1.5, ECG_H - 2.5)
+    m = Image.new("L", (W * S, ECG_H * S), 0)
+    ImageDraw.Draw(m).line([((x + 0.5) * S, (y + 0.5) * S) for x, y in enumerate(ys)], fill=255, width=int(1.1 * S), joint="curve")
+    cov = np.array(m, float).reshape(ECG_H, S, W, S).mean((1, 3)) / 255
+    hot = np.array(rgb, float) * 0.55 + np.array(WHITE_HOT, float) * 0.45
+    ink = _grad(ECG_H, hot, rgb)
+    return _set(cov, ink)
 
 
-def _cond_word(text, rgb):
-    S = 4
-    font = ImageFont.truetype(SERIF_BOLD, 11 * S)
-    m = Image.new("L", (WORD_W * S, WORD_H * S), 0)
-    d = ImageDraw.Draw(m)
-    bb = d.textbbox((0, 0), text, font=font)
-    d.text((S - bb[0], (WORD_H * S - (bb[3] - bb[1])) // 2 - bb[1]), text, font=font, fill=255)
-    ink = (np.array(m) > 127).reshape(WORD_H, S, WORD_W, S).mean((1, 3)) > 0.45
-    out = np.zeros((WORD_H, WORD_W, 4), np.uint8)
-    out[ink] = (*rgb, 255)
+def _count(n):
+    """the combo's count: x and its digits, leaned, right-aligned (none under two)"""
+    out = np.zeros((COUNT_H, COUNT_W, 4), np.uint8)
+    if n < 2:
+        return out
+    cov, x0 = _text_cover(str(n), COUNT_W, COUNT_H, 1.45, 1.9, right=1, gap=0.9, top=0.8)
+    xs = _cover(GLYPH["X"], COUNT_W, COUNT_H, x0 - 6.2, 0.8, 1.05, 1.1, 1.3)
+    _set(xs, OLD_RED, out=out)
+    _set(cov, _grad(COUNT_H, WHITE_HOT, (214, 190, 160)), out=out)
     return out
 
 
-def images(seed=126):
-    rng = np.random.default_rng(seed)
+CELL_GRAD = [((255, 120, 100), (190, 16, 26)), ((255, 220, 140), (220, 120, 20)), ((255, 250, 240), (200, 180, 150)),
+             (WHITE_HOT, (255, 120, 90))]
+
+
+def _cell(kind, ink_k):
+    """one sigil of the string, cut by the nib in its stance's ink; the seal's spine, a hairline, joins it to the next"""
+    out = np.zeros((CELL_H, CELL_W, 4), np.uint8)
+    spine = np.zeros((CELL_H, CELL_W))
+    spine[0, CELL_W // 2] = spine[CELL_H - 1, CELL_W // 2] = 0.8
+    _set(spine, (150, 14, 24), out=out, thick=0)
+    cov = _cover(SIGIL[kind], CELL_W, CELL_H, 2.6, 1.6, 1.45, 1.45, 1.7, shear=0.12, base=CELL_H / 2)
+    _set(cov, _grad(CELL_H, *CELL_GRAD[ink_k]), out=out)
+    return out
+
+
+# ---- P128 (redone: "make it look sexy"): the rank's name (set II, his pick), its letter filling toward the next, the
+# combo's feed in words ----------------------------------------------------------------------------------------------
+RANK_NAMES = ("DUST", "CRUEL", "BUTCHER", "ANATHEMA", "SACRILEGE", "SAINT SLAYER", "SAINTS SHALL SCREAM")
+FILL_N = 6                                                 # the letter's fill: 0 (only its shape) .. 5 (whole)
+BLOCK_W, BLOCK_H = 124, 31
+WAY_WORDS = ("JAB", "CROSS", "HOOK", "HOOK", "HAYMAKER", "UPPERCUT", "UPPERCUT", "SHOT", "BIG SHOT", "DIVE", "SLIDE",
+             "SPRING", "SLAM", "LANCE", "HEEL", "STING", "ROUND", "BIG ROUND", "SKY ROUND", "SKY BLAST")
+CELL_N = len(WAY_WORDS)
+FEED_INKS = 3                                              # paid, spent, the critical stance's
+FEED_MARK = ("|", ">", "^")                                # tank, run, boxer
+FEED_GRAD = [((255, 130, 110), (190, 16, 26)), ((128, 112, 112), (70, 58, 62)), (WHITE_HOT, (255, 120, 90))]
+CELL_W, CELL_H = 68, 9
+COL_N = 8                                                  # the ring's cells
+FEED_SHOW = 6                                              # the feed shows the last six
+
+
+def _block(k, lvl):
+    """the rank: its letter, leaned and nib-cut, lit from the bottom to the fill (lvl of FILL_N - 1), the rest of it
+    the dark of the halo with its own ink's edge; its name under it; the seal's ticked rule under that, a diamond at its
+    end, reaching further the higher the rank"""
+    W, H = BLOCK_W, BLOCK_H
+    out = np.zeros((H, W, 4), np.uint8)
+    u = 2.6
+    cov, x0 = _text_cover(RANKS[k], W, H, u, 3.4, right=2, gap=1.2, top=1.0)
+    g = RANK_GRAD[k]
+    ink = _grad(H, *g) if len(g) == 3 else _grad(H, g[0], g[1])
+    top, bot = 1.0, 1.0 + 6 * u + 1.7
+    f = 1.0 if k == 6 else lvl / (FILL_N - 1)
+    cut = bot - (bot - top) * f
+    rows = np.arange(H)[:, None, None]
+    dim = np.array(HALO, float) * 0.4 + ink * 0.22
+    _set(cov, np.where(rows >= cut, ink, dim), out=out)
+    name = RANK_NAMES[k]
+    ncov, nx0 = _text_cover(name, W, H, 0.95, 1.4, right=2, gap=0.9, top=20.5)
+    _set(ncov, _grad(H, g[0], g[-1]) if k < 6 else _grad(H, WHITE_HOT, (255, 90, 70)), out=out)
+    ry = H - 1
+    rl = int(max(4, min(nx0, x0) - 3 - 3 * k))
+    rule = np.zeros((H, W))
+    rule[ry, rl:W - 2] = 1.0
+    for x in range(rl + 3, W - 2, 5):
+        rule[ry - 1, x] = 0.6
+    for dx, dy in ((0, 0), (-1, 0), (-2, 0), (-1, -1)):
+        rule[ry + dy, rl + dx - 1] = 1.0
+    o2 = np.zeros_like(out)
+    _set(rule, (150, 14, 24) if k < 4 else (220, 30, 36), out=o2, thick=0)
+    m = (o2[..., 3] > 0) & (out[..., 3] == 0)
+    out[m] = o2[m]
+    return out
+
+
+def _cell(kind, stance, ink):
+    """one line of the feed: the way's word and his stance's mark, right-aligned, in its ink (paid, spent, critical)"""
+    out = np.zeros((CELL_H, CELL_W, 4), np.uint8)
+    text = WAY_WORDS[kind] + " " + FEED_MARK[stance]
+    cov, _ = _text_cover(text, CELL_W, CELL_H, 0.95, 1.4, right=1, gap=0.9, top=0.8)
+    return _set(cov, _grad(CELL_H, *FEED_GRAD[ink]), out=out)
+
+
+def images():
     parts, layout, at = [], {}, 0
 
     def add(name, arr):
@@ -134,34 +333,43 @@ def images(seed=126):
         layout[name] = (at, arr.shape[1], arr.shape[0])
         parts.append(w)
         at += len(w)
-    for k, r in enumerate(RANKS):
-        add(f"rank{k}", _badge(r, k, rng))
-    for k, ((t, rgb), (beats, amp)) in enumerate(zip(CONDS, ((1, 1.0), (2, 0.85), (2, 0.6)))):
-        add(f"ecg{k}", _ecg(rgb, beats, amp, rng))
-        add(f"word{k}", _cond_word(t, rgb))
+    for k in range(len(RANKS)):
+        for lvl in range(FILL_N):
+            add(f"rank{k}_{lvl}", _block(k, lvl))
+    for k, (rgb, (beats, amp)) in enumerate(zip(CONDS, ((1, 1.0), (2, 0.85), (2, 0.6)))):
+        add(f"ecg{k}", _ecg(rgb, beats, amp))
+    for n in range(100):
+        add(f"count{n}", _count(n))
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 
 
+def cells():
+    """the feed's lines: index (ink * 3 + stance) * CELL_N + kind"""
+    out = [_to_words(_cell(kind, st, ink)) for ink in range(FEED_INKS) for st in range(3) for kind in range(CELL_N)]
+    return np.concatenate(out).astype(np.int64), CELL_W, CELL_H
+
+
 if __name__ == "__main__":                                    # (a look: python3 games/tnd/hud_plates.py out.png)
     import sys
-    rng = np.random.default_rng(126)
-    tiles = [_badge(r, k, rng) for k, r in enumerate(RANKS)]
-    ecgs = [_ecg(rgb, b, a, rng) for (t, rgb), (b, a) in zip(CONDS, ((1, 1.0), (2, 0.85), (2, 0.6)))]
-    wordi = [_cond_word(t, rgb) for t, rgb in CONDS]
-    W = max(BADGE_W * 4, ECG_PERIOD + ECG_WIN)
-    H = BADGE_H * 2 + 3 * (ECG_H + WORD_H + 4)
-    sheet = np.zeros((H, W, 3), np.uint8); sheet[...] = (60, 14, 14)
-    for i, t in enumerate(tiles):
-        y, x = (i // 4) * BADGE_H, (i % 4) * BADGE_W
+    W, H = 3 * (BLOCK_W + 4), 7 * (BLOCK_H + 2) + 20 * (CELL_H + 1)
+    sheet = np.zeros((H, W, 3), np.uint8); sheet[...] = (52, 40, 44)
+
+    def put(y, x, t):
         a = t[..., 3] > 0
-        sheet[y:y + BADGE_H, x:x + BADGE_W][a] = t[..., :3][a]
-    y = BADGE_H * 2
-    for e, w in zip(ecgs, wordi):
-        sheet[y:y + ECG_H, :e.shape[1]] = e[..., :3]
-        a = w[..., 3] > 0
-        sheet[y + ECG_H:y + ECG_H + WORD_H, :WORD_W][a] = w[..., :3][a]
-        y += ECG_H + WORD_H + 4
+        sheet[y:y + t.shape[0], x:x + t.shape[1]][a] = t[..., :3][a]
+    for k in range(7):
+        for j, lvl in enumerate((0, 2, 5)):
+            put(k * (BLOCK_H + 2), j * (BLOCK_W + 4), _block(k, lvl))
+    y0 = 7 * (BLOCK_H + 2)
+    for kd in range(CELL_N):
+        for ink in range(3):
+            put(y0 + kd * (CELL_H + 1), ink * (CELL_W + 4), _cell(kd, kd % 3, ink))
+    for i, n in enumerate((2, 12, 47, 99)):
+        put(y0 + i * 12, 220, _count(n))
+    for i, (rgb, (b, a)) in enumerate(zip(CONDS, ((1, 1.0), (2, 0.85), (2, 0.6)))):
+        put(y0 + 60 + i * 16, 210, _ecg(rgb, b, a)[:, :ECG_WIN + 60])
     Image.fromarray(sheet).resize((W * 3, H * 3), Image.NEAREST).save(sys.argv[1])
     words, layout = images()
-    print(len(words), "words;", {k: v for k, v in layout.items()})
+    cw, _, _ = cells()
+    print(len(words), "words;", len(cw), "cell words")

@@ -4534,3 +4534,46 @@ DONE (games/tnd/hud_plates.py draws them at build time; original lettering in th
 - The stance pips, the bar to the next rank and the combo moved under the badge.
 - Witnessed: the cross's 120 frames list the plates in 103, law and silicon bit-equal. Cost: +1.3 to +3.2 points on
   four busy frames (worst 83.8%).
+
+## P128: the HUD, one lettering -- the rank filling, its name, the combo in words (2026-12-02)
+
+The player, on P127: "Would be great if it was slieaker and less obstructive and also if the font was more like the
+sigils style. it not all yet cohesive, and it would be cool if we cluld see the combo string." On a first redraw
+(sigils in a column, thin stroke letters): "try again, make it look sexy, its hoenstly ugly", then "go research sexy
+ui design and come back". From that research (Persona 5's one red and one accent; DMC5's rank letter and its names;
+ULTRAKILL's feed of named bonuses, the overdone ones greyed; the trend to HUDs that show only what matters now) he
+chose the combo in WORDS and the ranks' names from the set "Sacrilege" ("use II").
+
+DONE (games/tnd/hud_plates.py; all in plates; layer 15 only):
+- ONE LETTERING: strokes straight and at 45 degrees as the seal's script is, swept by a broad nib at 20 degrees (thick
+  down, hairline across) and leaned forward; drawn eight times over and set SMOOTH IN ITS OWN DARK -- a plate cannot
+  blend, so each letter's edge is mixed toward a wine-black halo it carries. One red, bone, ash; white-hot only for
+  SSS and the floor's critical stance.
+- THE RANK, top right: its letter lit from the bottom up toward the next rank (six steps; the meter bar is gone), its
+  name under it -- DUST, CRUEL, BUTCHER, ANATHEMA, SACRILEGE, SAINT SLAYER, SAINTS SHALL SCREAM -- and the seal's
+  ticked rule under that, reaching further the higher the rank. A rank risen stamps the block down and shakes it for
+  sixteen frames.
+- THE COUNT under it (x2 .. x99), knocked aside for six frames at every change.
+- THE FEED under that: the last six ways he landed, newest at the bottom -- the way's word (JAB, CROSS, HOOK,
+  HAYMAKER, UPPERCUT, SHOT, BIG SHOT, DIVE, SLIDE, SPRING, SLAM, LANCE, HEEL, STING, ROUND, BIG ROUND, SKY ROUND,
+  SKY BLAST) and his stance's mark (tank, run, boxer); red when it paid, ASH WHEN IT WAS SPENT (the same way too often:
+  the reason the rank stalls, now on the glass), white-hot from the critical stance. A combo begun again clears it.
+  The lines are in the cart; a landed way is queued, and the HUD moves one copy a frame (the mover and the far
+  memory's store together, through the display list's free tail) into a ring of eight in the far memory, written
+  twice so that any run of them is one plate.
+- THE HEART MONITOR: the trace alone, no box, under a thinner health line -- and only once he is hurt.
+- The stance pips (the triangles' dashes) take the rank's inks; the critical's mark is white-hot.
+- The plates' fixed words are laid once at boot. At boot 200,204 words go to the far memory (49 frames before the
+  start screen).
+- Under the start's film, no plates (nor, as before, his gauge or the HUD's words).
+- THE BOOT'S FRAMES ARE NOT THE GAME'S: in play the minds' frame (frame_of) now takes the boot load's 49 frames off
+  the counter. The longer load had moved every run's start by 34 frames and the tests' staged scenes with it (a run
+  where two bodies kill him in the fifteen seconds the floors test lets him stand; a Tyrant's blow whose world stop
+  held a pawn's tell). The tests were also made to hold to what they test: the floors test makes him whole once he is
+  hurt, the tell test keeps blows off him, and the palace fixture rebuilds when hud_plates.py changes (it cached a
+  stale cart through every edit of the plates).
+- Witnessed: 23 tests pass; every other layer and the full cart byte-identical; the cross passes its 120 frames
+  (law and silicon bit-equal -- the boot load is in them, the HUD's plates are not: the film is up by then). Cost on
+  four busy frames of his tape: worst 84.1% (P127 83.8%) -- not like for like, the frame shift moves the scenes.
+- Measured with a corrected instrument: the earlier game-state comparison script read each cell at its SIZE, not its
+  address, so its "identical" for P127 checked nothing.

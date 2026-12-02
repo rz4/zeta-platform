@@ -272,7 +272,8 @@ PALACE = ROOT / "build" / "layer15" / "tnd.zol"
 
 @pytest.fixture(scope="module")
 def palace():
-    if not PALACE.is_file() or PALACE.stat().st_mtime < Y13.GEN.stat().st_mtime:
+    srcs = (Y13.GEN, Y13.GEN.parent / "hud_plates.py")         # (P128: the HUD's plates are drawn there)
+    if not PALACE.is_file() or PALACE.stat().st_mtime < max(f.stat().st_mtime for f in srcs):
         env = dict(os.environ, TND_LAYER="15")
         for k in ("TND_SONG", "TND_OUT", "TND_CROWD", "TND_CARTMESH", "TND_AT"):
             env.pop(k, None)
@@ -293,10 +294,13 @@ def test_the_palaces_floors(palace):
         g.step(0)
     up = lambda: [g.cell(f"e{k}_st") for k in range(7)]
     assert g.cell("palace_floor") == 1 and sum(up()) == 2, (g.cell("palace_floor"), up())
-    hp = g.cell("p_hp")
-    for _ in range(900):
-        g.step(0)
-    assert g.cell("p_hp") < hp, "nobody came for him in fifteen seconds"
+    hp, hurt = g.cell("p_hp"), False
+    for _ in range(900):                         # (P128: and once they have drawn blood he is made whole -- on some
+        g.step(0)                                #  starts they kill him in the fifteen seconds, and the dead climb nothing)
+        if g.cell("p_hp") < hp:
+            hurt = True
+            g.d[g.syms["p_hp"]] = 140
+    assert hurt, "nobody came for him in fifteen seconds"
     for floor in range(2, 9):
         for k in range(7):                       # (everybody on the floor, put out)
             if g.cell(f"e{k}_st"):
@@ -314,6 +318,9 @@ def test_the_palaces_floors(palace):
 
 def _into_the_game(g):
     """P113: a palace with his stretch boots into it; Start, as he would press it, is the game"""
+    if "hud_runs" in g.syms:                     # (P127: first the HUD's plates go out to the far memory, a run a frame)
+        while g.cell("hud_runs"):
+            g.step(0)
     if "film_state" in g.syms and g.cell("film_state"):
         for p_ in [spec.PAD_START] * 6 + [0] * 4:
             g.step(p_)
@@ -406,6 +413,7 @@ def test_a_tell_is_yellow_and_quickens(palace):
     seen, cur = {}, {}                           # (P114: the Tyrant is on the first floor -- his tell is twelve frames, all quick)
     for _ in range(1800):
         g.d[g.syms["p_hp"]] = 140
+        g.d[g.syms["p_iframes"]] = 14            # (P128: and nothing lands on him -- a blow's world stop holds a tell)
         g.step(0)
         for k in range(7):
             if g.cell("yard_act", k) == 1:
@@ -551,7 +559,7 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
     sy = X.symbols(palace.read_text())
     m = cabinet.VirtualMachine(cabinet.load_cart(palace))
     d = m.vm.dmem
-    for _ in range(4 + 16):                      # (P127: first the HUD's plates go out to the far memory, a run a frame)
+    for _ in range(4 + 64):                      # (P127, P128: first the HUD's plates go out to the far memory, a run a frame)
         m.frame(0)
         if d[sy["film_state"][0]] == 3:
             break
