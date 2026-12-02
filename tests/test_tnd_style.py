@@ -731,3 +731,30 @@ def test_the_plant_brings_the_run_to_a_stand_sooner(palace):
     fric = int(round(0.82 * 65536))
     before, planted = coast(fric), coast(fric - 8 * int(0.04 * 65536))
     assert planted < before * 0.8, (before, planted)
+
+
+def test_the_boxers_plain_shot_strafes_and_the_charged_one_plants(palace):
+    """ASCENSION S1 (the player: "the boxer shooting stops him in place on each shot, i think i can be more fun if he
+    can continue to move and shoot to the sides like a shooting strafe"): stepping sideways in the boxer, a plain shot
+    keeps him stepping -- his pace through its frames as before it, his facing kept -- and his legs keep the step;
+    the charged shot (B held past its charge) still plants him"""
+    def sidestep(shot):
+        g = _palace_bot(palace)
+        for k in range(7):
+            if g.cell(f"e{k}_st"):
+                g.d[g.syms[f"e{k}_st"]] = 0
+        L_, LEFT = spec.PAD_L, spec.PAD_LEFT
+        for q in [L_] * 10 + [L_ | LEFT] * 20:
+            g.d[g.syms["p_hp"]] = 140
+            g.step(q)
+        yaw, pace = g.cell("yaw"), []
+        for q in [L_ | LEFT | spec.PAD_B] * shot + [L_ | LEFT] * 18:
+            x0, z0 = g.cell("px"), g.cell("pz")
+            g.d[g.syms["p_hp"]] = 140
+            g.step(q)
+            pace.append(float(np.hypot(g.cell("px") - x0, g.cell("pz") - z0)) / 65536 * 60)
+        return pace, yaw, g
+    pace, yaw, g = sidestep(3)
+    assert min(pace) > 5.5 and g.cell("yaw") == yaw, (min(pace), yaw, g.cell("yaw"))
+    pace, _, g = sidestep(70)                    # (held: the charge, then let go)
+    assert min(pace[70:]) < 2.0, pace[70:]

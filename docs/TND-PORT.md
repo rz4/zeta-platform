@@ -4695,3 +4695,19 @@ as before:
   state) moves into DMEM in three chunks on frames 48-50, nothing else running; K1's four new words shift the layout,
   so that word lands one chunk, one frame, later. Equal from frame 50 on. 26 tests pass; every other layer and the
   full cart byte-identical.
+
+## ASCENSION S1 -- the boxer's strafing shot
+
+The player, 2026-12-02, on glass: "the boxer shooting stops him in place on each shot, i think i can be more fun if he
+can continue to move and shoot to the sides like a shooting strafe".
+- OBSERVED (P128/K1): a plain shot is a swing of 16 frames; a swing skips the boxer's steps and scrubs him at the
+  swing's 0.90 -- stepping left at 6.4 a second, three shots in a row left him under 1.
+- NOW, in the palace: a PLAIN shot in the boxer, on the ground, is a strafe -- the boxer's own step (one helper now,
+  the same code at its old place) runs under the shot's frames, with its own friction, from the launch frame on; he
+  keeps facing where he faced (the shot goes there); his legs keep the step's poses and his upper half is the shot's
+  own frame (the gun-ready join of P43, over the step). Measured: 6.5 - 6.7 a second through every shot.
+- The CHARGED shot still plants him (his own Part II, 4: "a planted shot matters because movement has been
+  sacrificed for precision") -- his to change. The tank's shot, the run's, the air's: untouched.
+- Witnessed: a test (the plain shot keeps him over 5.5 a second, his facing kept; the charged one under 2); 27 tests
+  pass; every other layer and the full cart byte-identical; on his tape 20261202-164515 the K1 and S1 carts first
+  part at frame 10,570 -- one frame after his first plain shot in the boxer.

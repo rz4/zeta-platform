@@ -8444,7 +8444,54 @@ else:
 p.load(YAW).push(1023).emit("and").store(YAW)
 p.mark(tk)
 
+def box_step(tag):
+    """the boxer's four steps on the latched cross, a frame: his step's velocity eased by its friction and driven by
+    the pad, the step's way (kdir), and the stride's clock -- here, and (ASCENSION S1) under a plain shot's frames"""
+    (knob(p.push(BOX_FR).store(W["qx"]), "boxstep") if L1
+     else p.push(BOX_FR).store(W["qx"]).push(BOX_RATE)).store(W["qz"])
+    for vel, plus, neg in ((F["vx"], 0, True), (F["vz"], 256, False)):
+        p.load(vel).load(W["qx"]).emit("mulq").store(vel)
+        # + (forward * (up - down) + left * (left - right)) * rate; left = fwd(+256)
+        for bit, off, sgn in ((spec.PAD_UP, 0, 1), (spec.PAD_DOWN, 0, -1),
+                              (spec.PAD_LEFT, 256, 1), (spec.PAD_RIGHT, 256, -1)):
+            nb = p.label("bx")
+            held(bit)
+            p.emit(f"jz {nb}")
+            sin_of(p, plus + off, cell=F["latch"])
+            p.load(W["qz"]).emit("mulq")
+            if neg != (sgn < 0):
+                p.push(0).emit("swap", "sub")
+            p.load(vel).emit("add").store(vel)
+            p.mark(nb)
+    for bit, k in ((spec.PAD_UP, 0), (spec.PAD_DOWN, 1), (spec.PAD_LEFT, 2), (spec.PAD_RIGHT, 3)):
+        nb = p.label("kd")
+        held(bit)
+        p.emit(f"jz {nb}")
+        p.set(F["kdir"], k)
+        p.mark(nb)
+    # the step-drag's clock: |vx| + |vz| at ~0.07 a frame is a stride in ~30
+    p.load(F["vx"]).emit("dup").push(0).emit("lt", f"jz {tag}_ax")
+    p.push(0).emit("swap", "sub")
+    p.mark(f"{tag}_ax")
+    p.load(F["vz"]).emit("dup").push(0).emit("lt", f"jz {tag}_az")
+    p.push(0).emit("swap", "sub")
+    p.mark(f"{tag}_az")
+    p.emit("add").push(int(7.5 * ONE)).emit("mulq")
+    p.load(F["ph"]).emit("add").store(F["ph"])
+
+
+
 # ---- a swing owns the body until its frames are done --------------------------
+if PALACE:
+    # ASCENSION S1 (the player, 2026-12-02: "the boxer shooting stops him in place on each shot, i think i can be more
+    # fun if he can continue to move and shoot to the sides like a shooting strafe"): A PLAIN SHOT IN THE BOXER, ON
+    # THE GROUND, DOES NOT OWN HIS LEGS. Its frames (16 of them) were a swing's: no step, the swing's friction -- three
+    # shots took his sidestep from 6.4 a second to under 1. Now the pad steps him through them on the latched cross,
+    # the shot goes where he faces, and his legs step under the gun (S_POSE: the shot's own frame for his upper half).
+    # The CHARGED shot stays planted (TND-KINETIC II 4: "a planted shot matters because movement has been sacrificed
+    # for precision") -- his to change.
+    SSTR, SPOSE = cart.var("strafe"), cart.var("strafe_pose")
+    p.set(SSTR, 0)
 p.load(ANIM).push(2).emit("eq", f"jz {L['free']}")
 p.addi(AF, 1)
 if STYLE:
@@ -8508,6 +8555,13 @@ if L2:
     sin_of(p, 256, cell=PIVT)
     p.load(W["dmg"]).emit("mulq").load(F["vz"]).emit("add").store(F["vz"])
     p.mark(lg_)
+if PALACE:
+    sf_ = p.label("strafe")
+    p.load(F["sty"]).push(2).emit("eq").load(F["mv"]).push(MOVE["gun"]).emit("eq", "and")
+    p.load(F["py"]).push(0).emit("eq", "and").load(F["evf"]).push(0).emit("eq", "and", f"jz {sf_}")
+    box_step(sf_)
+    p.set(SSTR, 1)
+    p.mark(sf_)
 p.load(AF)
 row(PMT, F["mv"], "total")
 p.emit("lt", f"jz {L['free']}_end")
@@ -9100,37 +9154,7 @@ if L1:
     p.load(F["py"]).emit(f"jz {sjf}")
     p.set(ANIM, 0).emit(f"jmp {L['motion']}")
     p.mark(sjf)
-(knob(p.push(BOX_FR).store(W["qx"]), "boxstep") if L1
- else p.push(BOX_FR).store(W["qx"]).push(BOX_RATE)).store(W["qz"])
-for vel, plus, neg in ((F["vx"], 0, True), (F["vz"], 256, False)):
-    p.load(vel).load(W["qx"]).emit("mulq").store(vel)
-    # + (forward * (up - down) + left * (left - right)) * rate; left = fwd(+256)
-    for bit, off, sgn in ((spec.PAD_UP, 0, 1), (spec.PAD_DOWN, 0, -1),
-                          (spec.PAD_LEFT, 256, 1), (spec.PAD_RIGHT, 256, -1)):
-        nb = p.label("bx")
-        held(bit)
-        p.emit(f"jz {nb}")
-        sin_of(p, plus + off, cell=F["latch"])
-        p.load(W["qz"]).emit("mulq")
-        if neg != (sgn < 0):
-            p.push(0).emit("swap", "sub")
-        p.load(vel).emit("add").store(vel)
-        p.mark(nb)
-for bit, k in ((spec.PAD_UP, 0), (spec.PAD_DOWN, 1), (spec.PAD_LEFT, 2), (spec.PAD_RIGHT, 3)):
-    nb = p.label("kd")
-    held(bit)
-    p.emit(f"jz {nb}")
-    p.set(F["kdir"], k)
-    p.mark(nb)
-# the step-drag's clock: |vx| + |vz| at ~0.07 a frame is a stride in ~30
-p.load(F["vx"]).emit("dup").push(0).emit("lt", f"jz {ev}_ax")
-p.push(0).emit("swap", "sub")
-p.mark(f"{ev}_ax")
-p.load(F["vz"]).emit("dup").push(0).emit("lt", f"jz {ev}_az")
-p.push(0).emit("swap", "sub")
-p.mark(f"{ev}_az")
-p.emit("add").push(int(7.5 * ONE)).emit("mulq")
-p.load(F["ph"]).emit("add").store(F["ph"])
+box_step(ev)
 held(spec.PAD_UP | spec.PAD_DOWN | spec.PAD_LEFT | spec.PAD_RIGHT)
 p.emit(f"jz {ev}_bi")
 p.set(ANIM, 6).emit(f"jmp {L['motion']}")
@@ -9237,6 +9261,12 @@ if BASE:                                          # (a swing, a dodge: the walk 
 # carries him, 0.90 while a swing or a blow commits him; the tank's 0.82)
 fr_ = p.label("fric")
 p.push(FRIC).store(W["dg"])
+if PALACE:                                        # (S1: a plain shot in the boxer, on the ground -- its launch frame
+    p.load(F["sty"]).push(2).emit("eq").load(ANIM).push(2).emit("eq", "and")   # too -- is a strafe: the step has
+    p.load(F["mv"]).push(MOVE["gun"]).emit("eq", "and").load(F["py"]).push(0).emit("eq", "and")   # its own friction)
+    p.load(F["evf"]).push(0).emit("eq", "and", f"jz {fr_}_ns")
+    p.set(SSTR, 1).push(ONE).store(W["dg"]).emit(f"jmp {fr_}")
+    p.mark(f"{fr_}_ns")
 if PALACE:                                        # (K1: out of the run, its speed still dying away: the plant)
     p.load(F["spd"]).emit(f"jz {fr_}_np")
     knob(p, "plant").store(W["dg"])
@@ -10160,6 +10190,18 @@ p.emit(f"jmp {L['pd']}")
 p.mark(L["iw"])
 p.set(IDLE, 0).set(POSE, base["idle"])
 p.mark(L["pd"])
+if PALACE:                                   # (S1: strafing, his legs are the step's; the shot's frame is kept for above)
+    sp_ = p.label("strafepose")
+    p.load(SSTR).emit(f"jz {sp_}")
+    p.load(POSE).store(SPOSE)
+    p.load(F["ph"]).emit("shr 16").push(15).emit("and")
+    for k, seq in enumerate(("kite_fwd", "kite_back", "kite_left", "kite_right")):
+        nk = p.label("skp")
+        p.load(F["kdir"]).push(k).emit("eq", f"jz {nk}")
+        p.push(base[seq]).emit("add").store(POSE).emit(f"jmp {sp_}")
+        p.mark(nk)
+    p.emit("drop")
+    p.mark(sp_)
 p.emit(f"jmp {L['frozen']}")
 
 # ---- down: he tips over backwards, and after the beat, A is a new run --------
@@ -10289,6 +10331,20 @@ if CARTMESH:                                 # the pose is where its streams are
             p.load(LS0)
         p.push(SPAN).emit("mul").push(int(BANK)).emit("add", "dup").store(UPPER + 1).push(CM_LEN[0]).emit("add").store(UPPER + 3)
         p.mark(gr)
+        if PALACE:                               # (S1: strafing a shot, his upper half is the shot's own frame)
+            su_ = p.label("strafeup")
+            p.load(SSTR).emit(f"jz {su_}")
+            p.load(SPOSE).emit("dup").store(LS0).store(UPOSE)
+            if DEDUPE:
+                p.load(LS0).emit("shr 1").push(int(PSLOT)).emit("add", "loadi")
+                p.load(LS0).push(1).emit("and", f"jz {su_}_s")
+                p.emit("shr 16")
+                p.mark(f"{su_}_s")
+                p.push(0xFFFF).emit("and")
+            else:
+                p.load(LS0)
+            p.push(SPAN).emit("mul").push(int(BANK)).emit("add", "dup").store(UPPER + 1).push(CM_LEN[0]).emit("add").store(UPPER + 3)
+            p.mark(su_)
         if PARK:
             # P66: ON THE RUN his upper half is the gun's, fired (B) -- over the stride, the leap or the landing,
             # whichever his legs are in
