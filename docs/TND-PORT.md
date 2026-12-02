@@ -4643,6 +4643,9 @@ In the palace the pause is the only swap, so most of every session ran the raw c
   tests' build; 27,429 the card's), checked word for word against the page in the cart. The proposal's 2.1 ("replace
   the unpruned main executable as the initial boot image") in its smallest form: no bootstrap, no frame lost.
 - IMEM: 32,768 - 27,599 = 5,169 words free in the tests' build (A1 had left 0); 5,339 in the card's.
+- AND CHEAPER: the frames before a first pause ran the unfused copy. Four busy frames of his tape 20261201-171615,
+  the A2 and A3 carts: 79.1 -> 78.0%, 77.0 -> 75.9%, 82.3 -> 81.1%, 84.2 -> 82.3% of the frame (the worst ~16,000
+  clocks lighter).
 - Witnessed: the A2 and A3 carts on three of his tapes (142,866 frames) -- every word of every named cell equal, every
   frame (no pointer even moves: the layout is the same); the cross passes 120 frames (law and silicon bit-equal,
   picture and sound); 24 tests pass; every other layer and the full cart byte-identical.
