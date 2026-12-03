@@ -1037,3 +1037,30 @@ def test_a_runs_end_is_judged_in_the_huds_lettering(palace):
     assert all(g.d[pb + 3 + 4 * i] for i in range(4)), [g.d[pb + 3 + 4 * i] for i in range(4)]   # (all four shown)
     nums = sorted(g.d[pb + 1 + 4 * i] for i in (2, 3))
     assert nums[1] - nums[0] == (27 - 2) * 30 * 13, nums                  # (floor 2 and combo 27, by their images)
+
+
+def test_the_menu_over_his_film_chooses_the_palace_or_its_records(palace):
+    """ASCENSION M3: over his title film, the menu -- THE PALACE, RECORDS. Down chooses RECORDS and A shows them (the
+    record M1 keeps: the best rank's block, the best floor, the best combo); B goes back; the palace, taken, is the run"""
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    import bot
+    g = bot.Park(palace)
+    rec = [0x544E4450, 1, 35, 6, 12, 64, 46630, 0]
+    rec[7] = sum(rec[:7]) & 0xFFFFFFFF
+    g.m.vm.sd[4] = rec
+    while g.cell("hud_runs"):
+        g.step(0)
+    for _ in range(150):
+        g.step(0)
+    pb = spec.PLATE_BASE
+    assert g.cell("film_state") == 3 and g.cell("menu_sel") == 0 and g.d[pb] == 1
+    for q in (spec.PAD_DOWN, 0, spec.PAD_A, 0):
+        g.step(q)
+    assert g.cell("menu_sel") == 1 and g.cell("menu_records") == 1 and g.d[pb] == 4
+    assert [g.d[g.syms["palace_record"] + i] for i in range(8)] == rec
+    for q in (spec.PAD_B, 0, spec.PAD_UP, 0):
+        g.step(q)
+    assert g.cell("menu_records") == 0 and g.cell("menu_sel") == 0 and g.cell("film_state") == 3
+    for q in [spec.PAD_START] * 6 + [0] * 30:
+        g.step(q)
+    assert g.cell("film_state") == 0 and g.cell("mode") == 1

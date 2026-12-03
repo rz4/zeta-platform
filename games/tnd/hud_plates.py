@@ -347,6 +347,36 @@ def _jnum(n):
     return _set(cov, _grad(JN_H, WHITE_HOT, (214, 190, 160)), out=out)
 
 
+# ---- ASCENSION M3: THE MENU over his title film, and the RECORDS (M1's) -- the same lettering ---------------------
+MENU_ITEMS = ("THE PALACE", "RECORDS")
+MN_W, MN_H = 120, 30
+RC_W, RC_H = JD_W, JD_H
+
+
+def _menu(sel):
+    """the menu's lines, the chosen one lit white-hot with the feed's mark before it, the other in ash"""
+    out = np.zeros((MN_H, MN_W, 4), np.uint8)
+    for i, word in enumerate(MENU_ITEMS):
+        top = 2.0 + 14.0 * i
+        on = i == sel
+        cov, x0 = _text_cover(word, MN_W, MN_H, 1.15 if on else 1.0, 1.7 if on else 1.4, right=4, gap=1.0, top=top)
+        _set(cov, _grad(MN_H, WHITE_HOT, (255, 90, 70)) if on else _grad(MN_H, (128, 112, 112), (70, 58, 62)), out=out)
+        if on:
+            mk, _ = _text_cover(">", MN_W, MN_H, 1.15, 1.7, right=MN_W - x0 + 3, gap=1.0, top=top)
+            _set(mk, OLD_RED, out=out)
+    return out
+
+
+def _rec_labels():
+    out = np.zeros((RC_H, RC_W, 4), np.uint8)
+    cov, _ = _text_cover("RECORDS", RC_W, RC_H, 1.0, 1.5, right=(RC_W - 60) // 2, gap=1.0, top=1.0)
+    _set(cov, _grad(RC_H, WHITE_HOT, (255, 90, 70)), out=out)
+    for word, right in (("FLOOR", RC_W - 54), ("COMBO", RC_W - 164)):
+        cov, _ = _text_cover(word, RC_W, RC_H, 0.95, 1.4, right=right, gap=0.9, top=15.0)
+        _set(cov, _grad(RC_H, (214, 190, 160), (150, 32, 36)), out=out)
+    return out
+
+
 def images():
     parts, layout, at = [], {}, 0
 
@@ -366,6 +396,9 @@ def images():
         add(f"jd_labels{k}", _jd_labels(k))
     for n in range(100):
         add(f"jnum{n}", _jnum(n))
+    for k in range(len(MENU_ITEMS)):                       # (M3: the menu, and the records' labels)
+        add(f"menu{k}", _menu(k))
+    add("rec_labels", _rec_labels())
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 

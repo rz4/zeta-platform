@@ -4960,3 +4960,19 @@ run's end, a palace record. M1 is the record (docs/TND-ASCENSION.md 10.1, "versi
   on the judgment.
 - Witnessed: a test (four plates down, the floor's and the combo's numbers by their images; alive, the first plate
   nothing); renders; 35 tests; the cross passes 120 frames; every other layer and the full cart byte-identical.
+
+## ASCENSION M3 -- the menu over his title film, and the records
+
+The player: "start work on the menu while i play".
+- OVER HIS FILM, THE MENU: THE PALACE and RECORDS, low under TND, in the HUD's lettering -- the chosen line white-hot
+  with the feed's mark before it, the other in ash. Up and Down choose; A or Start takes it. THE PALACE is the run, as
+  Start was (the film's START, under the menu, is not drawn). RECORDS shows the record M1 keeps, still over the film:
+  the best rank as its block, RECORDS, the best floor and the best combo; A, B or Start goes back.
+- ABOVE THE MIRROR: the film lays his recorded state, and then the game's boot state, over everything under the mirror
+  -- at every loop of the film and at the start. The record (M1) and the menu's state now sit above it (the HUD's own
+  boot count's place), so a loop of the film neither forgets the line chosen nor blanks the records.
+- hud_plates.py: the menu (two images, by the line chosen) and the records' labels. The boot's load: 254,048 words in
+  63 runs.
+- Witnessed: a test (the menu's plate over the film; Down and A: the records, four plates, the record from the card;
+  B and Up: back; THE PALACE taken: the run); renders; 36 tests; the cross passes 120 frames; every other layer and the
+  full cart byte-identical.

@@ -3622,8 +3622,13 @@ if PALACE:
     # 5 the best combo, 6 the longest run (frames), 7 the sum of 0..6. Read once at boot; owed at every run's end.
     PSAVE_SLOT, PREC_MAGIC, PREC_VER = 4, 0x544E4450, 1
     cart.sd(PSAVE_SLOT, Table([0] * 8), "palace_save_img")
-    PRC = cart.data(Table([0] * 8), "palace_record")
-    PRF = cart.var("palace_record_f")                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
+    # (M3: the record and the menu's state ABOVE THE MIRROR -- the title film lays his recorded state, and then the
+    #  game's boot state, over everything under it, at every loop of the film and at the start)
+    def _kept(name_, n_):
+        return _above(name_, [0] * n_) if FILM else cart.data(Table([0] * n_), name_)
+    PRC = _kept("palace_record", 8)
+    PRF = _kept("palace_record_f", 1)                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
+    MSEL, MREC = _kept("menu_sel", 1), _kept("menu_records", 1)   # (M3: the line chosen; the records shown)
     YRT, YMCB = cart.var("run_frames"), cart.var("run_best_combo")
     YSF = cart.var("run_stance_frames", 3)
     PNEW = cart.var("run_new_best")                    # (this run went past the record's floor)
@@ -4963,10 +4968,30 @@ if FILM:
         p.mark(hl_)
     p.load(FLM).emit(f"jz {fh_}")
     p.load(FLM).push(3).emit("eq", f"jz {fh_}_mv")
-    p.emit("load 1").push(SA_).emit("and").push(0).emit("eq")                  # a FRESH Start or A (his, real)
-    p.load(FRP).push(SA_).emit("and").push(0).emit("eq", "push 1", "xor", "or")
-    p.emit("load 1").store(FRP)
-    p.emit(f"jz {fh_}_go")
+    if PALACE and HUDPL:
+        # ASCENSION M3: THE MENU, over his film -- Up and Down choose (THE PALACE, RECORDS), A or Start takes it: the
+        # palace is the run, as Start was; the records are shown over the film until A, B or Start
+        mn_ = p.label("menu")
+        p.emit("load 1").load(FRP).push(-1).emit("xor", "and").store(LS2)       # (fresh: down now, not before)
+        p.emit("load 1").store(FRP)
+        p.load(MREC).emit(f"jz {mn_}_m")
+        p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
+        p.set(MREC, 0).emit(f"jmp {mn_}")
+        p.mark(f"{mn_}_m")
+        p.load(LS2).push(spec.PAD_UP | spec.PAD_DOWN).emit("and", f"jz {mn_}_t")
+        p.load(MSEL).push(1).emit("xor").store(MSEL)
+        p.mark(f"{mn_}_t")
+        p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+        p.load(MSEL).emit(f"jz {mn_}_go")
+        p.set(MREC, 1).emit(f"jmp {mn_}")
+        p.mark(f"{mn_}_go")
+        p.set(MSEL, 0).emit(f"jmp {fh_}_go")
+        p.mark(mn_)
+    else:
+        p.emit("load 1").push(SA_).emit("and").push(0).emit("eq")                  # a FRESH Start or A (his, real)
+        p.load(FRP).push(SA_).emit("and").push(0).emit("eq", "push 1", "xor", "or")
+        p.emit("load 1").store(FRP)
+        p.emit(f"jz {fh_}_go")
     p.load(FR).emit(f"jz {fh_}_r", f"jmp {fh_}_p")                              # his pad, from the runs
     p.mark(f"{fh_}_r")
     p.load(FP).emit("loadi", "dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
@@ -14424,8 +14449,11 @@ if FILM:
     # P113: over his stretch, the start's words: TND large (T and D bone, the N blood), START under it
     p.load(FLM).push(3).emit("eq", f"jz {hk}_fm")
     p.set(TX["n"], 0)
-    for k_, (str_, x_, y_, sc_, rgb_) in enumerate([(WORDMARK[0][0], 94, 52, 12, 0xD8CFC1), (WORDMARK[1][0], 142, 52, 12, 0xD63A36),
-                                                     (WORDMARK[2][0], 190, 52, 12, 0xD8CFC1), (STR_START, 131, 200, 3, 0xD8CFC1)]):
+    _fw = [(WORDMARK[0][0], 94, 52, 12, 0xD8CFC1), (WORDMARK[1][0], 142, 52, 12, 0xD63A36),
+           (WORDMARK[2][0], 190, 52, 12, 0xD8CFC1), (STR_START, 131, 200, 3, 0xD8CFC1)]
+    if PALACE and HUDPL:                                                        # (M3: the menu says it -- no START)
+        _fw = _fw[:3]
+    for k_, (str_, x_, y_, sc_, rgb_) in enumerate(_fw):
         if k_ == 3:                                                             # (START on the beat: 32 lit, 32 not)
             p.load(FT).push(32).emit("and", f"jz {hk}_fl", f"jmp {hk}_fs")
             p.mark(f"{hk}_fl")
@@ -14860,6 +14888,10 @@ if HUDPL:
     _jx = (spec.W - _hp.JD_W) // 2
     JD_RANK_XY, JD_LAB_XY = (96 << 16) | ((spec.W - _bw) // 2), (134 << 16) | _jx
     JD_FLR_XY, JD_CMB_XY = (134 << 16) | (_jx + 57), (134 << 16) | (_jx + 167)
+    MENU_XY = (206 << 16) | ((spec.W - _hp.MN_W) // 2)              # (M3: the menu, low on the film)
+    # (the records under the film's TND, where the menu is: the rank block, RECORDS and its labels under it)
+    REC_RANK_XY, REC_LAB_XY = (146 << 16) | ((spec.W - _bw) // 2), (182 << 16) | _jx
+    REC_FLR_XY, REC_CMB_XY = (195 << 16) | (_jx + 57), (195 << 16) | (_jx + 167)
     PB = spec.PLATE_BASE
     for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
                    (14, FEED_XY), (16, 0)):                 # (H1: the first plate, the heart monitor's, is nothing)
@@ -14897,7 +14929,26 @@ if HUDPL:
     # ASCENSION M2: THE JUDGMENT -- down (not under the film), past the fall's first half second: the run's best rank
     # (its block, whole), FLOOR and COMBO with the run's numbers, NEW BEST when it went past the record (M1)
     p.mark(f"{hp_}_dd")
-    p.load(FLM).emit(f"jz {hp_}_jd", f"jmp {hp_}")
+    p.load(FLM).emit(f"jz {hp_}_jd")
+    # M3: under his film, playing: the menu -- or the records (M1's): the best rank's block, RECORDS, the best floor and
+    # the best combo
+    p.load(FLM).push(3).emit("eq", f"jz {hp_}")
+    p.load(MREC).emit(f"jz {hp_}_mn")
+    p.set(PB, 4)
+    p.load(int(PRC) + 3).emit("mini 6").push(_hp.FILL_N).emit("mul").push(_hp.FILL_N - 1).emit("add").push(_bw * _bh).emit("mul")
+    p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 1)
+    p.push32(REC_RANK_XY).store(PB + 2).push((_bh << 16) | _bw).store(PB + 3).set(PB + 4, 0)
+    p.push32(HP_FAR + _L["rec_labels"][0]).store(PB + 5)
+    p.push32(REC_LAB_XY).store(PB + 6).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 7).set(PB + 8, 0)
+    for o_, c_, xy_ in ((9, int(PRC) + 2, REC_FLR_XY), (13, int(PRC) + 5, REC_CMB_XY)):
+        p.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + o_)
+        p.push32(xy_).store(PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + o_ + 2).set(PB + o_ + 3, 0)
+    p.emit(f"jmp {hp_}")
+    p.mark(f"{hp_}_mn")
+    p.set(PB, 1)
+    p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
+    p.push32(MENU_XY).store(PB + 2).push((_hp.MN_H << 16) | _hp.MN_W).store(PB + 3).set(PB + 4, 0)
+    p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_jd")
     p.push(JD_AFTER).load(F["dead"]).emit("lt", f"jz {hp_}")
     p.set(PB, 4)
