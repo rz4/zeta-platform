@@ -65,6 +65,10 @@ SONGDIR = ROOT / "build" / "song" if _os.environ.get("TND_SONG") == "1" else HER
 LAUNCH = Path(_os.environ["FACE_LAUNCH"]) if _os.environ.get("FACE_LAUNCH") \
     else SONGDIR / "shelf.zol"
 OUT = Path(_os.environ.get("FACE_OUT", SONGDIR / "face.zol"))
+# FACE_SHORT=1: ONLY THE NAME -- the film from the white (the red, the sky and the world left out): the wash rises out of
+# black, Z, Xi, T land on their chord, the A turns, and the frame fades to black before the game is handed over. For a
+# game whose cart leaves no room for the whole film (TEAR NOT DEMON's palace: Z1 in docs/TND-PORT.md).
+SHORT = _os.environ.get("FACE_SHORT") == "1"
 
 from zeta import spec                                      # noqa: E402
 from zeta.gpu import _rot                                  # noqa: E402
@@ -101,6 +105,9 @@ T_ZETA, T_STEP, T_END = 480, 12, 600
 # and nothing can clobber it. The film is a ROOT cart (it boots at
 # power-on, window 0), so the shelf's window is simply its base.
 T_LAUNCH = T_END + 60
+# (short: the film's clock starts where the wash begins to rise, so every beat after it is where it always was)
+OFF = 420 + 8 if SHORT else 0
+FADE_N = 24               # (short: the name fades to black over the last frames before the handoff)
 
 GREEN = 0x125C2E
 WHITE = 0xDCE2DA
@@ -399,7 +406,7 @@ NOTES = [432.0, 540.0, 648.0, 864.0]
 
 def main():
     cart = Cart("face")
-    plates = [cart.cram(sky(), "sky0"),
+    plates = [] if SHORT else [cart.cram(sky(), "sky0"),
               cart.cram(sky(shift=0.16, twins=True, dim=1), "sky1"),
               cart.cram(sky(shift=0.34, twins=False, dim=2), "sky2"),
               cart.cram(sky(shift=0.52, twins=False, dim=3), "sky3")]
@@ -529,6 +536,9 @@ def main():
     t_thr = cart.data(Table([0x0A0A0C, 0x0A0A0C] + [0xFFFFFF] * 30),
                       "thresh")
     IDENT = [(i2 << 3) | (i2 >> 2) for i2 in range(spec.GRADE_WORDS)]
+    if SHORT:                            # the name's fade: the white stepping down to black, the ink kept
+        t_fade = cart.data(Table([w for k_ in range(8) for w in
+                                  [0x0A0A0C, 0x0A0A0C] + [((0xFF * (7 - k_) // 7) * 0x010101)] * 30]), "fade")
 
     grade = cart.var("grade", spec.GRADE_WORDS)
     fr = cart.var("fr")
@@ -546,15 +556,16 @@ def main():
 
     # ---- the handoff: from T_LAUNCH the film is only a launcher --------
     film_l, fdone_l = p.label("film"), p.label("fdone")
-    p.push(T_LAUNCH - 1).load(spec.REG_FRAME).emit("lt", f"jz {film_l}")
+    TL = T_LAUNCH - OFF                  # (the launch is on the machine's own frame count)
+    p.push(TL - 1).load(spec.REG_FRAME).emit("lt", f"jz {film_l}")
     # step k = REG_FRAME - T_LAUNCH + 1 ; dst = 16384 - 4096k
-    p.push(16384).load(spec.REG_FRAME).push(T_LAUNCH - 1).emit("sub")
+    p.push(16384).load(spec.REG_FRAME).push(TL - 1).emit("sub")
     p.push(4096).emit("mul", "sub")
     p.emit("dup").store(spec.DMA_DST)
     p.push(int(SH_D)).emit("add").store(spec.DMA_SRC)
     p.push(spec.DMA_MAX).store(spec.DMA_LEN)
     p.set(spec.DMA_GO, 1)
-    p.load(spec.REG_FRAME).push(T_LAUNCH + 3).emit("eq", f"jz {fdone_l}")
+    p.load(spec.REG_FRAME).push(TL + 3).emit("eq", f"jz {fdone_l}")
     # the final step: the shelf's window is armed during this run, so
     # this frame's own movers present PRE-COMPENSATED offsets (dst is 0)
     p.push(int(SH_D) - SH_S).store(spec.DMA_SRC)
@@ -580,7 +591,10 @@ def main():
         p.push(x).store(cell)
         p.mark(q)
 
-    p.load(spec.REG_FRAME).store(fr)
+    p.load(spec.REG_FRAME)
+    if OFF:
+        p.push(OFF).emit("add")
+    p.store(fr)
     cap_hi(fr, T_END)
 
     def after(T, label):
@@ -643,6 +657,8 @@ def main():
     lbl = p.label("nored"); before(T_FLASH, lbl)
     p.push(0).store(rd_c)
     p.mark(lbl)
+    if SHORT:                            # (no red: the wash is white from black)
+        p.push(0).store(rd_c)
     # gb_tint = 255 - 7*rd  (32 -> 31: the flash floor)
     p.load(rd_c).push(7).emit("mul").store(tmp2)
     cap_hi(tmp2, 224)
@@ -659,16 +675,29 @@ def main():
         p.load(tmp2).emit("or").store(int(grade) + i2)
     p.set(spec.GRADE_SRC, int(grade))
     p.mark(gd)
+    if SHORT:                            # the fade to black, the last FADE_N frames before the handoff
+        fz = p.label("nofade")
+        p.push(TL - FADE_N - 1).load(spec.REG_FRAME).emit("lt", f"jz {fz}")
+        p.load(spec.REG_FRAME).push(TL - FADE_N).emit("sub").store(tmp)
+        p.push(0)                        # (k = 0..7 across the fade, by comparison: this ISA has no divide)
+        for k_ in range(1, 8):
+            p.push(k_ * FADE_N // 8 - 1).load(tmp).emit("lt").emit("add")
+        p.store(tmp2)
+        p.load(tmp2).push(32).emit("mul").push(int(t_fade)).emit("add").store(spec.GRADE_SRC)
+        p.mark(fz)
 
     # ---- the skybox: four plates stepping away during the pan --------
-    p.set(spec.BG_SRC, int(plates[0]))
-    for k2, T in ((1, T_FALL + 16), (2, T_FALL + 38), (3, T_FALL + 60)):
-        lbl = p.label(f"skb{k2}"); after(T, lbl)
-        p.set(spec.BG_SRC, int(plates[k2]))
+    if SHORT:
+        p.set(spec.BG_SRC, 0)
+    else:
+        p.set(spec.BG_SRC, int(plates[0]))
+        for k2, T in ((1, T_FALL + 16), (2, T_FALL + 38), (3, T_FALL + 60)):
+            lbl = p.label(f"skb{k2}"); after(T, lbl)
+            p.set(spec.BG_SRC, int(plates[k2]))
+            p.mark(lbl)
+        lbl = p.label("sky_gone"); after(T_FALL + 82, lbl)
+        p.set(spec.BG_SRC, 0)
         p.mark(lbl)
-    lbl = p.label("sky_gone"); after(T_FALL + 82, lbl)
-    p.set(spec.BG_SRC, 0)
-    p.mark(lbl)
 
     # ---- the camera ---------------------------------------------------
     seg(t_cy, CAM_T0, CAM_N); p.store(spec.CAM_Y)
@@ -701,6 +730,8 @@ def main():
 
     world = p.label("no_world")
     before(T_WHITE, world)
+    if SHORT:                            # (no world: only the name)
+        p.emit(f"jmp {world}")
 
     # the board is LIT now -- its vertex words are the pool's scaled
     # normals, so with the light down it is NOT THERE: a black horizon
@@ -964,6 +995,8 @@ def main():
 
     # [6s] THE RED: one dissonant metal hit as the frame goes blood
     s6 = p.label("s_red")
+    if SHORT:                            # (no red: no metal hit)
+        p.emit(f"jmp {s6}")
     after(T_FLASH, s6)
     before(T_FLASH + 30, s6)
     p.set(A + 6, hz(610.0))

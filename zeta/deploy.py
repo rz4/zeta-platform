@@ -402,7 +402,7 @@ def manifests(menu: bool = False) -> dict:
     return out
 
 
-def with_film(cart_path: Path, work: Path) -> Path:
+def with_film(cart_path: Path, work: Path, short: bool = False) -> Path:
     """The cart at `cart_path` behind the boot film: the machine's face,
     its logo, and then the game -- one cart, the film handing the machine
     over exactly as it always handed it to the shelf (carts/system/
@@ -413,7 +413,9 @@ def with_film(cart_path: Path, work: Path) -> Path:
     gen = carts.gen("face")
     out = work / f"{Path(cart_path).stem}.film.zol"
     env = dict(os.environ, FACE_LAUNCH=str(Path(cart_path).resolve()),
-               FACE_OUT=str(out))
+               FACE_OUT=str(out), FACE_SHORT="1" if short else "0")
+    # (short: only the name -- the white, ZETA, a fade to black -- for a
+    #  game whose cart leaves no room for the whole film)
     r = subprocess.run([sys.executable, gen.name], cwd=gen.parent, env=env,
                        capture_output=True, text=True)
     if r.returncode or not out.is_file():

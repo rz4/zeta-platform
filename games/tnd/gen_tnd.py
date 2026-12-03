@@ -423,8 +423,11 @@ END_PAUSE = cart.cram(Table(_pend), "pause_end")
 PAGE = 16384
 if os.environ.get("TND_CARTMESH") == "1" or LAYER in (4, 5, 6, 7, 8, 10, 11, 12, 13):   # (the whole of IMEM is the page --
     PAGE = spec.IMEM_WORDS                    # the machine holds 32,768; a page-in is two frames' work)
-INTRO_PROG = cart.cram(Table([0] * PAGE), "intro_prog")
-PAUSE_PROG = cart.cram(Table([0] * PAGE), "pause_prog")
+# (the palace's intro and pause are ~10,000 words: their images hold 12,288, CHECKED where they are filled -- a page-in
+#  still copies PAGE words, and what it copies past a program's end is never reached; the room is the boot film's, Z1)
+SMALL_PAGE = 12288 if PALACE else PAGE
+INTRO_PROG = cart.cram(Table([0] * SMALL_PAGE), "intro_prog")
+PAUSE_PROG = cart.cram(Table([0] * SMALL_PAGE), "pause_prog")
 MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 
 
@@ -17300,6 +17303,7 @@ cart_tables = {int(INTRO_PROG): _intro_w, int(MAIN_PROG): _main_w, int(PAUSE_PRO
 for sym, res in cart._cram:
     if int(sym) in cart_tables:
         w = cart_tables[int(sym)]
+        assert len(w) <= len(res._w), f"{sym.name}: {len(w)} words in an image of {len(res._w)}"
         res._w[:len(w)] = [spec.s32(int(v)) & spec.WORD_MASK for v in w]
 for k, v in (("INTRO_PROG", INTRO_PROG), ("MAIN_PROG", MAIN_PROG), ("INTRO_LEN", INTRO_LEN),
              ("PAUSE_PROG", PAUSE_PROG),

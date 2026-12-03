@@ -4979,3 +4979,21 @@ The player: "start work on the menu while i play".
 - (M1, ON GLASS, 2026-12-02: slot 4 works -- after his session on M2 (tape 20261202-225713) card4.bin held a true
   record: 'TNDP', version 1, best floor 14, best rank 6 (SSS), 4 runs, best combo 64, the longest run 10,482 frames,
   its sum right. The push of M3 kept it.)
+
+## Z1 -- the machine's name before the palace
+
+The player: "there was a zeta boot movie we had on another cart, i was thinking we could include that but just the
+white screen part that spells out zeta then fades to the game."
+- carts/system/gen_face.py, FACE_SHORT=1: the film from where its wash begins to rise (its clock offset by 428, so
+  every beat after it is where it always was) -- the white out of black, Z, Xi, T landing on their chord, the A
+  turning; then the name fades to black over 24 frames and the film hands the machine to the game exactly as it
+  always handed it to the shelf. The red, the sky (four plates), the world and the metal hit are left out. Power-on
+  to the palace's own boot: 232 frames (3.9 s). deploy.with_film(..., short=True).
+- ROOM: shelving the palace behind the film takes its whole segment plus a program image (32,768) and a DMEM image
+  (16,384): the card's build was 33,637 words over. The palace's intro (9,788 words) and pause (9,817) had images of
+  32,768 each; they hold 12,288 now (SMALL_PAGE, palace only), checked where they are filled -- a page-in still
+  copies PAGE words, and what it copies past a program's end is never reached. 7,323 words to spare behind the film.
+- The card's cart is now the film's (build/layer15-retina/tnd-zeta.zol): a tape begins at power-on with the name;
+  the palace's frames follow from the handoff. The card slots (2 and 4) are adopted by the film's cart.
+- Witnessed: renders through the handoff; the cross passes 300 frames of the film's cart (the handoff at 232 inside
+  them); 36 tests; the card tests; every other layer and the full cart byte-identical.
