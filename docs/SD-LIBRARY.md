@@ -35,3 +35,17 @@ What the card does when it is slower than the law's wait has not been measured u
 6. A study, not a step: a bulk path that fills the far memory from the card at the boot's speed (logic to find first).
 
 Each step: the law first (the modelled card), then the cross, then glass; a tape must still replay.
+
+## MEASURED, 2026-12-03 (his Pocket, build 108; build/tapes/20261203-140232.cardrate.bin)
+
+CARD RATE ran 119 seconds: 1,408 reads of 1,024 words back to back through the 16 MiB file (5.5 MiB read, offsets to
+1.4 M words). Of 45,056 sampled words none was wrong. THE CARD'S OWN MEASURED LATENCY: 1 frame 1,407 times, 2 frames
+once; never more. The law waits 4. The rate was the law's: 12,107 words (48.4 kB) a second.
+- So the card is about four times quicker than it is legislated to be, and the pipe is the law's wait and the
+  1,024-word staging buffer, not the card. A wait of 2 would be a read every 3 frames (20,480 words, 82 kB a second);
+  of 3 with a frame to spare, every 4 (15,360).
+- What this does not say: two minutes, one card, one file, reads only; the measure is in whole frames. A longer run,
+  saves between reads, and a file far larger than 16 MiB before the law's wait is changed -- and changing it is a new
+  build number, since a tape depends on it.
+- The core's file list with slots 5 and 6 (deferload) booted and ran: observed (TND's tape of the same visit is build
+  108's, 4 m 29 s).
