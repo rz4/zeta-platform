@@ -3614,6 +3614,18 @@ CARDF = cart.tail_top(Table([0]), "save_f")    # bit 0: the read is asked;
                                                # bit 1: CARDV is owed to the card
 SAVE_SLOT = 2
 cart.sd(SAVE_SLOT, Table([0, 0]), "save_img")
+if PALACE:
+    # ASCENSION M1 (docs/TND-ASCENSION.md 10.1; the player chose "Frontend & menus"): THE PALACE'S RECORD, its own
+    # slot on the card (4: card4.bin -- card.bin is every cart's, and the full game's two words stay as they are).
+    # Versioned and checked: 0 'TNDP', 1 the version, 2 the best floor, 3 the best rank (0..6), 4 the runs ended,
+    # 5 the best combo, 6 the longest run (frames), 7 the sum of 0..6. Read once at boot; owed at every run's end.
+    PSAVE_SLOT, PREC_MAGIC, PREC_VER = 4, 0x544E4450, 1
+    cart.sd(PSAVE_SLOT, Table([0] * 8), "palace_save_img")
+    PRC = cart.data(Table([0] * 8), "palace_record")
+    PRF = cart.var("palace_record_f")                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
+    YRT, YMCB = cart.var("run_frames"), cart.var("run_best_combo")
+    YSF = cart.var("run_stance_frames", 3)
+    PNEW = cart.var("run_new_best")                    # (this run went past the record's floor)
 STR_BEST = cart.data(Table(glyphs("BEST")), "str_best", borrow="auto")
 BEST_X, BEST_Y = 124, 246                      # over the prompt (to calibrate)
 STR_COMBO = cart.data(Table([3, FONT_CH.index("X"), 0, 0]), "str_combo")  # X + 2 digits
@@ -4898,6 +4910,42 @@ p.set(spec.SD_SLOT, SAVE_SLOT).set(spec.SD_OFF, 0)
 p.set(spec.SD_DST, int(CARDV)).set(spec.SD_LEN, 2)
 p.store(spec.SD_GO)
 p.mark(cd)
+if PALACE:
+    pc_ = p.label("palcard")
+    p.load(spec.SD_GO).emit(f"jz {pc_}_free", f"jmp {pc_}")                   # (one in flight: the full game's first)
+    p.mark(f"{pc_}_free")
+    p.load(PRF).push(1).emit("and", f"jz {pc_}_ask")
+    p.load(PRF).push(2).emit("and", f"jz {pc_}_land")
+    p.load(PRF).push(4).emit("and", f"jz {pc_}")
+    # owed: summed, and saved
+    p.push(0)
+    for i_ in range(7):
+        p.load(int(PRC) + i_).emit("add")
+    p.store(int(PRC) + 7)
+    p.load(PRF).push(4).emit("sub").store(PRF)
+    p.push(spec.SD_SAVE).emit(f"jmp {pc_}_go")
+    p.mark(f"{pc_}_ask")
+    p.push(63).load(spec.REG_FRAME).emit("lt", f"jz {pc_}")                   # (after the card's own read at 60)
+    p.load(CARDF).push(1).emit("and", f"jz {pc_}")
+    p.load(PRF).push(1).emit("or").store(PRF)
+    p.push(spec.SD_READ)
+    p.mark(f"{pc_}_go")
+    p.set(spec.SD_SLOT, PSAVE_SLOT).set(spec.SD_OFF, 0)
+    p.set(spec.SD_DST, int(PRC)).set(spec.SD_LEN, 8)
+    p.store(spec.SD_GO).emit(f"jmp {pc_}")
+    # landed: a record only if it says so -- the magic, the version, the sum; else a fresh one
+    p.mark(f"{pc_}_land")
+    p.load(PRF).push(2).emit("or").store(PRF)
+    p.load(int(PRC)).push32(PREC_MAGIC).emit("eq").load(int(PRC) + 1).push(PREC_VER).emit("eq", "and")
+    p.push(0)
+    for i_ in range(7):
+        p.load(int(PRC) + i_).emit("add")
+    p.load(int(PRC) + 7).emit("eq", "and", f"jz {pc_}_fresh", f"jmp {pc_}")
+    p.mark(f"{pc_}_fresh")
+    for i_ in range(8):
+        p.set(int(PRC) + i_, 0)
+    p.push32(PREC_MAGIC).store(int(PRC)).set(int(PRC) + 1, PREC_VER)
+    p.mark(pc_)
 if FILM:
     L_HALT = p.label("halt")
     fh_ = p.label("film")
@@ -7150,6 +7198,7 @@ if L2:
             p.load(YFLR).push(1).emit("eq", f"jz {pf_}_nr")                  # (a run's first: the rows as they were)
             p.push(int(YTP0)).store(CP["src"]).push(int(YTP)).store(CP["dst"]).push(len(YTP_WORDS)).store(CP["n"])
             p.emit(f"call {L_COPY}").set(YBRK, 0).set(CRITM, 1)
+            p.set(YRT, 0).set(YMCB, 0).set(int(YSF), 0).set(int(YSF) + 1, 0).set(int(YSF) + 2, 0)   # (M1: the run's counts)
             for i_ in range(3):                                              # (P126: a run's stances start cold)
                 p.set(int(MPT) + i_, 0)
             p.load(YAW).store(CY)                                            # (P123, the player: "the player starts with the
@@ -10310,6 +10359,22 @@ p.emit(f"jmp {L['frozen']}")
 DEATH_BEAT = 46                                     # tear.py
 p.mark(L["dead"])
 p.addi(F["dead"], 1)
+if PALACE:
+    # M1: THE RUN'S END, on its first frame down: the record takes what this run did, and it is owed to the card
+    re_ = p.label("runend")
+    p.load(F["dead"]).push(2).emit("eq", f"jz {re_}")                       # (the blow set 1; its first pass here, 2)
+    p.load(YFLR).emit(f"jz {re_}")                                         # (a run that never began: nothing)
+    p.set(PNEW, 0)
+    p.load(int(PRC) + 2).load(YFLR).emit("lt", f"jz {re_}_f")
+    p.load(YFLR).store(int(PRC) + 2).set(PNEW, 1)
+    p.mark(f"{re_}_f")
+    for o_, c_ in ((3, YBRK), (5, YMCB), (6, YRT)):
+        p.load(int(PRC) + o_).load(c_).emit("lt", f"jz {re_}_{o_}")
+        p.load(c_).store(int(PRC) + o_)
+        p.mark(f"{re_}_{o_}")
+    p.addi(int(PRC) + 4, 1)
+    p.load(PRF).push(4).emit("or").store(PRF)
+    p.mark(re_)
 p.load(F["dead"]).push(42).emit("lt", f"jz {L['dead']}_t")
 p.load(F["dead"]).push(6).emit("mul").store(F["tilt"])    # to ~89 degrees
 p.mark(f"{L['dead']}_t")
@@ -14287,6 +14352,18 @@ if PALACE:                                      # (P101: the best rank of this r
     p.load(YBRK).load(SY["rank"]).emit("lt", f"jz {rk}_nbr")
     p.load(SY["rank"]).store(YBRK)
     p.mark(f"{rk}_nbr")
+    # M1: the run's frames, its best combo, its frames in each stance -- while it goes
+    rc_ = p.label("runcount")
+    p.load(F["dead"]).emit(f"jz {rc_}_a", f"jmp {rc_}")
+    p.mark(f"{rc_}_a")
+    p.load(YFLR).emit(f"jz {rc_}")
+    p.addi(YRT, 1)
+    p.load(YMCB).load(SY["combo"]).emit("lt", f"jz {rc_}_c")
+    p.load(SY["combo"]).store(YMCB)
+    p.mark(f"{rc_}_c")
+    p.load(F["sty"]).push(3).emit("lt", f"jz {rc_}")
+    p.push(int(YSF)).load(F["sty"]).emit("add", "dup", "loadi").push(1).emit("add", "swap", "storei")
+    p.mark(rc_)
 # P14: a rank past the card's best is the new best, the moment it is reached
 # (a run quit at SSS still reached SSS), and it is owed to the card
 lm = p.label("svmax")

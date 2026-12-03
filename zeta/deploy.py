@@ -80,6 +80,11 @@ MANIFESTS = {
         # slot at boot -- unasked-for words are ignored by construction.
         {"name": "Card", "id": 2, "required": False, "parameters": "0x0",
          "filename": "card.bin", "address": "0x20000000"},
+        # A GAME'S OWN CARD (TND ASCENSION M1): card4.bin, slot 4 -- a save one game keeps without touching the shared
+        # card.bin. In card_apf.v's window (0x2xxxxxxx), which takes any slot id it is asked for. Not yet proved on
+        # glass: a refused slot leaves the game's record fresh and nothing else waits on it.
+        {"name": "Card 4", "id": 4, "required": False, "parameters": "0x0",
+         "filename": "card4.bin", "address": "0x24000000"},
         # THE TAPE (zeta/tape.py, pocket/zeta_tape.v): the session's pad
         # words. NONVOLATILE, so the OS itself reads the recorder's memory
         # at 0x30000000 and writes the file when the core exits -- the

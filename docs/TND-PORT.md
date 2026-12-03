@@ -4921,3 +4921,22 @@ targeting, you know?"
   downward shots (the execution, the air's on its mark) still meet what lies where their line meets the floor.
 - Witnessed: a test (a body down two units before him: level rounds take nothing; chosen and held, they do) that fails
   on X1; 33 tests; every other layer and the full cart byte-identical.
+
+## ASCENSION M1 -- the palace keeps a record, on its own card slot
+
+The player chose, of Ascension's next steps, "Frontend & menus": a main menu around his title film, the judgment at a
+run's end, a palace record. M1 is the record (docs/TND-ASCENSION.md 10.1, "versioned save records").
+- Its own slot: 4, card4.bin. card.bin is every cart's (the full game's two words: its best rank, its runs), and the
+  palace had written nothing since P103/P112. The core's manifest declares slot 4 (zeta/deploy.py; the staged card's
+  data.json): card_apf.v takes any slot id in its window (0x2xxxxxxx), so the bitstream does not change. A push keeps
+  any card*.bin already on the card, and every visit copies them home, as card.bin's (sdcard.saves_home).
+  NOT YET PROVED ON GLASS: a refused slot leaves the record fresh; the game never waits on the card.
+- Eight words: 'TNDP', the version (1), the best floor, the best rank (0..6), the runs ended, the best combo, the
+  longest run (frames), the sum of the seven. Read once at boot (after the card's own read at frame 60); a slot that
+  does not carry the magic, the version and its sum is begun fresh. At a run's end (the first frame down) it takes
+  the run's floor, its best rank, its best combo and its frames, a run more, and is owed; written when the card is
+  free. A run past the record's floor is marked (run_new_best) for the judgment (M2).
+- The run's own counts, for M2: its frames, its best combo, its frames in each stance.
+- Witnessed: a test -- two floors and a death: the record (floor 3, a run, its frames, its sum) written to slot 4; a
+  boot with that card reads it back and keeps it; a slot that is not a record is begun fresh; the platform's deploy,
+  forge and tape tests; 34 style tests; every other layer and the full cart byte-identical.

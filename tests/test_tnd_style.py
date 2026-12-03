@@ -984,3 +984,36 @@ def test_a_level_round_does_not_hurt_a_body_that_lies(palace):
         return hp - g.cell(f"e{k}_hp")
     assert shoot(False) == 0
     assert shoot(True) > 0
+
+
+def test_the_palace_keeps_its_record_on_its_own_card_slot(palace):
+    """ASCENSION M1 (docs/TND-ASCENSION.md 10.1): the palace's record -- best floor, best rank, runs, best combo, the
+    longest run -- in its own slot (4), versioned and summed; taken at a run's end and written back; read at the next
+    boot and kept, and a slot that does not say it is one is begun fresh"""
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    import bot
+    g = _palace_bot(palace)
+    for _ in range(100):
+        g.step(0)
+    _clear_floor(g)
+    _clear_floor(g)
+    _die(g)
+    for _ in range(30):
+        g.step(0)
+    rec = [g.d[g.syms["palace_record"] + i] for i in range(8)]
+    assert rec[0] == 0x544E4450 and rec[1] == 1 and rec[2] == 3 and rec[4] == 1 and rec[6] > 0, rec
+    assert rec[7] == sum(rec[:7]) & 0xFFFFFFFF and g.cell("run_new_best") == 1
+    card = list(g.m.vm.sd[4])
+    assert card == rec, (card, rec)
+    g2 = bot.Park(palace)                                  # the next boot, with that card
+    g2.m.vm.sd[4] = list(card)
+    _into_the_game(g2)
+    for _ in range(60):
+        g2.step(0)
+    assert [g2.d[g2.syms["palace_record"] + i] for i in range(8)] == rec
+    g3 = bot.Park(palace)                                  # ...and with a slot that is not a record
+    g3.m.vm.sd[4] = [7, 7, 99, 6, 5, 4, 3, 2]
+    _into_the_game(g3)
+    for _ in range(60):
+        g3.step(0)
+    assert [g3.d[g3.syms["palace_record"] + i] for i in range(8)] == [0x544E4450, 1, 0, 0, 0, 0, 0, 0]
