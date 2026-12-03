@@ -4847,9 +4847,11 @@ The player: "The down when running should alight the player gun laser and camera
 smoothly go back".
 - THE BODY: P125 had to leave it -- "on the ground the one body (P91) cannot bend at the hips, so with the gun down his
   arm stays level while the laser goes to the floor". tools/tnd_runlean.py (new) bakes it as P93 baked the standing
-  gun: the run's one body (gb_run) at the draw's ready, nearly out and locked out, every part that is not a leg turned
-  as one block about P93's own pelvis by 15, 30 and 45 degrees down, reshaded (144 poses; legs off the stride's own
-  by 0.00000; its own file, runlean.npz). In the cart P93's rule picks the lean nearest his bend, as it does standing.
+  gun: the run's one body (gb_run) LOCKED OUT, every part that is not a leg turned as one block about P93's own pelvis
+  by 15, 30 and 45 degrees down, reshaded (48 poses; legs off the stride's own by 0.00000; its own file,
+  runlean.npz). In the cart P93's rule picks the lean nearest his bend, as it does standing; leant, the hand is the
+  locked-out hold's. (Baked first at three heights of the draw, 144 poses: the card's build, with the song, ran out of
+  CRAM -- "CRAM segment full". For an execution the arms are out on it: one height.)
 - THE BEND: the gun down on a body that lies (R1's), the gun up: his bend's target is the slope from his hand to the
   floor where it lies, and the bend's own ease (a quarter of the way a frame) brings him in and, let go, back out.
   Standing in the run the standing gun's leans (P93) take it; running, R2's.

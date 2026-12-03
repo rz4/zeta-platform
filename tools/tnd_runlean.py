@@ -4,13 +4,13 @@
 # body (P91) cannot bend at the hips, so with the gun down his arm stays level while the laser goes to the floor".
 #
 # So it is baked, as P93 baked the standing gun's: the run's one body (tools/tnd_gunbody.py's gb_run -- the park's
-# stride, the two-handed hold) at its three upper heights of the draw (ready, nearly out, locked out), every part of
+# stride, the two-handed hold) LOCKED OUT (the arms on what he executes; the card's CRAM held no more), every part of
 # him that is not a leg turned as one block about P93's own pelvis (gunbody.npz PELVIS) by 15, 30 and 45 degrees DOWN,
 # and the faces shaded again where they now face (the archive's _shade). The legs are the stride's, untouched; his
 # mesh is his.
 #
-# Written to its own file, assets/tnd/runlean.npz (gl_run: 3 heights x 3 leans x 16 frames, the height the slowest
-# index, then the lean); nothing else is touched.
+# Written to its own file, assets/tnd/runlean.npz (gl_run: 3 leans x 16 frames, the lean the slower index); nothing
+# else is touched.
 #
 #   python3 tools/tnd_runlean.py [path/to/archive/TND]
 
@@ -38,7 +38,8 @@ for who in ("lead", "rear"):
 g = np.load(sys.argv[2])
 piv = np.asarray(g["PELVIS"])
 V = g["V_gb_run"].reshape(5, 16, nv, 3)
-HEIGHTS, LEANS = (2, 3, 4), (15.0, 30.0, 45.0)        # (the draw's ready, nearly out, locked out; degrees down, + as P93's)
+HEIGHTS, LEANS = (4,), (15.0, 30.0, 45.0)        # (the draw locked out -- for an execution the arms are out on it, and
+                                                  #  the cart's room holds one height; degrees down, + as P93's)
 out_V, out_S = [], []
 for h in HEIGHTS:
     for deg in LEANS:
@@ -51,7 +52,7 @@ for h in HEIGHTS:
             out_V.append(Vf)
             out_S.append(np.asarray(bm._shade(Vf[F], skel["C"])))
 out_V, out_S = np.stack(out_V), np.stack(out_S)
-legs_off = np.abs(out_V.reshape(3, 3, 16, nv, 3)[:, :, :, LEGS] - V[list(HEIGHTS)][:, None][:, :, :, LEGS]).max()
+legs_off = np.abs(out_V.reshape(len(HEIGHTS), 3, 16, nv, 3)[:, :, :, LEGS] - V[list(HEIGHTS)][:, None][:, :, :, LEGS]).max()
 print("gl_run", out_V.shape, "| the legs off the stride's own by %.5f" % legs_off)
 np.savez_compressed(sys.argv[1], V_gl_run=out_V, S_gl_run=out_S, HEIGHTS=np.array(HEIGHTS), LEANS=np.array(LEANS))
 '''
