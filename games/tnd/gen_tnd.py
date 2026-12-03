@@ -4007,7 +4007,8 @@ TANK_D, DT_D, BOX_D, FENCE_D = 3.0, 2.6, 4.0, 5.4
 TGT_D, TGT_SH, FOCUS_D = 2.8, -0.55, 2.2          # P18: targeting, over the shoulder
 BOXT_SH = -1.0                                    # (ASCENSION S2: the boxer's, wide of him)
 AIM_AHEAD = 6.0                                   # (S4: with nobody chosen, the shooter's lens looks this far before him)
-EX_D, EX_SH, EX_UP = 2.4, 0.9, 2.1                # (R2: the execution's lens -- behind him, to his right, over his feet)
+EX_D, EX_SH, EX_UP = 1.6, 0.8, 1.75               # (R2, X1: the execution's lens -- behind him, to his right, over his
+                                                  #  feet: X1 "more cinematic over the shoulder", in from 2.4, 0.9, 2.1)
 DT_SH, BOX_SH, DIST_EASE = -0.5, -0.12, 0.07
 PROWL_D, PROWL_UP, PROWL_PITCH = 4.3, 2.5, 0.34
 PROWL_SURGE, PROWL_CROUCH, PROWL_FLAT = 1.0, 0.45, 0.12
@@ -4596,9 +4597,12 @@ if LAB:
             YDR = cart.var("yard_down_reach")       # (R1: how far down the floor the gun's line ends, this frame)
             YEX = cart.var("yard_execution")        # (R2: ...and it is on a body that lies)
             EXX, EXZ, EXW = cart.var("exec_x"), cart.var("exec_z"), cart.var("exec_lens")   # (R2: where it lies; the lens's share)
+            EXK = cart.var("exec_k")                # (X1: which body it is, for its outline)
             GD_TAN2 = int(1.42 * ONE)               # (R1: tan^2 of 50 degrees -- the cone a body down is looked for in)
             GD_STEP = (GD_FAR - GD_NEAR) // GD_N
             DRAG_MIN, DRAG_D0, DRAG_DD, DRAG_PULL = int(0.08 * ONE), int(0.9 * ONE), int(0.3 * ONE), int(0.5 * ONE)
+            YSLW, DGO, DGN = cart.var("drag_walled"), cart.var("drag_old", 2), cart.var("drag_new", 2)   # (W1)
+            WALL_SLIDE_V = int(0.10 * ONE)          # (W1: a slide this fast or more drives what it carries INTO a wall)
             SLIDE_FALL = int(0.06 * ONE)            # P125: the slide's pace, more, a unit of the drop it came down from
             AIR_AIM_F = 6                           # P125: the gun's frame he holds aiming in the air (locked out)
             YSDN = cart.var("yard_slide_down")
@@ -10037,19 +10041,64 @@ if PALACE:
     # DRAG_D0 ahead, each next DRAG_DD beyond it, a clump -- and given his pace, for as long as the slide has more
     # than DRAG_MIN of it: let go, they slide on from there.
     dg_ = p.label("drag")
+    if PALACE:                                    # (W1: a new slide: nothing it carries has met a wall yet)
+        p.load(ANIM).push(7).emit("eq", f"jz {dg_}_ns")
+        p.emit(f"jmp {dg_}_s")
+        p.mark(f"{dg_}_ns")
+        p.set(YSLW, 0).emit(f"jmp {dg_}")
+        p.mark(f"{dg_}_s")
     p.load(ANIM).push(7).emit("eq", f"jz {dg_}")
     p.load(YCON).emit(f"jz {dg_}")
     p.push(DRAG_MIN).load(SLV).emit("lt", f"jz {dg_}")
     p.set(YDK, 0).set(YDGM, 1).push(DRAG_D0).store(YDD)
     p.mark(f"{dg_}_l")
     p.load(YCON).load(YDGM).emit("and", f"jz {dg_}_n")
+    if PALACE:                                    # (W1: one the wall has stopped stays at the wall)
+        p.load(YSLW).load(YDGM).emit("and", f"jz {dg_}_dw")
+        p.emit(f"jmp {dg_}_n")
+        p.mark(f"{dg_}_dw")
     p.push(int(YREC)).load(YDK).emit("add", "loadi").store(YBR)
+    if PALACE:
+        p.load(YBR).emit("loadi").store(DGO).load(YBR).push(1).emit("add", "loadi").store(int(DGO) + 1)
     for o_, me_, tr_, sg_ in ((0, PX, "ps", "sub"), (1, PZ, "pc", "add")):
         p.load(me_).load(F[tr_]).load(YDD).emit("mulq", sg_)
         p.load(YBR).emit(*(("loadi",) if o_ == 0 else ("push 1", "add", "loadi")), "sub")
         p.push(DRAG_PULL).emit("mulq")
         p.load(YBR).emit(*(("loadi",) if o_ == 0 else ("push 1", "add", "loadi")), "add")
+        if PALACE:
+            p.emit("dup").store(int(DGN) + o_)
         p.load(YBR).emit(*(("storei",) if o_ == 0 else ("push 1", "add", "storei")))
+    if PALACE:
+        # ASCENSION W1 (the player: "make sure the enemies do not glitch behind the wall"): THE DRAG KEEPS TO THE ARENA.
+        # It put what the slide carries at a place before his feet directly -- a slide along a wall put them through
+        # it, and there they stayed. Now the arena's own clamp (the step that leaves the street keeps the axis that
+        # stays on), as every body's own step has.
+        p.load(YBR).store(KP["p"]).push(int(DGO)).store(KP["o"]).emit(f"call {L_KIA}")
+        # ...and ("the slide is fun, and should be ranked high when it causes massive damage against a wall"): A BODY THE
+        # WALL STOPS WHILE THE SLIDE DRIVES IT -- the slide at WALL_SLIDE_V or more -- IS SLAMMED: 2 off it and a point
+        # more for each 0.06 of the slide's pace (a top-pace slide 5, one off a long drop 8), the wall's own blow on it
+        # (L_SLAM: its chin taken back, held; folded off the wall if that was all of it), the world held, the lens
+        # thrown, the gore; it stays at the wall; and it is PAID AS THE SLAM (its own way, not the slide's: no spent
+        # rule between them), 60 and 10 a point it took. Once a slide a body.
+        wl_ = p.label("dragwall")
+        p.load(YBR).emit("loadi").load(DGN).emit("eq").load(YBR).push(1).emit("add", "loadi").load(int(DGN) + 1).emit("eq", "and")
+        p.emit(f"jz {wl_}_hit", f"jmp {wl_}")
+        p.mark(f"{wl_}_hit")
+        p.push(WALL_SLIDE_V - 1).load(SLV).emit("lt", f"jz {wl_}")
+        p.load(YSLW).load(YDGM).emit("or").store(YSLW)
+        p.load(YDK).store(YK).load(YBR).store(YAB)
+        p.load(SLV).push(17).emit("mul", "shr 16").push(1).emit("add").store(LS2)          # (dmg - 1: the slam takes the 1)
+        p.load(YAB).push(6).emit("add", "loadi").load(LS2).emit("sub", "maxi 1").load(YAB).push(6).emit("add", "storei")
+        p.push(SLAM_V + 1).emit(f"call {L_SLAM}")
+        p.load(F["stop"]).emit("maxi 7").store(F["stop"]).set(F["shake"], 16)
+        p.load(YAB).emit("loadi").store(int(SPK)).load(YAB).push(1).emit("add", "loadi").store(int(SPK) + 2)
+        p.set(int(SPK) + 1, int(0.6 * ONE)).set(int(SPK) + 3, SPARK_FOR * 2).set(SPKM, GORE_M)
+        for arr_ in (EVX, EVZ):
+            p.push(0).push(int(arr_)).load(YDK).emit("add", "storei")
+        p.load(LS2).push(10).emit("mul").push(70).emit("add").store(YSV)
+        p.set(YWAY, 0x10C).emit(f"call {L_YPAY}")
+        p.emit(f"jmp {dg_}_n")
+        p.mark(wl_)
     for arr_, v_ in ((EVX, F["vx"]), (EVZ, F["vz"])):
         p.load(v_).push(int(arr_)).load(YDK).emit("add", "storei")
     p.load(YDD).push(DRAG_DD).emit("add").store(YDD)
@@ -13538,6 +13587,10 @@ if LAB:
             h.load(LOCK).load(TSEL).push(e_["k"]).emit("eq", "and", f"jz {tf}_e")
             h.push(spec.OBJ_EDGE).emit("or")
             h.mark(f"{tf}_e")
+            if PALACE:                                         # (X1: "higlight them as targeted": the one he executes)
+                h.load(YEX).load(EXK).push(e_["k"]).emit("eq", "and", f"jz {tf}_x")
+                h.push(spec.OBJ_EDGE).emit("or")
+                h.mark(f"{tf}_x")
         if YARD:
             def listed(e_=e_, k_=k_, ang=ang, flags=flags, de_=de_):
                 if "far" not in e_:
@@ -13909,9 +13962,12 @@ if L2:
                 p.mark(f"{n_}_f")
                 p.emit("drop")
                 p.mark(n_)
-            p.load(W["k"]).push(0).emit("lt", f"jz {gt_}_on", f"jmp {ad_}")
+            p.load(W["k"]).push(0).emit("lt", f"jz {gt_}_on")
+            # (X1, the player: "on the down running gun, it should only do the target execution shot": nobody lying in
+            #  his sight, the gun is not down -- level, as without Down)
+            p.set(YAD, 0).emit(f"jmp {ad_}")
             p.mark(f"{gt_}_on")
-            p.set(YEX, 1)
+            p.set(YEX, 1).load(W["k"]).store(EXK)
             p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
             p.load(F["brg"]).store(YADH).load(LS1).store(F["brg"])                      # its way
             for q_ in (W["qx"], W["qz"]):                                                # its distance, nearly:
@@ -14910,6 +14966,9 @@ if PALACE:
     p.emit(f"jz {eg_}_r")
     p.push32(NEON_RGB).emit(f"jmp {eg_}")
     p.mark(f"{eg_}_r")
+    p.load(YEX).emit(f"jz {eg_}_x")                    # (X1: executing, the outline is white-hot -- after a sting, a tell)
+    p.push32(0xFFF6E2).emit(f"jmp {eg_}")
+    p.mark(f"{eg_}_x")
     p.push32(0xE01818)
     p.mark(eg_)
     p.store(spec.EDGE_RGB)

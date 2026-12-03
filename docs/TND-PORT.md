@@ -4880,3 +4880,27 @@ continuously hit while the player starts skating around seemy controllably. its 
 - Witnessed: his tape again, the first 3,000 frames -- the longest ground swing with the count up 822 frames on F1's
   cart, none on this one; a test (the roll's last frame, jab after jab: the count gone, his own jab poses) that fails
   on the cart before; 31 tests; every other layer and the full cart byte-identical.
+
+## ASCENSION X1, W1 -- the gun down is only the execution; the slide into the wall
+
+The player, on glass: "feels better. on the down running gun, it should only do the target execution shot, and you can
+make it more cinematic over the shoulder, and higlight them as targeted. also for running the slide is fun, and should
+be ranked high when it causes massive damage against a wall. also make sure the enemies do not glitch behind the wall."
+- X1, ONLY THE EXECUTION: in the run, Down held with nobody lying in his sight, the gun is not down (R1's close shot's
+  reach is gone): level, as without Down.
+- X1, THE LENS closer over his shoulder: 1.6 behind (was 2.4), 0.8 to his right (0.9), 1.75 over his feet (2.1) --
+  over the shoulder, not above it.
+- X1, THE ONE HE EXECUTES IS OUTLINED, WHITE-HOT (the crit mark's ink): its own outline, and the outline's colour
+  white-hot while he executes -- after a counter's silver and a tell's yellow, which are threats and come first.
+- W1, NOT THROUGH THE WALL: the slide's drag (P125's surf) set what it carries at a place before his feet directly, and
+  a slide along a wall put them through it; staged, F1/G1 left a body 12.94-12.99 along a way whose wall is at 12.1.
+  The drag now keeps to the arena by its own clamp (the axis that stays on), as every body's step does: 12.03-12.09.
+- W1, THE SLIDE INTO THE WALL: a body the wall stops while a slide at 0.10 a frame or more drives it is slammed -- 2
+  off it and a point more for each 0.06 of the slide's pace (a top-pace slide 5, off a long drop 8), the wall's own
+  blow (L_SLAM: chin back, held; folded if that was all), the world held seven frames, the lens thrown, the gore; it
+  stays at the wall (no longer carried); and it is PAID AS THE SLAM -- its own way (the HUD's feed reads SLAM), not
+  the slide's, so the spent rule does not mark it down after the slide's own blow -- 10 a point it took and 60. Once
+  a slide a body. Staged: a body slid into the wall took 19-22 (12-13 before) and the meter 3,388 (287).
+- Witnessed: tests (the gun not down with nobody lying; the slide into the wall -- kept short of it, slammed, paid);
+  renders of the execution (the body outlined white-hot, the lens over his shoulder); 32 tests; every other layer
+  and the full cart byte-identical.

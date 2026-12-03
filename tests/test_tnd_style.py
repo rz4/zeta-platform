@@ -822,7 +822,8 @@ def test_the_boxers_rounds_go_to_the_locked_body_however_fast_and_nothing_is_aut
 def test_the_runs_gun_down_finds_the_nearest_body_that_lies(palace):
     """ASCENSION R1 (the player: "maybe for the down held it can just target the first enemy on the ground nearest on
     line of sight" -- and "no slow hold"): in the run, on the ground, Down held, the gun's line ends on the nearest body
-    that lies in his sight, off his line or not; with none, a close shot's reach ahead, at once"""
+    that lies in his sight, off his line or not; with none (X1: "it should only do the target execution shot") the gun
+    is not down at all"""
     g = _palace_bot(palace)
     y = Y13.Yard.__new__(Y13.Yard)
     y.bot, y.g = sys.modules["bot"], g
@@ -834,7 +835,7 @@ def test_the_runs_gun_down_finds_the_nearest_body_that_lies(palace):
     L_, DOWN, B_ = spec.PAD_L, spec.PAD_DOWN, spec.PAD_B
     for q in [L_] * 3 + [0] * 3 + [L_] * 3 + [L_ | DOWN]:    # nobody down yet: the reach at once
         g.step(q)
-    assert g.cell("yard_aim_down") == 2 and g.cell("yard_down_reach") == int(2.6 * 65536), g.cell("yard_down_reach")
+    assert g.cell("yard_aim_down") == 0, g.cell("yard_aim_down")    # (X1: "it should only do the target execution shot")
     for _ in range(8):
         g.step(0)
     Y13._stand(y, k, 0.0, 1.1)
@@ -919,3 +920,31 @@ def test_a_blow_on_the_ground_ends_the_roll_it_cuts_into(palace):
         poses.add(g.cell("aim_upose"))
         evf.append(g.cell("f_evf"))
     assert max(evf[2:]) == 0 and len(poses) > 4, (evf[:6], sorted(poses))   # (the count gone; the jabs his own)
+
+
+def test_the_slide_drives_what_it_carries_into_the_wall_and_not_through_it(palace):
+    """ASCENSION W1 (the player: "for running the slide is fun, and should be ranked high when it causes massive damage
+    against a wall. also make sure the enemies do not glitch behind the wall"): what the slide carries is kept to the
+    arena (it was put through the wall), and a body the wall stops while a fast slide drives it is slammed -- far more
+    off it than the slide alone, and paid high, as the slam"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    y.put(6.0, 0.0, 0)
+    Y13._stand(y, k, 9.5, 0.0)                            # (the arena's wall about 12.1 along this way)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 60
+    L_, UP, Y_ = spec.PAD_L, spec.PAD_UP, spec.PAD_Y
+    far, pts0 = -99.0, g.cell("s_pts")
+    for q in [L_] * 3 + [0] * 3 + [L_ | UP] * 10 + [L_ | UP | Y_] * 3 + [L_ | UP] * 60:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+        far = max(far, y.body(k)[0])
+    assert far < 12.2, far
+    assert g.cell(f"e{k}_hp") <= 60 - 15 and g.cell("s_pts") - pts0 > 2000, (g.cell(f"e{k}_hp"), g.cell("s_pts") - pts0)
