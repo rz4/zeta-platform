@@ -1064,3 +1064,50 @@ def test_the_menu_over_his_film_chooses_the_palace_or_its_records(palace):
     for q in [spec.PAD_START] * 6 + [0] * 30:
         g.step(q)
     assert g.cell("film_state") == 0 and g.cell("mode") == 1
+
+
+def _execute_at(palace, pts):
+    """the R2 execution's setup; then the body left to its last point, his meter held at pts: what becomes of it"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    Y13._stand(y, k, 0.0, 1.1)
+    y.put(0.0, 0.0, 256)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 99
+    for q in TRIP:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    bu, bv = y.body(k)
+    y.put(bu - 1.2, bv - 3.5, 256)
+    L_, DOWN, B_ = spec.PAD_L, spec.PAD_DOWN, spec.PAD_B
+    for q in [0] * 4 + [L_] * 3 + [0] * 3 + [L_] * 6:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    sev, live = [], 0
+    for i in range(50):
+        g.d[g.syms["p_hp"]], g.d[g.syms["s_pts"]] = 140, pts
+        if i < 20:
+            g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_t"]] = 99, 0
+        elif i == 20:
+            g.d[g.syms[f"e{k}_hp"]] = 1
+        g.step(L_ | DOWN | (B_ if i % 6 < 2 else 0))     # (a round a press)
+        sev.append(g.cell("yard_severity"))
+        live = max(live, sum(1 for j in range(8) if g.d[g.syms["chunks"] + j * 8 + 7]))
+    return g.cell(f"e{k}_st"), live, sev, g.cell("s_rank")
+
+
+def test_a_kill_ruptures_by_the_rank_it_was_made_at(palace):
+    """ASCENSION V1/V2 (the player: "how about some hyperviolence?" -- "Kills that rupture", "Severity on every hit"):
+    the same execution at D falls as it always has; at SSS it is a catastrophe (5) and the body ruptures -- gone at once,
+    seven pieces thrown"""
+    st, live, sev, rk = _execute_at(palace, 0)
+    assert rk == 0 and st == 2 and live == 0 and max(sev) == 2, (rk, st, live, max(sev))
+    st, live, sev, rk = _execute_at(palace, 10 ** 6)
+    assert rk == 6 and st == 0 and live == 7 and max(sev) == 5, (rk, st, live, max(sev))

@@ -4997,3 +4997,27 @@ white screen part that spells out zeta then fades to the game."
   the palace's frames follow from the handoff. The card slots (2 and 4) are adopted by the film's cart.
 - Witnessed: renders through the handoff; the cross passes 300 frames of the film's cart (the handoff at 232 inside
   them); 36 tests; the card tests; every other layer and the full cart byte-identical.
+
+## ASCENSION V1/V2 -- severity on every blow, and kills that rupture
+
+The player: "how about some hyperviolence?" -- asked which first, he chose "Kills that rupture" and "Severity on every
+hit" (his Ascension proposal, III: "A weak attack should feel weak. A precisely executed critical sequence should feel
+catastrophic"; TND-KINETIC: restraint at D-C so that SSS means something).
+- V1, THE SEVERITY of each of his blows (L_DMGX: fists, rounds, the heel), 0 touch .. 5 catastrophe: a step for what
+  it takes off past 1, 3, 6 and 11 (after his SSS stances), two more for an execution, his rank's step (D-C -1, B-A
+  0, S-SS +1, SSS +2), and the floor's critical stance +1. It ADDS to the world's stop (0 0 1 2 3 5) and raises the
+  lens's shake to at least (0 0 6 10 14 20); from 2 the burst is gore. It never takes away what a move already had.
+- V2, THE RUPTURE: a body a blow of 3 or more finishes is gone at once (as P100's out is at its end) and its pieces --
+  3, 5, 7 by the severity -- are thrown on from him (an eighth of the way between, at most 0.22 a frame, each its
+  own spread and turn), held in the air while the world is stopped, falling, bouncing off the floor (a third back
+  up, half the pace kept), and lying where they come to rest -- eight at most, the oldest taken first -- till the
+  floor's light washes them away. The wall slam (W1) is a 4: what it finishes ruptures.
+- The same execution: at D it is a 2 and the body falls as it always has; B-A 3 pieces; S-SS 5; at SSS a
+  catastrophe, 7.
+- Under his title film there is no severity: its stop and shake change where he goes (the lens steers him), and the
+  stretch must play as he played it (it ran 24 units off his path by its 20th second).
+- Room: 8 pieces x 8 words, their cells, a 4-face chunk; the DMEM pool has 83 words free. The game's program 28,543
+  words.
+- Witnessed: a test (D: down, no pieces, severity 2; SSS: gone, 7 pieces, severity 5); renders (held through the stop,
+  then thrown; all seven lying 150 frames on); 37 tests; the cross passes 120 frames; every other layer and the full
+  cart byte-identical. NOT profiled on a busy frame yet: seven pieces are seven 4-face objects.

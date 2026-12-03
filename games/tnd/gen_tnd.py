@@ -3011,6 +3011,7 @@ if L2:
         RHIT_M = int(cart.data(tetra_mesh(0.12, (255, 36, 28)), "lab_round_hit"))
         if PALACE:                               # (P126: a critical blow's burst: blood, four times a round's)
             GORE_M = int(cart.data(tetra_mesh(0.48, (176, 6, 10)), "palace_gore"))
+            FRAG_M = int(cart.data(tetra_mesh(0.17, (150, 8, 12)), "palace_chunk"))     # (V2: a body's ruptured piece)
         # P47 (the player: "are we able to do a laser sight? like a line to the target?"): THE LASER. The machine draws
         # no lines and scales no mesh, so the line is LAID from pieces -- eight units, four, two ... an eighth -- each
         # two thin blades crossed along its length, the longest that still fits put down first.
@@ -4637,6 +4638,22 @@ if LAB:
                                                     # session: tank and run each at SSS a quarter of the fighting)
             DMGX_T = cart.data(Table([4, 6, 8, 12]), "yard_sss_dmg")      # x/4: none, one, two, all three at SSS
             L_DMGX = p.label("dmgx")
+            # ASCENSION V1/V2 (the player: "how about some hyperviolence?" -- he chose "Kills that rupture" and "Severity
+            # on every hit"): THE SEVERITY of a blow, 0 touch .. 5 catastrophe, from what it takes off (after his SSS
+            # stances), the rank he holds (D-C a step down, S-SS a step up, SSS two), the floor's critical stance and an
+            # execution; it ADDS to the world's stop and raises the lens's shake (never less than the move's own), and
+            # from 2 the burst is gore. A body a blow of 3 or more finishes RUPTURES: gone at once, and its pieces --
+            # 3, 5, 7 -- thrown on from him, bouncing, and lying dark where they come to rest till the floor's light.
+            YSEV = cart.var("yard_severity")
+            SEV_STOP = cart.data(Table([0, 0, 1, 2, 3, 5]), "sev_stop")
+            SEV_SHK = cart.data(Table([0, 0, 6, 10, 14, 20]), "sev_shake")
+            FR_N, FR_W = 8, 8                           # (the pieces: x y z vx vy vz spin live -- live 1 flying, 2 lying)
+            FRP_ = cart.var("chunks", FR_N * FR_W)
+            FRH, FRI, FRQ, FDX, FDZ = (cart.var("chunk_" + k_) for k_ in ("head", "i", "rec", "dx", "dz"))
+            _sp = [(0.00, 0.13, 0.00), (0.07, 0.10, 0.03), (-0.06, 0.15, 0.04), (0.04, 0.07, -0.06),
+                   (-0.08, 0.11, -0.02), (0.02, 0.17, 0.07), (-0.03, 0.09, -0.08), (0.08, 0.14, -0.04)]
+            FR_SP = cart.data(Table([int(c_ * ONE) for t_ in _sp for c_ in t_]), "chunk_spread")
+            L_RUPT = p.label("rupture")
             PIP_X = (279, 291, 303)
             PIPX_T = cart.data(Table(list(PIP_X)), "yard_pip_x")
             PIP_RGB = cart.data(Table([0x585050, 0x786860, 0x20B040, 0x40D060, 0xE6C010, 0xE04020, 0xFFFFFF] if not HUDPL else
@@ -4850,6 +4867,8 @@ def enemy_hurt(g, e):
     g.load(e["hp"]).load(W["dmg"]).emit("sub", "dup").store(e["hp"])
     g.push(1).emit("lt", f"jz {eh}")
     g.set(e["st"], 2).set(e["t"], 0)
+    if PALACE:                                   # (V2: a blow of 3 or more that finishes it: it ruptures)
+        g.push(int(e["pos"])).store(YAB).set(YK, e["k"]).emit(f"call {L_RUPT}")
     g.mark(eh)
     g.load(W["stop"]).store(e["stun"]).set(e["fl"], 8).set(e["walk"], 0)
 
@@ -7038,11 +7057,59 @@ if L2:
                 # critical stance x2.5 more -- the world held six frames longer for it, the lens thrown
                 g_.mark(L_DMGX)
                 g_.push(int(DMGX_T)).load(NSSS).emit("add", "loadi").load(W["dmg"]).emit("mul").push(3).emit("add", "shr 2").store(W["dmg"])
+                # (V1: what it takes off -- 2, 4, 7, 12 each a step -- an execution two more, his rank's step)
+                g_.push(0)
+                for t_ in (1, 3, 6, 11):
+                    g_.push(t_).load(W["dmg"]).emit("lt", "add")
+                g_.load(YEX).push(2).emit("mul", "add").load(SY["rank"]).emit("shr 1", "add").push(1).emit("sub").store(YSEV)
                 g_.load(F["sty"]).emit("dup").push(SQ_TARGET).emit("eq").push(SQ_TARGET).emit("mul", "sub").push(1).emit("add")
                 g_.load(CRITM).emit("eq", f"jz {yp}_nc")
                 g_.load(W["dmg"]).push(5).emit("mul").push(1).emit("add", "shr 1").store(W["dmg"])
                 g_.load(F["stop"]).push(6).emit("add").store(F["stop"]).set(F["shake"], 16).set(SPKM, GORE_M)
+                g_.addi(YSEV, 1)
                 g_.mark(f"{yp}_nc")
+                g_.load(YSEV).emit("maxi 0", "mini 5").store(YSEV)
+                if FILM:                                   # (under his title film: none -- the stretch plays as he played it)
+                    g_.load(FLM).emit(f"jz {yp}_sf")
+                    g_.set(YSEV, 0)
+                    g_.mark(f"{yp}_sf")
+                g_.push(int(SEV_STOP)).load(YSEV).emit("add", "loadi").load(F["stop"]).emit("add").store(F["stop"])
+                g_.push(int(SEV_SHK)).load(YSEV).emit("add", "loadi").emit("dup").load(F["shake"]).emit("swap", "lt", f"jz {yp}_sk")   # (shake < its)
+                g_.store(F["shake"]).emit(f"jmp {yp}_sg")
+                g_.mark(f"{yp}_sk")
+                g_.emit("drop")
+                g_.mark(f"{yp}_sg")
+                g_.push(1).load(YSEV).emit("lt", f"jz {yp}_sx")
+                g_.set(SPKM, GORE_M)
+                g_.mark(f"{yp}_sx")
+                g_.emit("ret")
+                # V2: ( -- ) THE RUPTURE: the body YAB (YK which), if a blow of 3 or more has just finished it
+                g_.mark(L_RUPT)
+                g_.load(YAB).push(6).emit("add", "loadi").push(1).emit("lt", f"jz {yp}_rx")
+                g_.push(2).load(YSEV).emit("lt", f"jz {yp}_rx")
+                g_.load(YAB).push(5).emit("add", "loadi", f"jz {yp}_rx")
+                g_.push(0).load(YAB).push(5).emit("add", "storei")                   # (gone, as P100's out is at its end)
+                g_.push(0).push(int(YOUT)).load(YK).emit("add", "storei")
+                for c_, pc_, dc_ in ((0, PX, FDX), (1, PZ, FDZ)):                    # (thrown on from him: an eighth of the
+                    g_.load(YAB).push(c_).emit("add", "loadi").load(pc_).emit("sub")  #  way between, no more than 0.22)
+                    g_.push(int(0.125 * ONE)).emit("mulq", f"maxi {-int(0.22 * ONE)}", f"mini {int(0.22 * ONE)}").store(dc_)
+                g_.load(YSEV).emit("shl 1").push(3).emit("sub").store(FRI)            # (3, 5, 7)
+                g_.mark(f"{yp}_rl")
+                g_.load(FRH).push(FR_W).emit("mul").push(int(FRP_)).emit("add").store(FRQ)
+                g_.load(FRH).push(1).emit("add").push(FR_N - 1).emit("and").store(FRH)
+                g_.load(FRI).load(spec.REG_FRAME).emit("add").push(FR_N - 1).emit("and").push(3).emit("mul").push(int(FR_SP)).emit("add").store(LS2)
+                g_.load(YAB).emit("loadi").load(FRQ).emit("storei")
+                g_.push(int(0.9 * ONE)).load(FRQ).push(1).emit("add", "storei")
+                g_.load(YAB).push(1).emit("add", "loadi").load(FRQ).push(2).emit("add", "storei")
+                for k_, d_ in ((0, FDX), (1, None), (2, FDZ)):
+                    g_.load(LS2).push(k_).emit("add", "loadi")
+                    if d_ is not None:
+                        g_.load(d_).emit("add")
+                    g_.load(FRQ).push(3 + k_).emit("add", "storei")
+                g_.load(FRI).push(137).emit("mul").load(FRQ).push(6).emit("add", "storei")
+                g_.push(1).load(FRQ).push(7).emit("add", "storei")
+                g_.addi(FRI, -1).load(FRI).emit(f"jz {yp}_rx", f"jmp {yp}_rl")
+                g_.mark(f"{yp}_rx")
                 g_.emit("ret")
                 g_.mark(f"{yp}_over")
             yard_pay_emit(p)
@@ -7214,6 +7281,8 @@ if L2:
             p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
             p.mark(f"{pf_}_go")
             p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
+            for i_ in range(FR_N):                                           # (V2: the light washes the pieces away)
+                p.set(int(FRP_) + i_ * FR_W + 7, 0)
             # (P126: the floor's critical stance: tank, run, boxer in turn, the first floor the tank's)
             p.addi(CRITM, 1).load(CRITM).push(4).emit("eq", f"jz {pf_}_cm")
             p.set(CRITM, 1)
@@ -10168,6 +10237,7 @@ if PALACE:
         p.load(SLV).push(17).emit("mul", "shr 16").push(1).emit("add").store(LS2)          # (dmg - 1: the slam takes the 1)
         p.load(YAB).push(6).emit("add", "loadi").load(LS2).emit("sub", "maxi 1").load(YAB).push(6).emit("add", "storei")
         p.push(SLAM_V + 1).emit(f"call {L_SLAM}")
+        p.set(YSEV, 4).emit(f"call {L_RUPT}")                    # (V2: the wall's blow is a 4: what it finishes ruptures)
         p.load(F["stop"]).emit("maxi 7").store(F["stop"]).set(F["shake"], 16)
         p.load(YAB).emit("loadi").store(int(SPK)).load(YAB).push(1).emit("add", "loadi").store(int(SPK) + 2)
         p.set(int(SPK) + 1, int(0.6 * ONE)).set(int(SPK) + 3, SPARK_FOR * 2).set(SPKM, GORE_M)
@@ -14308,6 +14378,39 @@ if L2:
                  + (("push 0", f"load {int(BSL) + i_}", "push 163", "mul", "shr 16", "sub", "push 1023", "and", "shl 10", "or")
                     if LAB else ()), 0)
         p.mark(nb)
+if PALACE:
+    # V2: THE PIECES -- flying (live 1): on by their pace, falling, a bounce off the floor that takes most of it, turning;
+    # still in the air while the world is stopped; lying (live 2) once a bounce leaves them almost nothing. Drawn while
+    # the list has room (the spark's two kept)
+    fp_ = p.label("chunks")
+    p.set(FRI, 0)
+    p.mark(f"{fp_}_l")
+    p.load(FRI).push(FR_W).emit("mul").push(int(FRP_)).emit("add").store(FRQ)
+    p.load(FRQ).push(7).emit("add", "loadi", f"jz {fp_}_n")
+    p.load(FRQ).push(7).emit("add", "loadi").push(1).emit("eq", f"jz {fp_}_d")
+    p.load(F["stop"]).emit(f"jz {fp_}_m", f"jmp {fp_}_d")
+    p.mark(f"{fp_}_m")
+    for k_ in range(3):
+        p.load(FRQ).push(k_).emit("add", "loadi").load(FRQ).push(3 + k_).emit("add", "loadi").emit("add")
+        p.load(FRQ).push(k_).emit("add", "storei")
+    p.load(FRQ).push(4).emit("add", "loadi").push(int(0.011 * ONE)).emit("sub").load(FRQ).push(4).emit("add", "storei")
+    p.load(FRQ).push(6).emit("add", "loadi").push(41).emit("add").load(FRQ).push(6).emit("add", "storei")
+    p.load(FRQ).push(1).emit("add", "loadi").push(int(0.06 * ONE)).emit("lt", f"jz {fp_}_d")      # (at the floor)
+    p.push(int(0.06 * ONE)).load(FRQ).push(1).emit("add", "storei")
+    p.load(FRQ).push(4).emit("add", "loadi").push(-int(0.3 * ONE)).emit("mulq").load(FRQ).push(4).emit("add", "storei")
+    for k_ in (3, 5):
+        p.load(FRQ).push(k_).emit("add", "loadi").push(int(0.45 * ONE)).emit("mulq").load(FRQ).push(k_).emit("add", "storei")
+    p.load(FRQ).push(4).emit("add", "loadi").push(int(0.03 * ONE)).emit("lt", f"jz {fp_}_d")     # (nothing left: it lies)
+    p.push(2).load(FRQ).push(7).emit("add", "storei")
+    p.mark(f"{fp_}_d")
+    p.load(NOBJ).push(spec.OL_MAX - 3).emit("lt", f"jz {fp_}_n")
+    p.object(NOBJ, FRAG_M, (f"load {int(FRQ)}", "loadi"), (f"load {int(FRQ)}", "push 1", "add", "loadi"),
+             (f"load {int(FRQ)}", "push 2", "add", "loadi"),
+             (f"load {int(FRQ)}", "push 6", "add", "loadi", "dup", "push 1023", "and", "swap", "push 3", "mul",
+              "push 1023", "and", "shl 10", "or"), spec.OBJ_CULL)
+    p.mark(f"{fp_}_n")
+    p.addi(FRI, 1).load(FRI).push(FR_N).emit("lt", f"jz {fp_}_e", f"jmp {fp_}_l")
+    p.mark(f"{fp_}_e")
 # P15: the spark, last in the list, while its frames last
 sk_ = p.label("spark")
 p.load(int(SPK) + 3).emit(f"jz {sk_}")
