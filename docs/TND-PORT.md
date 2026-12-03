@@ -4790,3 +4790,23 @@ animated to be more urgent looking".
 - Witnessed: renders of each state (still, ember on the beat, blood off and on it, a blow's mark held and draining);
   28 tests pass (the boot two frames shorter; the minds' frame takes the boot off, P128); the cross passes 120 frames;
   every other layer and the full cart byte-identical.
+
+## ASCENSION S5 -- no circling; the boxer's rounds go to the locked body however fast; the lens comes and goes smooth
+
+The player, on glass, of S4/H1: "i dont like that it auto targets when im not pressing targetting, the non targetted
+camera gunning is the right placement but should be smooth when exiting into the boxers non target camera, also the
+targetting shooting in boxer still does not align the shot when the shots are made very fast".
+- NO CIRCLING: S2's -- R let go with a body chosen, he kept squaring up to it -- is taken out. Rejected in his words
+  (experiments/tnd/REJECTED.md). His facing follows a body only while R is held.
+- THE ROUNDS: measured, locked, strafing round a body: his facing kept it within a degree, but the round left along
+  his BODY's heading, which nothing turned through a shot's frames -- a shot every 20 frames went 5-11 degrees wide,
+  every 8: up to 36, every 5: up to 22 (H1). In the boxer the round now leaves along his facing, and strafing his body
+  (and the gun) is turned to it each frame: 1.4 / 1.0 / 0.4 degrees median, 2.2 at worst; the lock never let go.
+- THE LENS'S WEIGHT: the shooter's lens (S4) came and went at once -- its shoulder eased, but its turn to his aim and
+  its hold on him switched: 13 degrees in a frame as the firing stopped (H1). Now one weight, eased in over 8 frames
+  and out over 32, sets all of it -- how far to his right, how much it looks at his aim, how close it keeps him (the
+  boxer's wandering lens no looser than it). Measured: 1.1 degrees a frame at most, the turn's own change 0.7.
+- (A bug of mine on the way, caught by the measure: the weight's clamp had its branches swapped and ran to 4, the
+  lens swinging off the body until R let it go -- the lock "lost" -- before mini fixed it.)
+- Witnessed: a test (R held, a round every five frames, every round within 4 degrees; R let go, his facing still;
+  the lens never turning 3 degrees in a frame); 28 tests; every other layer and the full cart byte-identical.

@@ -772,42 +772,49 @@ def test_the_boxers_plain_shot_strafes_and_the_charged_one_plants(palace):
     assert min(pace[70:]) < 2.0, pace[70:]
 
 
-def test_a_chosen_body_is_circled_and_kept_in_sight(palace):
-    """ASCENSION S2 (the player: "when targetting the enemy must stay in sight"; asked, "yes, circle it" and "over the
-    shoulder"): R let go with a body still chosen, the boxer keeps squaring up to it -- strafing circles it, the
-    shots going to it -- and the lens stands a unit to his right, so his own body is not between it and the body"""
+def test_the_boxers_rounds_go_to_the_locked_body_however_fast_and_nothing_is_auto_targeted(palace):
+    """ASCENSION S5 (the player: "i dont like that it auto targets when im not pressing targetting ... the targetting
+    shooting in boxer still does not align the shot when the shots are made very fast"; and of the lens: "should be
+    smooth when exiting into the boxers non target camera"): R held, strafing round a body and firing a round every
+    five frames, every round goes to it; R let go, his facing does not follow it; and the lens never jumps"""
     g = _palace_bot(palace)
     y = Y13.Yard.__new__(Y13.Yard)
     y.bot, y.g = sys.modules["bot"], g
     y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    s32 = sys.modules["bot"].s32
     k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
     for k_ in range(7):
         if k_ != k:
             g.d[g.syms[f"e{k_}_st"]] = 0
-    Y13._stand(y, k, 0.0, 4.0)
+    Y13._stand(y, k, 0.0, 5.0)
     y.put(0.0, 0.0, 256)
     for _ in range(3):
         g.step(0)
-    for _ in range(8):                                   # R: it is chosen
-        g.d[g.syms["p_hp"]] = 140
-        g.d[g.syms[f"e{k}_hp"]] = 99
+
+    def bearing():
+        dx = s32(g.d[g.syms[f"e{k}_pos"]]) - g.cell("px")
+        dz = s32(g.d[g.syms[f"e{k}_pos"] + 1]) - g.cell("pz")
+        return np.degrees(np.arctan2(-dx, dz))
+    L_, LEFT, B_ = spec.PAD_L, spec.PAD_LEFT, spec.PAD_B
+    for _ in range(10):
+        g.d[g.syms["p_hp"]], g.d[g.syms[f"e{k}_hp"]] = 140, 99
         g.step(R)
-    assert g.cell("t_sel") == k, g.cell("t_sel")
-    off, circ = [], 0
-    L_, LEFT = spec.PAD_L, spec.PAD_LEFT
-    for i in range(150):                                 # let go: the boxer, strafing left, firing
-        q = L_ | LEFT | (spec.PAD_B if i % 20 < 3 else 0)
-        g.d[g.syms["p_hp"]] = 140
-        g.d[g.syms[f"e{k}_hp"]] = 99
-        g.step(q)
-        if i > 30:
-            bu, bv = y.body(k)
-            u, v = y.uv()
-            px, pz, ex, ez = g.cell("px"), g.cell("pz"), g.d[g.syms[f"e{k}_pos"]], g.d[g.syms[f"e{k}_pos"] + 1]
-            ex, ez = sys.modules["bot"].s32(ex), sys.modules["bot"].s32(ez)
-            a = g.cell("yaw") * 2 * np.pi / 1024
-            fx, fz = -np.sin(a), np.cos(a)
-            dx, dz = ex - px, ez - pz
-            off.append(abs(np.degrees(np.arctan2(dx * fz - dz * fx, dx * fx + dz * fz))))
-            circ += g.cell("circle")
-    assert circ > 100 and np.median(off) < 6 and max(off) < 25, (circ, np.median(off), max(off))
+    off, prev = [], (g.cell("bul0_rem"), g.cell("bul1_rem"))
+    for i in range(120):
+        g.d[g.syms["p_hp"]], g.d[g.syms[f"e{k}_hp"]] = 140, 99
+        g.step(R | L_ | LEFT | (B_ if i % 5 < 2 else 0))
+        for b_ in (0, 1):
+            if g.cell(f"bul{b_}_rem") > prev[b_]:
+                a = np.degrees(np.arctan2(-g.cell(f"bul{b_}_dx"), g.cell(f"bul{b_}_dz")))
+                off.append(abs((a - bearing() + 180) % 360 - 180))
+        prev = (g.cell("bul0_rem"), g.cell("bul1_rem"))
+    assert len(off) > 8 and max(off) < 4, (len(off), max(off) if off else None)
+    yaws = []
+    for i in range(90):                                  # R let go: firing, then not; the body still chosen
+        g.d[g.syms["p_hp"]], g.d[g.syms[f"e{k}_hp"]] = 140, 99
+        y0 = g.cell("yaw")
+        g.step(L_ | LEFT | (B_ if i < 40 and i % 10 < 2 else 0))
+        assert g.cell("yaw") == y0, "his facing followed the body with R let go"
+        yaws.append(g.d[spec.CAM_YAW])
+    turn = np.abs((np.diff(yaws) + 512) % 1024 - 512) * 360 / 1024
+    assert turn.max() < 3, turn.max()

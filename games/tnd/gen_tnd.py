@@ -5443,12 +5443,6 @@ if BASE:
         # STAYS where it is put. And with R alone the pad is only that: he
         # does not walk or turn, whatever time is doing.
         sel = p.label("select")
-        if PALACE:
-            # ASCENSION S2 (the player: "when targetting the enemy must stay in sight" -- and, asked, "yes, circle it"):
-            # R let go with a body still chosen, the boxer keeps squaring up to it -- strafing circles it. CIRC: this
-            # frame he does; TGTX, TGTZ follow the body (they were only kept while R was down).
-            CIRC = cart.var("circle")
-            p.set(CIRC, 0)
         p.load(RHELD).push(0).emit("eq", "push 1", "xor")
         p.emit("load 1").push(spec.PAD_L).emit("and").push(0).emit("eq", "and").store(PLANT)
         p.load(RHELD).emit(f"jz {sel}_off")
@@ -5607,17 +5601,6 @@ if BASE:
         if YARD:
             p.set(YSPD, 0)
         p.set(TOK, 0)
-        if PALACE:
-            ci_ = p.label("circ")
-            p.load(F["sty"]).push(2).emit("eq", f"jz {sel}")
-            for e_ in ENEMY:
-                n_ = f"{ci_}_{e_['k']}"
-                p.load(TSEL).push(e_["k"]).emit("eq", f"jz {n_}")
-                p.load(e_["st"]).emit(f"jz {sel}")                       # (gone: nothing to circle)
-                p.push(0).load(e_["hp"]).emit("lt", f"jz {sel}")        # (out: nor that)
-                p.load(int(e_["pos"])).store(TGTX).load(int(e_["pos"]) + 1).store(TGTZ)
-                p.set(CIRC, 1).emit(f"jmp {sel}")
-                p.mark(n_)
         p.mark(sel)
         p.load(RHELD).store(RPREV)
     if L2:
@@ -6221,22 +6204,6 @@ if L2:
         p.load(F["brg"]).store(W["head"]).push(LOCK_TURN).store(W["dg"]).emit(f"call {L_STEER}")
         p.load(YAW).store(F["latch"])
         p.mark(lk3)
-        if PALACE:                                # (S2: circling, the boxer's cross is steered to the chosen body)
-            cr_ = p.label("circling")
-            p.load(CIRC).emit(f"jz {cr_}")
-            p.load(TGX).load(PX).emit("sub").store(W["qx"]).load(TGZ).load(PZ).emit("sub").store(W["qz"])
-            for q_ in (W["qx"], W["qz"]):
-                p.load(q_).emit("dup").push(0).emit("lt", f"jz {cr_}_p{int(q_)}")
-                p.push(0).emit("swap", "sub")
-                p.mark(f"{cr_}_p{int(q_)}")
-                p.push32(int(LOCK_RANGE * ONE)).emit("lt", f"jz {cr_}_far")
-            p.emit(f"call {L_YAW}")
-            p.load(F["latch"]).store(YAW)
-            p.load(F["brg"]).store(W["head"]).push(LOCK_TURN).store(W["dg"]).emit(f"call {L_STEER}")
-            p.load(YAW).store(F["latch"]).emit(f"jmp {cr_}")
-            p.mark(f"{cr_}_far")
-            p.set(CIRC, 0)                       # (out of the lock's range: not circling, nor its lens)
-            p.mark(cr_)
     if LAB:
         # P42: THE LAB'S BODIES STAND -- "stationary for now" -- and what
         # they do is ANSWER A BLOW: each has a speed along the floor and a
@@ -8583,7 +8550,17 @@ if L2:
     p.load(AF)
     row(PMT, F["mv"], "start")
     p.emit("eq", f"jz {lg_}")
-    p.load(HEAD).store(W["head"]).emit(f"call {L_FIRE}", f"jmp {lg_}")
+    if PALACE:
+        # S5 (the player: "the targetting shooting in boxer still does not align the shot when the shots are made very
+        # fast"): IN THE BOXER THE ROUND GOES ALONG HIS FACING (his cross: locked, kept on the body within a degree).
+        # It went along his BODY's heading, which nothing turned through a shot's frames: strafing round a body, a
+        # shot every five frames left it 27 to 34 degrees behind (a shot every twenty, 5 to 11)
+        p.load(HEAD).load(F["sty"]).push(2).emit("eq", f"jz {lg_}_fh")
+        p.emit("drop").load(YAW)
+        p.mark(f"{lg_}_fh")
+        p.store(W["head"]).emit(f"call {L_FIRE}", f"jmp {lg_}")
+    else:
+        p.load(HEAD).store(W["head"]).emit(f"call {L_FIRE}", f"jmp {lg_}")
     p.mark(f"{lg_}_f")
     steer_head(p, PIVT)
     if L3:                                        # (P36: the superman punch is the leap's own way)
@@ -8608,7 +8585,7 @@ if PALACE:
     p.load(F["sty"]).push(2).emit("eq").load(F["mv"]).push(MOVE["gun"]).emit("eq", "and")
     p.load(F["py"]).push(0).emit("eq", "and").load(F["evf"]).push(0).emit("eq", "and", f"jz {sf_}")
     box_step(sf_)
-    p.set(SSTR, 1)
+    p.set(SSTR, 1).load(YAW).store(HEAD)         # (S5: and his body, the gun with it, turned to his facing)
     p.mark(sf_)
 p.load(AF)
 row(PMT, F["mv"], "total")
@@ -11393,10 +11370,7 @@ p.push(int(FOCUS_D * ONE)).store(W["dmg"])
 p.mark(f"{md_}_e")
 if L3:                                           # P35: locked -- targeting's lens (P18): 2.8
     lc_ = p.label("lockcam")                     # behind, over his right shoulder, the
-    p.load(LOCK)                                 # item ahead of him in the shot
-    if PALACE:
-        p.load(CIRC).emit("or")                  # (S2: circling too)
-    p.emit(f"jz {lc_}")
+    p.load(LOCK).emit(f"jz {lc_}")               # item ahead of him in the shot
     p.load(F["sty"]).push(1).emit("eq", f"jz {lc_}_t", f"jmp {lc_}")   # (the run: its own lens)
     p.mark(f"{lc_}_t")
     p.push(int(TGT_D * ONE)).store(W["dmg"]).push(int(TGT_SH * ONE)).store(W["stop"])
@@ -11412,12 +11386,23 @@ if PALACE:
     # distance"): THE SHOOTER'S LENS -- in the boxer with the gun up (B down), strafing a shot, locked or circling:
     # a unit to his right, and (below) TURNED TO LOOK AT HIS AIM: the chosen body, or a point AIM_AHEAD before him.
     # Its line through the screen's middle is then the line his rounds go down, his body beside it, not on it.
-    SHC = cart.var("shooter_lens")
+    # S5 (the player: "the non targetted camera gunning is the right placement but should be smooth when exiting into
+    # the boxers non target camera"): ITS WEIGHT, SHW, eases -- in over 8 frames, out over 32 -- and everything the
+    # shooter's lens does is by it: how far to his right, how much it looks at his aim, how close it keeps (below:
+    # the boxer's wandering lens is held no looser than it). Out of the boxer it is nothing at once.
+    SHC, SHW = cart.var("shooter_lens"), cart.var("shooter_lens_w")
     sc_ = p.label("shooterlens")
     p.set(SHC, 0)
-    p.load(F["sty"]).push(2).emit("eq", f"jz {sc_}")
-    p.load(LOCK).load(CIRC).emit("or").load(SSTR).emit("or").load(DRAW).emit("or", f"jz {sc_}")
-    p.set(SHC, 1).push(int(BOXT_SH * ONE)).store(W["stop"])
+    p.load(F["sty"]).push(2).emit("eq", f"jz {sc_}_x")
+    p.load(LOCK).load(SSTR).emit("or").load(DRAW).emit("or", f"jz {sc_}_d")
+    p.set(SHC, 1).load(SHW).push(ONE // 8).emit("add", f"mini {ONE}").store(SHW).emit(f"jmp {sc_}_s")
+    p.mark(f"{sc_}_d")
+    p.load(SHW).push(ONE // 32).emit("sub", "maxi 0").store(SHW).emit(f"jmp {sc_}_s")
+    p.mark(f"{sc_}_x")
+    p.set(SHW, 0).emit(f"jmp {sc_}")
+    p.mark(f"{sc_}_s")
+    p.load(SHW).emit(f"jz {sc_}")
+    p.push(int(BOXT_SH * ONE)).load(SHW).emit("mulq").store(W["stop"])
     p.mark(sc_)
 if LAB:
     # P48: IN THE AIR THE LENS STEPS TO HIS RIGHT -- the floor he is coming
@@ -11521,10 +11506,12 @@ if L2:
     # the stance the share climbs back to all of it: the follow, as it was.
     wn_ = p.label("wander")
     p.load(F["sty"]).push(2).emit("eq", f"jz {wn_}_o")
-    if PALACE:                                    # (S4: the shooter's lens does not wander: it comes behind his shoulder)
-        p.load(SHC).emit(f"jz {wn_}_sw", f"jmp {wn_}_o")
-        p.mark(f"{wn_}_sw")
     knob(p, "wander").load(WR).emit("sub", "shr 2").load(WR).emit("add").store(WR)
+    if PALACE:                                    # (S4, S5: the shooter's lens keeps him no looser than its weight)
+        p.load(WR).load(SHW).emit("over", "over", "lt", f"jz {wn_}_k")
+        p.emit("swap")
+        p.mark(f"{wn_}_k")
+        p.emit("drop").store(WR)
     p.emit(f"jmp {wn_}")
     p.mark(f"{wn_}_o")
     p.load(WR).push(ONE >> 4).emit("add", "dup").push(ONE).emit("lt", f"jz {wn_}_c")
@@ -12083,12 +12070,12 @@ if L2:
         # from wherever the lens looked: so it comes and goes with the shoulder, never a cut. LAST, after the boxer's
         # wandering lens has looked at HIM (which, first, it did over this -- and held him in the glass's middle). (L_YAW's scratch is kept and given back.)
         al_ = p.label("aimlens")
-        p.load(SHC).emit(f"jz {al_}")
+        p.load(SHW).emit(f"jz {al_}")
         _keep = (F["brg"], W["x"], W["z"], W["qx"], W["qz"], W["bx"], W["bz"])
         _kept = [cart.var(f"lens_keep{i_}") for i_ in range(len(_keep))]
         for a_, b_ in zip(_keep, _kept):
             p.load(a_).store(b_)
-        p.load(LOCK).load(CIRC).emit("or", f"jz {al_}_ahead")
+        p.load(LOCK).emit(f"jz {al_}_ahead")
         p.load(TGX).store(W["x"]).load(TGZ).store(W["z"]).emit(f"jmp {al_}_at")
         p.mark(f"{al_}_ahead")
         sin_of(p, cell=YAW)
@@ -12100,7 +12087,7 @@ if L2:
         p.load(W["z"]).load(spec.CAM_Z).emit("sub").store(W["qz"])
         p.emit(f"call {L_YAW}")
         p.load(F["brg"]).load(spec.CAM_YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
-        p.push(0).load(CWd["sh"]).emit("sub", "mul", "shr 16")                       # the turn, x the shoulder's share
+        p.load(SHW).emit("mul", "shr 16")                                            # the turn, x the lens's weight
         p.load(spec.CAM_YAW).emit("add").push(1023).emit("and").store(spec.CAM_YAW)
         for a_, b_ in zip(_keep, _kept):
             p.load(b_).store(a_)

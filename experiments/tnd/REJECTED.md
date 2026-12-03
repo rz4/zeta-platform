@@ -30,3 +30,9 @@ Not rejections, though a tape made them look like one:
 - No red flash when a round landed (the reactor, P46): no round was
   landing. Fifty-eight of his fifty-nine locked rounds ended on the wall
   behind his double. A bug (P47).
+
+## 2026-12-02 -- circling a chosen body with R let go (ASCENSION S2)
+
+Asked (S2), he chose "yes, circle it": R let go with a body still chosen, the boxer kept squaring up to it. On glass,
+after: "i dont like that it auto targets when im not pressing targetting". Taken out in S5: his facing follows a body
+only while R is held.
