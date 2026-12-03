@@ -2518,9 +2518,10 @@ if LAB:
         if PALACE:
             # S4: the strafe's one body at the same five heights (tools/tnd_strafebody.py) -- his hand at each, over the
             # boxer's steps: five entries more, so the gun is drawn in it (S3's had none: "the gun is not there")
+            SG_N = len(d["V_sg_fwd"]) // 16                                  # (heights 1..4: M2 dropped the half-taken)
             SG_HAND0 = len(_hand)
             _hand += [np.mean([to_zeta(V_)[_hid].mean(0) for k_ in ("fwd", "back", "left", "right")
-                               for V_ in d["V_sg_" + k_][s_ * 16:(s_ + 1) * 16]], axis=0) for s_ in range(GB_N)]
+                               for V_ in d["V_sg_" + k_][s_ * 16:(s_ + 1) * 16]], axis=0) for s_ in range(SG_N)]
     HAND_T = cart.data(Table([int(round(float(c_) * ONE)) for h_ in _hand for c_ in h_]), "lab_hand")
     HAND_N, HAND_UP, HAND_OUT = len(_hand), int(round(float(_hand[4][1]) * ONE)), int(0.36 * ONE)
     if PALACE:
@@ -10344,7 +10345,7 @@ if PALACE:                                   # (S1: strafing, his legs are the s
     # (S3: the ONE BODY baked for it -- the step's legs, bone for bone, with both hands on the gun, locked out: S1 set
     #  the shot's own frame on the step's hips, two halves of two poses, and he saw "extra elbows")
     # (S4: at the height of the draw the shot's frame is at -- the gun's own clip's rise, hold and fall, as P91's)
-    p.push(int(GB_ST)).load(AF).emit("mini 17", "add", "loadi").emit("dup").store(SGS).push(16).emit("mul")
+    p.push(int(GB_ST)).load(AF).emit("mini 17", "add", "loadi").push(GB_N - SG_N).emit("sub", "maxi 0").emit("dup").store(SGS).push(16).emit("mul")
     p.load(F["ph"]).emit("shr 16").push(15).emit("and", "add")
     for k, seq in enumerate(("sg_fwd", "sg_back", "sg_left", "sg_right")):
         nk = p.label("skp")
@@ -14493,7 +14494,9 @@ if LAB and (PLATS or PARK):                           # (the fight's own key, fo
     p.load(SY["g"]).push(0x7FF).emit("and").store(SY["g"])
 p.set(TX["n"], 1)                  # (P19: triangle 0 is the pointer's)
 p.load(SY["g"]).push(1).emit("eq", f"jz {hk}_fight")
-if PALACE:
+if PALACE and HUDPL:                              # (M2: the judgment's plates say it)
+    p.emit(f"jmp {hk}_out")
+elif PALACE:
     # P101: THE SCORE, ON DEATH: FLOOR and the floor he reached -- the number in the colour of the best rank of the
     # run (the HUD's words have 78 triangles: FLOOR and two digits are 56 of them; nothing more fits)
     D0_ = FONT_CH.index("0")
@@ -14852,6 +14855,11 @@ if HUDPL:
     _nw, _nh = _L["count0"][1], _L["count0"][2]
     HP_X = spec.W - 3
     RANK_XY, COUNT_XY, FEED_XY = (2 << 16) | (HP_X - _bw), (44 << 16) | (HP_X - _nw), (57 << 16) | (HP_X - HP_CW)
+    # (M2: the judgment's places -- the rank block in the middle, its labels under it, each number after its word)
+    JD_AFTER = 30
+    _jx = (spec.W - _hp.JD_W) // 2
+    JD_RANK_XY, JD_LAB_XY = (96 << 16) | ((spec.W - _bw) // 2), (134 << 16) | _jx
+    JD_FLR_XY, JD_CMB_XY = (134 << 16) | (_jx + 57), (134 << 16) | (_jx + 167)
     PB = spec.PLATE_BASE
     for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
                    (14, FEED_XY), (16, 0)):                 # (H1: the first plate, the heart monitor's, is nothing)
@@ -14885,8 +14893,27 @@ if HUDPL:
     p.store(CLAST).set(CPN, 6)
     p.mark(f"{hp_}_p0")
     p.set(PB, 0)
-    p.load(FLM).load(F["dead"]).emit("or", f"jz {hp_}_on", f"jmp {hp_}")    # (down, or under the start's film: none)
+    p.load(FLM).load(F["dead"]).emit("or", f"jz {hp_}_on", f"jmp {hp_}_dd")    # (down, or under the start's film: none)
+    # ASCENSION M2: THE JUDGMENT -- down (not under the film), past the fall's first half second: the run's best rank
+    # (its block, whole), FLOOR and COMBO with the run's numbers, NEW BEST when it went past the record (M1)
+    p.mark(f"{hp_}_dd")
+    p.load(FLM).emit(f"jz {hp_}_jd", f"jmp {hp_}")
+    p.mark(f"{hp_}_jd")
+    p.push(JD_AFTER).load(F["dead"]).emit("lt", f"jz {hp_}")
+    p.set(PB, 4)
+    p.load(YBRK).push(_hp.FILL_N).emit("mul").push(_hp.FILL_N - 1).emit("add").push(_bw * _bh).emit("mul")
+    p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 1)
+    p.push32(JD_RANK_XY).store(PB + 2).push((_bh << 16) | _bw).store(PB + 3).set(PB + 4, 0)
+    p.load(PNEW).push(_L["jd_labels1"][0] - _L["jd_labels0"][0]).emit("mul").push32(HP_FAR + _L["jd_labels0"][0]).emit("add").store(PB + 5)
+    p.push32(JD_LAB_XY).store(PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(PB + 7).set(PB + 8, 0)
+    for o_, c_, xy_ in ((9, YFLR, JD_FLR_XY), (13, YMCB, JD_CMB_XY)):
+        p.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + o_)
+        p.push32(xy_).store(PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + o_ + 2).set(PB + o_ + 3, 0)
+    p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_on")
+    for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
+                   (14, FEED_XY), (16, 0)):                # (M2: the judgment lays its own: these laid again, alive)
+        p.push32(v_).store(PB + k_)
     p.set(PB, 4)
     p.load(SY["rank"]).push(_hp.FILL_N).emit("mul").load(HLV).emit("add").push(_bw * _bh).emit("mul")
     p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 5)

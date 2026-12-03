@@ -11,7 +11,7 @@
 #              coming up, nearly out, locked out) -- S4: he missed the shot's own rise and fall ("i dont like losing the
 #              recoil"); the cart plays the heights by the shot's frame, as P91's one body does (GB_STATE)
 #
-# Written to its own file, assets/tnd/strafebody.npz (sg_fwd, sg_back, sg_left, sg_right: 5 heights x 16 poses each,
+# Written to its own file, assets/tnd/strafebody.npz (sg_fwd, sg_back, sg_left, sg_right: 4 heights x 16 poses each,
 # the height the slower index); nothing else is touched.
 #
 #   python3 tools/tnd_strafebody.py [path/to/archive/TND]
@@ -38,7 +38,9 @@ cfg = bm._SHAPE_CFG["aim"]
 DOWN = np.array((0.0, 0.0, -1.0))
 OUT_AT = {"gun_aim": np.asarray((0.46, -0.03, 1.20)), "sup_aim": np.asarray((0.40, 0.04, 1.165))}   # (tnd_gunbody.py's)
 
-RAISE = ((0.0, 0.5), (0.0, 1.0), (0.45, 1.0), (0.85, 1.0), (1.0, 1.0))   # (tnd_gunbody.py's: height, how much of the hold)
+RAISE = ((0.0, 1.0), (0.45, 1.0), (0.85, 1.0), (1.0, 1.0))   # (tnd_gunbody.py's heights 1-4: a strafing shot's frames 2-17
+                                                              #  never reach height 0, the hold half-taken -- and the card's
+                                                              #  CRAM had no room for it, M2)
 
 def held(rw):
     """both hands on the piece at raise r of the draw, w of the hold (tnd_gunbody.py's hold)"""

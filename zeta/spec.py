@@ -1687,9 +1687,10 @@ SD_MAX = 1024                   # words per request. The mover's ceiling is
                                 # does not have. A cart streams more by
                                 # asking more often; this is the price of
                                 # the buffer, written where it is paid.
-SD_SIM_SLOTS = 4                # THE MODELLED CARD (zeta/silicon.py's hex
+SD_SIM_SLOTS = 8                # THE MODELLED CARD (zeta/silicon.py's hex
 SD_SIM_SLOT_WORDS = 4096        # image and silicon/card_model.v) is bounded:
-                                # slots 0..3, SD_MAX words each. Machine 1
+                                # slots 0..7, SD_MAX words each (8: TND's
+                                # palace keeps its record in slot 4). Machine 1
                                 # would happily serve any slot number, so
                                 # the harness REFUSES a cart that asks for
                                 # more rather than letting the two machines

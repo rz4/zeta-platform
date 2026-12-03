@@ -4940,3 +4940,23 @@ run's end, a palace record. M1 is the record (docs/TND-ASCENSION.md 10.1, "versi
 - Witnessed: a test -- two floors and a death: the record (floor 3, a run, its frames, its sum) written to slot 4; a
   boot with that card reads it back and keeps it; a slot that is not a record is begun fresh; the platform's deploy,
   forge and tape tests; 34 style tests; every other layer and the full cart byte-identical.
+
+## ASCENSION M2 -- the run's end is judged, in the HUD's lettering
+
+- Down (not under the film), past the fall's first half second, the HUD's four plates are THE JUDGMENT: the run's best
+  rank as its block (the letter whole, its name), and under it FLOOR and COMBO with the run's floor and best combo,
+  and NEW BEST (white-hot) when the run went past the record's floor (M1). The triangle words' "FLOOR n" (P101) are not
+  drawn with the plates. Alive, the HUD's own plates (their fixed words laid again each frame: the judgment lays its
+  own).
+- hud_plates.py: the labels (two: with and without NEW BEST) and plain numbers 0..99 (the count's are the combo's -- an
+  x, and nothing under two). The boot's load is 241,648 words in 59 runs (192,248 in 47).
+- ROOM: the card's build ran out of CRAM by 39,460 words. Made in the strafe's bake, not the HUD: S4 baked the boxer's
+  steps at all five heights of the draw, and a strafing shot's frames (2-17) never reach height 0 (the hold
+  half-taken) -- 64 poses, 71,360 words, gone; the strafe plays as it did (its test asks heights 1..3 of what is now
+  stored from height 1).
+- The cross's modelled card held slots 0..3 (spec.SD_SIM_SLOTS) and refused a cart that asks for slot 4: 8 now (the
+  silicon's slot is 16 bits; only the model was bounded). The platform's card tests pass.
+- NOT YET (a plate is four at most): the run's time and its stance split are in the record and the run's counts, not
+  on the judgment.
+- Witnessed: a test (four plates down, the floor's and the combo's numbers by their images; alive, the first plate
+  nothing); renders; 35 tests; the cross passes 120 frames; every other layer and the full cart byte-identical.

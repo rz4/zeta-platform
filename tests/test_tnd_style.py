@@ -381,15 +381,16 @@ def test_past_the_sixth_floor_they_are_quicker_and_tougher(palace):
 
 
 def test_dying_shows_the_floor_and_a_new_run_begins(palace):
-    """P101 ("a score upon death"): down past the beat the glass says FLOOR and the floor he reached; A is a new run
-    from the first floor, his health whole, the meter at nothing"""
+    """P101 ("a score upon death"): down past the beat the glass says FLOOR and the floor he reached (M2: on the
+    judgment's plates); A is a new run from the first floor, his health whole, the meter at nothing"""
     g = _palace_bot(palace)
     _clear_floor(g)
     _clear_floor(g)
     _die(g)
     assert g.cell("f_dead") > 46
-    seen = [g.d[spec.DL_BASE]]
-    assert seen[0] >= 2 * 18, f"the death screen drew {seen[0]} triangles"
+    # (M2: the floor is said by the judgment's plates now -- four, the floor's number among them -- not in triangles)
+    pb = spec.PLATE_BASE
+    assert g.d[pb] == 4 and all(g.d[pb + 3 + 4 * i] for i in range(4)), [g.d[pb + 3 + 4 * i] for i in range(4)]
     for i in range(60):
         g.step(spec.PAD_A if i % 10 < 3 else 0)
     assert g.cell("f_dead") == 0 and g.cell("palace_floor") == 1 and g.cell("p_hp") == 140 and g.cell("s_pts") == 0
@@ -765,8 +766,8 @@ def test_the_boxers_plain_shot_strafes_and_the_charged_one_plants(palace):
         g.step(q)
         seen.append((g.cell("af"), g.cell("strafe_draw"), g.cell("aim_hand_on")))
     shot = [r for r in seen if 2 <= r[0] <= 17]
-    heights = [h for _, h, _ in shot]
-    assert max(heights) == 4 and heights[-1] < 4 and heights[0] < 4, shot
+    heights = [h for _, h, _ in shot]                     # (M2: stored from height 1 -- the locked-out hold is 3)
+    assert max(heights) == 3 and heights[-1] < 3 and heights[0] < 3, shot
     assert all(on for a_, _, on in shot if 5 <= a_ <= 12), shot
     pace, _, g = sidestep(70)                    # (held: the charge, then let go)
     assert min(pace[70:]) < 2.0, pace[70:]
@@ -1017,3 +1018,22 @@ def test_the_palace_keeps_its_record_on_its_own_card_slot(palace):
     for _ in range(60):
         g3.step(0)
     assert [g3.d[g3.syms["palace_record"] + i] for i in range(8)] == [0x544E4450, 1, 0, 0, 0, 0, 0, 0]
+
+
+def test_a_runs_end_is_judged_in_the_huds_lettering(palace):
+    """ASCENSION M2: down, after the fall's first half second, the plates are the judgment -- the run's best rank (its
+    block, whole), FLOOR and COMBO and the run's numbers, NEW BEST when it went past the record; alive, the HUD's own"""
+    g = _palace_bot(palace)
+    for _ in range(100):
+        g.step(0)
+    _clear_floor(g)
+    assert g.d[spec.PLATE_BASE] == 4 and g.d[spec.PLATE_BASE + 3] == 0      # (alive: the first plate is nothing)
+    g.d[g.syms["run_best_combo"]] = 27
+    _die(g)
+    for _ in range(10):
+        g.step(0)
+    pb = spec.PLATE_BASE
+    assert g.d[pb] == 4 and g.cell("run_new_best") == 1
+    assert all(g.d[pb + 3 + 4 * i] for i in range(4)), [g.d[pb + 3 + 4 * i] for i in range(4)]   # (all four shown)
+    nums = sorted(g.d[pb + 1 + 4 * i] for i in (2, 3))
+    assert nums[1] - nums[0] == (27 - 2) * 30 * 13, nums                  # (floor 2 and combo 27, by their images)

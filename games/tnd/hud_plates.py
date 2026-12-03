@@ -324,6 +324,29 @@ def _cell(kind, stance, ink):
     return _set(cov, _grad(CELL_H, *FEED_GRAD[ink]), out=out)
 
 
+# ---- ASCENSION M2: THE JUDGMENT -- the run's end, in the same lettering: its labels (and NEW BEST, when the run went
+# past the record), and plain numbers (the count's are the combo's: an x, and nothing under two) -------------------
+JD_W, JD_H = 200, 26
+JN_W, JN_H = 30, 13
+
+
+def _jd_labels(new):
+    out = np.zeros((JD_H, JD_W, 4), np.uint8)
+    for word, right in (("FLOOR", JD_W - 54), ("COMBO", JD_W - 164)):
+        cov, _ = _text_cover(word, JD_W, JD_H, 0.95, 1.4, right=right, gap=0.9, top=2.0)
+        _set(cov, _grad(JD_H, (214, 190, 160), (150, 32, 36)), out=out)
+    if new:
+        cov, _ = _text_cover("NEW BEST", JD_W, JD_H, 0.95, 1.5, right=(JD_W - 64) // 2, gap=1.0, top=16.0)
+        _set(cov, _grad(JD_H, WHITE_HOT, (255, 90, 70)), out=out)
+    return out
+
+
+def _jnum(n):
+    out = np.zeros((JN_H, JN_W, 4), np.uint8)
+    cov, _ = _text_cover(str(n), JN_W, JN_H, 1.45, 1.9, right=1, gap=0.9, top=1.2)
+    return _set(cov, _grad(JN_H, WHITE_HOT, (214, 190, 160)), out=out)
+
+
 def images():
     parts, layout, at = [], {}, 0
 
@@ -339,6 +362,10 @@ def images():
     # (ASCENSION H1, the player: "drop the heart rate monitor, the health bar is enough": its traces are not loaded)
     for n in range(100):
         add(f"count{n}", _count(n))
+    for k in range(2):                                     # (M2: the judgment)
+        add(f"jd_labels{k}", _jd_labels(k))
+    for n in range(100):
+        add(f"jnum{n}", _jnum(n))
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 
