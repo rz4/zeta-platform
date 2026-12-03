@@ -948,3 +948,39 @@ def test_the_slide_drives_what_it_carries_into_the_wall_and_not_through_it(palac
         far = max(far, y.body(k)[0])
     assert far < 12.2, far
     assert g.cell(f"e{k}_hp") <= 60 - 15 and g.cell("s_pts") - pts0 > 2000, (g.cell(f"e{k}_hp"), g.cell("s_pts") - pts0)
+
+
+def test_a_level_round_does_not_hurt_a_body_that_lies(palace):
+    """ASCENSION D1 (the player: "if the enemy laying on the ground they should not get hurt by bullets unless its the
+    downward shot like excution or tank targeting"): a body down two units before him -- a level round from the tank
+    passes over it; chosen and held (R), the round goes down to it"""
+    def shoot(hold_r):
+        g = _palace_bot(palace)
+        y = Y13.Yard.__new__(Y13.Yard)
+        y.bot, y.g = sys.modules["bot"], g
+        y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+        k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+        for k_ in range(7):
+            if k_ != k:
+                g.d[g.syms[f"e{k_}_st"]] = 0
+        Y13._stand(y, k, 0.0, 1.1)
+        y.put(0.0, 0.0, 256)
+        for _ in range(3):
+            g.step(0)
+        g.d[g.syms[f"e{k}_hp"]] = 60
+        for q in TRIP:
+            g.d[g.syms["p_hp"]] = 140
+            g.step(q)
+        bu, bv = y.body(k)
+        y.put(bu, bv - 2.0, 256)
+        for _ in range(3):
+            g.d[g.syms["p_hp"]] = 140
+            g.step(R if hold_r else 0)
+        hp = g.cell(f"e{k}_hp")
+        for i in range(60):
+            g.d[g.syms["p_hp"]], g.d[g.syms[f"e{k}_t"]] = 140, 0
+            g.step((R if hold_r else 0) | (spec.PAD_B if i % 15 < 2 else 0))
+        assert g.cell(f"e{k}_st") == 2
+        return hp - g.cell(f"e{k}_hp")
+    assert shoot(False) == 0
+    assert shoot(True) > 0

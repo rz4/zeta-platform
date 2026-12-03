@@ -4904,3 +4904,20 @@ be ranked high when it causes massive damage against a wall. also make sure the 
 - Witnessed: tests (the gun not down with nobody lying; the slide into the wall -- kept short of it, slammed, paid);
   renders of the execution (the body outlined white-hot, the lens over his shoulder); 32 tests; every other layer
   and the full cart byte-identical.
+
+## ASCENSION S1 (lens), D1 -- the execution's lens smoothed; a body that lies is not hurt by a level round
+
+The player, on glass: "the camera needs to be smoothed a bit on that execution shot its to snappy at times. Also if
+the enemy laying on the ground they should not get hurt by bullets unless its the downward shot like excution or tank
+targeting, you know?"
+- THE LENS: MEASURED on his tape 20261202-211059 (X1): 38 executions, the lens on 4,620 frames -- turning 0.4 degrees
+  a frame typically but up to 72 in one, 28 frames over 8, moving up to 2 units, the body and his aim the same: what
+  the lens wanted was reckoned afresh each frame and, at the full share, taken whole. Now what it wants is a stand of
+  its own, begun where the lens already is, eased an eighth of the way a frame (yaw and pitch at most 10/1024, 3.5
+  degrees, a frame); the share comes in over 16 frames (was 8). His tape again: 6.7 degrees a frame at most, 3.5 of
+  pitch, 0.20 units; none over 8.
+- A BODY THAT LIES: a round met a body down within P44's close reach (2.6) whatever he did. Now a LEVEL round meets
+  nothing that lies; the reach is kept for the body he has chosen and holds (R: the tank's targeting, P99), and the
+  downward shots (the execution, the air's on its mark) still meet what lies where their line meets the floor.
+- Witnessed: a test (a body down two units before him: level rounds take nothing; chosen and held, they do) that fails
+  on X1; 33 tests; every other layer and the full cart byte-identical.

@@ -12490,8 +12490,19 @@ if PALACE:
     # the body that lies in one shot -- by a share that comes in over 8 frames and goes over 32 (CCTV's own blend, by
     # 32nds), so it arrives and leaves without a cut.
     xl_ = p.label("execlens")
+    # (S1, the player: "the camera needs to be smoothed a bit on that execution shot its to snappy at times" -- on his
+    #  tape 20261202-211059 it turned up to 72 degrees in a frame, the body and his aim the same: what it wanted was
+    #  reckoned afresh each frame and taken whole. Now what it wants is a STAND of its own (ESX, ESZ, ESY, ESA, ESP),
+    #  begun where the lens already is, eased an eighth of the way a frame and turned 10/1024 a frame at most; and
+    #  the share comes in over 16 frames, not 8)
+    ESX, ESZ, ESY, ESA, ESP = (cart.var("exec_stand_" + k_) for k_ in ("x", "z", "y", "yaw", "pitch"))
     p.load(YEX).load(DRAW).emit("and").load(F["sty"]).push(1).emit("eq", "and", f"jz {xl_}_o")
-    p.load(EXW).push(4).emit("add", "mini 32").store(EXW).emit(f"jmp {xl_}_g")
+    p.load(EXW).emit(f"jz {xl_}_b", f"jmp {xl_}_i")
+    p.mark(f"{xl_}_b")                                                        # (begun: from where the lens is)
+    for c_, r_ in ((ESX, spec.CAM_X), (ESZ, spec.CAM_Z), (ESY, spec.CAM_Y), (ESA, spec.CAM_YAW), (ESP, spec.CAM_PITCH)):
+        p.load(r_).store(c_)
+    p.mark(f"{xl_}_i")
+    p.load(EXW).push(2).emit("add", "mini 32").store(EXW).emit(f"jmp {xl_}_g")
     p.mark(f"{xl_}_o")
     p.load(EXW).push(1).emit("sub", "maxi 0").store(EXW)
     p.mark(f"{xl_}_g")
@@ -12520,12 +12531,17 @@ if PALACE:
     p.push(int((EX_UP - 0.3) * ONE)).store(DVR).emit(f"call {L_QDIV}")
     p.load(DVQ).push(163).emit("mul", "shr 16", "mini 200").store(W["z"])              # the pitch, down
     p.emit(f"call {L_YAW}")                                                            # the yaw: f_brg
-    # the blend, by EXW/32: place, height, yaw, pitch
-    for cam_, to_ in ((spec.CAM_X, W["bx"]), (spec.CAM_Z, W["bz"])):
+    # its stand, eased toward what it wants: place and height an eighth a frame; yaw and pitch an eighth, 10 at most
+    for st_, to_ in ((ESX, W["bx"]), (ESZ, W["bz"])):
+        p.load(to_).load(st_).emit("sub", "shr 3").load(st_).emit("add").store(st_)
+    p.load(F["py"]).load(PGH).emit("add").push(int(EX_UP * ONE)).emit("add").load(ESY).emit("sub", "shr 3").load(ESY).emit("add").store(ESY)
+    for st_, to_ in ((ESA, F["brg"]), (ESP, W["z"])):
+        p.load(to_).load(st_).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+        p.emit("shr 3", "mini 10", "maxi -10").load(st_).emit("add").push(1023).emit("and").store(st_)
+    # the blend, by EXW/32: place, height, yaw, pitch -- toward the stand
+    for cam_, to_ in ((spec.CAM_X, ESX), (spec.CAM_Z, ESZ), (spec.CAM_Y, ESY)):
         p.load(to_).load(cam_).emit("sub").load(EXW).emit("mul", "shr 5").load(cam_).emit("add").store(cam_)
-    p.load(F["py"]).load(PGH).emit("add").push(int(EX_UP * ONE)).emit("add").load(spec.CAM_Y).emit("sub")
-    p.load(EXW).emit("mul", "shr 5").load(spec.CAM_Y).emit("add").store(spec.CAM_Y)
-    for cam_, to_ in ((spec.CAM_YAW, F["brg"]), (spec.CAM_PITCH, W["z"])):
+    for cam_, to_ in ((spec.CAM_YAW, ESA), (spec.CAM_PITCH, ESP)):
         p.load(to_).load(cam_).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
         p.load(EXW).emit("mul", "shr 5").load(cam_).emit("add").push(1023).emit("and").store(cam_)
     for a_, b_ in zip(_xk, _xs):
@@ -16467,7 +16483,11 @@ if L2:
         # (P125: the floor's reach is the hold's -- GD_FAR less GD_STEP a frame of Down held; and a body DOWN is met
         #  anywhere short of where the line ends, as one standing is: YCQ, CQ_REACH when the gun is level)
         cp_ = p.label("raycap")
-        p.set(YCQ, CQ_REACH)
+        # ASCENSION D1 (the player: "if the enemy laying on the ground they should not get hurt by bullets unless its
+        # the downward shot like excution or tank targeting"): a LEVEL round meets nothing that lies -- P44's close
+        # reach (2.6) is kept only for the body he has chosen and holds (R: the tank's targeting, P99); the downward
+        # shots (the execution, the air's on its mark) set it below, to where their line meets the floor
+        p.push(0).load(LOCK).push(CQ_REACH).emit("mul", "add").store(YCQ)
         p.load(YAD).emit(f"jz {cp_}")
         p.load(YDR)                                    # (R1: the hold's reach, or the body's)
         p.load(YAD).push(1).emit("eq", f"jz {cp_}_d")
