@@ -89,62 +89,84 @@
 .data 1024 0 0 0 0 0 0 0 0 0 0 0 0
 .data 1036 0 0 0 0
 
-; record: 32 words at 1040
+; record: 64 words at 1040
 .data 1040 0 0 0 0 0 0 0 0 0 0 0 0
 .data 1052 0 0 0 0 0 0 0 0 0 0 0 0
-.data 1064 0 0 0 0 0 0 0 0
+.data 1064 0 0 0 0 0 0 0 0 0 0 0 0
+.data 1076 0 0 0 0 0 0 0 0 0 0 0 0
+.data 1088 0 0 0 0 0 0 0 0 0 0 0 0
+.data 1100 0 0 0 0
 
-; done: 1 words at 1072
-.data 1072 0
+; by_wait: 16 words at 1104
+.data 1104 0 0 0 0 0 0 0 0 0 0 0 0
+.data 1116 0 0 0 0
 
-; bad: 1 words at 1073
-.data 1073 0
+; waits: 4 words at 1120
+.data 1120 4 3 2 1
 
-; lat_min: 1 words at 1074
-.data 1074 0
+; wait_i: 1 words at 1124
+.data 1124 0
 
-; lat_max: 1 words at 1075
-.data 1075 0
+; wait_n: 1 words at 1125
+.data 1125 0
 
-; lat_sum: 1 words at 1076
-.data 1076 0
+; wait_rec: 1 words at 1126
+.data 1126 0
 
-; own_max: 1 words at 1077
-.data 1077 0
+; lat: 1 words at 1127
+.data 1127 0
 
-; off: 1 words at 1078
-.data 1078 0
+; done: 1 words at 1128
+.data 1128 0
 
-; pend: 1 words at 1079
-.data 1079 0
+; bad: 1 words at 1129
+.data 1129 0
 
-; issued_at: 1 words at 1080
-.data 1080 0
+; lat_min: 1 words at 1130
+.data 1130 0
 
-; t0: 1 words at 1081
-.data 1081 0
+; lat_max: 1 words at 1131
+.data 1131 0
 
-; saved: 1 words at 1082
-.data 1082 0
+; lat_sum: 1 words at 1132
+.data 1132 0
 
-; first_bad: 1 words at 1083
-.data 1083 0
+; own_max: 1 words at 1133
+.data 1133 0
 
-; hist: 16 words at 1084
-.data 1084 0 0 0 0 0 0 0 0 0 0 0 0
-.data 1096 0 0 0 0
+; off: 1 words at 1134
+.data 1134 0
 
-; i: 1 words at 1100
-.data 1100 0
+; pend: 1 words at 1135
+.data 1135 0
 
-; t: 1 words at 1101
-.data 1101 0
+; issued_at: 1 words at 1136
+.data 1136 0
 
-; s: 1 words at 1102
-.data 1102 0
+; t0: 1 words at 1137
+.data 1137 0
 
-; lat_min_boot: 1 words at 1103
-.data 1103 255
+; saved: 1 words at 1138
+.data 1138 0
+
+; first_bad: 1 words at 1139
+.data 1139 0
+
+; hist: 16 words at 1140
+.data 1140 0 0 0 0 0 0 0 0 0 0 0 0
+.data 1152 0 0 0 0
+
+; i: 1 words at 1156
+.data 1156 0
+
+; t: 1 words at 1157
+.data 1157 0
+
+; s: 1 words at 1158
+.data 1158 0
+
+; lat_min_boot: 1 words at 1159
+.data 1159 255
 
 .sd 5 0 2135587861 495056326 -1145475209 1508960552 -131570983 -1772102518 882333243 -758198292 1896237469 255705934 -1384825601 1269610160
 .sd 5 12 -370921375 -2011452910 642982851 -997548684 1656887077 16355542 -1624175993 1030259768 -610271767 2044163994 403632459 -1236899076
@@ -491,7 +513,10 @@
 
 .sd 6 0 0 0 0 0 0 0 0 0 0 0 0 0
 .sd 6 12 0 0 0 0 0 0 0 0 0 0 0 0
-.sd 6 24 0 0 0 0 0 0 0 0
+.sd 6 24 0 0 0 0 0 0 0 0 0 0 0 0
+.sd 6 36 0 0 0 0 0 0 0 0 0 0 0 0
+.sd 6 48 0 0 0 0 0 0 0 0 0 0 0 0
+.sd 6 60 0 0 0 0
 
 push 119
 load 0
@@ -501,58 +526,99 @@ load 12284
 jz idle
 jmp draw
 idle:
-load 1079
+load 1135
 push 1
 eq
 jz notread
 push 0
-store 1079
-load 1072
+store 1135
+load 1128
 push 1
 add
-store 1072
-load 1072
+store 1128
+load 1128
 push 1
 eq
 jz l0
 push 255
-store 1074
-load 1080
-store 1081
+store 1130
+load 1136
+store 1137
 l0:
 load 12267
 push 255
 and
-store 1101
-load 1101
-load 1074
+dup
+store 1127
+store 1157
+push 1120
+load 1124
+add
+loadi
+push 1
+sub
+shl 2
+push 1104
+add
+store 1126
+load 1126
+loadi
+push 1
+add
+load 1126
+storei
+load 1126
+push 2
+add
+loadi
+load 1127
+lt
+jz wl1
+load 1127
+load 1126
+push 2
+add
+storei
+wl1:
+load 1126
+push 3
+add
+loadi
+load 1127
+add
+load 1126
+push 3
+add
+storei
+load 1157
+load 1130
 lt
 jz l1
-load 1101
-store 1074
+load 1157
+store 1130
 l1:
-load 1075
-load 1101
+load 1131
+load 1157
 lt
 jz l2
-load 1101
-store 1075
+load 1157
+store 1131
 l2:
-load 1076
-load 1101
+load 1132
+load 1157
 add
-store 1076
-load 1101
+store 1132
+load 1157
 push 15
 lt
 jz l3
 jmp l4
 l3:
 push 15
-store 1101
+store 1157
 l4:
-push 1084
-load 1101
+push 1140
+load 1157
 add
 dup
 loadi
@@ -561,23 +627,23 @@ add
 swap
 storei
 load 0
-load 1080
+load 1136
 sub
-store 1101
-load 1077
-load 1101
+store 1157
+load 1133
+load 1157
 lt
 jz l5
-load 1101
-store 1077
+load 1157
+store 1133
 l5:
 push 0
-store 1100
+store 1156
 push 0
-store 1102
+store 1158
 v:
-load 1078
-load 1100
+load 1134
+load 1156
 add
 push 158
 shl 8
@@ -602,70 +668,105 @@ push 21
 or
 add
 push 16
-load 1100
+load 1156
 add
 loadi
 eq
 jz vbad
 jmp vok
 vbad:
-load 1073
+load 1129
 push 1
 add
-store 1073
+store 1129
 push 1
-store 1102
+store 1158
 vok:
-load 1100
+load 1156
 push 33
 add
-store 1100
-load 1100
+store 1156
+load 1156
 push 1024
 lt
 jz vend
 jmp v
 vend:
-load 1102
+load 1158
 jz vnf
-load 1083
+load 1126
+push 1
+add
+loadi
+push 1
+add
+load 1126
+push 1
+add
+storei
+load 1139
 jz vset
 jmp vnf
 vset:
-load 1078
+load 1134
 push 1
 add
-store 1083
+store 1139
 vnf:
-load 1078
+load 1134
 push 1024
 add
-store 1078
-load 1078
+store 1134
+load 1134
 push 4193281
 lt
 jz wrap
-jmp notread
+jmp nowrap2
 wrap:
 push 0
-store 1078
+store 1134
+nowrap2:
+load 1125
+push 1
+add
+store 1125
+load 1125
+push 64
+lt
+jz turn
+jmp notread
+turn:
+push 0
+store 1125
+load 1124
+push 1
+add
+store 1124
+load 1124
+push 4
+lt
+jz turn0
+jmp notread
+turn0:
+push 0
+store 1124
 notread:
 push 0
-store 1079
-load 1072
+store 1135
+load 1128
 push 63
 and
 jz maysave
 jmp ask
 maysave:
-load 1072
-load 1082
+load 1128
+load 1138
 eq
 jz save
 jmp ask
 save:
-load 1072
-store 1082
+load 1128
+store 1138
 push 67
 shl 8
 push 82
@@ -677,59 +778,59 @@ shl 8
 push 84
 or
 store 1040
-push 1
+push 2
 store 1041
-load 1072
+load 1128
 store 1042
-load 1073
+load 1129
 store 1043
-load 1074
+load 1130
 store 1044
-load 1075
+load 1131
 store 1045
-load 1076
+load 1132
 store 1046
-load 1077
+load 1133
 store 1048
-load 1083
+load 1139
 store 1066
 load 0
-load 1081
+load 1137
 sub
 store 1047
 push 4194304
 store 1049
-load 1084
+load 1140
 store 1050
-load 1085
+load 1141
 store 1051
-load 1086
+load 1142
 store 1052
-load 1087
+load 1143
 store 1053
-load 1088
+load 1144
 store 1054
-load 1089
+load 1145
 store 1055
-load 1090
+load 1146
 store 1056
-load 1091
+load 1147
 store 1057
-load 1092
+load 1148
 store 1058
-load 1093
+load 1149
 store 1059
-load 1094
+load 1150
 store 1060
-load 1095
+load 1151
 store 1061
-load 1096
+load 1152
 store 1062
-load 1097
+load 1153
 store 1063
-load 1098
+load 1154
 store 1064
-load 1099
+load 1155
 store 1065
 push 0
 load 1040
@@ -795,38 +896,140 @@ add
 load 1070
 add
 store 1071
+load 1104
+store 1072
+load 1105
+store 1073
+load 1106
+store 1074
+load 1107
+store 1075
+load 1108
+store 1076
+load 1109
+store 1077
+load 1110
+store 1078
+load 1111
+store 1079
+load 1112
+store 1080
+load 1113
+store 1081
+load 1114
+store 1082
+load 1115
+store 1083
+load 1116
+store 1084
+load 1117
+store 1085
+load 1118
+store 1086
+load 1119
+store 1087
+push 0
+load 1072
+add
+load 1073
+add
+load 1074
+add
+load 1075
+add
+load 1076
+add
+load 1077
+add
+load 1078
+add
+load 1079
+add
+load 1080
+add
+load 1081
+add
+load 1082
+add
+load 1083
+add
+load 1084
+add
+load 1085
+add
+load 1086
+add
+load 1087
+add
+load 1088
+add
+load 1089
+add
+load 1090
+add
+load 1091
+add
+load 1092
+add
+load 1093
+add
+load 1094
+add
+load 1095
+add
+load 1096
+add
+load 1097
+add
+load 1098
+add
+load 1099
+add
+load 1100
+add
+load 1101
+add
+load 1102
+add
+store 1103
 push 6
 store 12280
 push 0
 store 12281
 push 1040
 store 12282
-push 32
+push 64
 store 12283
 push 2
 store 12284
 push 2
-store 1079
+store 1135
 jmp draw
 ask:
 push 5
 store 12280
-load 1078
+load 1134
 store 12281
 push 16
 store 12282
 push 1024
 store 12283
+push 1120
+load 1124
+add
+loadi
+shl 4
 push 1
+or
 store 12284
 push 1
-store 1079
+store 1135
 load 0
-store 1080
+store 1136
 draw:
 push 4
 store 12244
-load 1073
+load 1129
 jz green
 push 326656
 store 12245
@@ -848,7 +1051,7 @@ or
 store 12247
 jmp bars
 green:
-load 1072
+load 1128
 jz grey
 push 326656
 store 12245
@@ -889,7 +1092,7 @@ push 238
 or
 or
 store 12250
-load 1072
+load 1128
 push 255
 and
 push 33
@@ -916,7 +1119,7 @@ push 16
 or
 or
 store 12253
-load 1075
+load 1131
 push 16
 mul
 push 255
@@ -936,7 +1139,7 @@ shl 24
 push 1052692
 or
 store 12256
-load 1073
+load 1129
 push 255
 and
 push 33

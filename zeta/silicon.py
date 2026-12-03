@@ -94,6 +94,7 @@ def gen_params() -> str:
         f"localparam SD_LEN = {spec.SD_LEN}, SD_GO = {spec.SD_GO}, "
         f"SD_MAX = {spec.SD_MAX}, SD_LATENCY = {spec.SD_LATENCY};",
         f"localparam SD_READ = {spec.SD_READ}, SD_SAVE = {spec.SD_SAVE};",
+        f"localparam SD_WAIT_SHIFT = {spec.SD_WAIT_SHIFT};",
         f"localparam SD_SIM_SLOTS = {spec.SD_SIM_SLOTS}, "
         f"SD_SIM_SLOT_WORDS = {spec.SD_SIM_SLOT_WORDS};",
         "localparam [1151:0] RECIP_ROM_V = {"

@@ -1619,6 +1619,23 @@ AU_EV_CTRL_BIT = 1 << 14        # w0 bit 14     0 = inc, 1 = ctrl
 # exactly. Reads past the end of a slot deliver zeros, which is a
 # defined answer, not an error.
 SD_SLOT, SD_OFF, SD_DST, SD_LEN, SD_GO = 12280, 12281, 12282, 12283, 12284
+# THE WAIT IS THE CART'S TO NAME (build 109; docs/SD-LIBRARY.md). SD_LATENCY was one number for every cart, set with
+# a 4x margin before the card had ever been measured under load. Measured on glass (2026-12-03: 1,408 back-to-back
+# reads through a 16 MiB file) the card was ready one frame after the latch 1,407 times and two frames after once.
+# So SD_GO carries the wait:
+#     SD_GO = direction | wait << SD_WAIT_SHIFT        direction SD_READ or SD_SAVE in the low four bits;
+#                                                      wait 1..15 frames, or 0 for SD_LATENCY
+# A cart that writes 1 or 2 -- every cart before this -- waits SD_LATENCY as it always did. The landing is as
+# legislated as ever: at the end of frame N + wait, whatever the card has done -- and a card that had not finished
+# by then has delivered what its buffer held, which is the cart's risk to take and CARD_DIAG word 3 (the measured
+# latency, hardware only) the way to see it was taken. Anything in SD_GO above bit 7 is no request.
+SD_WAIT_SHIFT, SD_WAIT_MASK = 4, 0xF
+
+
+def sd_go(direction: int, wait: int = 0) -> int:
+    """SD_GO's word for a request that lands `wait` frames after its latch (0: SD_LATENCY)"""
+    assert direction in (1, 2) and 0 <= wait <= SD_WAIT_MASK
+    return direction | wait << SD_WAIT_SHIFT
 # ---- the SCANOUT COMPOSITOR: transparency without a framebuffer read ------
 # Blending needs the destination pixel, and this machine's framebuffer
 # lives in external CRAM behind a WRITE path -- the paint side cannot
@@ -1773,9 +1790,11 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 108              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 109              # bumped per bitstream: word +7 of the
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
+                                # (109 = SD_GO carries the card's wait:
+                                #  a cart that names none is 108's cart)
                                 # (108 = the tape doubled, 128 KiB: the
                                 #  recorder alone; the machine is 107's,
                                 #  and tape.SAME_LAW says so)

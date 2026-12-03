@@ -93,7 +93,7 @@ MANIFESTS = {
         {"name": "Stream", "id": 5, "required": False, "parameters": "0x0", "deferload": True,
          "filename": "stream.bin", "address": "0x28000000"},
         {"name": "Card rate", "id": 6, "required": False, "parameters": "0x0",
-         "filename": "cardrate.bin", "address": "0x2C000000"},
+         "filename": "sdprobe.bin", "address": "0x2C000000"},     # (build 109: the probe's second form, 64 words)
         # THE RECORD'S SECOND PAGE (TND ASCENSION S1): tnd-music.bin, slot 7 -- read five frames at a time while the
         # game plays; deferload, as the stream is.
         {"name": "Music", "id": 7, "required": False, "parameters": "0x0", "deferload": True,

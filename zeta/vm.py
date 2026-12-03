@@ -43,6 +43,7 @@ class VM:
         self.sd = dict(
             (int(k), [w & spec.WORD_MASK for w in v])
             for k, v in cart.get("sd", {}).items())
+        self.sd_wait0, self.sd_go = spec.SD_LATENCY, 0
         self.sd_wait = 0                 # frames left on the request in
         self.sd_req = None               # flight, and what it asked for
         self.sd_snap = []                # a save's words, taken at latch
@@ -144,15 +145,7 @@ class VM:
         law's card answers instantly, so the measurement is one frame."""
         # ...on the frame AFTER the latch, which is when zeta_top first
         # looks at the card again (sd_wait has been decremented by then)
-        if (self.sd_req is not None and not self.sd_counted
-                and self.sd_wait < spec.SD_LATENCY):
-            self.sd_counted = True
-            if not self.sd_req[4]:       # a save sends words OUT: zcard
-                self.sd_staged = (       # stages nothing and the console
-                    self.sd_staged + self.sd_req[3]) & 0xFFFF   # copies
-
-            if self.sd_lat == 0:
-                self.sd_lat = 1
+        # (counted in card(), on that frame: a request whose wait is ONE lands on it and is gone before this runs)
         self.dmem[spec.CARD_DIAG + 0] = 0
         self.dmem[spec.CARD_DIAG + 1] = 0
         # word 2 is entirely card_apf's now (captured words, and what the
@@ -188,6 +181,12 @@ class VM:
         N + SD_LATENCY -- always, whatever the card actually did."""
         d, r = self.dmem, self._r()
         if self.sd_req is not None:      # something already in flight:
+            if not self.sd_counted:      # the frame after the latch: zeta_top looks at the card again, and counts
+                self.sd_counted = True
+                if not self.sd_req[4]:   # (a save sends words OUT: zcard stages nothing)
+                    self.sd_staged = (self.sd_staged + self.sd_req[3]) & 0xFFFF
+                if self.sd_lat == 0:
+                    self.sd_lat = 1
             self.sd_wait -= 1            # land it when its time comes
             if self.sd_wait <= 0:
                 slot, off, dst, n, save = self.sd_req
@@ -208,8 +207,7 @@ class VM:
                 self.sd_req = None
                 d[spec.SD_GO] = 0        # the cart's whole protocol: poll
             elif r[spec.SD_GO] == 0:     # a cart that cleared GO itself
-                d[spec.SD_GO] = (spec.SD_SAVE if self.sd_req[4]
-                                 else spec.SD_READ)   # cannot cancel
+                d[spec.SD_GO] = self.sd_go            # cannot cancel
             return
         if not r[spec.SD_GO]:
             return
@@ -217,7 +215,8 @@ class VM:
         slot = s32(r[spec.SD_SLOT])
         off, dst = s32(r[spec.SD_OFF]), s32(r[spec.SD_DST])
         n = s32(r[spec.SD_LEN])
-        if go not in (spec.SD_READ, spec.SD_SAVE) or \
+        way, wait = go & 0xF, (go >> spec.SD_WAIT_SHIFT) & spec.SD_WAIT_MASK
+        if go < 0 or go >> 8 or way not in (spec.SD_READ, spec.SD_SAVE) or \
            not 0 < n <= spec.SD_MAX or slot < 0 or off < 0 or \
            dst < 0 or dst + n > spec.DMEM_WORDS:
             d[spec.SD_GO] = 0            # refused: nothing moves, and the
@@ -226,10 +225,11 @@ class VM:
         # console pushes the words to the card while it waits, so what
         # gets written is what the cart had when it asked
         self.sd_snap = ([d[dst + i] & spec.WORD_MASK for i in range(n)]
-                        if go == spec.SD_SAVE else [])
-        self.sd_req = (slot, off, dst, n, go == spec.SD_SAVE)
+                        if way == spec.SD_SAVE else [])
+        self.sd_req = (slot, off, dst, n, way == spec.SD_SAVE)
         self.sd_counted = False
-        self.sd_wait = spec.SD_LATENCY
+        self.sd_go = go                  # (what a cart that clears GO finds there again)
+        self.sd_wait = self.sd_wait0 = wait or spec.SD_LATENCY     # (the cart's wait: spec, THE WAIT IS THE CART'S)
 
     def frame(self, pad: int, pad2: int = 0, pad3: int = 0,
               pad4: int = 0) -> None:

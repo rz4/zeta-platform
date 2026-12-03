@@ -253,3 +253,45 @@ halt
     assert m.dmem[700] == 999, "the cart failed to scribble"
     assert m.sd[3][:4] == [1000, 7, 8, 4000], \
         "the save took the scribble instead of the snapshot"
+
+
+# ---- THE WAIT IS THE CART'S TO NAME (build 109): SD_GO = direction | wait << 4 ---------------------------------
+WAITED = """
+.sd 3 0 1000 2000 3000 4000
+push 3
+store {slot}
+push 0
+store {off}
+push 9000
+store {dst}
+push 4
+store {len}
+load {frame}
+push 0
+eq
+jz done
+push {go}
+store {gocell}
+done:
+halt
+"""
+
+
+@pytest.mark.parametrize("wait", [0, 1, 2, 3, 4, 7])
+def test_a_request_lands_when_its_own_wait_says(wait):
+    """a read that names its wait lands that many frames after its latch and not one before; one that names none
+    waits SD_LATENCY, as every cart before build 109 did; and SD_GO is cleared on the landing, never earlier"""
+    src = WAITED.format(slot=spec.SD_SLOT, off=spec.SD_OFF, dst=spec.SD_DST, len=spec.SD_LEN, gocell=spec.SD_GO,
+                        frame=spec.REG_FRAME, go=spec.sd_go(spec.SD_READ, wait))
+    n = wait or spec.SD_LATENCY
+    early = run(src, n)                                   # (the latch frame and n - 1 more)
+    assert early.dmem[9000:9004] == [0, 0, 0, 0] and early.dmem[spec.SD_GO] == spec.sd_go(spec.SD_READ, wait)
+    m = run(src, n + 1)
+    assert m.dmem[9000:9004] == [1000, 2000, 3000, 4000] and m.dmem[spec.SD_GO] == 0
+
+
+def test_a_word_above_the_wait_is_no_request():
+    src = WAITED.format(slot=spec.SD_SLOT, off=spec.SD_OFF, dst=spec.SD_DST, len=spec.SD_LEN, gocell=spec.SD_GO,
+                        frame=spec.REG_FRAME, go=0x101)
+    m = run(src, 8)
+    assert m.dmem[9000:9004] == [0, 0, 0, 0] and m.dmem[spec.SD_GO] == 0

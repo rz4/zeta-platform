@@ -617,6 +617,7 @@ module zeta_top #(
   reg [13:0] c_dst_r;                // nothing
   reg [12:0] c_len_r;
   reg [5:0]  c_wait;                 // frames left, the legislated wait
+  reg [7:0]  c_go_r;                 // the request's own SD_GO word (re-asserted if the cart clears it)
   reg [7:0]  c_age;                  // frames since this request was
   reg [7:0]  c_lat;                  // latched; and the MEASURED latency
   reg        c_seen;                 // of the last one to actually land
@@ -975,7 +976,7 @@ module zeta_top #(
                           (st == I_OCLR) ? 32'd0 :
                           card_we ? card_q :
                           (st == I_CCLR) ? 32'd0 :
-                          (st == I_CGO)  ? 32'd1 :
+                          (st == I_CGO)  ? {24'd0, c_go_r} :
                           (st == I_CDG)  ? card_diag0 :
                           (st == I_CDG2) ? card_diag1 :
                           (st == I_CDG3) ? card_diag2 :   // the crossing
@@ -1116,14 +1117,18 @@ module zeta_top #(
     .zw_we(zw_we), .zw_addr(zw_addr), .zw_data(zw_data),
     .zw_clr(zw_clr), .zw_sh(zw_sh), .zw_tri(zw_tri));
 
-  wire        req_ok_sd = (s_go == SD_READ[31:0] || s_go == SD_SAVE[31:0])
+  // SD_GO = direction | wait << 4 (spec, THE WAIT IS THE CART'S TO NAME): the low four bits say which way, bits
+  // 7:4 how many frames until it lands (0: SD_LATENCY), and anything above is no request
+  wire        go_read = (s_go[3:0] == SD_READ[3:0]), go_save = (s_go[3:0] == SD_SAVE[3:0]);
+  wire [5:0]  go_wait = (s_go[7:4] == 4'd0) ? SD_LATENCY[5:0] : {2'd0, s_go[7:4]};
+  wire        req_ok_sd = (go_read || go_save) && (s_go[31:8] == 24'd0)
                           && !(s_len == 32'd0 || s_len > SD_MAX[31:0] ||
                                s_slot[31] || s_off[31] || s_dst[31] ||
                                s_dst + s_len > DMEM_WORDS[31:0]);
   // a save must hand its words over BEFORE the command goes out, so the
   // request pulse waits until the buffer is filled (state I_CSV)
   wire        card_req = ((st == I_CARD) && !c_busy && (s_go != 32'd0)
-                          && req_ok_sd && (s_go != SD_SAVE[31:0]))
+                          && req_ok_sd && !go_save)
                        || (st == I_CSV2 && c_j == c_len_r);
   assign      sd_save = c_save_r;
   wire        card_ready;
@@ -1546,10 +1551,11 @@ module zeta_top #(
           c_dst_r  <= s_dst[13:0];
           c_len_r  <= s_len[12:0];
           c_busy   <= 1'b1;
-          c_save_r <= (s_go == SD_SAVE[31:0]);
-          c_wait   <= SD_LATENCY[5:0];
+          c_save_r <= go_save;
+          c_go_r   <= s_go[7:0];
+          c_wait   <= go_wait;
           c_j      <= 13'd0;
-          st <= (s_go == SD_SAVE[31:0]) ? I_CSV : I_CDG;
+          st <= go_save ? I_CSV : I_CDG;
         end
       I_CGO: st <= I_CDG;                 // re-assert GO: the cart does
                                           // not get to cancel physics
