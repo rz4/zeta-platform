@@ -4810,3 +4810,19 @@ targetting shooting in boxer still does not align the shot when the shots are ma
   lens swinging off the body until R let it go -- the lock "lost" -- before mini fixed it.)
 - Witnessed: a test (R held, a round every five frames, every round within 4 degrees; R let go, his facing still;
   the lens never turning 3 degrees in a frame); 28 tests; every other layer and the full cart byte-identical.
+
+## ASCENSION R1 -- the run's gun down finds the nearest body that lies; no slow hold
+
+The player: "now lets do a similar revamp over the running down dpad shooting, something that makes it more practical
+for both jump shooting and ground shooting in running" -- then: "maybe for the down held it can just target the first
+enemy on the ground nearest on line of sight" -- and "no slow hold".
+- OBSERVED (his 5.1 minutes on S5, 20261202-191428): 35 rounds from the run on the ground, none with Down, none in the
+  run's air -- the boxer took 355 on the ground and 25 in the air.
+- In the run, on the ground, Down held: the gun's line ends on the NEAREST BODY THAT LIES -- down, not out, drawn last
+  frame (in his sight), within 50 degrees of the way he runs and 6 units of him; the round with it. With none, a close
+  shot's reach (2.6) ahead, at once -- P125's hold (the floor coming in over 48 frames) is gone, his word.
+- Staged: a body laid down 3.5 ahead and 1.8 to the side -- S5's round passed it (57 -> 57), R1's took 12 (57 -> 45);
+  straight ahead both met it.
+- Witnessed: a test (the reach at once with nobody down; the round on a body down off his line); 29 tests; every other
+  layer and the full cart byte-identical.
+- NOT YET: the run's jump shooting (asked in the same breath), and the boxer's flip-and-shoot model glitches he saw.

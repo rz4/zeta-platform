@@ -818,3 +818,41 @@ def test_the_boxers_rounds_go_to_the_locked_body_however_fast_and_nothing_is_aut
         yaws.append(g.d[spec.CAM_YAW])
     turn = np.abs((np.diff(yaws) + 512) % 1024 - 512) * 360 / 1024
     assert turn.max() < 3, turn.max()
+
+def test_the_runs_gun_down_finds_the_nearest_body_that_lies(palace):
+    """ASCENSION R1 (the player: "maybe for the down held it can just target the first enemy on the ground nearest on
+    line of sight" -- and "no slow hold"): in the run, on the ground, Down held, the gun's line ends on the nearest body
+    that lies in his sight, off his line or not; with none, a close shot's reach ahead, at once"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    L_, DOWN, B_ = spec.PAD_L, spec.PAD_DOWN, spec.PAD_B
+    for q in [L_] * 3 + [0] * 3 + [L_] * 3 + [L_ | DOWN]:    # nobody down yet: the reach at once
+        g.step(q)
+    assert g.cell("yard_aim_down") == 2 and g.cell("yard_down_reach") == int(2.6 * 65536), g.cell("yard_down_reach")
+    for _ in range(8):
+        g.step(0)
+    Y13._stand(y, k, 0.0, 1.1)
+    y.put(0.0, 0.0, 256)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 60
+    for q in TRIP:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    bu, bv = y.body(k)
+    y.put(bu - 1.8, bv - 3.5, 256)                       # 3.5 short of it and 1.8 to one side
+    for q in [0] * 4 + [L_] * 3 + [0] * 3 + [L_] * 6:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    assert g.cell("f_sty") == 1 and g.cell(f"e{k}_st") == 2
+    hp = g.cell(f"e{k}_hp")
+    for i in range(40):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(L_ | DOWN | (B_ if i % 10 < 2 else 0))
+    assert g.cell(f"e{k}_hp") < hp, (hp, g.cell(f"e{k}_hp"))

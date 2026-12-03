@@ -4590,6 +4590,8 @@ if LAB:
             YDH, YCQ, YAIR, YAPK, YLH, YDK, YDGM, YDD = (cart.var("yard_" + k_) for k_ in (
                 "down_held", "cq_reach", "air_aim", "apex", "landed_from", "drag_k", "drag_m", "drag_d"))
             GD_FAR, GD_NEAR, GD_N = int(6.0 * ONE), int(0.8 * ONE), 48
+            YDR = cart.var("yard_down_reach")       # (R1: how far down the floor the gun's line ends, this frame)
+            GD_TAN2 = int(1.42 * ONE)               # (R1: tan^2 of 50 degrees -- the cone a body down is looked for in)
             GD_STEP = (GD_FAR - GD_NEAR) // GD_N
             DRAG_MIN, DRAG_D0, DRAG_DD, DRAG_PULL = int(0.08 * ONE), int(0.9 * ONE), int(0.3 * ONE), int(0.5 * ONE)
             SLIDE_FALL = int(0.06 * ONE)            # P125: the slide's pace, more, a unit of the drop it came down from
@@ -13758,10 +13760,49 @@ if L2:
             p.set(YDH, 0).emit(f"jmp {ad_}_air")
             p.mark(f"{ad_}_gd")
             p.emit("load 1").push(spec.PAD_DOWN).emit("and", f"jz {ad_}_z")
-            p.load(YDH).push(GD_N).emit("lt", f"jz {ad_}_hm")
-            p.addi(YDH, 1)
-            p.mark(f"{ad_}_hm")
-            p.load(YAW).store(YADH).set(YAD, 2).emit(f"jmp {ad_}")
+            p.load(YAW).store(YADH).set(YAD, 2)
+            # (R1, the player: "no slow hold" -- P125's hold, the floor coming in over 48 frames, is gone: with nobody
+            #  down in his sight the line ends a close shot's reach ahead at once, as P124 had it)
+            p.push32(CQ_REACH).store(YDR)
+            # ASCENSION R1 (the player: "maybe for the down held it can just target the first enemy on the ground nearest
+            # on line of sight"): THE GUN DOWN FINDS THE NEAREST BODY THAT LIES -- down, not out, drawn last frame (in
+            # his sight), within 50 degrees of the way he runs and GD_FAR of him -- and its line ends on it, the round
+            # with it. None: CQ_REACH ahead.
+            gt_ = p.label("downtgt")
+            p.push32(int(GD_FAR / ONE * GD_FAR)).store(W["d2"]).set(W["k"], -1)
+            sin_of(p, cell=YAW)
+            p.emit("dup").push(0).emit("swap", "sub").store(W["bx"])                        # fx = -sin
+            sin_of(p, 256, cell=YAW)
+            p.store(W["bz"]).emit("drop")                                                    # fz = cos
+            for e_ in ENEMY:
+                n_ = f"{gt_}_{e_['k']}"
+                p.load(e_["st"]).push(2).emit("eq", f"jz {n_}")                             # down
+                p.push(0).load(e_["hp"]).emit("lt", f"jz {n_}")                             # ...not out
+                p.load(int(YSEEN) + e_["k"]).emit(f"jz {n_}")                               # ...in his sight
+                p.load(int(e_["pos"])).load(PX).emit("sub").store(W["x"])
+                p.load(int(e_["pos"]) + 1).load(PZ).emit("sub").store(W["z"])
+                p.load(W["x"]).load(W["bx"]).emit("mulq").load(W["z"]).load(W["bz"]).emit("mulq", "add", "dup").store(W["dc"])
+                p.push(0).emit("swap", "lt", f"jz {n_}")                                    # ahead
+                p.load(W["x"]).load(W["bz"]).emit("mulq").load(W["z"]).load(W["bx"]).emit("mulq", "sub", "dup", "mulq")
+                p.load(W["dc"]).emit("dup", "mulq").push32(GD_TAN2).emit("mulq", "lt", f"jz {n_}")   # in the cone
+                p.load(W["x"]).emit("dup", "mulq").load(W["z"]).emit("dup", "mulq", "add", "dup")
+                p.load(W["d2"]).emit("lt", f"jz {n_}_f")                                    # the nearest so far
+                p.store(W["d2"]).set(W["k"], e_["k"])
+                p.load(W["x"]).store(W["qx"]).load(W["z"]).store(W["qz"]).emit(f"jmp {n_}")
+                p.mark(f"{n_}_f")
+                p.emit("drop")
+                p.mark(n_)
+            p.load(W["k"]).push(0).emit("lt", f"jz {gt_}_on", f"jmp {ad_}")
+            p.mark(f"{gt_}_on")
+            p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
+            p.load(F["brg"]).store(YADH).load(LS1).store(F["brg"])                      # its way
+            for q_ in (W["qx"], W["qz"]):                                                # its distance, nearly:
+                p.load(q_).emit("abs")                                                   # max + 3/8 min
+            p.emit("over", "over", "lt", f"jz {gt_}_m")
+            p.emit("swap")
+            p.mark(f"{gt_}_m")
+            p.push(int(0.375 * ONE)).emit("mulq", "add").store(YDR)
+            p.emit(f"jmp {ad_}")
             p.mark(f"{ad_}_z")
             p.set(YDH, 0).emit(f"jmp {ad_}")
             p.mark(f"{ad_}_air")
@@ -16251,7 +16292,7 @@ if L2:
         cp_ = p.label("raycap")
         p.set(YCQ, CQ_REACH)
         p.load(YAD).emit(f"jz {cp_}")
-        p.push32(GD_FAR).load(YDH).push(GD_STEP).emit("mul", "sub")
+        p.load(YDR)                                    # (R1: the hold's reach, or the body's)
         p.load(YAD).push(1).emit("eq", f"jz {cp_}_d")
         p.emit("drop")
         p.load(LNDX).load(RAY["ox"]).emit("sub").load(RAY["dx"]).emit("mulq")
