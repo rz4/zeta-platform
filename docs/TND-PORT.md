@@ -5048,6 +5048,12 @@ sealed runs); what he played after that was not kept.
 - The card: a push replaces a tape.ztp of another size (the old 64 KiB blank) -- after `sd tape` has brought it home,
   as the routine does. The full warning reads each tape at its own size.
 - Witnessed: the recorder's Verilator proof filled to its last word (16,381 runs, every frame a new one, decoded
-  exact, ended); 28 tape tests; every TND layer and the full cart byte-identical. NOT YET: the fit (CI), and glass.
+  exact, ended); 28 tape tests; every TND layer and the full cart byte-identical.
+- THE FIT. The first try failed (98%, 'Can't fit design in device') -- and was the wrong design: exp/ascension had
+  not got fix/far-boot's b3eaccd (the far memory's clear holds the console, not the loader), which the core on the
+  card was built from. Cherry-picked; the RTL is then b3eaccd's and the tape's alone. Both fits pass (run
+  47120595011, the file's seed: 17,824 ALMs, 96%, worst setup +0.249 ns at slow 0C; 47120600819, seed 3: 17,794).
+  Staged in build/tnd-cart-yard (the file's seed); the core it replaced kept in build/core-107-yard-saved. NOT YET:
+  glass.
 - Seen on the way, not this change's: tests/test_shelf.py::test_the_film_opens_any_game fails on one cell (16280
   differs after the film's hand-off) -- already at 2406db4, before ASCENSION; left as found.
