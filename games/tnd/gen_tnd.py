@@ -311,6 +311,69 @@ assert 2 * (_rects("BEST") + _rank) <= DL_LEASE, "the title's BEST"
 B_FRONT = spec.DL_STRIDE * (INTRO_TRIS - DL_LEASE)
 B_END = 2 * len(FONT_CH) + sum(len(t) + 1 for t in INTRO_STRS) + INTRO_RW + INTRO_CELLS
 cart = Cart("tnd", dl_lease=DL_LEASE, dl_borrow=(B_FRONT, B_END))
+OL_AT, OL_CAP = spec.OL_BASE, spec.OL_MAX
+
+
+def ol_none(g):
+    """the list emptied (and, on the long list, the machine pointed back at the short one)"""
+    g.set(OL_AT, 0)
+    if OL_AT != spec.OL_BASE:
+        g.set(spec.OLX_PTR, 0)
+    return g
+
+
+def ol_count(g):
+    """the frame's list is NOBJ objects (and, on the long list, here)"""
+    g.load(NOBJ).store(OL_AT)
+    if OL_AT != spec.OL_BASE:
+        g.set(spec.OLX_PTR, OL_AT)
+    return g
+if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
+    # ASCENSION L2: THE PALACE ON THE LONG LIST (spec.OLX_PTR: the machine has held 511 objects since frontier
+    # 53f8e75, and the game still listed 64 -- his busiest frame held 61, and what asks for room last, the ruptured
+    # pieces, the spark, was not drawn). The list is the palace's own, OL_LONG objects, where the pointer says; every
+    # test of the list's room reads its size.
+    OL_LONG = int(os.environ.get("TND_OLN", "96"))
+    # IT LIES AT THE POOL'S TOP, under the mirror, and the state the title film moves ends below it (FILM_HI): moved
+    # over with the rest it was two frames of nothing at every loop of the film and at the start, where the short
+    # list had kept the last picture (seen in the counts: 39, 39 -> 0, 0).
+    from zeta.forge import Sym as _SymL
+    cart._hi -= 1 + OL_LONG * spec.OL_STRIDE
+    OL_AT = cart._hi
+    cart._data.append((_SymL(OL_AT, "palace_objects", 1 + OL_LONG * spec.OL_STRIDE), Table([0] * (1 + OL_LONG * spec.OL_STRIDE))))
+    OL_CAP = OL_LONG
+    cart.ol_base = OL_AT
+    # (THE POINTER IS SET WITH THE COUNT, every frame the list is written, and put back to nothing wherever the list
+    #  is emptied: the boot's plates and the title film's state move THROUGH the pool this list lies in, and a list of
+    #  their words was 511 objects of nothing for the 63 frames of the boot -- seen in the count, before any glass.
+    #  With no pointer the machine reads the short list, which the palace leaves empty: black, as it was.)
+    assert 0 < OL_AT <= spec.DMEM_WORDS - 1 - spec.OLX_MAX * spec.OL_STRIDE
+if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
+    # ASCENSION L1 (docs/TND-ASCENSION.md I: "Content DMEM reserve ... at least 1,536 words"; it stood at 83). WHAT THE
+    # PALACE CARRIES AND CANNOT READ is not placed: each name below is ONE shared word (palace_nothing), and the build
+    # itself checks, after the pages are cut to what is reached, that no program of the palace names that word (the
+    # assert by PALACE_NOTHING, at the pages). The reasons, read in the code:
+    #   the archive's three demons' rig -- their joints, their eight parts' meshes, the skeleton's scratch: A4 proved
+    #     them GONE in every frame of the palace, and reach drops their draw and the skeleton (L_FK), the only readers;
+    #     the slots' table (demons) still holds the meshes' addresses, which nothing follows
+    #   the rest -- named by no reached instruction and no table: the key, the lab's wall dot and bead, the dusk's
+    #     grade, the old music's notes, the forge's two triangles, the old HUD's colours and strings (P127's plates
+    #     took their place), the standing jump's poses
+    PALACE_DEAD = ({f"demon{i_}_{k_}" for i_ in range(3) for k_ in
+                    ("joints", "pelvis", "spine", "chest", "head", "shoulder", "elbow", "hip", "knee")}
+                   | {"dem_pt", "key", "lab_wall_dot", "bead_m", "dusk", "music_notes", "tri_cells", "s_rgb_yard",
+                      "s_rgb_death", "str_floor", "sjump_poses", "str_combo"})
+    _data_placed, PALACE_NOTHING, PALACE_GONE = cart.data, [], {}
+
+    def _data_live(res, name=None, borrow=None):
+        if name in PALACE_DEAD:
+            from zeta.forge import Sym as _Sym0
+            if not PALACE_NOTHING:
+                PALACE_NOTHING.append(_data_placed(Table([0]), "palace_nothing"))
+            PALACE_GONE[name] = len(res.words())
+            return _Sym0(int(PALACE_NOTHING[0]), name, 1)
+        return _data_placed(res, name, borrow=borrow)
+    cart.data = _data_live
 
 
 def font_words(chars):
@@ -457,7 +520,7 @@ def mover(g, cells, src, dst, n):
 
 
 def black(g):
-    g.set(spec.OL_BASE, 0).set(spec.DL_BASE, 0).set(spec.BG_SRC, 0)
+    ol_none(g).set(spec.DL_BASE, 0).set(spec.BG_SRC, 0)
     g.set(spec.CO_BASE, 1)
     g.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
 
@@ -2322,7 +2385,7 @@ if LAB:
             _rf(g_, R_Z0)
             g_.push32(PARK_INVALID).emit("eq", f"jz {dl_}_v", f"jmp {dl_}_nx")
             g_.mark(f"{dl_}_v")
-            g_.load(NOBJ).push(spec.OL_MAX - 4).emit("lt", f"jz {dl_}_nx")       # (room left in the object list)
+            g_.load(NOBJ).push(OL_CAP - 4).emit("lt", f"jz {dl_}_nx")       # (room left in the object list)
             _rf(g_, R_Z0)
             _rf(g_, R_Z1)
             g_.emit("add", "shr 1").load(spec.CAM_Z).emit("sub")
@@ -3545,7 +3608,8 @@ if FILM:
         cart._data.append((sym_, t_))
         return sym_
     FILM_LO = cart._lo                                        # the state moved: [FILM_LO, the mirror)
-    FILM_N = spec.LOADER_SIG2 - FILM_LO
+    FILM_HI = OL_AT if OL_AT != spec.OL_BASE else spec.LOADER_SIG2     # (L2: the long list is not the film's to move)
+    FILM_N = FILM_HI - FILM_LO
     assert 2 * spec.DMA_MAX < FILM_N <= 3 * spec.DMA_MAX
     _FILM_T, _BOOT_T = Table([0] * FILM_N), Table([0] * FILM_N)
     FILM_IMG, BOOT_IMG = cart.cram(_FILM_T, "title_film_img"), cart.cram(_BOOT_T, "title_boot_img")
@@ -4645,6 +4709,7 @@ if LAB:
             # from 2 the burst is gore. A body a blow of 3 or more finishes RUPTURES: gone at once, and its pieces --
             # 3, 5, 7 -- thrown on from him, bouncing, and lying dark where they come to rest till the floor's light.
             YSEV = cart.var("yard_severity")
+            YSND = cart.var("yard_sev_sound")                # (B2: bit 0 the weight owed to the ear, bit 1 the tearing)
             SEV_STOP = cart.data(Table([0, 0, 0, 1, 2, 3]), "sev_stop")         # (T1: was 0 0 1 2 3 5)
             SEV_SHK = cart.data(Table([0, 0, 6, 10, 14, 20]), "sev_shake")
             FR_N, FR_W = 8, 8                           # (the pieces: x y z vx vy vz spin live -- live 1 flying, 2 lying)
@@ -4654,6 +4719,19 @@ if LAB:
                    (-0.08, 0.11, -0.02), (0.02, 0.17, 0.07), (-0.03, 0.09, -0.08), (0.08, 0.14, -0.04)]
             FR_SP = cart.data(Table([int(c_ * ONE) for t_ in _sp for c_ in t_]), "chunk_spread")
             L_RUPT = p.label("rupture")
+            # ASCENSION B1 (docs/TND-ASCENSION.md 3.5: "the arena should accumulate evidence of the fight"): THE FLOOR
+            # KEEPS THE BLOOD. A blow of 2 or more leaves a stain under the body it struck, a rupture three; ST_N of
+            # them, the oldest written over, lying till the floor's light as the pieces do. A stain is where (x, z);
+            # which way it lies is its place in the ring.
+            ST_N = 32
+            STN_ = cart.var("stains", ST_N * 2)
+            STH, STB, STI, STQ = (cart.var("stain_" + k_) for k_ in ("head", "body", "i", "rec"))
+            _sr = (0.34, 0.20, 0.38, 0.16, 0.30, 0.22)
+            _sv = [(0.0, 0.025, 0.0)] + [(_sr[k_] * np.cos(k_ * np.pi / 3), 0.025, _sr[k_] * np.sin(k_ * np.pi / 3)) for k_ in range(6)]
+            STAIN_M = int(cart.data(Mesh([int(round(c_ * ONE)) for v_ in _sv for c_ in v_],
+                                         [(0, 1 + (k_ + 1) % 6, 1 + k_, rgb((46, 2, 6) if k_ % 2 else (36, 2, 5))) for k_ in range(6)]),
+                                    "palace_stain"))
+            L_STAIN = p.label("stain")
             PIP_X = (279, 291, 303)
             PIPX_T = cart.data(Table(list(PIP_X)), "yard_pip_x")
             PIP_RGB = cart.data(Table([0x585050, 0x786860, 0x20B040, 0x40D060, 0xE6C010, 0xE04020, 0xFFFFFF] if not HUDPL else
@@ -4864,6 +4942,7 @@ def enemy_hurt(g, e):
     eh = g.label("ehurt")
     if PALACE:                                   # (P126: his stances at SSS, and the floor's critical one)
         g.emit(f"call {L_DMGX}")
+        g.push(int(e["pos"])).store(STB).emit(f"call {L_STAIN}")        # (B1: the floor under it keeps the blow)
     g.load(e["hp"]).load(W["dmg"]).emit("sub", "dup").store(e["hp"])
     g.push(1).emit("lt", f"jz {eh}")
     g.set(e["st"], 2).set(e["t"], 0)
@@ -5044,7 +5123,7 @@ p.load(int(MODE)).emit(f"jz {tl}", f"jmp {tl}_fight")
 p.mark(tl)
 p.set(PX, 0).set(PZ, 0)          # (P19: on the title he stands where the intro films)
 p.push(int(TITLE)).store(spec.BG_SRC)
-p.set(spec.OL_BASE, 0).set(spec.DL_BASE, 0)
+ol_none(p).set(spec.DL_BASE, 0)
 # P14: BEST and the rank, once the card has one to show (a word outside
 # 1..7 is not a rank: a card this cart never wrote says nothing)
 tb = p.label("tbest")
@@ -5215,7 +5294,7 @@ if L8:
     # ways' walk; A within four of the gates'; B within six)
     en_ = p.label("end")
     p.load(RUNEND).emit(f"jz {en_}")
-    p.set(spec.OL_BASE, 0).set(TX["n"], 0)
+    ol_none(p).set(TX["n"], 0)
     clock_words(96, 96, 6)
     p.load(CLKM).push(60).emit("mul").load(CLKS).emit("add").store(BV)
     p.set(BW, 4)                                     # the glyph: S, A, B, C are 4, 3, 2, 1 of the font
@@ -5433,7 +5512,7 @@ if L6:
         p.addi(P8I, 1)
         p.load(P8I).push(NPACK).emit("lt", f"jz {mpk}_e", f"jmp {mpk}_l")
         p.mark(f"{mpk}_e")
-        p.load(NOBJ).store(spec.OL_BASE)
+        ol_count(p)
         p.set(TX["n"], 0)
         clock_words(8, 8, 2)
         p.load(MEDS).push(FONT_CH.index("0")).emit("add").store(int(STR_ONE) + 1)
@@ -5443,7 +5522,7 @@ if L6:
         words(STR_ONE, 34, 266, 3, 0x2C7848)
         p.load(TX["n"]).store(spec.DL_BASE)
     else:
-        p.load(NOBJ).store(spec.OL_BASE)
+        ol_count(p)
         p.set(spec.DL_BASE, 0)
     p.emit(f"jmp {L_MUSIC}")
     p.mark(f"{mp}_end")
@@ -7094,6 +7173,9 @@ if L2:
                 g_.push(1).load(YSEV).emit("lt", f"jz {yp}_sx")
                 g_.set(SPKM, GORE_M)
                 g_.mark(f"{yp}_sx")
+                g_.push(2).load(YSEV).emit("lt", f"jz {yp}_sn")                    # (B2: a 3 or more is HEARD to weigh)
+                g_.load(YSND).push(1).emit("or").store(YSND)
+                g_.mark(f"{yp}_sn")
                 g_.emit("ret")
                 # V2: ( -- ) THE RUPTURE: the body YAB (YK which), if a blow of 3 or more has just finished it
                 g_.mark(L_RUPT)
@@ -7105,6 +7187,9 @@ if L2:
                 for c_, pc_, dc_ in ((0, PX, FDX), (1, PZ, FDZ)):                    # (thrown on from him: an eighth of the
                     g_.load(YAB).push(c_).emit("add", "loadi").load(pc_).emit("sub")  #  way between, no more than 0.22)
                     g_.push(int(0.125 * ONE)).emit("mulq", f"maxi {-int(0.22 * ONE)}", f"mini {int(0.22 * ONE)}").store(dc_)
+                g_.load(YAB).store(STB)                                               # (the wall's blow comes here too)
+                g_.emit(f"call {L_STAIN}_w", f"call {L_STAIN}_w")                     # (B1: and two more stains of it)
+                g_.load(YSND).push(2).emit("or").store(YSND)                          # (B2: and it is heard to tear)
                 g_.load(YSEV).emit("shl 1").push(3).emit("sub").store(FRI)            # (3, 5, 7)
                 g_.mark(f"{yp}_rl")
                 g_.load(FRH).push(FR_W).emit("mul").push(int(FRP_)).emit("add").store(FRQ)
@@ -7122,6 +7207,20 @@ if L2:
                 g_.push(1).load(FRQ).push(7).emit("add", "storei")
                 g_.addi(FRI, -1).load(FRI).emit(f"jz {yp}_rx", f"jmp {yp}_rl")
                 g_.mark(f"{yp}_rx")
+                g_.emit("ret")
+                # B1: ( -- ) A STAIN under the body at STB, if the blow just dealt was a 2 or more
+                g_.mark(L_STAIN)
+                g_.push(1).load(YSEV).emit("lt", f"jz {yp}_tx")
+                g_.emit(f"call {L_STAIN}_w")
+                g_.mark(f"{yp}_tx")
+                g_.emit("ret")
+                g_.mark(f"{L_STAIN}_w")                                               # (one, a little off where he stood)
+                g_.load(STH).emit("shl 1").push(int(STN_)).emit("add").store(STQ)
+                for k_, (a_, b_) in enumerate(((53, 37), (29, 11))):
+                    g_.load(STH).push(a_).emit("mul").load(spec.REG_FRAME).push(b_).emit("mul", "add").push(63).emit("and")
+                    g_.push(32).emit("sub").push(ONE // 110).emit("mul")
+                    g_.load(STB).push(k_).emit("add", "loadi", "add").load(STQ).push(k_).emit("add", "storei")
+                g_.load(STH).push(1).emit("add").push(ST_N - 1).emit("and").store(STH)
                 g_.emit("ret")
                 g_.mark(f"{yp}_over")
             yard_pay_emit(p)
@@ -7295,6 +7394,12 @@ if L2:
             p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
             for i_ in range(FR_N):                                           # (V2: the light washes the pieces away)
                 p.set(int(FRP_) + i_ * FR_W + 7, 0)
+            sl_ = p.label("stainwash")                                       # (B1: and the stains)
+            p.set(STI, 0)
+            p.mark(sl_)
+            p.push(0).load(STI).emit("shl 1").push(int(STN_)).emit("add", "storei")
+            p.addi(STI, 1).load(STI).push(ST_N).emit("lt", f"jz {sl_}_e", f"jmp {sl_}")
+            p.mark(f"{sl_}_e")
             # (P126: the floor's critical stance: tank, run, boxer in turn, the first floor the tank's)
             p.addi(CRITM, 1).load(CRITM).push(4).emit("eq", f"jz {pf_}_cm")
             p.set(CRITM, 1)
@@ -13887,7 +13992,7 @@ for d in range(3 if "demons" not in OMIT else 0):     # the demons, last
 for i in range(N_IMP):
     e = p.label("dimp")
     p.load(imp(i, "st")).emit(f"jz {e}")
-    p.load(NOBJ).push(spec.OL_MAX - 2).emit("lt", f"jz {e}")   # (the spark's room)
+    p.load(NOBJ).push(OL_CAP - 2).emit("lt", f"jz {e}")   # (the spark's room)
     for c, cam in (("x", spec.CAM_X), ("z", spec.CAM_Z)):
         p.load(imp(i, c)).load(cam).emit("sub", "dup", "mulq")
     p.emit("add").push(IMP_LENS2).emit("swap", "lt", f"jz {e}")   # (nearer: it would
@@ -14394,6 +14499,17 @@ if PALACE:
     # V2: THE PIECES -- flying (live 1): on by their pace, falling, a bounce off the floor that takes most of it, turning;
     # still in the air while the world is stopped; lying (live 2) once a bounce leaves them almost nothing. Drawn while
     # the list has room (the spark's two kept)
+    sd_ = p.label("stains")                    # (B1: the stains, flat on the floor, each turned by its place in the ring)
+    p.set(STI, 0)
+    p.mark(f"{sd_}_l")
+    p.load(STI).emit("shl 1").push(int(STN_)).emit("add").store(STQ)
+    p.load(STQ).emit("loadi", f"jz {sd_}_n")
+    p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {sd_}_n")                  # (the pieces' and the spark's room kept)
+    p.object(NOBJ, STAIN_M, (f"load {int(STQ)}", "loadi"), 0, (f"load {int(STQ)}", "push 1", "add", "loadi"),
+             (f"load {int(STI)}", "push 137", "mul", "push 1023", "and"), 0)
+    p.mark(f"{sd_}_n")
+    p.addi(STI, 1).load(STI).push(ST_N).emit("lt", f"jz {sd_}_e", f"jmp {sd_}_l")
+    p.mark(f"{sd_}_e")
     fp_ = p.label("chunks")
     p.set(FRI, 0)
     p.mark(f"{fp_}_l")
@@ -14415,7 +14531,7 @@ if PALACE:
     p.load(FRQ).push(4).emit("add", "loadi").push(int(0.03 * ONE)).emit("lt", f"jz {fp_}_d")     # (nothing left: it lies)
     p.push(2).load(FRQ).push(7).emit("add", "storei")
     p.mark(f"{fp_}_d")
-    p.load(NOBJ).push(spec.OL_MAX - 3).emit("lt", f"jz {fp_}_n")
+    p.load(NOBJ).push(OL_CAP - 3).emit("lt", f"jz {fp_}_n")
     p.object(NOBJ, FRAG_M, (f"load {int(FRQ)}", "loadi"), (f"load {int(FRQ)}", "push 1", "add", "loadi"),
              (f"load {int(FRQ)}", "push 2", "add", "loadi"),
              (f"load {int(FRQ)}", "push 6", "add", "loadi", "dup", "push 1023", "and", "swap", "push 3", "mul",
@@ -14436,7 +14552,7 @@ for turn in (0, 1):
               "shl 10", "or"),
              0)
 p.mark(sk_)
-p.load(NOBJ).store(spec.OL_BASE)
+ol_count(p)
 
 p = p_main                           # (the intro has no style, no HUD)
 # ---- the style meter's frame: bleed, rank, best ------------------------------
@@ -15758,6 +15874,20 @@ p.load(SG["last"]).load(SY["rank"]).emit("lt", f"jz {sw}_g")   # a rank climbed
 p.set(SG["gt"], 0).load(SY["rank"]).store(SG["gr"])
 p.mark(f"{sw}_g")
 p.load(SY["rank"]).store(SG["last"])
+if PALACE:
+    # ASCENSION B2 (docs/TND-ASCENSION.md 9.1: "a high-severity strike would have a sharp transient, a lower-frequency
+    # impact, a textured destruction sound"): THE BLOW'S OWN SOUND IS THE TRANSIENT, as it was; a blow of 3 or more
+    # adds THE WEIGHT under it (the haymaker's boom, on the step's voice), and a rupture THE TEARING (noise falling
+    # from bright to nothing over nine frames, on the whiff's). No new voice.
+    SND_TEAR = cart.data(Table(seq([hz(210 - 20 * k) for k in range(9)], (15, 14, 12, 11, 9, 7, 5, 3, 0))), "snd_tear", borrow="auto")
+    sv_ = p.label("sevsound")
+    p.load(YSND).push(1).emit("and", f"jz {sv_}_t")
+    p.set(int(PLAYD["step"]) + 1, int(SND_BOOM)).set(SG["st"], 0)
+    p.mark(f"{sv_}_t")
+    p.load(YSND).push(2).emit("and", f"jz {sv_}")
+    p.set(int(PLAYD["whiff"]) + 1, int(SND_TEAR)).set(SG["wt"], 0)
+    p.mark(sv_)
+    p.set(YSND, 0)
 for name in ("whiff", "step", "gun"):
     p.push(int(PLAYD[name])).store(SG["d"]).emit(f"call {L_PLAY}")
 # the stinger: note k = t / 3 of (3 + rank/2), a fifth above at half level
@@ -17358,7 +17488,7 @@ p.load(FK["aw"]).push(3).emit("eq", f"jz {top}_ts")
 p.emit("drop").push32(AMBER)                               # the windup: amber
 p.mark(f"{top}_ts")
 p.load(int(NOBJ)).push(1).emit("sub").push(spec.OL_STRIDE).emit("mul")
-p.push(spec.OL_BASE + 1 + 5).emit("add", "storei")
+p.push(OL_AT + 1 + 5).emit("add", "storei")
 p.mark(f"{top}_na")
 p.emit("ret")
 
@@ -17393,6 +17523,11 @@ def _imem(g, lens=None):
                 a_, b_ = int((z_ + OXA + HT) * ONE), int((OYA + HT - x_) * ONE)
                 assert not (0 <= a_ < int(CS * TILE * ONE) and 0 <= b_ < int((CS + XR) * TILE * ONE)), (u_, v_)
         assert f"store {int(SPN)}" not in body and f"store {int(CT['n1'])}" in body
+    if PALACE and g is pz and os.environ.get("TND_KEEPDEAD") != "1":
+        # L1: the pause's page, cut to what is reached too -- it carried the archive's three demons' draw and their
+        # skeleton behind the same "gone?" test A4 made a jump of in the palace
+        from zeta.forge import reach
+        body = reach(body)
     with tempfile.NamedTemporaryFile("w", suffix=".zol", delete=False) as f:
         f.write("\n".join(head + body) + "\n")
     words = asm.assemble(f.name)["imem"]
@@ -17404,6 +17539,19 @@ def _imem(g, lens=None):
 
 _lens = {"MAIN": PAGE, "INTRO": PAGE, "PAUSE": PAGE} if LAB else None
 _main_w, _intro_w, _pause_w = _imem(p_main, _lens), _imem(q, _lens), _imem(pz, _lens)
+if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
+    # L1: no program of the palace names the word the dead names share (so none of them is read or written)
+    import re as _re0
+    _nothing = int(PALACE_NOTHING[0])
+    for _g0 in (p_main, pz):                 # (not the intro's: the palace has no flight -- P101 -- and each of these
+        _sw0 = [_g0._paged_body[_i0 - 1] for _i0, _ln0 in enumerate(_g0._paged_body)   # pages in only the other)
+                if _ln0 == f"store {spec.OVL_SRC}"]
+        assert _sw0 == [f"push {int(MAIN_PROG if _g0 is pz else PAUSE_PROG)}"], _sw0
+        for _i0, _ln0 in enumerate(_g0._paged_body):
+            assert _nothing not in map(int, _re0.findall(r"\d+", _ln0.split(";")[0])), \
+                f"palace_nothing is named: {_g0._paged_body[max(0, _i0 - 12):_i0 + 6]}"
+    assert PALACE_DEAD - set(PALACE_GONE) <= {"music_notes"}, sorted(PALACE_DEAD - set(PALACE_GONE))   # (the record's build has no notes)
+    print(f"L1: {len(PALACE_GONE)} names the palace cannot read, {sum(PALACE_GONE.values())} words, not placed")
 if LAB:                                  # (P57: again, each swap told the length it brings)
     _lens = {"MAIN": len(_main_w), "INTRO": len(_intro_w), "PAUSE": len(_pause_w)}
     _again = _imem(p_main, _lens), _imem(q, _lens), _imem(pz, _lens)
@@ -17439,7 +17587,7 @@ if FILM:
     _mine = {}
     for sym_, res_ in cart._data:
         a_ = int(sym_)
-        if FILM_LO <= a_ < spec.LOADER_SIG2:
+        if FILM_LO <= a_ < FILM_HI:
             w_ = res_.words()
             _img[a_ - FILM_LO:a_ - FILM_LO + len(w_)] = w_
             _mine.setdefault(sym_.name, (a_, len(w_)))

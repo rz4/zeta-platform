@@ -913,7 +913,7 @@ class Program:
         gen_lodspan before the forge."""
         base = self.cart._obj_base
         self.load(n_cell).push(spec.OL_STRIDE).emit("mul")
-        self.push(spec.OL_BASE + 1).emit("add").store(base)
+        self.push(getattr(self.cart, "ol_base", spec.OL_BASE) + 1).emit("add").store(base)   # (ol_base: a cart on the long list)
         for k, ops in enumerate((mesh_sym, x, y, z, angles, flags)):
             if callable(ops):
                 ops(self)

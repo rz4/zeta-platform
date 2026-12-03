@@ -1099,7 +1099,9 @@ def _execute_at(palace, pts):
             g.d[g.syms[f"e{k}_hp"]] = 1
         g.step(L_ | DOWN | (B_ if i % 6 < 2 else 0))     # (a round a press)
         sev.append(g.cell("yard_severity"))
+        _execute_at.tables = getattr(_execute_at, "tables", set()) | {g.d[g.syms["play_step"] + 1], g.d[g.syms["play_whiff"] + 1]}
         live = max(live, sum(1 for j in range(8) if g.d[g.syms["chunks"] + j * 8 + 7]))
+    _execute_at.last = g
     return g.cell(f"e{k}_st"), live, sev, g.cell("s_rank")
 
 
@@ -1111,6 +1113,55 @@ def test_a_kill_ruptures_by_the_rank_it_was_made_at(palace):
     assert rk == 0 and st == 2 and live == 0 and max(sev) == 2, (rk, st, live, max(sev))
     st, live, sev, rk = _execute_at(palace, 10 ** 6)
     assert rk == 6 and st == 0 and live == 7 and max(sev) == 5, (rk, st, live, max(sev))
+
+
+def test_a_heavy_blow_is_heard_to_weigh_and_a_rupture_to_tear(palace):
+    """ASCENSION B2 (docs/TND-ASCENSION.md 9.1): the blow's own sound is the transient; a 3 or more adds the boom under
+    it, a rupture the tearing -- at D, where the same execution is a 2, neither"""
+    _execute_at.tables = set()
+    _execute_at(palace, 0)
+    g = _execute_at.last
+    assert not _execute_at.tables & {g.syms["snd_boom"], g.syms["snd_tear"]}, "a blow of 2 was given the weight"
+    _execute_at.tables = set()
+    _execute_at(palace, 10 ** 6)
+    assert {g.syms["snd_boom"], g.syms["snd_tear"]} <= _execute_at.tables, "the catastrophe was not heard"
+
+
+def _stains(g):
+    a = g.syms["stains"]
+    return [(g.d[a + 2 * i], g.d[a + 2 * i + 1]) for i in range(32) if g.d[a + 2 * i]]
+
+
+def test_the_floor_keeps_the_blood_till_its_light(palace):
+    """ASCENSION B1 (docs/TND-ASCENSION.md 3.5; he said "Do all these"): a blow of 2 or more leaves a stain under the
+    body, a rupture two more; they are drawn (on the long list, L2), lie while the floor lasts, and its light takes
+    them"""
+    g = _palace_bot(palace)
+    assert g.d[spec.OLX_PTR] == g.syms["palace_objects"], "the palace is not on the long list"
+    _execute_at(palace, 0)
+    g = _execute_at.last
+    few = _stains(g)
+    assert 1 <= len(few) <= 32, len(few)
+    _execute_at(palace, 10 ** 6)
+    g = _execute_at.last
+    many = _stains(g)
+    assert len(many) >= len(few) + 2, (len(few), len(many))          # (the rupture's two more)
+    ol, n = spec.object_list(g.d)
+    assert ol == g.syms["palace_objects"]
+    mesh = g.syms["palace_stain"]
+    drawn = sum(1 for o in range(n) if g.d[ol + 1 + o * spec.OL_STRIDE] == mesh)
+    assert drawn == len(many), (drawn, len(many))
+    for _ in range(60):                                  # (they lie)
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+    assert _stains(g) == many
+    _clear_floor(g)                                      # (the floor's light)
+    for _ in range(400):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        if not _stains(g):
+            break
+    assert not _stains(g), "the light did not take the stains"
 
 
 def test_the_world_never_stops_more_than_a_sixth_of_a_second(palace):

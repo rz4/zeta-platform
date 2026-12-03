@@ -5057,3 +5057,72 @@ sealed runs); what he played after that was not kept.
   glass.
 - Seen on the way, not this change's: tests/test_shelf.py::test_the_film_opens_any_game fails on one cell (16280
   differs after the film's hand-off) -- already at 2406db4, before ASCENSION; left as found.
+
+## ASCENSION L1 -- room: what the palace carries and cannot read is not placed (83 -> 800 words free)
+
+The player, of the overview of docs/TND-ASCENSION.md ("Do all these"). Its Phase 01 asks 1,536 words of DMEM in
+reserve; M2, M3 and V2 had left 83.
+- THE INSTRUMENT: his tape replayed with every READ of DMEM marked (the VM's loads and the GPU's walk; $S/r1/reads.py):
+  on 20261203-095134 (9,124 frames) 1,135 words of 194 resources are never read. That only points (A2's rule: "a cut
+  needs a reason it CANNOT run").
+- THE REASONS: the archive's three demons are GONE in every frame of the palace (A4), and with their draw cut the
+  skeleton (L_FK) has no caller: their joints (3 x 72), their eight parts' meshes (3 x 8 x 13), the skeleton's scratch
+  (36). And eleven names no reached instruction and no table holds: the key, the lab's wall dot and bead, the dusk's
+  grade, the old music's notes, the forge's two triangles, the old HUD's colours and strings, the standing jump's poses.
+- HOW: each such name is ONE shared word (palace_nothing), and THE BUILD CHECKS that no program of the palace names
+  that word -- after the pages are cut to what is reached. It failed first, usefully: THE PAUSE'S PAGE was never cut
+  (reach ran on the game's page alone) and still carried the three demons' draw and the skeleton. Cut now: 10,406 ->
+  6,879 words. And the intro's page is never paged in by the palace (the build checks each page pages in only the
+  other): its 12,288 words of the far memory are dead weight, not yet taken back.
+- 718 words not placed (703 in the card's build): 83 -> 800 free.
+
+## ASCENSION L2 -- the palace on the long list: 96 objects
+
+The player ("wasnt the object limit raised?"). It was -- in the machine (spec.OLX_PTR, 511 objects, frontier 53f8e75) --
+and the game still listed 64: his busiest frame (20261203-095134, frame 5,941) held 61, and what asks for room last,
+the ruptured pieces and the spark, was not drawn.
+- The list is the palace's own (palace_objects, 577 words), where OLX_PTR says; the forge's object() writes to the
+  cart's ol_base; every test of the list's room reads its size.
+- TWO THINGS SEEN IN THE COUNTS BEFORE ANY GLASS (the list's count, frame by frame, the old film cart against the new):
+  (1) laid in the pool, the list was moved over by the boot's plates -- 511 objects of their words for the boot's 63
+  frames; (2) and by the title film's state -- nothing, for two frames, at every loop of the film and at the start,
+  where the short list had kept the last picture. So the list lies at the pool's TOP and the state the film moves ends
+  under it (FILM_HI); and the pointer is set with the count and put back wherever the list is emptied. The counts are
+  then the old cart's in every one of 3,400 frames (the boot, a loop of the film, the start).
+
+## ASCENSION B1 -- the floor keeps the blood
+
+docs/TND-ASCENSION.md 3.5 ("the arena should accumulate evidence of the fight"). A blow of 2 or more leaves a stain
+under the body it struck, a rupture two more; 32 of them (the oldest written over), flat on the floor, each turned by
+its place in the ring, lying till the floor's light as the pieces do. Drawn while the list has 12 places left (the
+pieces' and the spark's kept). 64 words and a 6-face mesh.
+- Witnessed: a test (stains from an execution; three more of a rupture; each drawn, on the long list; they lie; the
+  floor's light takes them); a render.
+
+## ASCENSION B2 -- a heavy blow is heard to weigh, a rupture to tear
+
+docs/TND-ASCENSION.md 9.1. The blow's own sound is the transient, as it was. A blow of 3 or more adds the weight under
+it (the haymaker's boom, on the step's voice); a rupture the tearing (noise falling from bright to nothing over nine
+frames, on the whiff's voice). No new voice; 18 words. Owed by a cell and paid where the small sounds are rung, which
+runs through the world's stop -- so it sounds with the blow, not after the hold.
+- Found by its test: the rupture's two stains and its sound were first written after the loop's jump and never ran.
+
+## The proof of L1, L2, B1, B2 together, and ZETA MASSACRE
+
+- 40 tests pass (three new: the floor keeps the blood; the long list; the weight and the tearing). The cross passes:
+  the game 120 frames, the film's cart 420 (the boot, the ZETA film, the hand-off, his title film), law and silicon
+  bit-equal in picture and sound -- the long list's first frames on the silicon in this game. Every other layer and
+  the full cart byte-identical.
+- THE GAME UNCHANGED: the cart before L1 and after L2 on his tape 20261201-171615 (31,296 frames), every word of every
+  named cell every frame the state is not being moved: nothing differs but addresses (the list's, and those of what
+  moved up by its 577 words). The same for the final cart on that tape and on 20261202-235325 was still running when
+  this was written.
+- ZETA MASSACRE (tools/tnd_massacre.py; XIII's stress cart as a tool): the busiest frame of a tape by what the GPU is
+  given, then every piece and every stain the game keeps laid in view of the lens, and the frames after costed on the
+  silicon's own meter from that state.
+  - Before L2 (the card's V1 cart, tape 20261203-095134, frame 5,941: 61 objects): 91.9% of the frame as played, 92.3%
+    with the eight pieces laid (the 64-object list had no room to draw most of them).
+  - After (this cart, the same tape, frame 8,124: 94 objects): 89.7% as played; 92.1% with 8 pieces and 32 stains
+    laid. No frame over. (Not the same frame as before: the tape parts from his session at the first stop T1 cut.)
+- DMEM: 153 words free in the card's build, 101 in the tests'. What is left to take: the city's nine meshes (4,132
+  words; drawn LIT, and a cart mesh is not -- a look to judge), the seal's page (680), pose_waist (806, two a word).
