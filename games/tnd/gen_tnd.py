@@ -10819,6 +10819,17 @@ if LAB:
         if JOIN_FWD:
             p.load(YJF).push(JOIN_FWD).emit("add").store(YJF)
         p.mark(jn)
+    if PALACE:
+        # ASCENSION F1 (the player: "on the boxer jumping shooting there is still some model glitches when fliping and
+        # shooting"): IN A FLIP HIS UPPER HALF IS NOT TURNED AT THE WAIST. The aim's bend (and a round's kick) turned it
+        # about a standing man's waist, a unit over his feet -- in a tucked flip his waist is nowhere near there, and
+        # his chest flew off his legs (his tape 20261202-191428: the flips' poses 481-506 with a round out). Aloft in a
+        # flip: no bend, and the bend's own ease begins again from nothing after it (no snap at the landing).
+        fb_ = p.label("flipbend")
+        p.load(F["py"]).emit(f"jz {fb_}")
+        p.load(F["evf"]).emit(f"jz {fb_}")
+        p.set(WBD, 0).set(WBEND, 0)
+        p.mark(fb_)
     sin_of(p, cell=WBD)
     p.store(int(AT4))                                                     # its sine...
     sin_of(p, 256, cell=WBD)

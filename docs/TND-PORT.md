@@ -4826,3 +4826,17 @@ enemy on the ground nearest on line of sight" -- and "no slow hold".
 - Witnessed: a test (the reach at once with nobody down; the round on a body down off his line); 29 tests; every other
   layer and the full cart byte-identical.
 - NOT YET: the run's jump shooting (asked in the same breath), and the boxer's flip-and-shoot model glitches he saw.
+
+## ASCENSION F1 -- the boxer's flip with the gun: one body
+
+The player: "on the boxer jumping shooting there is still some model glitches when fliping and shooting check those
+too" -- then "just fix the shooting flip in boxer".
+- OBSERVED (renders of his tape 20261202-191428, the boxer's rounds from the air): through the flips' poses (481-506,
+  the tucks) his chest flew off his legs -- above them, beside them. Both halves were the same pose: the aim's bend
+  (P46, and a round's kick) turned his upper half about a standing man's waist, a unit over his feet, and in a tucked
+  flip his waist is nowhere near there.
+- Aloft in a flip, no bend: his upper half is not turned at the waist, and the bend's own ease begins again from
+  nothing after it (no snap at the landing). Where his laser leaves (P117's hand through a flip) and where the round
+  goes are not the bend's.
+- Witnessed: the same frames of his tape rendered again -- each flip one tucked body; 29 tests; every other layer and
+  the full cart byte-identical.
