@@ -1111,3 +1111,19 @@ def test_a_kill_ruptures_by_the_rank_it_was_made_at(palace):
     assert rk == 0 and st == 2 and live == 0 and max(sev) == 2, (rk, st, live, max(sev))
     st, live, sev, rk = _execute_at(palace, 10 ** 6)
     assert rk == 6 and st == 0 and live == 7 and max(sev) == 5, (rk, st, live, max(sev))
+
+
+def test_the_world_never_stops_more_than_a_sixth_of_a_second(palace):
+    """T1 (the player: "the freezing is starting to impact gameplay throughout ... can you tune it down just a bit?"):
+    however the stops stack, the world is held ten frames at most"""
+    g = _palace_bot(palace)
+    for _ in range(100):
+        g.step(0)
+    _clear_floor(g)
+    g.d[g.syms["f_stop"]] = 30
+    held = 0
+    for _ in range(40):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        held += g.cell("f_stop") > 0
+    assert held <= 10, held

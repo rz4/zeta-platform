@@ -4645,7 +4645,7 @@ if LAB:
             # from 2 the burst is gore. A body a blow of 3 or more finishes RUPTURES: gone at once, and its pieces --
             # 3, 5, 7 -- thrown on from him, bouncing, and lying dark where they come to rest till the floor's light.
             YSEV = cart.var("yard_severity")
-            SEV_STOP = cart.data(Table([0, 0, 1, 2, 3, 5]), "sev_stop")
+            SEV_STOP = cart.data(Table([0, 0, 0, 1, 2, 3]), "sev_stop")         # (T1: was 0 0 1 2 3 5)
             SEV_SHK = cart.data(Table([0, 0, 6, 10, 14, 20]), "sev_shake")
             FR_N, FR_W = 8, 8                           # (the pieces: x y z vx vy vz spin live -- live 1 flying, 2 lying)
             FRP_ = cart.var("chunks", FR_N * FR_W)
@@ -6197,6 +6197,18 @@ if PARK:
 # buffer does not age while frozen). The jump is the one press that is not
 # buffered -- it fires on its first held frame -- so its count is held at
 # zero through the freeze and that frame comes when the world moves again.
+if PALACE:
+    # T1 (the player: "the freezing is starting to impact gameplay throughout not just from this, can you tune it down
+    # just a bit?"): THE WORLD'S STOP IS NEVER MORE THAN STOP_MOST frames -- its stops stack (a move's own, the last
+    # blow's six, the critical stance's six, the severity's); on his Z1 tape 13.7% of the fight was stopped, 1 stop in 4
+    # past ten frames, the longest 43. Not under his title film (the stretch plays as he played it)
+    STOP_MOST = 10
+    tc_ = p.label("stopcap")
+    if FILM:
+        p.load(FLM).emit(f"jz {tc_}_c", f"jmp {tc_}")
+        p.mark(f"{tc_}_c")
+    p.load(F["stop"]).emit(f"mini {STOP_MOST}").store(F["stop"])
+    p.mark(tc_)
 p.load(F["stop"]).emit(f"jz {L['frozen']}_no")
 p.addi(F["stop"], -1).emit(f"call {GEST}")
 p.set(GT["jump"], 0).emit(f"jmp {L['frozen']}")

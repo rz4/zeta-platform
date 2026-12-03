@@ -5005,7 +5005,7 @@ hit" (his Ascension proposal, III: "A weak attack should feel weak. A precisely 
 catastrophic"; TND-KINETIC: restraint at D-C so that SSS means something).
 - V1, THE SEVERITY of each of his blows (L_DMGX: fists, rounds, the heel), 0 touch .. 5 catastrophe: a step for what
   it takes off past 1, 3, 6 and 11 (after his SSS stances), two more for an execution, his rank's step (D-C -1, B-A
-  0, S-SS +1, SSS +2), and the floor's critical stance +1. It ADDS to the world's stop (0 0 1 2 3 5) and raises the
+  0, S-SS +1, SSS +2), and the floor's critical stance +1. It ADDS to the world's stop (0 0 1 2 3 5; T1: 0 0 0 1 2 3) and raises the
   lens's shake to at least (0 0 6 10 14 20); from 2 the burst is gore. It never takes away what a move already had.
 - V2, THE RUPTURE: a body a blow of 3 or more finishes is gone at once (as P100's out is at its end) and its pieces --
   3, 5, 7 by the severity -- are thrown on from him (an eighth of the way between, at most 0.22 a frame, each its
@@ -5021,3 +5021,16 @@ catastrophic"; TND-KINETIC: restraint at D-C so that SSS means something).
 - Witnessed: a test (D: down, no pieces, severity 2; SSS: gone, 7 pieces, severity 5); renders (held through the stop,
   then thrown; all seven lying 150 frames on); 37 tests; the cross passes 120 frames; every other layer and the full
   cart byte-identical. NOT profiled on a busy frame yet: seven pieces are seven 4-face objects.
+
+## T1 -- the world's stop, tuned down a bit
+
+The player (of V1/V2: "I like everything so far, just that the freezing is starting to impact gameplay throughout not
+just from this, can you tune it down just a bit?").
+- MEASURED on his last tape before the severity (20261202-235325, Z1's cart, 53,794 frames of fighting): 13.7% of the
+  fight stopped, 1,007 stops (67 a minute), median 6 frames, p90 13, the longest 43 -- the long ones are stops that
+  STACK (a move's own, the last blow's +6, the critical stance's +6), and V1 added to them.
+- The world's stop is never more than 10 frames (STOP_MOST; palace, not under his title film). On that tape it would
+  have stopped 11.6% of the fight, not 13.7%: every stop of ten or less untouched, the 203 longer ones cut to ten.
+- V1's own addition halved: 0 0 0 1 2 3 (was 0 0 1 2 3 5). Its shake and its gore as they were.
+- Witnessed: a test (a stop of 30 holds the world 10 frames); 38 tests; the cross passes 120 frames, the film's cart
+  300; every other layer and the full cart byte-identical.
