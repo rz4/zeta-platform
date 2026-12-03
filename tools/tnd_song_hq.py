@@ -34,13 +34,14 @@ ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 OPT = {a.split("=")[0]: (a.split("=") + ["1"])[1] for a in sys.argv[1:] if a.startswith("--")}
 SRC = Path(ARGS[0] if ARGS else ROOT.parent / "archive" / "TND" / "Set It Off.mp3")
 OUT = ROOT / "assets" / "tnd" / "song_hq.npz"
-PAGES = int(OPT.get("--pages", "2"))
+# (imported with no word of how many -- a test, the cart's build -- it is the bake's own count)
+PAGES = int(OPT["--pages"]) if "--pages" in OPT else (int(np.load(OUT)["pages"]) if OUT.is_file() else 2)
 SPF, W, HZ = spec.SAMPLES_PER_FRAME, spec.WAV_W, spec.SND_HZ
 # the voices of each page and their level at full bus (x 8 a step of the byte: zeta/audio.py)
 # (two pages: the first is THE CART'S, five voices; the second THE CARD'S, two voices half a sample later -- and when
 #  the card has not brought it those two voices walk the first page as they always did, the record's loudness kept)
 VOICES = {2: ((4, 5, 6, 7, 8), (9, 10)), 3: ((4, 5, 6), (7, 8), (9, 10))}[PAGES]
-LEVEL = {2: (11, 11), 3: (9, 13, 13)}[PAGES]
+LEVEL = {2: (11, 11), 3: (11, 11, 11)}[PAGES]         # (three: the cart's three voices, and two pairs a third and two thirds behind)
 GAIN = [len(v) * l * 8 for v, l in zip(VOICES, LEVEL)]
 DELAY = [round(k * 65536 / PAGES) for k in range(PAGES)]      # of a sample, in the phase's sixteen low bits
 

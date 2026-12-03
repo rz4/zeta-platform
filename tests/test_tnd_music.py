@@ -71,16 +71,18 @@ def test_the_mixer_sums_exactly_what_the_bake_solved_for(song, monkeypatch):
             continue
         quiet += 1
         want = np.zeros(800, np.int64)                           # each voice: its level x 8 x its page, by its walk
-        for c in range(4, 11):
-            ctrl = d[spec.AU_BASE + 2 * c + 1]
-            held = d[sym["music_on"]] and c in (9, 10)
-            assert ((ctrl >> 8) & 7) == (3 if held else 1)
-            want += (ctrl & 15) * 8 * page(wb + 64 * ((ctrl >> 8) & 7))[hq.MAPS[1 if held else 0]]
+        for c in range(4, 11):                                   # (the bank's page 1 is the cart's; 3 on, the card's,
+            ctrl = d[spec.AU_BASE + 2 * c + 1]                   #  each walked by its own held-back voices)
+            pg = (ctrl >> 8) & 7
+            assert pg == 1 or (d[sym["music_on"]] and 3 <= pg < 2 + hq.PAGES), (c, pg)
+            want += (ctrl & 15) * 8 * page(wb + 64 * pg)[hq.MAPS[0 if pg == 1 else pg - 2]]
+        if d[sym["music_on"]]:
+            assert sorted({(d[spec.AU_BASE + 2 * c + 1] >> 8) & 7 for c in range(4, 11)}) == [1] + list(range(3, 2 + hq.PAGES))
         want >>= 2
         levels = [d[spec.AU_BASE + 2 * c + 1] & 15 for c in range(4, 11)]
         assert max(levels) - min(levels) <= 1, levels                # (S2: the level dealt, no voice more than one above another)
         wrong += not np.array_equal(np.asarray(m.audio()).astype(np.int64).ravel()[:800], want)
-    assert d[sym["music_ok"]] == 1 and on >= 380, (d[sym["music_ok"]], on)      # (the card's page there 95% of the time)
+    assert d[sym["music_ok"]] == 1 and on >= 380, (d[sym["music_ok"]], on)      # (the card's pages there 95% of the time)
     assert quiet >= 60 and wrong == 0, (quiet, wrong)
     assert d[spec.TEX_SRC] == 0 and d[sym["seal_page_loaded"]] == 2             # (the seal's page loaded once: its words the buffer)
 

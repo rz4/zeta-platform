@@ -5301,3 +5301,19 @@ better still a bit of crackling, most noticable on the D rank. also the game pla
 - Witnessed: the tests' cart byte-identical to the one both tapes proved (S2 is the record's build's alone); 47 tests
   (the mixer's samples still the bake's model exactly, each voice at its own dealt level); the cross of the film's
   cart, 420 frames; every other layer and the full cart byte-identical. Staged.
+
+## ASCENSION S3 -- the record in three pages (for build 109's wait)
+
+The player, of S2 on glass (tape 20261203-152552, 2 m 34 s): "its a bit better, but since it makes sense to widen
+anyway for other SD streaming lets do that next". Build 109 lets a request name its wait (docs/SD-LIBRARY.md); the
+record's bake and its player take as many pages as the bake has.
+- THREE: the cart's page on three voices, the card's two on a pair each, a third and two thirds of a sample behind
+  (gains 264, 176, 176; the whole record's signal over error 24.7 dB where two pages are 19.3). The card gives 128
+  words a frame: three frames a read (384 words), asked to land in TWO frames, the next asked for the frame it lands.
+- ROOM: the second half of the buffer is the SHORT object list's words past its count (nothing's since L2; the count
+  stays nothing, which is what the machine reads when no long list is named); the bank's fifth page takes the pool's
+  64 words the stains had, and the stains lie above the mirror (the floor's start washes them).
+- Witnessed on the law (the modelled card answers at once, so this says the game is right, not that the card keeps
+  two frames): the card's pages there in every frame of two renders (900 of 900 at rank D, 1,000 of 1,000 in a run);
+  the mixer's samples the bake's model exactly, each voice on its page at its dealt level; the cart's page alone
+  when the file is not there. NOT STAGED: it needs build 109, and the probe's word on a wait of two.

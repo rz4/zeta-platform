@@ -3822,6 +3822,16 @@ for i in range(256):                    # 2 root cycles, 3 fifths, 4 octaves
     ph = i / 256
     sq = lambda c: 1 if (ph * c) % 1 < 0.5 else -1   # noqa: E731
     _chug.append(max(-14, min(14, (sq(2) * 5 + sq(3) * 4 + sq(4) * 3) * 4)) * 8)
+# S3 (build 109, the card's wait the cart's to name): THE RECORD IN AS MANY PAGES AS ITS BAKE HAS. Two: the cart's page
+# on five voices, the card's one on two, half a sample behind; five frames a read at the law's old wait. THREE: the
+# cart's on three voices and the card's two on a pair each, a third and two thirds of a sample behind; three frames a
+# read, asked to land in TWO frames -- 128 words a frame of the card.
+HQ_NP = int(np.load(ROOT / "assets" / "tnd" / "song_hq.npz")["pages"]) if HQ else 0
+HQ_MAIN = {0: (), 2: (4, 5, 6, 7, 8), 3: (4, 5, 6)}[HQ_NP]
+HQ_HELP = {0: (), 2: (((9, 10), 0x8000),), 3: (((7, 8), round(65536 / 3)), ((9, 10), round(2 * 65536 / 3)))}[HQ_NP]   # (voices, held back)
+HQ_FW = spec.WAV_WORDS * max(HQ_NP - 1, 1)             # the card's words a frame
+HQ_BF, HQ_WAIT = {0: (5, 0), 2: (5, 0), 3: (3, 2)}[HQ_NP]   # frames a block; the wait it asks (0: the law's four)
+HQ_LAND = (HQ_WAIT or spec.SD_LATENCY) + 1             # frames from asking to the first it can be heard in
 _noise, _lf, _acc = [], 0xACE1, 0          # a deterministic grain, softened
 for i in range(256):
     _lf = (_lf >> 1) ^ (0xB400 if _lf & 1 else 0)
@@ -3830,7 +3840,7 @@ for i in range(256):
 # (the song build's page 1 is the RECORD's: the mover lands a page of it
 # there every frame -- P7 -- and nothing else walked the chug)
 WAVES = cart.data(Table(page(_sq_page) + ([0] * spec.WAV_WORDS if SONG else page(_chug))
-                        + page(_noise) + ([0] * spec.WAV_WORDS if HQ else [])), "wave_pages")   # (S1: page 3, the card's)
+                        + page(_noise) + ([0] * (spec.WAV_WORDS * (HQ_NP - 1)) if HQ else [])), "wave_pages")   # (S1: page 3 on, the card's)
 PG_CARD = 3
 cart.boot(spec.WAV_SRC, int(WAVES))
 PG_SQ, PG_CHUG, PG_NOISE = 0, 1, 2
@@ -4783,7 +4793,9 @@ if LAB:
             # them, the oldest written over, lying till the floor's light as the pieces do. A stain is where (x, z);
             # which way it lies is its place in the ring.
             ST_N = 32
-            STN_ = cart.var("stains", ST_N * 2)
+            # (S3: above the mirror when the record's bank needs the pool's words -- the floor's start washes them, so
+            #  what the boot's image does not put back is put back anyway)
+            STN_ = _above("stains", [0] * (ST_N * 2)) if (FILM and HQ_NP >= 3) else cart.var("stains", ST_N * 2)
             STH, STB, STI, STQ = (cart.var("stain_" + k_) for k_ in ("head", "body", "i", "rec"))
             _sr = (0.34, 0.20, 0.38, 0.16, 0.30, 0.22)
             _sv = [(0.0, 0.025, 0.0)] + [(_sr[k_] * np.cos(k_ * np.pi / 3), 0.025, _sr[k_] * np.sin(k_ * np.pi / 3)) for k_ in range(6)]
@@ -15674,7 +15686,7 @@ if HQ:
     # at its second -- these two events, the list's first every frame (the list is read in ascending offset); when
     # the card's page is not there the register is the law's own and these change nothing
     HQ_IA, HQ_IB, HQ_SPLIT = bakepcm.inc_law()
-    HQ_CH, HQ_DELAY = (9, 10), 0x8000
+    HQ_CH = tuple(c_ for v_, _ in HQ_HELP for c_ in v_)
     for k_, ch_ in enumerate(HQ_CH):
         p.set(EV_BASE + 2 * k_, (ch_ << spec.AU_EV_CH_SHIFT) | 1).set(EV_BASE + 2 * k_ + 1, HQ_IA)
     p.set(EVN, len(HQ_CH))
@@ -15860,9 +15872,10 @@ else:
     _order = [str(x) for x in sd["order"]]
     if HQ:
         _hq = np.load(ROOT / "assets" / "tnd" / "song_hq.npz")
-        assert int(_hq["pages"]) == 2 and [str(x) for x in _hq["order"]] == _order
+        assert int(_hq["pages"]) == HQ_NP and [str(x) for x in _hq["order"]] == _order
         assert [int(x) for x in _hq["frames"]] == [int(x) for x in sd["frames"]], "the two bakes are not one cut"
-        assert [int(x) for x in _hq["gain"]] == [5 * SONG_VOL * 8, 2 * SONG_VOL * 8] and int(_hq["delay"][1]) == 0x8000
+        assert [int(x) for x in _hq["gain"]] == [len(v_) * SONG_VOL * 8 for v_ in (HQ_MAIN,) + tuple(v_ for v_, _ in HQ_HELP)]
+        assert [int(x) for x in _hq["delay"]][1:] == [d_ for _, d_ in HQ_HELP]
         # (S2: a quiet section's bake is its louder one -- but the intro's plain bake stays where it is, for the
         #  reprise runs through it; its quiet one follows the rest)
         _hq_q = lambda n_: n_ + "q" if (n_ + "q_0") in _hq.files else n_
@@ -15893,17 +15906,30 @@ else:
         # THE CARD'S FILE (slot 7, tnd-music.bin; deferload): a 64-word head ('ZMUS', 1, frames, pages), then each
         # section of the ladder in its order -- its frames' second pages, and after them ITS OWN FIRST FOUR AGAIN, so
         # that a block read across a section's loop is whole. song_file_at: where each begins.
-        MUS_SLOT, MUS_HEAD, MUS_BLOCK, MUS_PAD, MUS_MAGIC = 7, 64, 320, 4, 0x5A4D5553
+        MUS_SLOT, MUS_HEAD, MUS_BLOCK, MUS_PAD, MUS_MAGIC = 7, 64, HQ_BF * HQ_FW, HQ_BF - 1, 0x5A4D5553
+        # (its two halves: the seal's 680 words hold both of a two-page record's; a three-page record's second is the
+        #  SHORT object list's words past its count -- nothing's since the palace took the long list, L2, and the
+        #  count before them stays nothing, which is what the machine reads when no long list is named)
+        if 2 * MUS_BLOCK <= spec.TEX_WORDS:
+            MUS_HALF = (int(SIGIL_PG), int(SIGIL_PG) + MUS_BLOCK)
+        else:
+            assert MUS_BLOCK <= spec.TEX_WORDS and MUS_BLOCK <= spec.OL_MAX * spec.OL_STRIDE and OL_AT != spec.OL_BASE
+            MUS_HALF = (int(SIGIL_PG), spec.OL_BASE + 1)
         assert "SIGIL_PG" in globals() and HUDPL, "S1's buffer is the seal's page"
 
         def _pack8(a_):
             b_ = a_.reshape(-1).astype(np.int64) & 0xFF
             return [int(b_[i_] | b_[i_ + 1] << 8 | b_[i_ + 2] << 16 | b_[i_ + 3] << 24) for i_ in range(0, len(b_), 4)]
-        _mf, _fat = [MUS_MAGIC, 1, sum(int(x) for x in _hq["frames"]), 2] + [0] * (MUS_HEAD - 4), []
+        _mf, _fat = [MUS_MAGIC, 1, sum(int(x) for x in _hq["frames"]), HQ_NP] + [0] * (MUS_HEAD - 4), []
+
+        def _card_pages(n_):
+            """a section's frames as the card holds them: its second page, its third, ... a frame after a frame"""
+            a_ = np.stack([_hq[f"{n_}_{k_}"] for k_ in range(1, HQ_NP)], 1)          # (frames, pages - 1, 256)
+            return _pack8(a_)
         for n in SECS:
-            w_ = (_pack8(_hq["tail_1"]) + _pack8(_hq["intro_1"])) if n == "reprise" else _pack8(_hq[_hq_q(n) + "_1"])
+            w_ = (_card_pages("tail") + _card_pages("intro")) if n == "reprise" else _card_pages(_hq_q(n))
             _fat.append(len(_mf))
-            _mf += w_ + w_[:MUS_PAD * spec.WAV_WORDS]
+            _mf += w_ + w_[:MUS_PAD * HQ_FW]
         MUS_FILE = Path(OUT).parent / "tnd-music.bin"
         np.array(_mf, dtype="<u4").tofile(MUS_FILE)
         cart.sd(MUS_SLOT, Table(_mf[:spec.SD_SIM_SLOT_WORDS]), "music")      # (the modelled card's slot: its first words)
@@ -16019,7 +16045,7 @@ else:
         # to twelve frames ahead in this section, else six frames ahead of now; across the section's end it runs into
         # the pad and the chain goes on from the section's start.
         hq_ = p.label("hq")
-        W64 = spec.WAV_WORDS
+        W64 = HQ_FW                                                             # (the card's words a frame)
         p.push(int(FSTART)).load(SM["cur"]).emit("add", "loadi").store(ZSS0)
         p.load(ZSS0).load(SM["r"]).push(1).emit("add", "loadi").push(W64).emit("mul", "add").store(ZSE)
         p.load(ZSS0).load(SM["pos"]).push(W64).emit("mul", "add").store(ZSX)
@@ -16034,7 +16060,7 @@ else:
             p.mark(f"{hq_}_l{k_}")
         p.set(ZSPH, -1).emit(f"jmp {hq_}_pl")
         p.mark(f"{hq_}_hd")                                                  # (the file's head: is it the record's?)
-        p.load(int(SIGIL_PG)).push32(MUS_MAGIC).emit("eq").load(int(SIGIL_PG) + 3).push(2).emit("eq", "and", f"jz {hq_}_bad")
+        p.load(int(SIGIL_PG)).push32(MUS_MAGIC).emit("eq").load(int(SIGIL_PG) + 3).push(HQ_NP).emit("eq", "and", f"jz {hq_}_bad")
         p.set(ZSOK, 1).set(ZSPH, -1).emit(f"jmp {hq_}_pl")
         p.mark(f"{hq_}_bad")
         p.set(ZSOK, 2).set(ZSPH, -1)
@@ -16042,7 +16068,7 @@ else:
         p.mark(f"{hq_}_pl")
         p.set(ZSON, 0)
         for k_ in (0, 1):
-            b_ = int(SIGIL_PG) + k_ * MUS_BLOCK
+            b_ = MUS_HALF[k_]
             p.load(ZSX).load(int(ZSH[k_])).emit("sub").store(ZSP)                   # in the half, straight
             p.push(-1).load(ZSP).emit("lt").load(ZSP).load(int(ZSH[k_]) + 2).emit("lt", "and", f"jz {hq_}_a{k_}")
             p.load(ZSP).push(b_).emit("add").store(ZSRC).set(ZSON, 1).emit(f"jmp {hq_}_n{k_}")
@@ -16053,7 +16079,7 @@ else:
             p.mark(f"{hq_}_n{k_}")
         p.load(ZSON).emit(f"jz {hq_}_is")
         for i_ in range(W64):
-            p.load(ZSRC).push(i_).emit("add", "loadi").store(int(WAVES) + PG_CARD * W64 + i_)
+            p.load(ZSRC).push(i_).emit("add", "loadi").store(int(WAVES) + PG_CARD * spec.WAV_WORDS + i_)
         # (3)
         p.mark(f"{hq_}_is")
         p.push(-1).load(ZSPH).emit("lt", f"jz {hq_}_fr", f"jmp {hq_}")
@@ -16073,10 +16099,10 @@ else:
         p.load(ZSP).load(ZSE).load(ZSS0).emit("sub", "add").store(ZSP)
         p.mark(f"{hq_}_c1")
         p.load(ZSS0).push(1).emit("sub").load(ZSNX).emit("lt").load(ZSNX).load(ZSE).emit("lt", "and")
-        p.push(5 * W64 - 1).load(ZSP).emit("lt", "and").load(ZSP).push(12 * W64 + 1).emit("lt", "and", f"jz {hq_}_rs")
+        p.push(HQ_LAND * W64 - 1).load(ZSP).emit("lt", "and").load(ZSP).push((HQ_LAND + 7) * W64 + 1).emit("lt", "and", f"jz {hq_}_rs")
         p.load(ZSNX).store(ZSP).emit(f"jmp {hq_}_go")
         p.mark(f"{hq_}_rs")                                                      # (anew: six frames ahead of now)
-        p.load(ZSX).push(6 * W64).emit("add").store(ZSP)
+        p.load(ZSX).push((HQ_LAND + 1) * W64).emit("add").store(ZSP)
         p.load(ZSP).load(ZSE).emit("lt", f"jz {hq_}_rw", f"jmp {hq_}_go")
         p.mark(f"{hq_}_rw")
         p.load(ZSP).load(ZSE).emit("sub").load(ZSS0).emit("add").store(ZSP)
@@ -16094,9 +16120,9 @@ else:
         for k_ in (0, 1):
             p.load(ZSLH).push(k_).emit("eq", f"jz {hq_}_h{k_}")
             p.push32(ZSNEG).store(int(ZSH[k_])).push32(ZSNEG).store(int(ZSH[k_]) + 1)
-            p.set(spec.SD_DST, int(SIGIL_PG) + k_ * MUS_BLOCK)
+            p.set(spec.SD_DST, MUS_HALF[k_])
             p.mark(f"{hq_}_h{k_}")
-        p.set(spec.SD_LEN, MUS_BLOCK).set(spec.SD_GO, spec.SD_READ).load(ZSLH).store(ZSPH).emit(f"jmp {hq_}")
+        p.set(spec.SD_LEN, MUS_BLOCK).set(spec.SD_GO, spec.sd_go(spec.SD_READ, HQ_WAIT)).load(ZSLH).store(ZSPH).emit(f"jmp {hq_}")
         p.mark(f"{hq_}_rh")                                                      # (first: the file's head)
         p.set(spec.SD_OFF, 0).set(spec.SD_DST, int(SIGIL_PG)).set(spec.SD_LEN, 4).set(spec.SD_GO, spec.SD_READ).set(ZSPH, 0)
         p.mark(hq_)
@@ -16356,19 +16382,21 @@ if SONG:
             p.load(lvl_cell_).push(recip_).emit("mul", "shr 16").store(SM["t"])                  # each one's share
             p.load(lvl_cell_).load(SM["t"]).push(len(chs_)).emit("mul", "sub").store(SM["r"])    # ...and how many get one more
             for i_, ch_ in enumerate(chs_):
-                p.set(spec.AU_BASE + 2 * ch_, (HQ_IA - HQ_DELAY) if held_ else HQ_IA)
+                p.set(spec.AU_BASE + 2 * ch_, HQ_IA - held_)
                 p.push(i_).load(SM["r"]).emit("lt").load(SM["t"]).emit("add").push(page_ << 8).emit("or").store(spec.AU_BASE + 2 * ch_ + 1)
                 p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | HQ_SPLIT).set(EVV, HQ_IB).emit(f"call {L_EV}")
         p.load(ZSON).emit(f"jz {hv_}_off")
-        p.load(ZSP).push(2 * 9363).emit("mul").push(32768).emit("add", "shr 16").store(ZSRC)   # two sevenths, rounded
-        p.load(ZSP).load(ZSRC).emit("sub").store(ZSP)
-        _voices((4, 5, 6, 7, 8), ZSP, 13108, 1, False)
-        _voices(HQ_CH, ZSRC, 32768, PG_CARD, True)
-        for ch_ in HQ_CH:
-            p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | (spec.SAMPLES_PER_FRAME - 1)).set(EVV, HQ_IB + HQ_DELAY).emit(f"call {L_EV}")
+        p.load(ZSP).push(2 * 9363).emit("mul").push(32768).emit("add", "shr 16").store(ZSRC)   # two sevenths, rounded: a pair's
+        p.load(ZSP).load(ZSRC).push(len(HQ_HELP)).emit("mul", "sub").store(ZSP)                # ...and the rest the cart's
+        _voices(HQ_MAIN, ZSP, {5: 13108, 3: 21846}[len(HQ_MAIN)], 1, 0)
+        for k_, (v_, d_) in enumerate(HQ_HELP):
+            _voices(v_, ZSRC, 32768, PG_CARD + k_, d_)
+        for v_, d_ in HQ_HELP:                                                                 # (the last tick: ascending offsets)
+            for ch_ in v_:
+                p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | (spec.SAMPLES_PER_FRAME - 1)).set(EVV, HQ_IB + d_).emit(f"call {L_EV}")
         p.emit(f"jmp {hv_}")
         p.mark(f"{hv_}_off")
-        _voices(tuple(SONG_CH), ZSP, 9363, 1, False)
+        _voices(tuple(SONG_CH), ZSP, 9363, 1, 0)
         p.mark(hv_)
 p.load(EVN).store(spec.AU_EV_BASE)
 
