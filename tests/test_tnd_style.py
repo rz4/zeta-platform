@@ -1179,6 +1179,43 @@ def test_the_crucibles_setup_chooses_who_stands_and_how(palace):
     assert p.cell("film_state") == 3 and not any(p.cell(c) for c in ("crucible", "crucible_stand", "crucible_endless", "crucible_inputs"))
 
 
+def test_the_pause_is_the_huds_lettering_and_has_a_retry(palace):
+    """ASCENSION P1 (the player: "can you revamp the pause menu as well"): the menu's taking BEGINS the run -- a tap,
+    no second press. Start in the fight is the pause: four plates (PAUSED and its lines, the run's FLOOR and COMBO),
+    the dim about its box. Down and A: RETRY -- the first floor again, whole. Down twice and A: LEAVE -- his film and
+    the menu. Start alone resumes"""
+    S_, D, A = spec.PAD_START, spec.PAD_DOWN, spec.PAD_A
+    g = _from_menu(palace, [A, 0])                       # (a tap)
+    assert g.cell("mode") == 1 and g.cell("palace_floor") == 1 and not g.cell("film_state")
+    _clear_floor(g)
+    assert g.cell("palace_floor") == 2
+    pb = spec.PLATE_BASE
+    for q in (S_, 0, 0, 0):
+        g.step(q)
+    assert g.cell("paused") == 1 and g.d[pb] == 4 and g.d[spec.CO_BASE] == 4
+    first = g.d[pb + 1]
+    for q in (D, 0):
+        g.step(q)
+    assert g.d[pb + 1] > first, "the chosen line did not move"
+    frozen = (g.cell("px"), g.cell("pz"), g.cell("palace_floor"))
+    for q in (S_, 0, 0, 0, 0):                           # (Start: resumed where he was)
+        g.step(q)
+    assert g.cell("paused") == 0 and frozen == (g.cell("px"), g.cell("pz"), g.cell("palace_floor"))
+    g.d[g.syms["p_hp"]] = 60
+    for q in (S_, 0, 0, D, 0, A, 0):                     # RETRY
+        g.step(q)
+    for _ in range(200):
+        g.step(0)
+        if g.cell("palace_floor") == 1 and not g.cell("palace_light"):
+            break
+    assert g.cell("mode") == 1 and g.cell("palace_floor") == 1 and g.cell("p_hp") == 140 and g.cell("paused") == 0
+    for q in (S_, 0, 0, D, 0, D, 0, A, 0):               # LEAVE
+        g.step(q)
+    for _ in range(120):
+        g.step(0)
+    assert g.cell("film_state") == 3 and g.d[pb] == 1, "not his film and the menu"
+
+
 def _execute_at(palace, pts):
     """the R2 execution's setup; then the body left to its last point, his meter held at pts: what becomes of it"""
     g = _palace_bot(palace)

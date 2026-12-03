@@ -5191,3 +5191,34 @@ settings was found.)
   frames, the boot's lag taken) against the cart before L1: addresses, the film's offset, the stains' objects, the new
   sounds' clock, and one scratch cell (w_d2, 336 frames) -- nothing of the fight. The final cart on both tapes: running
   when this was written; NOT STAGED FOR THE CARD until it is done.
+
+## ASCENSION P1 -- the pause, in the HUD's lettering; RETRY; the menu's taking begins the run
+
+The player: "while you are at it can you revamp the pause menu as well."
+- THE PAUSE was two words of the old block font under a dim that dimmed them too. It is PAUSED over the seal's rule and
+  three lines as the menu's are -- RESUME, RETRY, LEAVE (the lettering has no Q) -- the chosen one white-hot with the
+  mark; under them the run so far in the judgment's words, FLOOR and COMBO. The dim is four rectangles ABOUT its box
+  (the compositor lies over the plates). Laid by the pause's own program: its frame does not come to the HUD's plates.
+- RETRY: the run from its first floor, as A does when he is down (in the Crucible, his floor and his setup again).
+- THE MENU'S TAKING BEGINS THE RUN. The old title stood between the menu and the run -- a frame or two if the press
+  was held, five seconds asking for a second press if it was a tap. The menu owes the title the press (menu_go). So
+  the title's plate is never shown in the palace and is not carried: 92,160 words of the far memory back (69,787
+  free in the film's cart, from 2,204).
+
+## J1, R1 -- two old faults the two-carts instrument found on his 15-minute tape
+
+Both showed as "the new cart differs" and neither was the new cart's.
+- J1, frame 19,722: the hand's place parted for 44 frames. `pose_waist` (how the gun's chest sits on the legs) has a
+  row for each of the 806 poses it was baked from; the game read it with poses past its end -- a join made of whatever
+  lay after it in memory, changed by anything that moves memory. Past the table there is now nothing to join.
+- R1, frame 49,099: the meter parted, 1,580,749 against 1,466,696 -- AND BOTH ABSURD. V2's rupture kept its spread's
+  place in LS2; the wall's slam (W1) holds its damage in LS2 and reads it AFTER calling the rupture for what the slam
+  is paid: ten a point of an ADDRESS, some 94,000 where it should be 100 or so. A wall slam that ruptured threw the
+  meter to its top. MINE (V2, 2026-12-02), and on his card since. The rupture has its own cell.
+- So the proof's baseline is the cart before L1 WITH THESE TWO FIXES (da88ac0 + J1 + R1): against it the new cart is
+  compared on both tapes.
+- Witnessed (P1, J1, R1): 44 tests (new: the pause -- a tap begins the run; four plates and the dim about the box;
+  Start resumes where he was; RETRY is the first floor, whole; LEAVE is his film and the menu); the cross passes (the
+  game 120 frames, the film's cart 420); every other layer and the full cart byte-identical (a constant written for
+  the test went into every cart at first: the palace's alone now). Both tapes against the fixed baseline: running when
+  this was written; not staged for the card until done.

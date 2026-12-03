@@ -403,6 +403,8 @@ def images():
     for k in range(len(SETUP_VALUES)):
         add(f"sv{k}", _setup_value(k))
     add("setup_mark", _setup_mark())
+    for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
+        add(f"pause{k}", _pause(k))
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 
@@ -461,6 +463,39 @@ def _setup_value(k):
 def _setup_mark():
     out = np.zeros((SM_H, SM_W, 4), np.uint8)
     return _set(_left(">", SM_W, SM_H, 2.0, pad=1), _grad(SM_H, WHITE_HOT, (255, 60, 50)), out=out)
+
+
+# ---- ASCENSION P1: THE PAUSE, in the HUD's lettering (the player: "can you revamp the pause menu as well") -- PAUSED
+# over the seal's rule, its three lines as the menu's are: the chosen one white-hot with the mark, the others ash ----
+PAUSE_ITEMS = ("RESUME", "RETRY", "LEAVE")           # (the lettering has no Q)
+PZ_W, PZ_H = 124, 70
+
+
+def _pause(sel):
+    out = np.zeros((PZ_H, PZ_W, 4), np.uint8)
+    u = 1.9
+    adv = 4 * u + 2.6 * 0.9 + 1.2
+    cov, x0 = _text_cover("PAUSED", PZ_W, PZ_H, u, 2.6, right=(PZ_W - 6 * adv) / 2, gap=1.2, top=1.0)
+    _set(cov, _grad(24, WHITE_HOT, (255, 190, 150), (230, 20, 30)) if False else _grad(PZ_H, (255, 200, 170), OLD_RED), out=out)
+    rule = np.zeros((PZ_H, PZ_W))
+    rule[19, 8:PZ_W - 8] = 1.0
+    for x in range(11, PZ_W - 8, 5):
+        rule[18, x] = 0.6
+    o2 = np.zeros_like(out)
+    _set(rule, (220, 30, 36), out=o2, thick=0)
+    m = (o2[..., 3] > 0) & (out[..., 3] == 0)
+    out[m] = o2[m]
+    for i, word in enumerate(PAUSE_ITEMS):
+        top = 25.0 + 14.0 * i
+        on = i == sel
+        uu, nib = (1.15, 1.7) if on else (1.0, 1.4)
+        a2 = 4 * uu + nib * 0.9 + 1.0
+        cov, x0 = _text_cover(word, PZ_W, PZ_H, uu, nib, right=(PZ_W - len(word) * a2) / 2, gap=1.0, top=top)
+        _set(cov, _grad(PZ_H, WHITE_HOT, (255, 90, 70)) if on else _grad(PZ_H, (128, 112, 112), (70, 58, 62)), out=out)
+        if on:
+            mk, _ = _text_cover(">", PZ_W, PZ_H, 1.15, 1.7, right=PZ_W - x0 + 3, gap=1.0, top=top)
+            _set(mk, OLD_RED, out=out)
+    return out
 
 
 def cells():

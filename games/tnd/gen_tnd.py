@@ -753,6 +753,7 @@ if LAYER == 13:
         assert -128 <= y_ < 128 and -128 <= z_ < 128, (y_, z_)
         _jw.append((y_ & 255) | (z_ & 255) << 8 | (a_ & 255) << 16)
     JOIN_T = cart.data(Table(_jw), "pose_waist")
+    JOIN_N = len(_jw)
     if os.environ.get("TND_JOIN"):
         _A = np.array(_jc)
         print("waists: %d seam vertices, %d poses; up %.2f..%.2f, ahead %.2f..%.2f" % (len(_seam), len(_A), _A[:, 1].min(), _A[:, 1].max(), _A[:, 2].min(), _A[:, 2].max()))
@@ -3140,9 +3141,16 @@ if os.environ.get("TND_LAYER") == "15":
         words("PRESS START", (W_ - 11 * 12 + 3) // 2, 192, 3, (BONE_,))
         return img
     _title = _palace_title()
-TITLE = cart.cram(Plate([int(r >> 3) << 10 | int(g >> 3) << 5 | int(b >> 3)
-                         for r, g, b in _title.reshape(-1, 3)],
-                        [spec.ZFAR] * spec.BG_WORDS), "title")
+# ASCENSION P1: IN THE PALACE THE TITLE'S PLATE IS NOT CARRIED (92,160 words of the far memory). Its start is the menu
+# over his film (M3), and what the menu takes now BEGINS THE RUN -- the title stood between for a frame or two, or for
+# five seconds if the press was a tap, asking for a second one. Down, A is the run again; the pause's LEAVE is the film.
+NO_TITLE = (os.environ.get("TND_LAYER") == "15" and (ROOT / "assets" / "tnd" / "title_film.npz").is_file()
+            and os.environ.get("TND_FILM", "1") != "0" and os.environ.get("TND_HUDPLATES", "1") != "0"
+            and os.environ.get("TND_KEEPDEAD") != "1")
+TITLE = (cart.cram(Table([0]), "title") if NO_TITLE else
+         cart.cram(Plate([int(r >> 3) << 10 | int(g >> 3) << 5 | int(b >> 3)
+                          for r, g, b in _title.reshape(-1, 3)],
+                         [spec.ZFAR] * spec.BG_WORDS), "title"))
 MODE = cart.data(Table([0]), "mode")             # 0 the title, 1 the fight
 TT = cart.data(Table([1500]), "title_t")   # boots at ATTRACT: the intro first
 
@@ -3717,6 +3725,8 @@ if PALACE:
     PRC = _kept("palace_record", 8)
     PRF = _kept("palace_record_f", 1)                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
     MSEL, MREC = _kept("menu_sel", 1), _kept("menu_records", 1)   # (M3: the line chosen; the records shown)
+    MGO = _kept("menu_go", 1)                          # (P1: the menu took it: the run begins, no second press)
+    PZF = cart.var("paused")                           # (P1: this frame is the pause's)
     # ASCENSION C1 (docs/TND-ASCENSION.md 7.3, THE CRUCIBLE -- its first form): a floor of his choosing, again and
     # again, and he cannot die there. YCRU: this run is the Crucible's; CRUF: its floor (Left and Right on the menu's
     # line, 1..99). Above the mirror, as the menu's own cells are: the start lays the boot image under them.
@@ -4755,6 +4765,7 @@ if LAB:
             FR_N, FR_W = 8, 8                           # (the pieces: x y z vx vy vz spin live -- live 1 flying, 2 lying)
             FRP_ = cart.var("chunks", FR_N * FR_W)
             FRH, FRI, FRQ, FDX, FDZ = (cart.var("chunk_" + k_) for k_ in ("head", "i", "rec", "dx", "dz"))
+            FRS = cart.var("chunk_spread_at")               # (R1: not LS2 -- the wall's slam, the caller, holds its damage there)
             _sp = [(0.00, 0.13, 0.00), (0.07, 0.10, 0.03), (-0.06, 0.15, 0.04), (0.04, 0.07, -0.06),
                    (-0.08, 0.11, -0.02), (0.02, 0.17, 0.07), (-0.03, 0.09, -0.08), (0.08, 0.14, -0.04)]
             FR_SP = cart.data(Table([int(c_ * ONE) for t_ in _sp for c_ in t_]), "chunk_spread")
@@ -5158,7 +5169,7 @@ if FILM:
         p.mark(f"{mn_}_wn")
         p.store(CMASK)
         p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
-        p.set(YCRU, 1).set(MSET, 0).set(MSEL, 0).emit(f"jmp {fh_}_go")
+        p.set(YCRU, 1).set(MSET, 0).set(MSEL, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
         p.mark(f"{mn_}_ms")
         for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 2)):                   # (three lines, round)
             p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{d_}")
@@ -5175,7 +5186,7 @@ if FILM:
         p.load(MSEL).emit(f"jz {mn_}_pal")                                        # (C3: the Crucible's line opens its setup)
         p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_pal")
-        p.emit(f"jmp {fh_}_go")
+        p.set(MGO, 1).emit(f"jmp {fh_}_go")
         p.mark(mn_)
         # C3: THE VALUES' COLUMN: a line whose value has changed has its cell moved out (the cart's sheet -> the far
         # memory, as the feed's lines are), one a frame, when the movers are free -- so the column is laid before he
@@ -5228,10 +5239,12 @@ if FILM:
     p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP)
     p.load(spec.REG_FRAME).push(1 - int(_film["frame0"])).emit("add").store(FOFS).emit(f"jmp {L_HALT}")
     p.mark(fh_)
+if PALACE:
+    p.set(PZF, 0)                                 # (P1: the game's own frame, not the pause's)
 p.load(int(MODE)).emit(f"jz {tl}", f"jmp {tl}_fight")
 p.mark(tl)
 p.set(PX, 0).set(PZ, 0)          # (P19: on the title he stands where the intro films)
-p.push(int(TITLE)).store(spec.BG_SRC)
+p.push(0 if NO_TITLE else int(TITLE)).store(spec.BG_SRC)
 ol_none(p).set(spec.DL_BASE, 0)
 # P14: BEST and the rank, once the card has one to show (a word outside
 # 1..7 is not a rank: a card this cart never wrote says nothing)
@@ -5268,8 +5281,12 @@ p.rect(0, *((95, 192, 223, 206) if PALACE else (115, 265, 204, 276)), 0x260F10 i
 # a FRESH press of Start or A (up now? or down last frame? -- neither)
 p.emit("load 1").push(spec.PAD_START | spec.PAD_A).emit("and").push(0).emit("eq")
 p.load(PV).push(spec.PAD_START | spec.PAD_A).emit("and", "or").push(0).emit("eq")
+if NO_TITLE:                                      # (P1: ...or the menu's own taking)
+    p.load(MGO).emit("or")
 gi = p.label("gointro")
 p.emit(f"jz {gi}")
+if NO_TITLE:
+    p.set(MGO, 0)
 p.set(int(MODE), 1).set(spec.BG_SRC, 0).set(spec.CO_BASE, 0)
 p.set(RES, HORDE0).set(LVL, 0).set(CLR, 0)          # P18: the first district
 # P19: THE STORY STARTS AT THE START -- the dead end at one end of the
@@ -7305,12 +7322,12 @@ if L2:
                 g_.mark(f"{yp}_rl")
                 g_.load(FRH).push(FR_W).emit("mul").push(int(FRP_)).emit("add").store(FRQ)
                 g_.load(FRH).push(1).emit("add").push(FR_N - 1).emit("and").store(FRH)
-                g_.load(FRI).load(spec.REG_FRAME).emit("add").push(FR_N - 1).emit("and").push(3).emit("mul").push(int(FR_SP)).emit("add").store(LS2)
+                g_.load(FRI).load(spec.REG_FRAME).emit("add").push(FR_N - 1).emit("and").push(3).emit("mul").push(int(FR_SP)).emit("add").store(FRS)
                 g_.load(YAB).emit("loadi").load(FRQ).emit("storei")
                 g_.push(int(0.9 * ONE)).load(FRQ).push(1).emit("add", "storei")
                 g_.load(YAB).push(1).emit("add", "loadi").load(FRQ).push(2).emit("add", "storei")
                 for k_, d_ in ((0, FDX), (1, None), (2, FDZ)):
-                    g_.load(LS2).push(k_).emit("add", "loadi")
+                    g_.load(FRS).push(k_).emit("add", "loadi")
                     if d_ is not None:
                         g_.load(d_).emit("add")
                     g_.load(FRQ).push(3 + k_).emit("add", "storei")
@@ -11324,6 +11341,13 @@ if LAB:
         p.mark(f"{jn}_2")
         p.load(POSE).load(UPOSE).emit("eq", f"jz {jn}_d", f"jmp {jn}")
         p.mark(f"{jn}_d")
+        if PALACE:
+            # ASCENSION J1: THE TABLE HAS A ROW FOR THE POSES IT WAS BAKED FROM AND NO MORE, and a pose past its end
+            # read what lay after it in memory -- a join made of a mesh's words, a few frames at a time, and another
+            # as soon as anything in memory moved (found by the two-carts instrument on his 15-minute tape, frame
+            # 19,722: the hand's place parted for 44 frames). Past the table there is nothing to join.
+            p.push(JOIN_N - 1).load(POSE).emit("lt").push(JOIN_N - 1).load(UPOSE).emit("lt", "or", f"jz {jn}_in", f"jmp {jn}")
+            p.mark(f"{jn}_in")
         p.load(POSE).push(int(JOIN_T)).emit("add", "loadi").store(YJ0)
         p.load(UPOSE).push(int(JOIN_T)).emit("add", "loadi").store(YJ1)
         for sh_, out_ in ((0, YJU), (8, YJF), (16, None)):       # ( legs' - chest's ), a signed byte each
@@ -13516,12 +13540,17 @@ q.addi(I_T, 1)
 pz = Program(cart)
 pz.label = p_main.label
 pc_ = pz.label("pz")
+PZ_NEW = PALACE and HUDPL                                    # (P1: the pause in the HUD's lettering, three lines)
+PZ_BOX = (54, 84, 265, 198)                                  # (its box on the glass: what the dim leaves clear)
 for b, bit in ((spec.PAD_UP, 0), (spec.PAD_DOWN, 1)):        # Up / Down: choose
     nb = pz.label("pu")
     pz.emit("load 1").push(b).emit("and", f"jz {nb}")
     pz.load(PV).push(b).emit("and", f"jz {nb}_g", f"jmp {nb}")
     pz.mark(f"{nb}_g")
-    pz.set(P_CUR, bit)
+    if PZ_NEW:
+        pz.load(P_CUR).push(2 * bit - 1).emit("add", "maxi 0", "mini 2").store(P_CUR)
+    else:
+        pz.set(P_CUR, bit)
     pz.mark(nb)
 pz.set(W["head"], -1)                                         # (the choice, if any)
 pz.emit("load 1").push(spec.PAD_START).emit("and", f"jz {pc_}_a")
@@ -13535,6 +13564,16 @@ pz.mark(f"{pc_}_af")
 pz.load(P_CUR).store(W["head"])
 pz.mark(f"{pc_}_go")
 pz.load(W["head"]).emit(f"jz {pc_}_res")
+if PZ_NEW:
+    # P1: RETRY -- the run from its first floor, as A does when he is down (the floor's own start does the rest: the
+    # rows, the counts, an empty board; in the Crucible, his floor again)
+    pz.load(W["head"]).push(1).emit("eq", f"jz {pc_}_qt")
+    for c, v in RETRY_CELLS:
+        pz.set(c, v)
+    pz.set(WHOP, -1).set(YFLR, 0)
+    pz.push32(LAB_START[0]).store(PX).push32(LAB_START[1]).store(PZ).set(YAW, LAB_YAW).set(CY, LAB_YAW).set(HEAD, LAB_YAW)
+    pz.emit(f"jmp {pc_}_res")
+    pz.mark(f"{pc_}_qt")
 # QUIT: the retry's reset, the wave back, the title (its attract clock fresh)
 for c, v in RETRY_CELLS:
     pz.set(c, v)
@@ -13560,10 +13599,32 @@ pz.set(spec.OVL_GO, 1)
 pz.set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")
 pz.mark(f"{pc_}_dr")
 # the dim and the two words
-pz.set(spec.CO_BASE, 1)
-pz.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x050408, 9)
+if PZ_NEW:
+    # P1: the dim is four rectangles ABOUT the pause's box (the compositor lies over the plates: one over all would
+    # dim the lettering too); the lettering is the HUD's plates' (the shared frame lays them: PZF)
+    pz.set(PZF, 1).set(spec.CO_BASE, 4)
+    _bx0, _by0, _bx1, _by1 = PZ_BOX
+    for k_, (x0_, y0_, x1_, y1_) in enumerate(((0, 0, spec.W - 1, _by0 - 1), (0, _by1 + 1, spec.W - 1, spec.H - 1),
+                                               (0, _by0, _bx0 - 1, _by1), (_bx1 + 1, _by0, spec.W - 1, _by1))):
+        pz.rect(k_, x0_, y0_, x1_, y1_, 0x050408, 11)
+    # THE PAUSE'S PLATES (laid here: the pause's frame does not come to the HUD's own) -- PAUSED and its three lines,
+    # the chosen one lit; under them the run so far in the judgment's words, FLOOR and COMBO
+    _PB, _PL = spec.PLATE_BASE, HP_LAY
+    PZ_XY = (PZ_BOX[1] + 6 << 16) | ((spec.W - _hp.PZ_W) // 2)
+    PZ_LAB_XY = (PZ_BOX[1] + 82 << 16) | ((spec.W - _hp.JD_W) // 2)
+    pz.set(_PB, 4)
+    pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 1)
+    pz.push32(PZ_XY).store(_PB + 2).push((_hp.PZ_H << 16) | _hp.PZ_W).store(_PB + 3).set(_PB + 4, 0)
+    pz.push32(HP_FAR + _PL["jd_labels0"][0]).store(_PB + 5)
+    pz.push32(PZ_LAB_XY).store(_PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(_PB + 7).set(_PB + 8, 0)
+    for o_, c_, dx_ in ((9, YFLR, 57), (13, YMCB, 167)):
+        pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
+        pz.push32(PZ_LAB_XY + dx_).store(_PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
+else:
+    pz.set(spec.CO_BASE, 1)
+    pz.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x050408, 9)
 pz.set(TX["n"], 0)
-for k, word in enumerate(PAUSE_STRS):
+for k, word in enumerate(() if PZ_NEW else PAUSE_STRS):
     sc = 3
     x = (spec.W - len(word) * 4 * sc) // 2
     pz.set(TX["str"], P_STR[k]).set(TX["x"], x).set(TX["y"], 120 + 30 * k).set(TX["sc"], sc)
@@ -17765,7 +17826,7 @@ for sym, res in cart._cram:
         assert len(w) <= len(res._w), f"{sym.name}: {len(w)} words in an image of {len(res._w)}"
         res._w[:len(w)] = [spec.s32(int(v)) & spec.WORD_MASK for v in w]
 for k, v in (("INTRO_PROG", INTRO_PROG), ("MAIN_PROG", MAIN_PROG), ("INTRO_LEN", INTRO_LEN),
-             ("PAUSE_PROG", PAUSE_PROG),
+             ("PAUSE_PROG", PAUSE_PROG), *((("P_CUR", P_CUR),) if PALACE else ()),
              ("BORROW_FRONT", FRONT_LO), ("BORROW_FRONT_N", B_FRONT),
              ("BORROW_END", END_LO), ("BORROW_END_N", B_END),
              ("POSE_WALK", base["walk"]), ("POSE_LAND", base["land"]),
