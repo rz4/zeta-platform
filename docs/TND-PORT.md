@@ -4976,3 +4976,6 @@ The player: "start work on the menu while i play".
 - Witnessed: a test (the menu's plate over the film; Down and A: the records, four plates, the record from the card;
   B and Up: back; THE PALACE taken: the run); renders; 36 tests; the cross passes 120 frames; every other layer and the
   full cart byte-identical.
+- (M1, ON GLASS, 2026-12-02: slot 4 works -- after his session on M2 (tape 20261202-225713) card4.bin held a true
+  record: 'TNDP', version 1, best floor 14, best rank 6 (SSS), 4 runs, best combo 64, the longest run 10,482 frames,
+  its sum right. The push of M3 kept it.)
