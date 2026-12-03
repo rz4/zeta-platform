@@ -49,3 +49,15 @@ once; never more. The law waits 4. The rate was the law's: 12,107 words (48.4 kB
   build number, since a tape depends on it.
 - The core's file list with slots 5 and 6 (deferload) booted and ran: observed (TND's tape of the same visit is build
   108's, 4 m 29 s).
+
+## BUILD 109: the wait is the cart's to name (2026-12-03)
+
+The player, of S2 on glass: "its a bit better, but since it makes sense to widen anyway for other SD streaming lets
+do that next". SD_GO = direction | wait << 4 (spec, THE WAIT IS THE CART'S TO NAME): 1..15 frames, 0 for SD_LATENCY
+(4) -- so every cart before this is the cart it was. A card that has not finished by its wait has delivered what the
+staging buffer held (zeta_top never waits on the card): the risk is the cart's, per request.
+- carts/probes/cardrate.zol, version 2: waits of 4, 3, 2 and 1 in turn, 64 reads each, the blocks wrong counted
+  against each wait (sdprobe.bin, slot 6, 64 words).
+- Witnessed: the law's tests (a read lands when its own wait says: 0, 1, 2, 3, 4, 7); the cross of the probe, 1,500
+  frames, all four waits on the silicon; of the save probe, 400; of TND's film cart with the record's page streamed,
+  420; 165 tests; every TND layer and the full cart byte-identical. NOT YET: the fit, and glass.
