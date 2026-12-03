@@ -37,8 +37,10 @@ OUT = ROOT / "assets" / "tnd" / "song_hq.npz"
 PAGES = int(OPT.get("--pages", "2"))
 SPF, W, HZ = spec.SAMPLES_PER_FRAME, spec.WAV_W, spec.SND_HZ
 # the voices of each page and their level at full bus (x 8 a step of the byte: zeta/audio.py)
-VOICES = {2: ((4, 5, 6, 7), (8, 9, 10)), 3: ((4, 5, 6), (7, 8), (9, 10))}[PAGES]
-LEVEL = {2: (10, 13), 3: (9, 13, 13)}[PAGES]
+# (two pages: the first is THE CART'S, five voices; the second THE CARD'S, two voices half a sample later -- and when
+#  the card has not brought it those two voices walk the first page as they always did, the record's loudness kept)
+VOICES = {2: ((4, 5, 6, 7, 8), (9, 10)), 3: ((4, 5, 6), (7, 8), (9, 10))}[PAGES]
+LEVEL = {2: (11, 11), 3: (9, 13, 13)}[PAGES]
 GAIN = [len(v) * l * 8 for v, l in zip(VOICES, LEVEL)]
 DELAY = [round(k * 65536 / PAGES) for k in range(PAGES)]      # of a sample, in the phase's sixteen low bits
 
@@ -131,22 +133,44 @@ def cut(full):
     return parts, bars
 
 
+# A QUIET SECTION IS BAKED LOUD AND PLAYED SOFT (S2; the player, of S1 on glass: "sounds better still a bit of crackling,
+# most noticable on the D rank"). The record's intro -- rank D's -- peaks at 24% of the record's height: under six of
+# a byte's eight bits, its steps four times as coarse against the music as the chorus's. A section whose peak leaves
+# room is baked `7 / v` times as loud and its voices set to level v of 7 at full bus: the same loudness, finer steps.
+# Such a bake is `<name>q`; the plain one is kept where another section runs through it (the reprise, through the
+# intro).
+FULL_LEVEL = 7                                                # a voice's level at full bus today (11 x 176 >> 8)
+
+
+def quiet_level(peak):
+    """the least level of FULL_LEVEL at which the section, made that much louder, still fits the byte"""
+    return max(1, min(FULL_LEVEL, int(np.ceil(FULL_LEVEL * peak / 0.98))))
+
+
 def main():
     parts, bars = cut(decode(SRC, HZ))
     pk = np.percentile(np.abs(np.concatenate(list(parts.values()))), 99.95)
     full_scale = 127.0 * sum(GAIN)
-    out, err, sig = {}, 0.0, 0.0
+    out, err, sig, level = {}, 0.0, 0.0, {}
     for name in ORDER:
         t = (parts[name] * (full_scale / pk)).reshape(-1, SPF)
-        pages = solve(t)
-        e = heard(pages) * 4.0 - t.ravel()
-        err, sig = err + float((e ** 2).sum()), sig + float((t ** 2).sum())
-        for k in range(PAGES):
-            out[f"{name}_{k}"] = pages[k]
-        print(f"  {name:10s} {len(t):5d} frames  {len(t) / 60:6.2f} s" + (f"  {bars[name]} bars" if name in bars else ""))
+        peak = float(np.percentile(np.abs(t), 99.95)) / full_scale
+        v = quiet_level(peak) if name != "tail" else FULL_LEVEL
+        level[name] = v
+        for tag, k_ in (("", 1.0),) + ((("q", FULL_LEVEL / v),) if v < FULL_LEVEL else ()):
+            pages = solve(t * k_)
+            e = heard(pages) * 4.0 - (t * k_).ravel()
+            if tag or v == FULL_LEVEL:
+                err, sig = err + float((e ** 2).sum()), sig + float(((t * k_) ** 2).sum())
+            for k in range(PAGES):
+                out[f"{name}{tag}_{k}"] = pages[k]
+            print(f"  {name + tag:11s} {len(t):5d} frames  {len(t) / 60:6.2f} s  level {v if tag or v == FULL_LEVEL else FULL_LEVEL} of {FULL_LEVEL}"
+                  f"  peak {peak * k_:.2f}  signal over error {10 * np.log10(((t * k_) ** 2).sum() / (e ** 2).sum()):.1f} dB"
+                  + (f"  {bars[name]} bars" if name in bars else ""))
     frames = [len(out[f"{n}_0"]) for n in ORDER]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(OUT, order=np.array(ORDER), frames=np.array(frames), bars=np.array([bars.get(n, 0) for n in ORDER]),
+                        levels=np.array([level[n] for n in ORDER]), full_level=FULL_LEVEL,
                         pages=PAGES, gain=np.array(GAIN), delay=np.array(DELAY), level=np.array(LEVEL),
                         voices=np.array([",".join(map(str, v)) for v in VOICES]), **out)
     print(f"  {PAGES} pages a frame, gains {GAIN}, {sum(frames)} frames = {sum(frames) / 60:.1f} s = "

@@ -70,8 +70,15 @@ def test_the_mixer_sums_exactly_what_the_bake_solved_for(song, monkeypatch):
                 ((d[spec.AU_EV_BASE + 1 + 2 * e] >> spec.AU_EV_CH_SHIFT) & 15) not in range(4, 11) for e in range(n)):
             continue
         quiet += 1
-        v, pa, pb = d[spec.AU_BASE + 9] & 15, page(wb + 64), page(wb + 192)
-        want = (5 * v * 8 * pa[hq.MAPS[0]] + 2 * v * 8 * (pb[hq.MAPS[1]] if d[sym["music_on"]] else pa[hq.MAPS[0]])) >> 2
+        want = np.zeros(800, np.int64)                           # each voice: its level x 8 x its page, by its walk
+        for c in range(4, 11):
+            ctrl = d[spec.AU_BASE + 2 * c + 1]
+            held = d[sym["music_on"]] and c in (9, 10)
+            assert ((ctrl >> 8) & 7) == (3 if held else 1)
+            want += (ctrl & 15) * 8 * page(wb + 64 * ((ctrl >> 8) & 7))[hq.MAPS[1 if held else 0]]
+        want >>= 2
+        levels = [d[spec.AU_BASE + 2 * c + 1] & 15 for c in range(4, 11)]
+        assert max(levels) - min(levels) <= 1, levels                # (S2: the level dealt, no voice more than one above another)
         wrong += not np.array_equal(np.asarray(m.audio()).astype(np.int64).ravel()[:800], want)
     assert d[sym["music_ok"]] == 1 and on >= 380, (d[sym["music_ok"]], on)      # (the card's page there 95% of the time)
     assert quiet >= 60 and wrong == 0, (quiet, wrong)

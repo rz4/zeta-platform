@@ -15863,7 +15863,13 @@ else:
         assert int(_hq["pages"]) == 2 and [str(x) for x in _hq["order"]] == _order
         assert [int(x) for x in _hq["frames"]] == [int(x) for x in sd["frames"]], "the two bakes are not one cut"
         assert [int(x) for x in _hq["gain"]] == [5 * SONG_VOL * 8, 2 * SONG_VOL * 8] and int(_hq["delay"][1]) == 0x8000
-        sd = {**{k_: sd[k_] for k_ in ("order", "frames", "bars")}, **{n_: _hq[n_ + "_0"].reshape(-1) for n_ in _order}}
+        # (S2: a quiet section's bake is its louder one -- but the intro's plain bake stays where it is, for the
+        #  reprise runs through it; its quiet one follows the rest)
+        _hq_q = lambda n_: n_ + "q" if (n_ + "q_0") in _hq.files else n_
+        sd = {**{k_: sd[k_] for k_ in ("order", "frames", "bars")},
+              **{n_: _hq[(n_ if n_ == "intro" else _hq_q(n_)) + "_0"].reshape(-1) for n_ in _order},
+              "introq": _hq[_hq_q("intro") + "_0"].reshape(-1)}
+        _order = _order + ["introq"]
     _words, _at = [], {}
     for n in _order:
         _at[n] = len(_words)
@@ -15872,13 +15878,15 @@ else:
                    for i in range(0, len(b8), 4)]
     SONGC = cart.cram(Table(_words), "song")
     _fr = dict(zip(_order, (int(x) for x in sd["frames"])))
+    if HQ:
+        _fr["introq"] = _fr["intro"]
     PHRASE = {"intro": 4, "lift": 4, "drive": 4, "chorus": 6, "verse": 12, "surge": 6}
     SECS = ("intro", "lift", "drive", "chorus", "verse", "surge", "climax",  # the ladder
             "breakdown", "reprise")                                          # 7, 8
     _rows = []
     for n in SECS:
         st0, nf = (_at["tail"], _fr["tail"] + _fr["intro"]) if n == "reprise" \
-            else (_at[n], _fr[n])
+            else (_at["introq"], _fr["intro"]) if (HQ and n == "intro") else (_at[n], _fr[n])
         _rows += [int(SONGC) + st0, nf, PHRASE.get(n, 4)]
     SECT = cart.data(Table(_rows), "song_sections")
     if HQ:
@@ -15893,13 +15901,18 @@ else:
             return [int(b_[i_] | b_[i_ + 1] << 8 | b_[i_ + 2] << 16 | b_[i_ + 3] << 24) for i_ in range(0, len(b_), 4)]
         _mf, _fat = [MUS_MAGIC, 1, sum(int(x) for x in _hq["frames"]), 2] + [0] * (MUS_HEAD - 4), []
         for n in SECS:
-            w_ = (_pack8(_hq["tail_1"]) + _pack8(_hq["intro_1"])) if n == "reprise" else _pack8(_hq[n + "_1"])
+            w_ = (_pack8(_hq["tail_1"]) + _pack8(_hq["intro_1"])) if n == "reprise" else _pack8(_hq[_hq_q(n) + "_1"])
             _fat.append(len(_mf))
             _mf += w_ + w_[:MUS_PAD * spec.WAV_WORDS]
         MUS_FILE = Path(OUT).parent / "tnd-music.bin"
         np.array(_mf, dtype="<u4").tofile(MUS_FILE)
         cart.sd(MUS_SLOT, Table(_mf[:spec.SD_SIM_SLOT_WORDS]), "music")      # (the modelled card's slot: its first words)
         FSTART = cart.data(Table(_fat), "song_file_at")
+        # S2: A SECTION'S LEVEL, in forty-ninths: seven voices x its level of seven at full bus (a quiet section is
+        # baked that much louder). The voices' levels are dealt from this ONE number, so a fade is forty-nine steps
+        # and not seven (each was a seventh of the record's loudness at a frame's edge).
+        _lv = dict(zip([str(x) for x in _hq["order"]], (int(x) for x in _hq["levels"])))
+        ZSLV = cart.data(Table([7 * (7 if n_ == "reprise" else _lv[n_]) for n_ in SECS]), "song_levels")
         ZSNEG = -(1 << 30)
         ZSH = [cart.data(Table([ZSNEG, ZSNEG, 0]), f"music_half{k_}") for k_ in (0, 1)]    # a half: its tag, its tag across the loop, where it splits
         ZSX, ZSPT, ZSPA, ZSPS, ZSNX, ZSLH, ZSOK, ZSON, ZSRC, ZSS0, ZSE, ZSP = (cart.var("music_" + k_) for k_ in (
@@ -16319,27 +16332,43 @@ if SONG:
     # the list is read in ascending offset and the slap's comes earlier.
     _ia, _ib, _split = bakepcm.inc_law()
     assert SFX_SLAP < _split
-    vv = p.label("songv")
-    p.load(SM["bus"]).push(SONG_VOL).emit("mul", "shr 8").push(1 << 8).emit("or")
-    p.store(SM["t"]).set(SM["r"], SONG_CH[0])
-    p.mark(vv)
-    p.push(_ia).load(SM["r"]).emit("dup", "add").push(spec.AU_BASE).emit("add", "storei")
-    p.load(SM["t"]).load(SM["r"]).emit("dup", "add").push(spec.AU_BASE + 1).emit("add", "storei")
-    p.load(SM["r"]).emit(f"shl {spec.AU_EV_CH_SHIFT}").push(_split).emit("or").store(EVW)
-    p.push(_ib).store(EVV).emit(f"call {L_EV}")
-    p.addi(SM["r"], 1)
-    p.load(SM["r"]).push(SONG_CH[-1] + 1).emit("lt", f"jz {vv}_e", f"jmp {vv}")
-    p.mark(f"{vv}_e")
-    if HQ:
-        # S1: with the card's page here, its two voices walk IT (page 3), held back half a sample: the register the
-        # law's less the half (the list's first events let them go at the second tick), and at the frame's last tick
-        # the half given back -- so they end the frame where every voice does
+    if not HQ:
+        vv = p.label("songv")
+        p.load(SM["bus"]).push(SONG_VOL).emit("mul", "shr 8").push(1 << 8).emit("or")
+        p.store(SM["t"]).set(SM["r"], SONG_CH[0])
+        p.mark(vv)
+        p.push(_ia).load(SM["r"]).emit("dup", "add").push(spec.AU_BASE).emit("add", "storei")
+        p.load(SM["t"]).load(SM["r"]).emit("dup", "add").push(spec.AU_BASE + 1).emit("add", "storei")
+        p.load(SM["r"]).emit(f"shl {spec.AU_EV_CH_SHIFT}").push(_split).emit("or").store(EVW)
+        p.push(_ib).store(EVV).emit(f"call {L_EV}")
+        p.addi(SM["r"], 1)
+        p.load(SM["r"]).push(SONG_CH[-1] + 1).emit("lt", f"jz {vv}_e", f"jmp {vv}")
+        p.mark(f"{vv}_e")
+    else:
+        # S1, S2: THE RECORD'S VOICES. The section's level at this bus (ZSP, of 49) is dealt among them: with the
+        # card's page here, two sevenths to its two voices (9, 10: page 3, held back half a sample -- the register
+        # the law's less the half, the list's first events letting them go at the second tick, the half given back
+        # at the frame's last) and the rest to the cart's five; without it, all of it to the seven on the cart's page.
         hv_ = p.label("hqv")
-        p.load(ZSON).emit(f"jz {hv_}")
+        p.load(SM["bus"]).push(int(ZSLV)).load(SM["cur"]).emit("add", "loadi", "mul").push(373).emit("mul", "shr 16").store(ZSP)
+
+        def _voices(chs_, lvl_cell_, recip_, page_, held_):
+            p.load(lvl_cell_).push(recip_).emit("mul", "shr 16").store(SM["t"])                  # each one's share
+            p.load(lvl_cell_).load(SM["t"]).push(len(chs_)).emit("mul", "sub").store(SM["r"])    # ...and how many get one more
+            for i_, ch_ in enumerate(chs_):
+                p.set(spec.AU_BASE + 2 * ch_, (HQ_IA - HQ_DELAY) if held_ else HQ_IA)
+                p.push(i_).load(SM["r"]).emit("lt").load(SM["t"]).emit("add").push(page_ << 8).emit("or").store(spec.AU_BASE + 2 * ch_ + 1)
+                p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | HQ_SPLIT).set(EVV, HQ_IB).emit(f"call {L_EV}")
+        p.load(ZSON).emit(f"jz {hv_}_off")
+        p.load(ZSP).push(2 * 9363).emit("mul").push(32768).emit("add", "shr 16").store(ZSRC)   # two sevenths, rounded
+        p.load(ZSP).load(ZSRC).emit("sub").store(ZSP)
+        _voices((4, 5, 6, 7, 8), ZSP, 13108, 1, False)
+        _voices(HQ_CH, ZSRC, 32768, PG_CARD, True)
         for ch_ in HQ_CH:
-            p.set(spec.AU_BASE + 2 * ch_, HQ_IA - HQ_DELAY)
-            p.load(SM["t"]).push((PG_CARD - 1) << 8).emit("add").store(spec.AU_BASE + 2 * ch_ + 1)
             p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | (spec.SAMPLES_PER_FRAME - 1)).set(EVV, HQ_IB + HQ_DELAY).emit(f"call {L_EV}")
+        p.emit(f"jmp {hv_}")
+        p.mark(f"{hv_}_off")
+        _voices(tuple(SONG_CH), ZSP, 9363, 1, False)
         p.mark(hv_)
 p.load(EVN).store(spec.AU_EV_BASE)
 

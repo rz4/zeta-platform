@@ -5276,3 +5276,28 @@ docs/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality i
 - THE TAPES, DONE (E1, S1): the tests' build against the cart before, both tapes whole (86,916 frames): one cell
   differs, `ev_n` -- the events' count, which is E1. Pushed to his card with tnd-music.bin and slot 7's declaration
   (2026-12-03); the file list before it kept in build/core-108-data.before-music.json.
+
+## ASCENSION S2 -- a quiet section baked loud and played soft; the record's level in forty-ninths
+
+S1 on glass (2026-12-03; tape 20261203-150424, 4 m 56 s; the record's best combo 90 -> 130). The player: "sounds
+better still a bit of crackling, most noticable on the D rank. also the game play feels smoother?"
+- OBSERVED: the core booted with slot 7 declared and the record played throughout (said: better).
+- THE CRACKLE AT D. Rank D's section is the record's intro, and it peaks at 24% of the record's height: under six of
+  a byte's eight bits (lift, B: 52%; breakdown, C: 79%; the rest whole). SUPPOSED the cause: its steps are four times
+  as coarse against the music, and E1 took away the buzz that had covered it. So a section whose peak leaves room is
+  baked 7/v times as loud and played at level v of 7 (intro 2, lift 4, breakdown 6): the same loudness (rms 739
+  against 738 on the law), finer steps (the intro's signal over error 23.9 -> 25.9 dB; most of what remains is the
+  hold's, which a third page would take). The intro's plain bake stays in the cart for the reprise, which runs
+  through it (45,312 words; 24,475 left in the film's cart).
+- THE LEVEL IN FORTY-NINTHS. Every voice had the same level, 0..7 by the bus: a fade or the dip under a cut moved the
+  whole record a seventh of its loudness at a frame's edge. The section's level x the bus is now ONE number of 49
+  dealt among the voices (two sevenths to the card's two when its page is there), no voice more than one above
+  another.
+- "SMOOTHER": MEASURED, and not the frame's time. The busiest frame of his tape (11,672: 92 objects) and the 60 after,
+  on the silicon's meter: the cart before S1 worst 753,727 clocks (87.2%), median 724,386; S1's worst 751,497 (87.0%),
+  median 719,721 -- the seal's page no longer copied every paint is some 2,000 to 4,700 clocks a frame, a half of
+  one percent, and neither cart has a frame over. What changed that a hand could feel is E1: the blow's slap at its
+  own instant again. (SUPPOSED; he has not said what felt smoother.)
+- Witnessed: the tests' cart byte-identical to the one both tapes proved (S2 is the record's build's alone); 47 tests
+  (the mixer's samples still the bake's model exactly, each voice at its own dealt level); the cross of the film's
+  cart, 420 frames; every other layer and the full cart byte-identical. Staged.
