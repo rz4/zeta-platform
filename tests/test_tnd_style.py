@@ -856,3 +856,45 @@ def test_the_runs_gun_down_finds_the_nearest_body_that_lies(palace):
         g.d[g.syms["p_hp"]] = 140
         g.step(L_ | DOWN | (B_ if i % 10 < 2 else 0))
     assert g.cell(f"e{k}_hp") < hp, (hp, g.cell(f"e{k}_hp"))
+
+
+def test_the_runs_gun_down_on_a_body_is_an_execution(palace):
+    """ASCENSION R2 (the player: "The down when running should alight the player gun laser and camera, like a cinematic
+    execution. then smoothly go back"): the gun down on a body that lies, the gun up -- he bends down to it at the hips
+    (a leant body), his body comes round to it, the lens comes over his shoulder onto it; let go, all of it eases back"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    Y13._stand(y, k, 0.0, 1.1)
+    y.put(0.0, 0.0, 256)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 99
+    for q in TRIP:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    bu, bv = y.body(k)
+    y.put(bu - 1.2, bv - 3.5, 256)
+    L_, DOWN, B_ = spec.PAD_L, spec.PAD_DOWN, spec.PAD_B
+    for q in [0] * 4 + [L_] * 3 + [0] * 3 + [L_] * 6:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    head0, lens, lean = g.cell("head"), [], 0
+    for i in range(40):
+        g.d[g.syms["p_hp"]], g.d[g.syms[f"e{k}_hp"]], g.d[g.syms[f"e{k}_t"]] = 140, 99, 0
+        g.step(L_ | DOWN | B_)
+        lens.append(g.cell("exec_lens"))
+        lean = max(lean, g.cell("yard_aimed"))
+    assert g.cell("yard_execution") == 1 and lean >= 1 and max(lens) == 32, (g.cell("yard_execution"), lean, max(lens))
+    assert abs((g.cell("head") - g.cell("yard_aim_down_way") + 512) % 1024 - 512) < 12 and g.cell("head") != head0
+    for _ in range(40):                                  # let go
+        g.d[g.syms["p_hp"]] = 140
+        g.step(L_)
+        lens.append(g.cell("exec_lens"))
+    steps = np.abs(np.diff(lens[40:]))
+    assert lens[-1] == 0 and steps.max() <= 1, (lens[-1], steps.max())

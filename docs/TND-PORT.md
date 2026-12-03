@@ -4840,3 +4840,24 @@ too" -- then "just fix the shooting flip in boxer".
   goes are not the bend's.
 - Witnessed: the same frames of his tape rendered again -- each flip one tucked body; 29 tests; every other layer and
   the full cart byte-identical.
+
+## ASCENSION R2 -- the run's gun down on a body is an execution
+
+The player: "The down when running should alight the player gun laser and camera, like a cinematic execution. then
+smoothly go back".
+- THE BODY: P125 had to leave it -- "on the ground the one body (P91) cannot bend at the hips, so with the gun down his
+  arm stays level while the laser goes to the floor". tools/tnd_runlean.py (new) bakes it as P93 baked the standing
+  gun: the run's one body (gb_run) at the draw's ready, nearly out and locked out, every part that is not a leg turned
+  as one block about P93's own pelvis by 15, 30 and 45 degrees down, reshaded (144 poses; legs off the stride's own
+  by 0.00000; its own file, runlean.npz). In the cart P93's rule picks the lean nearest his bend, as it does standing.
+- THE BEND: the gun down on a body that lies (R1's), the gun up: his bend's target is the slope from his hand to the
+  floor where it lies, and the bend's own ease (a quarter of the way a frame) brings him in and, let go, back out.
+  Standing in the run the standing gun's leans (P93) take it; running, R2's.
+- HIS BODY comes round to it (the pivot knob's pace, the run's own steering untouched): the gun's line, the laser and
+  the body that lies on one line.
+- THE LENS: behind him on the line to it, 0.9 over his right shoulder, 2.1 over his feet, looking down at it -- by a
+  share that comes in over 8 frames and goes over 32 (CCTV's blend, in 32nds), so it arrives and leaves without a cut.
+  Its distance, shoulder and height (EX_D, EX_SH, EX_UP) are three numbers for his eye.
+- Witnessed: a test (the lean taken, his body round to it within 12/1024, the lens all the way in; let go, the lens back
+  to nothing a 32nd a frame); staged renders; 30 tests; the cross passes 120 frames; every other layer and the full
+  cart byte-identical.

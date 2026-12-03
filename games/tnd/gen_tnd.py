@@ -159,6 +159,7 @@ if LAYER in (10, 11, 12, 13):
             d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "falls.npz"))
         if PALACE:                 # (ASCENSION S3: the boxer's steps with the gun, one body -- tools/tnd_strafebody.py)
             d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "strafebody.npz"))
+            d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "runlean.npz"))   # (R2: the run's gun leant down)
 F, C = d["F"], d["C"]
 PLAYER_NF = len(F)               # (his own faces: of the 2,048 a frame's cart meshes may have)
 SEQS = ("idle", "walk", "air", "jab", "cross", "lead_hook", "rear_hook", "special",
@@ -221,6 +222,7 @@ if LAYER == 13:
         SEQS += ("gs_stomp", "gs_stomp_r")                     # P98: the jab's and the cross's frames, on a body that is down
     if PALACE:
         SEQS += ("sg_fwd", "sg_back", "sg_left", "sg_right")   # S3: the boxer's steps with the gun, one body
+        SEQS += ("gl_run",)                                    # R2: the run's one body with the gun, leant down
 
 
 def to_zeta(V):
@@ -4005,6 +4007,7 @@ TANK_D, DT_D, BOX_D, FENCE_D = 3.0, 2.6, 4.0, 5.4
 TGT_D, TGT_SH, FOCUS_D = 2.8, -0.55, 2.2          # P18: targeting, over the shoulder
 BOXT_SH = -1.0                                    # (ASCENSION S2: the boxer's, wide of him)
 AIM_AHEAD = 6.0                                   # (S4: with nobody chosen, the shooter's lens looks this far before him)
+EX_D, EX_SH, EX_UP = 2.4, 0.9, 2.1                # (R2: the execution's lens -- behind him, to his right, over his feet)
 DT_SH, BOX_SH, DIST_EASE = -0.5, -0.12, 0.07
 PROWL_D, PROWL_UP, PROWL_PITCH = 4.3, 2.5, 0.34
 PROWL_SURGE, PROWL_CROUCH, PROWL_FLAT = 1.0, 0.45, 0.12
@@ -4591,6 +4594,8 @@ if LAB:
                 "down_held", "cq_reach", "air_aim", "apex", "landed_from", "drag_k", "drag_m", "drag_d"))
             GD_FAR, GD_NEAR, GD_N = int(6.0 * ONE), int(0.8 * ONE), 48
             YDR = cart.var("yard_down_reach")       # (R1: how far down the floor the gun's line ends, this frame)
+            YEX = cart.var("yard_execution")        # (R2: ...and it is on a body that lies)
+            EXX, EXZ, EXW = cart.var("exec_x"), cart.var("exec_z"), cart.var("exec_lens")   # (R2: where it lies; the lens's share)
             GD_TAN2 = int(1.42 * ONE)               # (R1: tan^2 of 50 degrees -- the cone a body down is looked for in)
             GD_STEP = (GD_FAR - GD_NEAR) // GD_N
             DRAG_MIN, DRAG_D0, DRAG_DD, DRAG_PULL = int(0.08 * ONE), int(0.9 * ONE), int(0.3 * ONE), int(0.5 * ONE)
@@ -8886,6 +8891,12 @@ if L2:
         p.load(LOCK).emit("or")
     p.emit(f"jz {dr_}_a", f"jmp {dr_}")
     p.mark(f"{dr_}_a")
+    if PALACE:                                # (R2: in the run, the gun down on a body that lies -- his body comes round to it)
+        rx_ = p.label("execturn")
+        p.load(YEX).load(F["sty"]).push(1).emit("eq", "and").load(F["evf"]).push(0).emit("eq", "and", f"jz {rx_}")
+        steer_head(p, YADH)
+        p.emit(f"jmp {tn_}")
+        p.mark(rx_)
     p.load(F["sty"]).push(1).emit("eq").load(F["evf"]).emit("or", f"jz {dr_}_t", f"jmp {dr_}")
     p.mark(f"{dr_}_t")
     p.load(HEAD).store(PIVT)
@@ -10443,7 +10454,27 @@ if CARTMESH:                                 # the pose is where its streams are
         # and a half degrees at the most -- is still turned at the waist, as all of it was.
         aa = p.label("aimed")
         p.set(YAJ, 0).set(YAI, 0)
-        p.load(YGB).emit(f"jz {aa}_g", f"jmp {aa}")
+        if PALACE:
+            # R2: THE RUN'S ONE BODY, LEANT -- over the stride, the gun at its ready, nearly out or locked out: the lean
+            # nearest his bend (15, 30, 45 down), as P93's rule has it for the standing gun
+            p.load(YGB).emit(f"jz {aa}_g")
+            p.load(UPOSE).push(base["gb_run"]).emit("sub", "dup").store(LS1)
+            p.push(0).emit("lt", "push 1", "xor").load(LS1).push(GB_N * 16).emit("lt", "and", f"jz {aa}")   # (gb_run)
+            p.push(1).load(YGS).emit("lt", f"jz {aa}")                                                      # (ready or up)
+            p.load(WBEND).push(3).emit("mul").push(64).emit("add", "shr 7", "maxi 0", "mini 3").emit("dup").store(YAJ)
+            p.emit(f"jz {aa}")
+            p.load(LS1).push(15).emit("and")                                                                 # (its frame)
+            p.load(YGS).push(2).emit("sub").push(3).emit("mul").load(YAJ).emit("add").push(1).emit("sub").push(16).emit("mul", "add")
+            p.push(base["gl_run"]).emit("add").store(UPOSE)
+            p.load(YAJ).push(683).emit("mul", "shr 4").store(YAI)
+            p.load(UPOSE).push(SPAN).emit("mul").push(int(BANK)).emit("add")
+            for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
+                p.emit("dup").store(cell_)
+                if step_:
+                    p.push(step_).emit("add")
+            p.emit("drop", f"jmp {aa}")
+        else:
+            p.load(YGB).emit(f"jz {aa}_g", f"jmp {aa}")
         p.mark(f"{aa}_g")
         p.load(UPOSE).load(POSE).emit("eq", f"jz {aa}")                     # (a whole pose)
         p.load(WBEND).push(3).emit("mul").push(64).emit("add", "shr 7", "maxi -3", "mini 3").store(LS0)
@@ -10743,6 +10774,17 @@ if LAB:
         p.load(LS1).push(int(0.41 * ONE)).emit("mulq").load(LS0).emit("add", "maxi 49152").store(DVD).emit(f"call {L_QDIV}")
         p.push(0).load(DVQ).push(163).emit("mul", "shr 16", "sub", "mini 170", "maxi -170").store(WBTO).emit(f"jmp {ab}_t")
         p.mark(wa_)
+        # ASCENSION R2 (the player: "The down when running should alight the player gun laser and camera, like a
+        # cinematic execution. then smoothly go back"): THE GUN DOWN ON A BODY THAT LIES, the gun up in the run -- his
+        # hips bend down to it (the slope from his hand to the floor where it lies), the bend's own ease bringing him in
+        # and, let go, back. The leant bodies (tools/tnd_runlean.py) take it at the hips; P93's rule turns only the rest.
+        ex_ = p.label("execbend")
+        p.load(YEX).load(DRAW).emit("and", f"jz {ex_}")                              # (the gun up: P93's leans
+                                                                                     #  standing, R2's running)
+        p.push(int(0.15 * ONE)).load(F["py"]).emit("sub").push(HAND_UP).emit("sub").store(DVR)
+        p.load(YDR).emit("maxi 49152").store(DVD).emit(f"call {L_QDIV}")
+        p.push(0).load(DVQ).push(163).emit("mul", "shr 16", "sub", "mini 128", "maxi 0").store(WBTO).emit(f"jmp {ab}_t")
+        p.mark(ex_)
     p.load(LOCK).emit(f"jz {ab}_t")
     p.load(DRAW).emit(f"jz {ab}_f")
     p.load(TGTY).load(F["py"]).emit("sub").push(HAND_UP).emit("sub").store(DVR)
@@ -12377,6 +12419,53 @@ if PALACE and os.environ.get("TND_CCTV") == "1":
             p.load(YPI).push(spec.BG_WORDS).emit("mul").push32(int(PLATE_T)).emit("add").store(spec.BG_SRC)
         p.mark(lk_)
     p.mark(cc)
+if PALACE:
+    # ASCENSION R2: THE EXECUTION'S LENS. The gun down on a body that lies, in the run, the gun up: the lens comes behind
+    # him on the line to it, over his right shoulder and above, LOOKING DOWN AT IT -- his body, his gun, its laser and
+    # the body that lies in one shot -- by a share that comes in over 8 frames and goes over 32 (CCTV's own blend, by
+    # 32nds), so it arrives and leaves without a cut.
+    xl_ = p.label("execlens")
+    p.load(YEX).load(DRAW).emit("and").load(F["sty"]).push(1).emit("eq", "and", f"jz {xl_}_o")
+    p.load(EXW).push(4).emit("add", "mini 32").store(EXW).emit(f"jmp {xl_}_g")
+    p.mark(f"{xl_}_o")
+    p.load(EXW).push(1).emit("sub", "maxi 0").store(EXW)
+    p.mark(f"{xl_}_g")
+    p.load(EXW).emit(f"jz {xl_}")
+    _xk = (F["brg"], W["x"], W["z"], W["qx"], W["qz"], W["bx"], W["bz"])
+    _xs = [cart.var(f"exec_keep{i_}") for i_ in range(len(_xk))]
+    for a_, b_ in zip(_xk, _xs):
+        p.load(a_).store(b_)
+    # where the lens wants to stand: EX_D behind him on the way to it, EX_SH to his right, EX_UP over his feet
+    sin_of(p, cell=YADH)
+    p.push(int(EX_D * ONE)).emit("mulq").load(PX).emit("add")
+    sin_of(p, 256, cell=YADH)
+    p.push(int(EX_SH * ONE)).emit("mulq", "add").store(W["bx"])
+    sin_of(p, 256, cell=YADH)
+    p.push(int(EX_D * ONE)).emit("mulq").load(PZ).emit("swap", "sub")
+    sin_of(p, 512, cell=YADH)
+    p.push(int(EX_SH * ONE)).emit("mulq", "sub").store(W["bz"])
+    # ...looking at it: the way, and how far down
+    p.load(EXX).load(W["bx"]).emit("sub").store(W["qx"]).load(EXZ).load(W["bz"]).emit("sub").store(W["qz"])
+    for q_ in (W["qx"], W["qz"]):
+        p.load(q_).emit("abs")
+    p.emit("over", "over", "lt", f"jz {xl_}_m")
+    p.emit("swap")
+    p.mark(f"{xl_}_m")
+    p.push(int(0.375 * ONE)).emit("mulq", "add", "maxi 49152").store(DVD)
+    p.push(int((EX_UP - 0.3) * ONE)).store(DVR).emit(f"call {L_QDIV}")
+    p.load(DVQ).push(163).emit("mul", "shr 16", "mini 200").store(W["z"])              # the pitch, down
+    p.emit(f"call {L_YAW}")                                                            # the yaw: f_brg
+    # the blend, by EXW/32: place, height, yaw, pitch
+    for cam_, to_ in ((spec.CAM_X, W["bx"]), (spec.CAM_Z, W["bz"])):
+        p.load(to_).load(cam_).emit("sub").load(EXW).emit("mul", "shr 5").load(cam_).emit("add").store(cam_)
+    p.load(F["py"]).load(PGH).emit("add").push(int(EX_UP * ONE)).emit("add").load(spec.CAM_Y).emit("sub")
+    p.load(EXW).emit("mul", "shr 5").load(spec.CAM_Y).emit("add").store(spec.CAM_Y)
+    for cam_, to_ in ((spec.CAM_YAW, F["brg"]), (spec.CAM_PITCH, W["z"])):
+        p.load(to_).load(cam_).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+        p.load(EXW).emit("mul", "shr 5").load(cam_).emit("add").push(1023).emit("and").store(cam_)
+    for a_, b_ in zip(_xk, _xs):
+        p.load(b_).store(a_)
+    p.mark(xl_)
 sin_of(p, cell=spec.CAM_PITCH)                    # P12: the cull's pitch
 p.store(VPS)
 sin_of(p, 256, cell=spec.CAM_PITCH)
@@ -13768,10 +13857,10 @@ if L2:
             # gets the to players feet. this way the game you have to hold it to commit to something local"): the
             # floor it ends on comes in from GD_FAR to GD_NEAR over GD_N frames of Down held (YDH)
             p.load(F["py"]).emit(f"jz {ad_}_gd")
-            p.set(YDH, 0).emit(f"jmp {ad_}_air")
+            p.set(YDH, 0).set(YEX, 0).emit(f"jmp {ad_}_air")
             p.mark(f"{ad_}_gd")
             p.emit("load 1").push(spec.PAD_DOWN).emit("and", f"jz {ad_}_z")
-            p.load(YAW).store(YADH).set(YAD, 2)
+            p.load(YAW).store(YADH).set(YAD, 2).set(YEX, 0)
             # (R1, the player: "no slow hold" -- P125's hold, the floor coming in over 48 frames, is gone: with nobody
             #  down in his sight the line ends a close shot's reach ahead at once, as P124 had it)
             p.push32(CQ_REACH).store(YDR)
@@ -13799,12 +13888,14 @@ if L2:
                 p.load(W["x"]).emit("dup", "mulq").load(W["z"]).emit("dup", "mulq", "add", "dup")
                 p.load(W["d2"]).emit("lt", f"jz {n_}_f")                                    # the nearest so far
                 p.store(W["d2"]).set(W["k"], e_["k"])
+                p.load(int(e_["pos"])).store(EXX).load(int(e_["pos"]) + 1).store(EXZ)
                 p.load(W["x"]).store(W["qx"]).load(W["z"]).store(W["qz"]).emit(f"jmp {n_}")
                 p.mark(f"{n_}_f")
                 p.emit("drop")
                 p.mark(n_)
             p.load(W["k"]).push(0).emit("lt", f"jz {gt_}_on", f"jmp {ad_}")
             p.mark(f"{gt_}_on")
+            p.set(YEX, 1)
             p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
             p.load(F["brg"]).store(YADH).load(LS1).store(F["brg"])                      # its way
             for q_ in (W["qx"], W["qz"]):                                                # its distance, nearly:
@@ -13815,7 +13906,7 @@ if L2:
             p.push(int(0.375 * ONE)).emit("mulq", "add").store(YDR)
             p.emit(f"jmp {ad_}")
             p.mark(f"{ad_}_z")
-            p.set(YDH, 0).emit(f"jmp {ad_}")
+            p.set(YDH, 0).set(YEX, 0).emit(f"jmp {ad_}")
             p.mark(f"{ad_}_air")
         p.load(F["py"]).emit(f"jz {ad_}")
         p.load(LNDON).emit(f"jz {ad_}")
