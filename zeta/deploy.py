@@ -85,6 +85,15 @@ MANIFESTS = {
         # glass: a refused slot leaves the game's record fresh and nothing else waits on it.
         {"name": "Card 4", "id": 4, "required": False, "parameters": "0x0",
          "filename": "card4.bin", "address": "0x24000000"},
+        # THE CARD AS A LIBRARY (2026-12-03, the player: "we essentially [have] unlimited space of the SD card ...
+        # could we use that more effectively?"). A BIG file a cart reads a block at a time (spec, THE CARD):
+        # stream.bin, slot 5 -- DEFERLOAD, so the OS does not send it at boot (it tells the core its size and waits
+        # to be asked; card_apf.v asks). And cardrate.bin, slot 6: what carts/probes/cardrate.zol measured of the
+        # card, saved by the probe itself. Both in the card's window, as slot 4 is; neither needs the bitstream.
+        {"name": "Stream", "id": 5, "required": False, "parameters": "0x0", "deferload": True,
+         "filename": "stream.bin", "address": "0x28000000"},
+        {"name": "Card rate", "id": 6, "required": False, "parameters": "0x0",
+         "filename": "cardrate.bin", "address": "0x2C000000"},
         # THE TAPE (zeta/tape.py, pocket/zeta_tape.v): the session's pad
         # words. NONVOLATILE, so the OS itself reads the recorder's memory
         # at 0x30000000 and writes the file when the core exits -- the
