@@ -5273,3 +5273,6 @@ docs/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality i
   frames; THE FILM'S CART 420 -- with the card's blocks read through the modelled card on the silicon, picture and
   sound bit-equal. Every other layer and the full cart byte-identical. The tapes (the tests' build against the cart
   before, for E1): running when this was written; not staged until done.
+- THE TAPES, DONE (E1, S1): the tests' build against the cart before, both tapes whole (86,916 frames): one cell
+  differs, `ev_n` -- the events' count, which is E1. Pushed to his card with tnd-music.bin and slot 7's declaration
+  (2026-12-03); the file list before it kept in build/core-108-data.before-music.json.
