@@ -5222,3 +5222,8 @@ Both showed as "the new cart differs" and neither was the new cart's.
   game 120 frames, the film's cart 420); every other layer and the full cart byte-identical (a constant written for
   the test went into every cart at first: the palace's alone now). Both tapes against the fixed baseline: running when
   this was written; not staged for the card until done.
+- THE TAPES, DONE: the final cart (P1, J1, R1) against the fixed baseline, the boot's lag (12 frames) taken -- tape
+  20261201-171615 (31,296 frames) and 20261202-235325 (55,620): nothing of the fight differs. What does: addresses
+  (the film's image, the list, the rupture's new cell), the film's offset, the stains' objects, the new sounds'
+  clocks, the health bar's beat scratch, and the text engine's scratch after his first pause (the old pause wrote two
+  words through it; the new one does not). Staged for the card.
