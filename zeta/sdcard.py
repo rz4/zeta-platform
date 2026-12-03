@@ -116,7 +116,7 @@ def tape(card: Path, out_dir: Path | None = None, cart=None) -> Path | None:
     print(f"  {dst}: {len(pads):,} frames ({int(secs // 60)}m{secs % 60:04.1f}s), "
           f"{head['runs']:,} runs, build {head['build']}, "
           f"cart sum {head['cart_sum']:#010x} (the Pocket wrote it {wrote}, by its clock)")
-    if head4["used"] >= ztape.WORDS - 3:
+    if head4["used"] >= min(ztape.WORDS, len(blob) // 4) - 3:   # (a build-107 tape is half the size)
         print("  THE TAPE IS FULL: the session ran on after it")
     if cart is not None:
         why = ztape.check(head, cart)

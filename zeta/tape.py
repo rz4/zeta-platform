@@ -75,9 +75,13 @@ RUN_MAX = 0x7FFF
 MORE = 1 << 31
 SEALED = 1                      # header word 3, bit 0: a seal a run
 PAD_MASK = 0xFFFF
-#: the recorder's tape: 64 KiB of the Pocket's 256 KiB SRAM
-#: (pocket/zeta_tape.v LOG_WORDS) -- 16,380 runs
-WORDS = 1 << 14
+#: the recorder's tape: 128 KiB of the Pocket's 256 KiB SRAM
+#: (pocket/zeta_tape.v LOG_WORDS) -- up to 32,763 runs (16,381 sealed ones,
+#: about 8,190 more than build 107's 64 KiB, which his longest sessions filled)
+WORDS = 1 << 15
+#: builds whose MACHINE is this one's -- only the recorder differs -- so a
+#: tape they wrote replays here as exactly as one written today
+SAME_LAW = (107,)
 
 
 def cart_sum(cart: dict) -> int:
@@ -301,7 +305,7 @@ def sealed(header: dict, machine) -> str | None:
 
 def check(header: dict, cart: dict) -> str | None:
     """Why this tape should not be trusted against this cart, or None."""
-    if header["build"] != spec.LOADER_BUILD:
+    if header["build"] != spec.LOADER_BUILD and header["build"] not in SAME_LAW:
         return (f"recorded on build {header['build']}, and this is "
                 f"{spec.LOADER_BUILD}")
     want = cart_sum(cart)

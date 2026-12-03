@@ -5034,3 +5034,20 @@ just from this, can you tune it down just a bit?").
 - V1's own addition halved: 0 0 0 1 2 3 (was 0 0 1 2 3 5). Its shake and its gore as they were.
 - Witnessed: a test (a stop of 30 holds the world 10 frames); 38 tests; the cross passes 120 frames, the film's cart
   300; every other layer and the full cart byte-identical.
+
+## ASCENSION 10.4 -- the tape doubled (build 108)
+
+Proposed (of "whats next after this?"), and he said go ahead. His last four tapes filled build 107's 64 KiB (8,189
+sealed runs); what he played after that was not kept.
+- The SRAM is 256 KiB: the program its low 128 KiB (zimem.v, IMEM 32,768 words = half-words 0..0xFFFF), the tape the
+  top 64 KiB (lifted by 0x18000) -- and the 64 KiB between them used by nothing. The tape now takes it: LOG_WORDS 15,
+  lifted by 0x10000, 128 KiB, 16,381 sealed runs. The bridge reads bridge_addr[16:2]; data.json's slot and the staged
+  blank are 0x20000.
+- The machine is not changed: only the recorder and its wiring. LOADER_BUILD 108 (the bitstream moved), and
+  tape.SAME_LAW = (107,) so his build-107 tapes still replay and check.
+- The card: a push replaces a tape.ztp of another size (the old 64 KiB blank) -- after `sd tape` has brought it home,
+  as the routine does. The full warning reads each tape at its own size.
+- Witnessed: the recorder's Verilator proof filled to its last word (16,381 runs, every frame a new one, decoded
+  exact, ended); 28 tape tests; every TND layer and the full cart byte-identical. NOT YET: the fit (CI), and glass.
+- Seen on the way, not this change's: tests/test_shelf.py::test_the_film_opens_any_game fails on one cell (16280
+  differs after the film's hand-off) -- already at 2406db4, before ASCENSION; left as found.

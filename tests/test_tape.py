@@ -69,8 +69,11 @@ def test_a_tape_knows_its_cart_and_its_machine(tmp_path):
     head, _ = tape.decode(tape.encode([0, 1, 1], cart_sum_=tape.cart_sum(cart)))
     assert tape.check(head, cart) is None
     assert "cart" in tape.check(head, asm.assemble(carts.path("bounce")))
-    old, _ = tape.decode(tape.encode([0], build=spec.LOADER_BUILD - 1))
+    old, _ = tape.decode(tape.encode([0], build=106))
     assert "build" in tape.check(old, cart)
+    for b in tape.SAME_LAW:                     # only the recorder changed since
+        same, _ = tape.decode(tape.encode([0], build=b, cart_sum_=tape.cart_sum(cart)))
+        assert tape.check(same, cart) is None
 
 
 def test_what_is_not_a_tape_is_refused():
@@ -158,6 +161,22 @@ def test_a_frame_pressed_against_the_last_is_not_lost():
     script = "R\n" + f"P {pads[0]:x} 3\nP {pads[1]:x} 300\nP {pads[2]:x} 3\nP {pads[3]:x} 300\nD 11\n"
     words, _ = _record(script)
     assert tape.decode(struct.pack("<11I", *words))[1] == pads
+
+
+@needs_verilator
+def test_the_recorder_holds_twice_what_build_107s_did():
+    """TND ASCENSION 10.4: his longest sessions filled build 107's 64 KiB
+    (8,189 sealed runs). Every frame a new run, past where the old tape
+    ended and on to where this one does: the image is the session's first
+    16,381 runs and nothing after them, still whole, still ended."""
+    runs = (tape.WORDS - tape.HEADER_WORDS - 1) // 2          # sealed: two words a run
+    assert runs == 16381 and runs > 2 * 8189
+    pads = [1 + (i & 1) for i in range(runs + 40)]
+    script = "R\n" + "".join(f"P {p:x} 60\n" for p in pads) + f"D {tape.WORDS}\n"
+    words, _ = _record(script)
+    assert len(words) == tape.WORDS
+    head, back = tape.decode(struct.pack(f"<{tape.WORDS}I", *words))
+    assert back == pads[:runs], (len(back), runs)
 
 
 @needs_verilator

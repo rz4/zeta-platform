@@ -39,7 +39,7 @@
 `default_nettype none
 
 module zeta_tape #(
-    parameter LOG_WORDS = 14            // 2^14 32-bit words: 64 KiB of tape
+    parameter LOG_WORDS = 15            // 2^15 32-bit words: 128 KiB of tape (build 108; 14 before)
 ) (
     input  wire        clk,             // the console clock
     input  wire        run,             // low while the cart loads
@@ -70,7 +70,8 @@ module zeta_tape #(
     // THE SRAM IS BORROWED (frontier 19): the program lives there now and
     // the console owns it; the recorder asks (g_req, held through a job)
     // and waits for the grant before each access. Its addresses are its
-    // own -- core_top lifts them into the SRAM's top 64 KiB.
+    // own -- core_top lifts them into the SRAM's top 128 KiB, above the
+    // program's 128 KiB (build 108; the top 64 KiB before).
     output wire        g_req,
     input  wire        g_gnt,
     // the SRAM (both byte lanes always)

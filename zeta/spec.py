@@ -1773,9 +1773,12 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 107              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 108              # bumped per bitstream: word +7 of the
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
+                                # (108 = the tape doubled, 128 KiB: the
+                                #  recorder alone; the machine is 107's,
+                                #  and tape.SAME_LAW says so)
                                 # (107 = the program in the SRAM behind a
                                 #  1,024-word cache, IMEM 32,768 words,
                                 #  the tape a guest in the SRAM's top 64 KiB)

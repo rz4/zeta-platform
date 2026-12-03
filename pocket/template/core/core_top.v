@@ -287,7 +287,9 @@ assign port_tran_sd_dir = 1'b0;     // SD is input and not used
 // THE SRAM: the tape (zeta_tape.v, below). Both byte lanes, always.
 // THE SRAM: the console's -- the program lives in its low 128 KiB (frontier
 // 19, silicon/zimem.v) -- and the tape recorder borrows it as a guest, in
-// the top 64 KiB (its own addresses lifted by 0x18000 half-words).
+// the top 128 KiB (its own addresses lifted by 0x10000 half-words). Build
+// 108 (TND ASCENSION 10.4): the tape doubled into the 64 KiB that sat
+// unused between the program and the old tape's 0x18000.
 wire [16:0] tape_sram_a;
 wire [15:0] tape_sram_do;
 wire        tape_sram_doe, tape_sram_oe_n, tape_sram_we_n, tape_g_req, tape_g_gnt;
@@ -322,7 +324,7 @@ always @(*) begin
     32'h3xxxxxxx: begin
         // THE TAPE: the word fetched a read AGO (see tape_rd below);
         // word 0 is the magic and needs no fetch
-        bridge_rd_data <= (bridge_addr[15:2] == 14'd0) ? 32'h5A545030
+        bridge_rd_data <= (bridge_addr[16:2] == 15'd0) ? 32'h5A545030
                                                        : tape_rd_data;
     end
     32'h2xxxxxxx: begin
@@ -614,16 +616,16 @@ wire [47:0] tape_pad_xword;
 wire [31:0] tape_seal_word;
 wire [31:0] tape_rd_data;
 reg         tape_rd_req = 1'b0;
-reg  [13:0] tape_rd_addr = 14'd0;
+reg  [14:0] tape_rd_addr = 15'd0;
 reg         tape_freeze = 1'b0;
 always @(posedge clk_74a) begin
     if (bridge_rd && bridge_addr[31:28] == 4'h3) begin
-        tape_rd_addr <= bridge_addr[15:2] + 14'd1;
+        tape_rd_addr <= bridge_addr[16:2] + 15'd1;
         tape_rd_req  <= ~tape_rd_req;
         tape_freeze  <= 1'b1;
     end
 end
-zeta_tape #(.LOG_WORDS(14)) u_tape (
+zeta_tape #(.LOG_WORDS(15)) u_tape (
     .clk(clk_zeta), .run(cart_ready_eff),
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data),
@@ -660,7 +662,7 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     .seal_word(tape_seal_word),
     .sram_a(con_sram_a), .sram_do(con_sram_do), .sram_doe(con_sram_doe),
     .sram_di(sram_dq), .sram_oe_n(con_sram_oe_n), .sram_we_n(con_sram_we_n),
-    .g_req(tape_g_req), .g_gnt(tape_g_gnt), .g_a(tape_sram_a | 17'h18000),
+    .g_req(tape_g_req), .g_gnt(tape_g_gnt), .g_a(tape_sram_a | 17'h10000),
     .g_do(tape_sram_do), .g_doe(tape_sram_doe), .g_oe_n(tape_sram_oe_n),
     .g_we_n(tape_sram_we_n),
     .c0_wait(cram0_wait), .c1_wait(cram1_wait),

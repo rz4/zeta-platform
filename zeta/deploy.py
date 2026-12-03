@@ -94,7 +94,7 @@ MANIFESTS = {
         # because a save slot keeps the size it was loaded with.
         {"name": "Tape", "id": 3, "required": False, "parameters": "0x0",
          "nonvolatile": True, "filename": "tape.ztp",
-         "address": "0x30000000", "size_maximum": "0x10000"}]}},
+         "address": "0x30000000", "size_maximum": "0x20000"}]}},
     # input/interact/variants: the minimal forms, byte-shape-matched to the
     # zeta3 core that actually booted on a real Pocket (archive/zeta3/dist)
     "input.json": {"input": {"magic": "APF_VER_1", "controllers": []}},
@@ -378,7 +378,7 @@ MENU_SLOT = {"name": "Game", "id": 1, "required": True,
 ASSETS = "Assets/zeta/common"
 #: where the OS keeps a nonvolatile slot's file, and how big the tape is
 TAPE_FILE = "Saves/zeta/common/tape.ztp"
-TAPE_BYTES = 0x10000
+TAPE_BYTES = 0x20000              # 128 KiB from build 108 (64 KiB before)
 
 
 def stage_tape(out: Path) -> None:
