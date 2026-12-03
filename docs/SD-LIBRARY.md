@@ -61,3 +61,6 @@ staging buffer held (zeta_top never waits on the card): the risk is the cart's, 
 - Witnessed: the law's tests (a read lands when its own wait says: 0, 1, 2, 3, 4, 7); the cross of the probe, 1,500
   frames, all four waits on the silicon; of the save probe, 400; of TND's film cart with the record's page streamed,
   420; 165 tests; every TND layer and the full cart byte-identical. NOT YET: the fit, and glass.
+- THE FIT (2026-12-03): both seeds pass -- runs 47220849202 (the file's seed: 18,002 ALMs, 97%; 304 of 308 memory
+  blocks) and 47220854659 (seed 3: 17,987). Staged in build/tnd-cart-yard with the probe's second form and
+  sdprobe.bin; the core it replaces kept in build/core-108-yard-saved. NOT YET: glass.
