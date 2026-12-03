@@ -54,6 +54,12 @@ OMIT = set(filter(None, os.environ.get("TND_OMIT", "").split(",")))
 # build/song/, and the column there (gen_shelf, gen_face with the same
 # flag) is what the card carries. The committed carts stay synth.
 SONG = os.environ.get("TND_SONG") == "1"
+# ASCENSION S1 (docs/SD-LIBRARY.md; the player: "go ahead, and improve the quality if you can too"): THE RECORD'S SECOND
+# PAGE, FROM THE CARD. tools/tnd_song_hq.py bakes the record as two pages a frame, the second's voices half a sample
+# behind the first's; the first is the cart's (the mover's, as ever), the second is streamed from the card.
+HQ = (SONG and os.environ.get("TND_LAYER") == "15" and os.environ.get("TND_HQ", "1") != "0"
+      and os.environ.get("TND_KEEPDEAD") != "1"
+      and (Path(__file__).resolve().parents[2] / "assets" / "tnd" / "song_hq.npz").is_file())
 # THE STRESS HOOK (frontier C1): TND_STRESS=n draws n extra demons -- each
 # a RENDER-ONLY clone of demon 0, 1, 2, 0, ... in its pose, standing a
 # stride beside it. It measures what the machine does when TND's own
@@ -3726,6 +3732,7 @@ if PALACE:
     PRF = _kept("palace_record_f", 1)                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
     MSEL, MREC = _kept("menu_sel", 1), _kept("menu_records", 1)   # (M3: the line chosen; the records shown)
     MGO = _kept("menu_go", 1)                          # (P1: the menu took it: the run begins, no second press)
+    TEXOK = _kept("seal_page_loaded", 1)               # (S1: 0 not yet, 1 this frame, 2 loaded)
     PZF = cart.var("paused")                           # (P1: this frame is the pause's)
     # ASCENSION C1 (docs/TND-ASCENSION.md 7.3, THE CRUCIBLE -- its first form): a floor of his choosing, again and
     # again, and he cannot die there. YCRU: this run is the Crucible's; CRUF: its floor (Left and Right on the menu's
@@ -3823,7 +3830,8 @@ for i in range(256):
 # (the song build's page 1 is the RECORD's: the mover lands a page of it
 # there every frame -- P7 -- and nothing else walked the chug)
 WAVES = cart.data(Table(page(_sq_page) + ([0] * spec.WAV_WORDS if SONG else page(_chug))
-                        + page(_noise)), "wave_pages")
+                        + page(_noise) + ([0] * spec.WAV_WORDS if HQ else [])), "wave_pages")   # (S1: page 3, the card's)
+PG_CARD = 3
 cart.boot(spec.WAV_SRC, int(WAVES))
 PG_SQ, PG_CHUG, PG_NOISE = 0, 1, 2
 
@@ -5241,6 +5249,16 @@ if FILM:
     p.mark(fh_)
 if PALACE:
     p.set(PZF, 0)                                 # (P1: the game's own frame, not the pause's)
+if HQ:
+    # S1: THE SEAL'S PAGE IS LOADED ONCE. It was copied into the GPU's page before every paint from 680 words of
+    # DMEM that held nothing else; a page stays loaded when TEX_SRC is nothing (spec), so it is loaded on the first
+    # frame the game's own state stands (here: no image is moving), and those 680 words are then the card's buffer.
+    tx_ = p.label("sealonce")
+    p.load(TEXOK).push(1).emit("lt", f"jz {tx_}_1")                # (this frame's paint loads it: TEX_SRC is as it booted)
+    p.set(TEXOK, 1).emit(f"jmp {tx_}")
+    p.mark(f"{tx_}_1")
+    p.set(spec.TEX_SRC, 0).set(TEXOK, 2)
+    p.mark(tx_)
 p.load(int(MODE)).emit(f"jz {tl}", f"jmp {tl}_fight")
 p.mark(tl)
 p.set(PX, 0).set(PZ, 0)          # (P19: on the title he stands where the intro films)
@@ -15651,7 +15669,17 @@ EVN = cart.var("ev_n")
 EV_BASE = spec.AU_EV_BASE + 1
 EVW, EVV = cart.var("ev_w"), cart.var("ev_v")
 L_EV = p.label("ev")
-p.set(EVN, 0)
+if HQ:
+    # S1: THE CARD'S VOICES (9, 10) are held back half a sample at a frame's first tick by their register and let go
+    # at its second -- these two events, the list's first every frame (the list is read in ascending offset); when
+    # the card's page is not there the register is the law's own and these change nothing
+    HQ_IA, HQ_IB, HQ_SPLIT = bakepcm.inc_law()
+    HQ_CH, HQ_DELAY = (9, 10), 0x8000
+    for k_, ch_ in enumerate(HQ_CH):
+        p.set(EV_BASE + 2 * k_, (ch_ << spec.AU_EV_CH_SHIFT) | 1).set(EV_BASE + 2 * k_ + 1, HQ_IA)
+    p.set(EVN, len(HQ_CH))
+else:
+    p.set(EVN, 0)
 
 
 def ev_at(o_cell, ch_bits, value_ops):
@@ -15830,6 +15858,12 @@ if not SONG:
 else:
     sd = np.load(ROOT / "assets" / "tnd" / "song.npz")
     _order = [str(x) for x in sd["order"]]
+    if HQ:
+        _hq = np.load(ROOT / "assets" / "tnd" / "song_hq.npz")
+        assert int(_hq["pages"]) == 2 and [str(x) for x in _hq["order"]] == _order
+        assert [int(x) for x in _hq["frames"]] == [int(x) for x in sd["frames"]], "the two bakes are not one cut"
+        assert [int(x) for x in _hq["gain"]] == [5 * SONG_VOL * 8, 2 * SONG_VOL * 8] and int(_hq["delay"][1]) == 0x8000
+        sd = {**{k_: sd[k_] for k_ in ("order", "frames", "bars")}, **{n_: _hq[n_ + "_0"].reshape(-1) for n_ in _order}}
     _words, _at = [], {}
     for n in _order:
         _at[n] = len(_words)
@@ -15847,6 +15881,30 @@ else:
             else (_at[n], _fr[n])
         _rows += [int(SONGC) + st0, nf, PHRASE.get(n, 4)]
     SECT = cart.data(Table(_rows), "song_sections")
+    if HQ:
+        # THE CARD'S FILE (slot 7, tnd-music.bin; deferload): a 64-word head ('ZMUS', 1, frames, pages), then each
+        # section of the ladder in its order -- its frames' second pages, and after them ITS OWN FIRST FOUR AGAIN, so
+        # that a block read across a section's loop is whole. song_file_at: where each begins.
+        MUS_SLOT, MUS_HEAD, MUS_BLOCK, MUS_PAD, MUS_MAGIC = 7, 64, 320, 4, 0x5A4D5553
+        assert "SIGIL_PG" in globals() and HUDPL, "S1's buffer is the seal's page"
+
+        def _pack8(a_):
+            b_ = a_.reshape(-1).astype(np.int64) & 0xFF
+            return [int(b_[i_] | b_[i_ + 1] << 8 | b_[i_ + 2] << 16 | b_[i_ + 3] << 24) for i_ in range(0, len(b_), 4)]
+        _mf, _fat = [MUS_MAGIC, 1, sum(int(x) for x in _hq["frames"]), 2] + [0] * (MUS_HEAD - 4), []
+        for n in SECS:
+            w_ = (_pack8(_hq["tail_1"]) + _pack8(_hq["intro_1"])) if n == "reprise" else _pack8(_hq[n + "_1"])
+            _fat.append(len(_mf))
+            _mf += w_ + w_[:MUS_PAD * spec.WAV_WORDS]
+        MUS_FILE = Path(OUT).parent / "tnd-music.bin"
+        np.array(_mf, dtype="<u4").tofile(MUS_FILE)
+        cart.sd(MUS_SLOT, Table(_mf[:spec.SD_SIM_SLOT_WORDS]), "music")      # (the modelled card's slot: its first words)
+        FSTART = cart.data(Table(_fat), "song_file_at")
+        ZSNEG = -(1 << 30)
+        ZSH = [cart.data(Table([ZSNEG, ZSNEG, 0]), f"music_half{k_}") for k_ in (0, 1)]    # a half: its tag, its tag across the loop, where it splits
+        ZSX, ZSPT, ZSPA, ZSPS, ZSNX, ZSLH, ZSOK, ZSON, ZSRC, ZSS0, ZSE, ZSP = (cart.var("music_" + k_) for k_ in (
+            "x", "pend_tag", "pend_alt", "pend_split", "next", "last_half", "ok", "on", "src", "sec0", "sec_end", "p"))
+        ZSPH = cart.data(Table([-1]), "music_pend")           # (the half a block is out for; -1 none)
     SBEAT = round(bakepcm.PCM_HZ * 60 / 122)               # 7,554 samples
     pg = p.label("prog")
     _lad0 = [len(g_._out) for g_ in p.progs]
@@ -15940,6 +15998,95 @@ else:
     p.store(spec.DMA2_SRC)
     p.set(spec.DMA2_DST, int(WAVES) + spec.WAV_WORDS).set(spec.DMA2_LEN, spec.WAV_WORDS)
     p.set(spec.DMA2_GO, 1)
+    if HQ:
+        # S1: THE SECOND PAGE. Where this frame is in the card's file (ZSX), its section's bounds there (ZSS0, ZSE).
+        # (1) a block that has landed is its half's: its tag. (2) if a half holds this frame, its 64 words are copied
+        # to the bank's page 3 and the card's voices walk it (ZSON). (3) when the card is free -- and the palace's own
+        # record is not owed to it -- the next block is asked for: five frames, the chain's next if that is still five
+        # to twelve frames ahead in this section, else six frames ahead of now; across the section's end it runs into
+        # the pad and the chain goes on from the section's start.
+        hq_ = p.label("hq")
+        W64 = spec.WAV_WORDS
+        p.push(int(FSTART)).load(SM["cur"]).emit("add", "loadi").store(ZSS0)
+        p.load(ZSS0).load(SM["r"]).push(1).emit("add", "loadi").push(W64).emit("mul", "add").store(ZSE)
+        p.load(ZSS0).load(SM["pos"]).push(W64).emit("mul", "add").store(ZSX)
+        # (1)
+        p.push(-1).load(ZSPH).emit("lt", f"jz {hq_}_pl")                      # (-1 < pend: one is out)
+        p.load(spec.SD_GO).emit(f"jz {hq_}_ld", f"jmp {hq_}_pl")
+        p.mark(f"{hq_}_ld")
+        p.load(ZSOK).emit(f"jz {hq_}_hd")
+        for k_ in (0, 1):
+            p.load(ZSPH).push(k_).emit("eq", f"jz {hq_}_l{k_}")
+            p.load(ZSPT).store(int(ZSH[k_])).load(ZSPA).store(int(ZSH[k_]) + 1).load(ZSPS).store(int(ZSH[k_]) + 2)
+            p.mark(f"{hq_}_l{k_}")
+        p.set(ZSPH, -1).emit(f"jmp {hq_}_pl")
+        p.mark(f"{hq_}_hd")                                                  # (the file's head: is it the record's?)
+        p.load(int(SIGIL_PG)).push32(MUS_MAGIC).emit("eq").load(int(SIGIL_PG) + 3).push(2).emit("eq", "and", f"jz {hq_}_bad")
+        p.set(ZSOK, 1).set(ZSPH, -1).emit(f"jmp {hq_}_pl")
+        p.mark(f"{hq_}_bad")
+        p.set(ZSOK, 2).set(ZSPH, -1)
+        # (2)
+        p.mark(f"{hq_}_pl")
+        p.set(ZSON, 0)
+        for k_ in (0, 1):
+            b_ = int(SIGIL_PG) + k_ * MUS_BLOCK
+            p.load(ZSX).load(int(ZSH[k_])).emit("sub").store(ZSP)                   # in the half, straight
+            p.push(-1).load(ZSP).emit("lt").load(ZSP).load(int(ZSH[k_]) + 2).emit("lt", "and", f"jz {hq_}_a{k_}")
+            p.load(ZSP).push(b_).emit("add").store(ZSRC).set(ZSON, 1).emit(f"jmp {hq_}_n{k_}")
+            p.mark(f"{hq_}_a{k_}")
+            p.load(ZSX).load(int(ZSH[k_]) + 1).emit("sub").store(ZSP)               # ...or across the loop
+            p.load(int(ZSH[k_]) + 2).push(1).emit("sub").load(ZSP).emit("lt").load(ZSP).push(MUS_BLOCK).emit("lt", "and", f"jz {hq_}_n{k_}")
+            p.load(ZSP).push(b_).emit("add").store(ZSRC).set(ZSON, 1)
+            p.mark(f"{hq_}_n{k_}")
+        p.load(ZSON).emit(f"jz {hq_}_is")
+        for i_ in range(W64):
+            p.load(ZSRC).push(i_).emit("add", "loadi").store(int(WAVES) + PG_CARD * W64 + i_)
+        # (3)
+        p.mark(f"{hq_}_is")
+        p.push(-1).load(ZSPH).emit("lt", f"jz {hq_}_fr", f"jmp {hq_}")
+        p.mark(f"{hq_}_fr")
+        p.load(spec.SD_GO).emit(f"jz {hq_}_f2", f"jmp {hq_}")
+        p.mark(f"{hq_}_f2")
+        p.load(PRF).push(4).emit("and", f"jz {hq_}_f3", f"jmp {hq_}")            # (the record is owed: it goes first)
+        p.mark(f"{hq_}_f3")
+        p.push(180).load(spec.REG_FRAME).emit("lt", f"jz {hq_}")                 # (not in the card's first seconds)
+        p.load(ZSOK).push(2).emit("eq", f"jz {hq_}_f4", f"jmp {hq_}")             # (no record on the card: the cart's alone)
+        p.mark(f"{hq_}_f4")
+        p.set(spec.SD_SLOT, MUS_SLOT)
+        p.load(ZSOK).emit(f"jz {hq_}_rh")
+        # the chain's next, if it is this section's and five to twelve frames ahead (around the loop)
+        p.load(ZSNX).load(ZSX).emit("sub").store(ZSP)
+        p.load(ZSP).push(0).emit("lt", f"jz {hq_}_c1")
+        p.load(ZSP).load(ZSE).load(ZSS0).emit("sub", "add").store(ZSP)
+        p.mark(f"{hq_}_c1")
+        p.load(ZSS0).push(1).emit("sub").load(ZSNX).emit("lt").load(ZSNX).load(ZSE).emit("lt", "and")
+        p.push(5 * W64 - 1).load(ZSP).emit("lt", "and").load(ZSP).push(12 * W64 + 1).emit("lt", "and", f"jz {hq_}_rs")
+        p.load(ZSNX).store(ZSP).emit(f"jmp {hq_}_go")
+        p.mark(f"{hq_}_rs")                                                      # (anew: six frames ahead of now)
+        p.load(ZSX).push(6 * W64).emit("add").store(ZSP)
+        p.load(ZSP).load(ZSE).emit("lt", f"jz {hq_}_rw", f"jmp {hq_}_go")
+        p.mark(f"{hq_}_rw")
+        p.load(ZSP).load(ZSE).emit("sub").load(ZSS0).emit("add").store(ZSP)
+        p.mark(f"{hq_}_go")
+        p.load(ZSLH).push(1).emit("xor").store(ZSLH)
+        p.load(ZSP).store(ZSPT).store(spec.SD_OFF) if False else p.load(ZSP).emit("dup").store(ZSPT).store(spec.SD_OFF)
+        p.load(ZSP).load(ZSE).load(ZSS0).emit("sub", "sub").store(ZSPA)              # its tag across the loop
+        p.load(ZSE).load(ZSP).emit("sub").store(ZSPS)                               # ...which begins where the section ends
+        p.load(ZSP).push(MUS_BLOCK).emit("add").store(ZSNX)
+        p.load(ZSPS).push(MUS_BLOCK).emit("lt", f"jz {hq_}_ns")                   # (it crosses: the chain goes on from the start)
+        p.load(ZSS0).push(MUS_BLOCK).load(ZSPS).emit("sub", "add").store(ZSNX).emit(f"jmp {hq_}_nt")
+        p.mark(f"{hq_}_ns")
+        p.set(ZSPS, MUS_BLOCK)
+        p.mark(f"{hq_}_nt")
+        for k_ in (0, 1):
+            p.load(ZSLH).push(k_).emit("eq", f"jz {hq_}_h{k_}")
+            p.push32(ZSNEG).store(int(ZSH[k_])).push32(ZSNEG).store(int(ZSH[k_]) + 1)
+            p.set(spec.SD_DST, int(SIGIL_PG) + k_ * MUS_BLOCK)
+            p.mark(f"{hq_}_h{k_}")
+        p.set(spec.SD_LEN, MUS_BLOCK).set(spec.SD_GO, spec.SD_READ).load(ZSLH).store(ZSPH).emit(f"jmp {hq_}")
+        p.mark(f"{hq_}_rh")                                                      # (first: the file's head)
+        p.set(spec.SD_OFF, 0).set(spec.SD_DST, int(SIGIL_PG)).set(spec.SD_LEN, 4).set(spec.SD_GO, spec.SD_READ).set(ZSPH, 0)
+        p.mark(hq_)
     p.addi(SM["pos"], 1)
     p.load(SM["r"]).push(1).emit("add", "loadi").load(SM["pos"]).emit("eq", f"jz {pg}_w")
     p.set(SM["pos"], 0)                                  # the seam (folded)
@@ -16183,6 +16330,17 @@ if SONG:
     p.addi(SM["r"], 1)
     p.load(SM["r"]).push(SONG_CH[-1] + 1).emit("lt", f"jz {vv}_e", f"jmp {vv}")
     p.mark(f"{vv}_e")
+    if HQ:
+        # S1: with the card's page here, its two voices walk IT (page 3), held back half a sample: the register the
+        # law's less the half (the list's first events let them go at the second tick), and at the frame's last tick
+        # the half given back -- so they end the frame where every voice does
+        hv_ = p.label("hqv")
+        p.load(ZSON).emit(f"jz {hv_}")
+        for ch_ in HQ_CH:
+            p.set(spec.AU_BASE + 2 * ch_, HQ_IA - HQ_DELAY)
+            p.load(SM["t"]).push((PG_CARD - 1) << 8).emit("add").store(spec.AU_BASE + 2 * ch_ + 1)
+            p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | (spec.SAMPLES_PER_FRAME - 1)).set(EVV, HQ_IB + HQ_DELAY).emit(f"call {L_EV}")
+        p.mark(hv_)
 p.load(EVN).store(spec.AU_EV_BASE)
 
 p.emit("load 1").store(PV)
@@ -16823,10 +16981,23 @@ if PALACE:
     # (P101: THE PALACE DOES NOT CARRY THE FULL GAME'S DEMON MINDS -- DMIND and every routine of theirs to here: the
     # yard's bodies have their own (yard_ai), and nothing in the palace runs these -- proven by replaying sessions
     # on the palace with and without them, its memory the same every frame. Their labels stay, each a `ret`.)
+    # ASCENSION E1: ...AND L_EV WAS AMONG THEM. The cut took everything from the minds to here and left each label a
+    # `ret` -- and the routine that appends an event to the frame's audio list stood in that stretch. From P101 on, in
+    # the palace, EVERY SOUND EVENT WAS A CALL TO NOTHING: the record's voices never got the second increment that
+    # lets a page be walked exactly once a frame (zeta/bakepcm: without it the walk wraps a little further into the
+    # frame every frame -- "a discontinuity once per frame, at 60 Hz"), and the blow's slap never got its instant.
+    # The proof P101 rested on was the palace's MEMORY the same every frame; the list is written only by this
+    # routine, so its absence was the same in both. Found 2026-12-03 holding the mixer's samples against the bake's
+    # own model (0 of 600 frames equal; the voices' phases 105,248 from where the law leaves them). Kept now.
     for g_, n_ in zip((p_main, q, pz), _dm0):
-        _labs = [ln_ for ln_ in g_._out[n_:] if ln_.endswith(":")]
+        _labs = [ln_ for ln_ in g_._out[n_:] if ln_.endswith(":") and (os.environ.get("TND_KEEPDEAD") == "1" or ln_ != f"{L_EV}:")]
         del g_._out[n_:]
         g_._out.extend(_labs + ["ret"])
+    if os.environ.get("TND_KEEPDEAD") != "1":
+        p.mark(L_EV)
+        p.load(EVW).push(EV_BASE).load(EVN).push(2).emit("mul", "add", "storei")
+        p.load(EVV).push(EV_BASE + 1).load(EVN).push(2).emit("mul", "add", "storei")
+        p.addi(EVN, 1).emit("ret")
 # BYTE: ( stem's pattern base -- ) mu_code = that stem's byte at mu_step
 if not SONG:
     bl = p.label("bl")

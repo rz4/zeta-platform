@@ -1277,6 +1277,18 @@ def test_a_heavy_blow_is_heard_to_weigh_and_a_rupture_to_tear(palace):
     assert {g.syms["snd_boom"], g.syms["snd_tear"]} <= _execute_at.tables, "the catastrophe was not heard"
 
 
+def test_the_palaces_sound_events_are_listed(palace):
+    """ASCENSION E1: P101's cut had taken the routine that appends a sound event with the minds it was cutting; from
+    then every event in the palace was a call to nothing. A fight's frames list events again"""
+    g = _palace_bot(palace)
+    most = 0
+    for i in range(240):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(spec.PAD_X if i % 20 < 3 else 0)
+        most = max(most, g.d[spec.AU_EV_BASE])
+    assert most >= 1, "no sound event was ever listed"
+
+
 def _stains(g):
     a = g.syms["stains"]
     return [(g.d[a + 2 * i], g.d[a + 2 * i + 1]) for i in range(32) if g.d[a + 2 * i]]

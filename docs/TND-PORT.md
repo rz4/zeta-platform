@@ -5227,3 +5227,49 @@ Both showed as "the new cart differs" and neither was the new cart's.
   (the film's image, the list, the rupture's new cell), the film's offset, the stains' objects, the new sounds'
   clocks, the health bar's beat scratch, and the text engine's scratch after his first pause (the old pause wrote two
   words through it; the new one does not). Staged for the card.
+
+## ASCENSION E1 -- the palace's sound events, lost since P101
+
+Found while holding the mixer's samples against the new bake's own model (below): 0 of 600 frames equal, and the
+record's voices 105,248 phase units from where the law leaves them. P101 cut the full game's demon minds from the
+palace -- "DMIND and every routine of theirs to here", each label left a `ret` -- AND THE ROUTINE THAT APPENDS A SOUND
+EVENT (L_EV) STOOD IN THAT STRETCH. From P101 on, every sound event in the palace was a call to nothing:
+- the record's voices never got the second increment that lets a page be walked exactly once a frame, so the walk
+  wrapped 415 units further into the frame every frame (zeta/bakepcm.py: "a discontinuity once per frame -- at 60 Hz,
+  which is precisely where the ear is least willing to forgive one");
+- the blow's slap never got its instant, nor any stem its envelope's.
+P101's proof was the palace's MEMORY the same every frame with and without the cut; the list is written only by that
+routine, so it was the same (empty) in both. The routine is kept now. Witnessed: a test (a fight's frames list
+events); the phases the law's (-1 a frame); and the equality below.
+
+## ASCENSION S1 -- the record's second page, from the card
+
+docs/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality if you can too".
+- WHAT WAS WRONG WITH THE RECORD'S SOUND, measured on its chorus against the 48 kHz original (signal over error, dB,
+  under 4 kHz / 4-7.5 kHz / 7.5-15 kHz): one page a frame 27.6 / 7.8 / none. A second page of FINER values at the same
+  instants: no better -- the error is the hold's, not the byte's. A second page HALF A SAMPLE LATER: 39.9 / 18.7 / 5.1.
+  Three, a third apart: 41.6 / 26.9 / 9.7 (for when the card's pipe is legislated wider).
+- tools/tnd_song_hq.py: the cart's own cut of the record, baked as two pages a frame -- the first walked by five
+  voices, the second by two held back half a sample -- their values chosen TOGETHER by least squares against the
+  original through the machine's own walk. The first page is the cart's (the mover's, as ever: 541,248 words); the
+  second is THE CARD'S: tnd-music.bin, slot 7 (deferload), each section followed by its own first four frames so a
+  block read across a loop is whole.
+- In the game: where this frame is in the file; five frames asked for at a time (320 words) when the card is free and
+  the palace's record is not owed to it, the chain's next block or, after a cut, six frames ahead; two halves, each
+  with its tag; this frame's 64 words copied to the bank's page 3. With the page there the two voices walk it, held
+  back by their register and let go by the frame's first events, the half given back at its last tick; WITHOUT IT
+  THEY WALK THE CART'S PAGE AS THEY ALWAYS DID -- so a slow card, a missing file or the record's own save is a few
+  frames of the old sound, never silence.
+- ROOM: 16 words of DMEM were free. The buffer is THE SEAL'S TEXTURE'S 680 WORDS: the page was copied into the GPU
+  before every paint from words that held nothing else; it is loaded once now (TEX_SRC put to nothing after the first
+  standing frame: spec, a page stays loaded) and its words are the buffer.
+- Witnessed, on the law with the whole file: the file's head read and accepted; the card's page there in 2,182 of
+  2,200 frames (the gaps: 12 and 6 frames, at the boot and the run's start); at a death the record is saved rightly
+  and the page is gone 6 frames; EVERY FRAME IN WHICH ONLY THE RECORD SOUNDS IS THE BAKE'S MODEL, ALL 800 SAMPLES
+  (119 of 119); without the file all seven voices on the cart's page. The card's current cart and this one, the same
+  pads, 1,123 frames: every picture compared (178) identical -- the seal with them -- and no named cell differs but
+  addresses and the events' own.
+- 82 tests pass (the style's 45, the music's 2, the probe's, the deploy's, the tape's). The cross passes: the game 120
+  frames; THE FILM'S CART 420 -- with the card's blocks read through the modelled card on the silicon, picture and
+  sound bit-equal. Every other layer and the full cart byte-identical. The tapes (the tests' build against the cart
+  before, for E1): running when this was written; not staged until done.

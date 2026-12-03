@@ -94,6 +94,10 @@ MANIFESTS = {
          "filename": "stream.bin", "address": "0x28000000"},
         {"name": "Card rate", "id": 6, "required": False, "parameters": "0x0",
          "filename": "cardrate.bin", "address": "0x2C000000"},
+        # THE RECORD'S SECOND PAGE (TND ASCENSION S1): tnd-music.bin, slot 7 -- read five frames at a time while the
+        # game plays; deferload, as the stream is.
+        {"name": "Music", "id": 7, "required": False, "parameters": "0x0", "deferload": True,
+         "filename": "tnd-music.bin", "address": "0x28000000"},
         # THE TAPE (zeta/tape.py, pocket/zeta_tape.v): the session's pad
         # words. NONVOLATILE, so the OS itself reads the recorder's memory
         # at 0x30000000 and writes the file when the core exits -- the
