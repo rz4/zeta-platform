@@ -8710,6 +8710,18 @@ if PALACE:                                        # (P112: a jab cut into by the
     p.mark(la_)
 p.load(F["bmv"]).store(F["mv"])
 p.set(ANIM, 2).set(AF, 0).set(F["con"], 0).set(F["buf"], 0)
+if PALACE:
+    # ASCENSION G1 (the player: "on certain transitions, the player pose locks and it lets me continuously hit while
+    # the player starts skating around seemy controllably. its a glitch"): A BLOW BEGUN ON THE GROUND ENDS THE ROLL OR
+    # DODGE IT CUTS INTO. The evade's count (f_evf) runs down only outside a swing: a jab thrown on a roll's last frame
+    # left it at 1, and every jab after kept it there -- the roll's last pose held, and the evade's no-friction carried
+    # him at his roll's pace (his tape 20261202-202505: 14 seconds of it, 14 blows landed). In the air the count is the
+    # flip's arc, and a swing there keeps it.
+    ge_ = p.label("groundevade")
+    p.load(F["py"]).emit(f"jz {ge_}_g", f"jmp {ge_}")
+    p.mark(f"{ge_}_g")
+    p.set(F["evf"], 0)
+    p.mark(ge_)
 if YARD:
     p.set(YCON, 0)
 if STYLE:

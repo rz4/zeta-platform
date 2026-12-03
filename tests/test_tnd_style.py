@@ -898,3 +898,24 @@ def test_the_runs_gun_down_on_a_body_is_an_execution(palace):
         lens.append(g.cell("exec_lens"))
     steps = np.abs(np.diff(lens[40:]))
     assert lens[-1] == 0 and steps.max() <= 1, (lens[-1], steps.max())
+
+
+def test_a_blow_on_the_ground_ends_the_roll_it_cuts_into(palace):
+    """ASCENSION G1 (the player: "on certain transitions, the player pose locks and it lets me continuously hit while the
+    player starts skating around seemy controllably. its a glitch"): a jab thrown on a roll's last frame left the roll's
+    count up for good -- its last pose held, no friction, jab after jab. A blow begun on the ground ends it"""
+    g = _palace_bot(palace)
+    for k in range(7):
+        if g.cell(f"e{k}_st"):
+            g.d[g.syms[f"e{k}_st"]] = 0
+    for _ in range(4):
+        g.step(0)
+    g.d[g.syms["f_evf"]], g.d[g.syms["f_evk"]] = 1, 8               # (the roll's last frame)
+    g.d[g.syms["f_vx"]] = int(0.15 * 65536)                          # (and its pace)
+    poses, evf = set(), []
+    for i in range(60):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(spec.PAD_X if i % 6 < 2 else 0)                      # jab after jab
+        poses.add(g.cell("aim_upose"))
+        evf.append(g.cell("f_evf"))
+    assert max(evf[2:]) == 0 and len(poses) > 4, (evf[:6], sorted(poses))   # (the count gone; the jabs his own)

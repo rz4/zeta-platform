@@ -4863,3 +4863,20 @@ smoothly go back".
 - Witnessed: a test (the lean taken, his body round to it within 12/1024, the lens all the way in; let go, the lens back
   to nothing a 32nd a frame); staged renders; 30 tests; the cross passes 120 frames; every other layer and the full
   cart byte-identical.
+
+## ASCENSION G1 -- the pose that locked and skated: a jab on a roll's last frame
+
+The player: "one thing i keep running into is that on certain transitions, the player pose locks and it lets me
+continuously hit while the player starts skating around seemy controllably. its a glitch".
+- OBSERVED (his tape 20261202-202505, F1): thirteen stretches of 20+ frames on one pose while moving; the longest,
+  frames 1,649-2,472 -- fourteen seconds on pose 712 (the run's roll's last) at 9.4 a second, fourteen blows landed --
+  and three more like it, all on the roll's poses with the evade's count (f_evf) up.
+- WHY: hurt out of the run, he rolled (the count from 12), and on the roll's last frame (count 1) X threw a jab. The
+  count runs down only outside a swing, so it stayed at 1, and every jab after kept it there: the roll's last pose
+  held (the pose is the evade's while its count is up), and the evade's no-friction carried him at the roll's pace.
+  B, at last, ended it.
+- A blow begun on the ground ends the roll or dodge it cuts into (the count to nothing). In the air the count is the
+  flip's arc, and a swing there keeps it, as before.
+- Witnessed: his tape again, the first 3,000 frames -- the longest ground swing with the count up 822 frames on F1's
+  cart, none on this one; a test (the roll's last frame, jab after jab: the count gone, his own jab poses) that fails
+  on the cart before; 31 tests; every other layer and the full cart byte-identical.
