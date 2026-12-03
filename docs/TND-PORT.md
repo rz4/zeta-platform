@@ -5126,3 +5126,32 @@ runs through the world's stop -- so it sounds with the blow, not after the hold.
     laid. No frame over. (Not the same frame as before: the tape parts from his session at the first stop T1 cut.)
 - DMEM: 153 words free in the card's build, 101 in the tests'. What is left to take: the city's nine meshes (4,132
   words; drawn LIT, and a cart mesh is not -- a look to judge), the seal's page (680), pose_waist (806, two a word).
+
+## L1 corrected: a cut taken back (sjump_poses), and what was on his card
+
+L1 as committed (a3466f4) cut `sjump_poses`, the standing jump's five poses: no instruction names it, and the short
+tape never read it. It is read BY INDEX FROM THE TABLE BEFORE IT. The two-carts instrument on his 15-minute tape
+(20261202-235325, 55,620 frames) showed it: `pose` 605 against 114 for 348 frames from frame 1,812, the aim's cells
+after it, a ray that landed elsewhere, and from frame 49,099 the meter itself (`s_pts`) parted. THAT CART WAS PUSHED
+TO HIS CARD (2026-12-03, his third plug-in of the day) while the long comparison was still running -- my fault, said
+to him. Restored; and the old HUD's strings and colours (families a row might be indexed out of) are placed again
+too: 689 words not placed, not 718. The rule now: only what is one thing named whole is cut; and no cart goes to the
+card before the long tape's comparison is done.
+- Also lost and remade: the scratch's reference carts for layers 13 and 14 (cleared with 4 GB of old builds when the
+  scratch met its quota); rebuilt from a3466f4, where the check had passed, into build/tnd-baselines/.
+
+## ASCENSION C1 -- THE CRUCIBLE, its first form
+
+docs/TND-ASCENSION.md 7.3. The menu's second line (THE PALACE, THE CRUCIBLE, RECORDS; Up and Down go round); on it
+Left and Right choose a floor, 1..99, shown after the line. A run of the Crucible's begins ON that floor: the palace
+hardens its bodies a step a floor, so the run climbs to his floor at its start, every step taken (the hardening is a
+routine now, called once a floor by the palace and once a step by the climb). He cannot die there; the floor
+cleared, it is that floor again and nothing hardens further; its floors are not the record's.
+- Room in the far memory: the palace does not carry the intro's page (12,288 words; L1 proved it is never paged in).
+- The boot is three frames longer (the plates' sheet is 66 runs, not 63): the two-carts instrument takes that lag
+  (SAME_LAG) -- without it every cell of the fight read as different from frame 65.
+- Witnessed: a test (the floor shown on the menu; the run on floor 7 with exactly the sizes' table a palace run has
+  on its seventh, and its bodies' number; health put back; cleared twice, floor 7 and the same table); 41 tests; the
+  cross passes (the game 120 frames, the film's cart 420); every other layer and the full cart byte-identical; the
+  first 3,000 frames of tape 20261201-171615 against the cart before L1: addresses, the film's offset and the
+  stains' objects, nothing else. Both tapes whole: running when this was written.

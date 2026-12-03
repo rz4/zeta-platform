@@ -357,12 +357,16 @@ if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
     #     them GONE in every frame of the palace, and reach drops their draw and the skeleton (L_FK), the only readers;
     #     the slots' table (demons) still holds the meshes' addresses, which nothing follows
     #   the rest -- named by no reached instruction and no table: the key, the lab's wall dot and bead, the dusk's
-    #     grade, the old music's notes, the forge's two triangles, the old HUD's colours and strings (P127's plates
-    #     took their place), the standing jump's poses
+    #     grade, the old music's notes, the forge's two triangles
     PALACE_DEAD = ({f"demon{i_}_{k_}" for i_ in range(3) for k_ in
                     ("joints", "pelvis", "spine", "chest", "head", "shoulder", "elbow", "hip", "knee")}
-                   | {"dem_pt", "key", "lab_wall_dot", "bead_m", "dusk", "music_notes", "tri_cells", "s_rgb_yard",
-                      "s_rgb_death", "str_floor", "sjump_poses", "str_combo"})
+                   | {"dem_pt", "key", "lab_wall_dot", "bead_m", "dusk", "music_notes", "tri_cells"})
+    # (A CUT TAKEN BACK, and why: sjump_poses -- the standing jump's five poses -- was in this list. No instruction
+    #  names it; it is read BY INDEX FROM THE TABLE BEFORE IT, which the check below cannot see, and his short tape
+    #  never made that jump. His 15-minute tape did: the wrong pose for 348 frames, and from it a shot that landed
+    #  elsewhere and a meter that parted. Found by the two-carts instrument before any glass. So: only what is one
+    #  thing named whole -- a mesh, a rig -- is cut here; the old HUD's strings and colours, families a row might be
+    #  indexed out of, stay.)
     _data_placed, PALACE_NOTHING, PALACE_GONE = cart.data, [], {}
 
     def _data_live(res, name=None, borrow=None):
@@ -489,7 +493,9 @@ if os.environ.get("TND_CARTMESH") == "1" or LAYER in (4, 5, 6, 7, 8, 10, 11, 12,
 # (the palace's intro and pause are ~10,000 words: their images hold 12,288, CHECKED where they are filled -- a page-in
 #  still copies PAGE words, and what it copies past a program's end is never reached; the room is the boot film's, Z1)
 SMALL_PAGE = 12288 if PALACE else PAGE
-INTRO_PROG = cart.cram(Table([0] * SMALL_PAGE), "intro_prog")
+# (C1: the palace has no flight -- P101 -- and L1 proved neither of its pages pages the intro in: its page is not carried)
+NO_INTRO = PALACE and os.environ.get("TND_KEEPDEAD") != "1"
+INTRO_PROG = cart.cram(Table([0] * (1 if NO_INTRO else SMALL_PAGE)), "intro_prog")
 PAUSE_PROG = cart.cram(Table([0] * SMALL_PAGE), "pause_prog")
 MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 
@@ -3697,6 +3703,11 @@ if PALACE:
     PRC = _kept("palace_record", 8)
     PRF = _kept("palace_record_f", 1)                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
     MSEL, MREC = _kept("menu_sel", 1), _kept("menu_records", 1)   # (M3: the line chosen; the records shown)
+    # ASCENSION C1 (docs/TND-ASCENSION.md 7.3, THE CRUCIBLE -- its first form): a floor of his choosing, again and
+    # again, and he cannot die there. YCRU: this run is the Crucible's; CRUF: its floor (Left and Right on the menu's
+    # line, 1..99). Above the mirror, as the menu's own cells are: the start lays the boot image under them.
+    YCRU, CRUF = _kept("crucible", 1), (_above("crucible_floor", [1]) if FILM else cart.data(Table([1]), "crucible_floor"))
+    CRUT = cart.var("crucible_was")                    # (the floor before this light: 0 at a run's first)
     YRT, YMCB = cart.var("run_frames"), cart.var("run_best_combo")
     YSF = cart.var("run_stance_frames", 3)
     PNEW = cart.var("run_new_best")                    # (this run went past the record's floor)
@@ -5079,13 +5090,25 @@ if FILM:
         p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
         p.set(MREC, 0).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_m")
-        p.load(LS2).push(spec.PAD_UP | spec.PAD_DOWN).emit("and", f"jz {mn_}_t")
-        p.load(MSEL).push(1).emit("xor").store(MSEL)
-        p.mark(f"{mn_}_t")
+        for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 2)):                   # (three lines, round)
+            p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{d_}")
+            p.load(MSEL).push(d_).emit("add", "dup").push(3).emit("lt", f"jz {mn_}_w{d_}", f"jmp {mn_}_s{d_}")
+            p.mark(f"{mn_}_w{d_}")
+            p.push(3).emit("sub")
+            p.mark(f"{mn_}_s{d_}")
+            p.store(MSEL)
+            p.mark(f"{mn_}_t{d_}")
+        p.load(MSEL).push(1).emit("eq", f"jz {mn_}_nf")                           # (C1: on the Crucible's line, its floor)
+        for b_, d_ in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, -1)):
+            p.load(LS2).push(b_).emit("and", f"jz {mn_}_f{b_}")
+            p.load(CRUF).push(d_).emit("add", "maxi 1", "mini 99").store(CRUF)
+            p.mark(f"{mn_}_f{b_}")
+        p.mark(f"{mn_}_nf")
         p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
-        p.load(MSEL).emit(f"jz {mn_}_go")
+        p.load(MSEL).push(2).emit("eq", f"jz {mn_}_go")
         p.set(MREC, 1).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_go")
+        p.load(MSEL).store(YCRU)                                                  # (0 the palace, 1 the Crucible)
         p.set(MSEL, 0).emit(f"jmp {fh_}_go")
         p.mark(mn_)
     else:
@@ -7380,6 +7403,9 @@ if L2:
             # killed remain"; asked, "Tyrant every round"): THE TYRANT -- his double, the shadow man -- IS IN EVERY ROUND,
             # AND ONLY HIS GOING ENDS IT. Who else is left stays where they are, as they are; the next floor's new
             # pieces take the free places.
+            p.load(YCRU).emit(f"jz {pf_}_nc")                                # (C1: in the Crucible he cannot die)
+            p.set(PHP, 140)
+            p.mark(f"{pf_}_nc")
             p.load(YFLR).emit(f"jz {pf_}_go")                                # (the start: the first floor)
             if FILM:                                                         # (the start screen: P100's rule, as he played it)
                 p.load(FLM).push(3).emit("eq", f"jz {pf_}_ty")
@@ -7391,6 +7417,7 @@ if L2:
                 p.mark(f"{pf_}_ty")
             p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
             p.mark(f"{pf_}_go")
+            p.load(YFLR).store(CRUT)                                         # (C1: the floor it was: 0, a run's first)
             p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
             for i_ in range(FR_N):                                           # (V2: the light washes the pieces away)
                 p.set(int(FRP_) + i_ * FR_W + 7, 0)
@@ -7410,7 +7437,8 @@ if L2:
             p.mark(f"{pf_}_hk")
             p.load(PHP).push(35).emit("add").store(PHP)
             p.mark(f"{pf_}_hd")
-            p.load(YFLR).push(1).emit("eq", f"jz {pf_}_nr")                  # (a run's first: the rows as they were)
+            p.load(CRUT).emit(f"jz {pf_}_r1", f"jmp {pf_}_nr")               # (a run's first: the rows as they were)
+            p.mark(f"{pf_}_r1")
             p.push(int(YTP0)).store(CP["src"]).push(int(YTP)).store(CP["dst"]).push(len(YTP_WORDS)).store(CP["n"])
             p.emit(f"call {L_COPY}").set(YBRK, 0).set(CRITM, 1)
             p.set(YRT, 0).set(YMCB, 0).set(int(YSF), 0).set(int(YSF) + 1, 0).set(int(YSF) + 2, 0)   # (M1: the run's counts)
@@ -7421,11 +7449,26 @@ if L2:
             for e_ in ENEMY:                                                 # (...and an empty board: P114)
                 p.set(e_["st"], 0)
             p.mark(f"{pf_}_nr")
+            # C1: THE CRUCIBLE'S FLOOR. The palace hardens its bodies a step a floor (below), so a floor is what the
+            # floors before it made it: a run of the Crucible's CLIMBS to his floor at its start -- every step taken,
+            # no body stood -- and after that the floor is his again at every light, and nothing hardens further. Its
+            # floors are not the record's.
+            p.load(YCRU).emit(f"jz {pf_}_pal")
+            p.load(CRUT).emit(f"jz {pf_}_cl")
+            p.load(CRUF).store(YFLR).emit(f"jmp {pf_}_nh")
+            p.mark(f"{pf_}_cl")
+            p.load(YFLR).load(CRUF).emit("lt", f"jz {pf_}_nh")
+            p.addi(YFLR, 1)
+            p.push(3).load(YFLR).emit("lt", f"jz {pf_}_cl")
+            p.emit(f"call {pf_}_hard", f"jmp {pf_}_cl")
+            p.mark(f"{pf_}_pal")
             p.load(YBEST).load(YFLR).emit("lt", f"jz {pf_}_nb")
             p.load(YFLR).store(YBEST)
             p.mark(f"{pf_}_nb")
             p.push(3).load(YFLR).emit("lt", f"jz {pf_}_nh")                  # (P108: past the THIRD: harder -- on his
                                                                              # P107 tape the first ten floors cost him 47 of 140)
+            p.emit(f"call {pf_}_hard", f"jmp {pf_}_nh")
+            p.mark(f"{pf_}_hard")
             p.push(int(YTP)).store(YBR)
             p.mark(f"{pf_}_h")
             for o_, ops_ in ((0, ("dup", "shr 4", "add")), (4, ("dup", "shr 4", "add"))):
@@ -7438,7 +7481,9 @@ if L2:
                 p.load(YBR).push(o_).emit("add", "storei")
             for o_, ops_ in ((1, ("push 2", "sub", "maxi 6")), (2, ("push 6", "sub", "maxi 10")), (3, ("push 16", "add", "mini 200"))):
                 p.load(YBR).push(o_).emit("add", "loadi").emit(*ops_).load(YBR).push(o_).emit("add", "storei")
-            p.addi(YBR, YTPW).load(YBR).push(int(YTP) + len(YTP_WORDS)).emit("lt", f"jz {pf_}_nh", f"jmp {pf_}_h")
+            p.addi(YBR, YTPW).load(YBR).push(int(YTP) + len(YTP_WORDS)).emit("lt", f"jz {pf_}_hx", f"jmp {pf_}_h")
+            p.mark(f"{pf_}_hx")
+            p.emit("ret")
             p.mark(f"{pf_}_nh")
             # (P114: in the order the pieces come, one standing is passed over; the Tyrant is stood again; of the rest,
             #  as many as the floor's number, to six -- the places the left-over hold are not anybody's new)
@@ -15182,6 +15227,10 @@ if HUDPL:
     p.set(PB, 1)
     p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
     p.push32(MENU_XY).store(PB + 2).push((_hp.MN_H << 16) | _hp.MN_W).store(PB + 3).set(PB + 4, 0)
+    p.load(MSEL).push(1).emit("eq", f"jz {hp_}")                                # (C1: its floor, after the line)
+    p.set(PB, 2)
+    p.load(CRUF).push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + 5)
+    p.push32(MENU_XY + (14 << 16) + _hp.MN_W + 2).store(PB + 6).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + 7).set(PB + 8, 0)
     p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_jd")
     p.push(JD_AFTER).load(F["dead"]).emit("lt", f"jz {hp_}")
@@ -17560,7 +17609,7 @@ if LAB:                                  # (P57: again, each swap told the lengt
 if os.environ.get("TND_LIST"):          # (a debugging aid: each program's ZOL)
     for nm, g in (("main", p_main), ("intro", q), ("pause", pz)):
         (OUT.parent / f"tnd-{nm}.lst").write_text("\n".join(g.lines()) + "\n")
-cart_tables = {int(INTRO_PROG): _intro_w, int(MAIN_PROG): _main_w, int(PAUSE_PROG): _pause_w,
+cart_tables = {**({} if NO_INTRO else {int(INTRO_PROG): _intro_w}), int(MAIN_PROG): _main_w, int(PAUSE_PROG): _pause_w,
                int(END_MAIN): cart.borrowed("end")[1],
                int(FRONT_MAIN): cart.borrowed("front")[1]}
 for sym, res in cart._cram:

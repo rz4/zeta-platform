@@ -348,8 +348,8 @@ def _jnum(n):
 
 
 # ---- ASCENSION M3: THE MENU over his title film, and the RECORDS (M1's) -- the same lettering ---------------------
-MENU_ITEMS = ("THE PALACE", "RECORDS")
-MN_W, MN_H = 120, 30
+MENU_ITEMS = ("THE PALACE", "THE CRUCIBLE", "RECORDS")      # (ASCENSION C1: the Crucible between them)
+MN_W, MN_H = 150, 44
 RC_W, RC_H = JD_W, JD_H
 
 

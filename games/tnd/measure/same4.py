@@ -17,6 +17,10 @@ shifts = {nB[k][0] - nA[k][0] for k in nA if k in nB}
 seen = {}
 MOV = [k for k in ("film_state", "hud_runs") if k in nA and k in nB]
 quiet = 0
+import os
+LAG = int(os.environ.get("SAME_LAG", "0"))      # (B's boot is LAG frames longer -- its plates' runs: B idles them first)
+for _ in range(LAG):
+    B.frame(0, 0, 0, 0)
 for f, p in enumerate(pads):
     A.frame(*p); B.frame(*p)
     # (the film's state and the boot's plates MOVE THROUGH the state's region a run of words a frame, in address

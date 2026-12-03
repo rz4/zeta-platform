@@ -1054,16 +1054,61 @@ def test_the_menu_over_his_film_chooses_the_palace_or_its_records(palace):
         g.step(0)
     pb = spec.PLATE_BASE
     assert g.cell("film_state") == 3 and g.cell("menu_sel") == 0 and g.d[pb] == 1
-    for q in (spec.PAD_DOWN, 0, spec.PAD_A, 0):
+    for q in (spec.PAD_DOWN, 0, spec.PAD_DOWN, 0, spec.PAD_A, 0):      # (C1: the Crucible's line is between them)
         g.step(q)
-    assert g.cell("menu_sel") == 1 and g.cell("menu_records") == 1 and g.d[pb] == 4
+    assert g.cell("menu_sel") == 2 and g.cell("menu_records") == 1 and g.d[pb] == 4
     assert [g.d[g.syms["palace_record"] + i] for i in range(8)] == rec
-    for q in (spec.PAD_B, 0, spec.PAD_UP, 0):
+    for q in (spec.PAD_B, 0, spec.PAD_DOWN, 0):                        # (round: from the last to the first)
         g.step(q)
     assert g.cell("menu_records") == 0 and g.cell("menu_sel") == 0 and g.cell("film_state") == 3
     for q in [spec.PAD_START] * 6 + [0] * 30:
         g.step(q)
     assert g.cell("film_state") == 0 and g.cell("mode") == 1
+
+
+def _from_menu(palace, pads):
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    import bot
+    g = bot.Park(palace)
+    while g.cell("hud_runs"):
+        g.step(0)
+    for _ in range(150):
+        g.step(0)
+    for q in pads:
+        g.step(q)
+    for _ in range(400):
+        g.step(0)
+        if not g.cell("film_state") and g.cell("mode") == 1 and g.cell("palace_floor") and not g.cell("palace_light"):
+            break
+    return g
+
+
+def test_the_crucible_is_a_floor_of_his_choosing_again_and_again(palace):
+    """ASCENSION C1 (docs/TND-ASCENSION.md 7.3; he said "start work on your suggested next work"): the menu's second
+    line, its floor chosen with Left and Right. The run begins ON that floor, its bodies as hard as the palace's are
+    there (every floor's step taken); he cannot die; the floor cleared, it is that floor again, no harder; and the
+    palace, taken after, is the palace"""
+    R, D, A = spec.PAD_RIGHT, spec.PAD_DOWN, spec.PAD_A
+    g = _from_menu(palace, [D, 0] + [R, 0] * 6 + [spec.PAD_LEFT, 0, R, 0])
+    assert g.cell("menu_sel") == 1 and g.cell("crucible_floor") == 7 and g.d[spec.PLATE_BASE] == 2, "its floor is not shown"
+    g = _from_menu(palace, [D, 0] + [R, 0] * 6 + [A] * 6)       # (the press held, as the title takes it)
+    assert g.cell("crucible") == 1 and g.cell("palace_floor") == 7, (g.cell("crucible"), g.cell("palace_floor"))
+    a, n = g.syms["yard_sizes"], 28
+    hard = g.d[a:a + n]
+    stood = sum(1 for k in range(7) if g.cell(f"e{k}_st"))
+    p = _from_menu(palace, [A] * 6)                      # (the palace, climbed to its seventh the long way)
+    assert p.cell("crucible") == 0 and p.cell("palace_floor") == 1
+    for _ in range(6):
+        _clear_floor(p)
+    assert p.cell("palace_floor") == 7 and p.d[p.syms["yard_sizes"]:p.syms["yard_sizes"] + n] == hard, "not the seventh's bodies"
+    assert stood == min(6, (7 + 1) // 2) + 1, stood      # (the floor's own number, and the Tyrant)
+    g.d[g.syms["p_hp"]] = 1                              # (he cannot die)
+    g.step(0)
+    assert g.cell("p_hp") == 140
+    _clear_floor(g)                                      # (again: the same floor, no harder)
+    assert g.cell("palace_floor") == 7 and g.d[a:a + n] == hard
+    _clear_floor(g)
+    assert g.cell("palace_floor") == 7 and g.d[a:a + n] == hard
 
 
 def _execute_at(palace, pts):
