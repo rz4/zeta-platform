@@ -453,7 +453,9 @@ def intro_row(t):
             rgb(BAR) | (16 << 24 if barh else 0)]
 
 
-ROWS = cart.cram(Table([w for t in range(INTRO_LEN + 2) for w in intro_row(t)]), "intro_rows")
+# (C3: nor, in the palace, the intro's rows: only the intro reads them)
+NO_INTRO = os.environ.get("TND_LAYER") == "15" and os.environ.get("TND_KEEPDEAD") != "1"
+ROWS = cart.cram(Table([0] if NO_INTRO else [w for t in range(INTRO_LEN + 2) for w in intro_row(t)]), "intro_rows")
 assert all(len(intro_row(t)) == INTRO_RW for t in (0, 300))
 END_LO, FRONT_LO = cart._borrow_lo["end"], cart._borrow_lo["front"]
 _ig = [len(x) + 1 for x in INTRO_STRS]
@@ -494,9 +496,9 @@ if os.environ.get("TND_CARTMESH") == "1" or LAYER in (4, 5, 6, 7, 8, 10, 11, 12,
 #  still copies PAGE words, and what it copies past a program's end is never reached; the room is the boot film's, Z1)
 SMALL_PAGE = 12288 if PALACE else PAGE
 # (C1: the palace has no flight -- P101 -- and L1 proved neither of its pages pages the intro in: its page is not carried)
-NO_INTRO = PALACE and os.environ.get("TND_KEEPDEAD") != "1"
+assert NO_INTRO == (PALACE and os.environ.get("TND_KEEPDEAD") != "1")
 INTRO_PROG = cart.cram(Table([0] * (1 if NO_INTRO else SMALL_PAGE)), "intro_prog")
-PAUSE_PROG = cart.cram(Table([0] * SMALL_PAGE), "pause_prog")
+PAUSE_PROG = cart.cram(Table([0] * (8192 if NO_INTRO else SMALL_PAGE)), "pause_prog")   # (C3: L1 cut it to under 7,000)
 MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 
 
@@ -3654,6 +3656,18 @@ if FILM:
         CSBUF = cart.tail_top(Table([0] * HP_CWH), "hud_cell_buf")
         CSQ = cart.data(Table([0] * _hp.COL_N), "hud_cell_q")
         CSH, CSW, CSS, CSR = (cart.var("hud_cs_" + k_) for k_ in ("h", "w", "s", "r"))
+        if PALACE:
+            # ASCENSION C2: THE INPUT COLUMN (the Crucible's; hud_plates.inputs) -- a ring of its own after the
+            # feed's, moved the same way when the feed has nothing to move; on the plate the heart monitor left (H1)
+            _iw, HP_IW, HP_IH = _hp.inputs()
+            HP_IWH = HP_IW * HP_IH
+            assert HP_IWH <= HP_CWH
+            HP_INC = cart.cram(Table([int(w_) for w_ in _iw]), "palace_input_cells")
+            HP_ICOL = HP_COL + 2 * _hp.COL_N * HP_CWH
+            HP_SCOL = HP_ICOL + 16 * HP_IWH                           # (C3: the setup's values, seven cells)
+            assert _hp.SV_W * _hp.SV_H <= HP_CWH
+            ICQ = cart.data(Table([0] * 8), "hud_in_q")
+            ICH, ICW, ICS, ICI, ICT = (cart.var("hud_in_" + k_) for k_ in ("h", "w", "s", "i", "t"))
         HLV, RSH, RLAST, CPN, CLAST = (cart.var("hud_" + k_) for k_ in ("fill", "shake", "rank_was", "punch", "combo_was"))
         print("hud plates:", len(_hw), "words,", HP_RUNS, "runs at boot;", len(_cw), "words of the string's cells")
     STR_START = cart.data(Table(glyphs("START")), "str_start", borrow="auto")
@@ -3708,6 +3722,21 @@ if PALACE:
     # line, 1..99). Above the mirror, as the menu's own cells are: the start lays the boot image under them.
     YCRU, CRUF = _kept("crucible", 1), (_above("crucible_floor", [1]) if FILM else cart.data(Table([1]), "crucible_floor"))
     CRUT = cart.var("crucible_was")                    # (the floor before this light: 0 at a run's first)
+    # ASCENSION C3: THE CRUCIBLE'S SETUP (the player: "the crucible should have a way of selecting which enemies, their
+    # behavior and show what key presses you made, look at how DMC5 does it"). On the menu, A on the Crucible's line
+    # opens it: FLOOR; PAWNS 0..4, COMMON, ELITE, TYRANT (who stands -- the palace's own seven); THEY fight or stand;
+    # THEIR LIFE mortal or endless; INPUTS shown or not. Up and Down a line, Left and Right its value, A or Start
+    # begins, B goes back. SETV: the lines' values (0 unused: the floor is CRUF); MSET the page open; SROW his line;
+    # SDIRTY the lines whose value cell is not yet laid in the column. What a RUN reads is taken at its start and is
+    # nothing under his title film: CMASK who may stand (a bit a body), CSTE they stand, CENE endless, CINE inputs.
+    SETV = _above("setup_values", [0, 2, 0, 0, 0, 0, 0, 1]) if FILM else cart.data(Table([0, 2, 0, 0, 0, 0, 0, 1]), "setup_values")
+    MSET, SROW = _kept("setup_open", 1), _kept("setup_row", 1)
+    SDIRTY = _above("setup_dirty", [0xFE]) if FILM else cart.data(Table([0xFE]), "setup_dirty")
+    CMASK, CSTE, CENE, CINE = (_kept("crucible_" + k_, 1) for k_ in ("who", "stand", "endless", "inputs"))
+    SETB = _above("setup_base", [0, 0, 5, 5, 5, 7, 9, 5]) if FILM else cart.data(Table([0, 0, 5, 5, 5, 7, 9, 5]), "setup_base")
+    SETM = _above("setup_max", [99, 4, 1, 1, 1, 1, 1, 1]) if FILM else cart.data(Table([99, 4, 1, 1, 1, 1, 1, 1]), "setup_max")
+    BIT_T = _above("setup_bits", [1 << k_ for k_ in range(8)]) if FILM else cart.data(Table([1 << k_ for k_ in range(8)]), "setup_bits")
+    PWM = _above("setup_pawns", [0, 4, 12, 28, 60]) if FILM else cart.data(Table([0, 4, 12, 28, 60]), "setup_pawns")   # (bodies 2..5)
     YRT, YMCB = cart.var("run_frames"), cart.var("run_best_combo")
     YSF = cart.var("run_stance_frames", 3)
     PNEW = cart.var("run_new_best")                    # (this run went past the record's floor)
@@ -4955,6 +4984,10 @@ def enemy_hurt(g, e):
         g.emit(f"call {L_DMGX}")
         g.push(int(e["pos"])).store(STB).emit(f"call {L_STAIN}")        # (B1: the floor under it keeps the blow)
     g.load(e["hp"]).load(W["dmg"]).emit("sub", "dup").store(e["hp"])
+    if PALACE:                                   # (C3: THEIR LIFE ENDLESS -- what a blow takes is given back at once)
+        g.load(CENE).emit(f"jz {eh}_m")
+        g.emit("drop").set(e["hp"], 99).emit(f"jmp {eh}")
+        g.mark(f"{eh}_m")
     g.push(1).emit("lt", f"jz {eh}")
     g.set(e["st"], 2).set(e["t"], 0)
     if PALACE:                                   # (V2: a blow of 3 or more that finishes it: it ruptures)
@@ -5086,10 +5119,47 @@ if FILM:
         mn_ = p.label("menu")
         p.emit("load 1").load(FRP).push(-1).emit("xor", "and").store(LS2)       # (fresh: down now, not before)
         p.emit("load 1").store(FRP)
+        for c_ in (YCRU, CSTE, CENE, CINE):                                        # (C3: under his film, the palace's own)
+            p.set(c_, 0)
         p.load(MREC).emit(f"jz {mn_}_m")
         p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
         p.set(MREC, 0).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_m")
+        # C3: THE SETUP, open
+        p.load(MSET).emit(f"jz {mn_}_ms")
+        p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_sb")
+        p.set(MSET, 0).emit(f"jmp {mn_}")
+        p.mark(f"{mn_}_sb")
+        for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 7)):                     # (eight lines, round)
+            p.load(LS2).push(b_).emit("and", f"jz {mn_}_r{d_}")
+            p.load(SROW).push(d_).emit("add").push(7).emit("and").store(SROW)
+            p.mark(f"{mn_}_r{d_}")
+        for b_, d_ in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, -1)):
+            p.load(LS2).push(b_).emit("and", f"jz {mn_}_v{b_}")
+            p.load(SROW).emit(f"jz {mn_}_fl{b_}")
+            p.push(int(SETV)).load(SROW).emit("add", "loadi").push(d_).emit("add", "maxi 0")
+            p.push(int(SETM)).load(SROW).emit("add", "loadi").emit("swap", "lt", f"jz {mn_}_vk{b_}")   # (max < v: the max)
+            p.push(int(SETM)).load(SROW).emit("add", "loadi").emit(f"jmp {mn_}_vs{b_}")
+            p.mark(f"{mn_}_vk{b_}")
+            p.push(int(SETV)).load(SROW).emit("add", "loadi").push(d_).emit("add", "maxi 0")
+            p.mark(f"{mn_}_vs{b_}")
+            p.push(int(SETV)).load(SROW).emit("add", "storei")
+            p.push(int(BIT_T)).load(SROW).emit("add", "loadi").load(SDIRTY).emit("or").store(SDIRTY).emit(f"jmp {mn_}_v{b_}")
+            p.mark(f"{mn_}_fl{b_}")
+            p.load(CRUF).push(d_).emit("add", "maxi 1", "mini 99").store(CRUF)
+            p.mark(f"{mn_}_v{b_}")
+        p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+        # (begun: who may stand -- nobody chosen is one pawn; how they are; the Crucible's run)
+        p.push(int(PWM)).load(int(SETV) + 1).emit("add", "loadi")
+        p.load(int(SETV) + 2).emit("shl 1", "or").load(int(SETV) + 3).emit("or").load(int(SETV) + 4).emit("shl 6", "or")
+        p.emit("dup", f"jz {mn_}_wz", f"jmp {mn_}_wn")
+        p.mark(f"{mn_}_wz")
+        p.emit("drop").push(4)
+        p.mark(f"{mn_}_wn")
+        p.store(CMASK)
+        p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
+        p.set(YCRU, 1).set(MSET, 0).set(MSEL, 0).emit(f"jmp {fh_}_go")
+        p.mark(f"{mn_}_ms")
         for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 2)):                   # (three lines, round)
             p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{d_}")
             p.load(MSEL).push(d_).emit("add", "dup").push(3).emit("lt", f"jz {mn_}_w{d_}", f"jmp {mn_}_s{d_}")
@@ -5098,19 +5168,35 @@ if FILM:
             p.mark(f"{mn_}_s{d_}")
             p.store(MSEL)
             p.mark(f"{mn_}_t{d_}")
-        p.load(MSEL).push(1).emit("eq", f"jz {mn_}_nf")                           # (C1: on the Crucible's line, its floor)
-        for b_, d_ in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, -1)):
-            p.load(LS2).push(b_).emit("and", f"jz {mn_}_f{b_}")
-            p.load(CRUF).push(d_).emit("add", "maxi 1", "mini 99").store(CRUF)
-            p.mark(f"{mn_}_f{b_}")
-        p.mark(f"{mn_}_nf")
         p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
         p.load(MSEL).push(2).emit("eq", f"jz {mn_}_go")
         p.set(MREC, 1).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_go")
-        p.load(MSEL).store(YCRU)                                                  # (0 the palace, 1 the Crucible)
-        p.set(MSEL, 0).emit(f"jmp {fh_}_go")
+        p.load(MSEL).emit(f"jz {mn_}_pal")                                        # (C3: the Crucible's line opens its setup)
+        p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
+        p.mark(f"{mn_}_pal")
+        p.emit(f"jmp {fh_}_go")
         p.mark(mn_)
+        # C3: THE VALUES' COLUMN: a line whose value has changed has its cell moved out (the cart's sheet -> the far
+        # memory, as the feed's lines are), one a frame, when the movers are free -- so the column is laid before he
+        # ever opens the page, and a changed line is a frame behind his thumb at most
+        sc_ = p.label("setupcol")
+        p.load(SDIRTY).emit(f"jz {sc_}")
+        p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {sc_}_g", f"jmp {sc_}")
+        p.mark(f"{sc_}_g")
+        p.set(W["k"], 1)
+        p.mark(f"{sc_}_l")
+        p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("and", f"jz {sc_}_n")
+        p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("xor").store(SDIRTY)
+        p.push(int(SETB)).load(W["k"]).emit("add", "loadi").push(int(SETV)).load(W["k"]).emit("add", "loadi", "add")
+        p.push(_hp.SV_W * _hp.SV_H).emit("mul").push32(int(HP_CRAM) + HP_LAY["sv0"][0]).emit("add").store(spec.DMA_SRC)
+        p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, _hp.SV_W * _hp.SV_H).set(spec.DMA_GO, 1)
+        p.load(W["k"]).push(1).emit("sub").push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SCOL).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, _hp.SV_W * _hp.SV_H).set(spec.FAR_GO, spec.FAR_STORE)
+        p.emit(f"jmp {sc_}")
+        p.mark(f"{sc_}_n")
+        p.addi(W["k"], 1).load(W["k"]).push(8).emit("lt", f"jz {sc_}", f"jmp {sc_}_l")
+        p.mark(sc_)
     else:
         p.emit("load 1").push(SA_).emit("and").push(0).emit("eq")                  # a FRESH Start or A (his, real)
         p.load(FRP).push(SA_).emit("and").push(0).emit("eq", "push 1", "xor", "or")
@@ -6607,6 +6693,8 @@ if L2:
             # FREE
             p.mark(f"{ya}_free")
             af(YAWK)
+            if PALACE:                                             # (C3: told to stand, it is as one not yet woken)
+                p.load(CSTE).push(1).emit("xor", "and")
             p.emit(f"jz {ya}_home")
             # P74 (his tape of P73, ten minutes: the four of the horde landed 7 of 149 blows -- their places were at his
             # sides and behind, out of the shot, where a body neither is drawn nor begins -- and the double 94): THE
@@ -7415,6 +7503,12 @@ if L2:
                 p.mark(f"{pf_}_n")
                 p.addi(YBJ, 1).load(YBJ).push(len(ENEMY)).emit("lt", f"jz {pf_}_go", f"jmp {pf_}_q")
                 p.mark(f"{pf_}_ty")
+            p.load(YCRU).emit(f"jz {pf_}_tyr")                               # (C3: the Crucible's floor ends when ALL
+            for e_ in ENEMY:                                                 #  he chose are gone: there may be no Tyrant)
+                p.load(e_["st"]).emit(f"jz {pf_}_g{e_['k']}", f"jmp {pf_}")
+                p.mark(f"{pf_}_g{e_['k']}")
+            p.emit(f"jmp {pf_}_go")
+            p.mark(f"{pf_}_tyr")
             p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
             p.mark(f"{pf_}_go")
             p.load(YFLR).store(CRUT)                                         # (C1: the floor it was: 0, a run's first)
@@ -7494,6 +7588,9 @@ if L2:
             p.push(int(YORD)).load(YBJ).emit("add", "loadi", "dup").store(YK).push(int(YREC)).emit("add", "loadi").store(YAB)
             p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr", f"jmp {pf_}_nx")
             p.mark(f"{pf_}_fr")
+            p.load(YCRU).emit(f"jz {pf_}_pw")                                # (C3: in the Crucible, whom he chose -- all)
+            p.push(int(BIT_T)).load(YK).emit("add", "loadi").load(CMASK).emit("and", f"jz {pf_}_nx", f"jmp {pf_}_st")
+            p.mark(f"{pf_}_pw")
             p.load(YK).push(ENEMY[-1]["k"]).emit("eq", f"jz {pf_}_qq", f"jmp {pf_}_st")
             p.mark(f"{pf_}_qq")
             p.load(YRQ).emit(f"jz {pf_}_nx")
@@ -15168,6 +15265,7 @@ if HUDPL:
     JD_RANK_XY, JD_LAB_XY = (96 << 16) | ((spec.W - _bw) // 2), (134 << 16) | _jx
     JD_FLR_XY, JD_CMB_XY = (134 << 16) | (_jx + 57), (134 << 16) | (_jx + 167)
     MENU_XY = (206 << 16) | ((spec.W - _hp.MN_W) // 2)              # (M3: the menu, low on the film)
+    SETUP_XY = (150 << 16) | ((spec.W - (_hp.SL_W + 4 + _hp.SV_W)) // 2)   # (C3: the setup, where the records are shown)
     # (the records under the film's TND, where the menu is: the rank block, RECORDS and its labels under it)
     REC_RANK_XY, REC_LAB_XY = (146 << 16) | ((spec.W - _bw) // 2), (182 << 16) | _jx
     REC_FLR_XY, REC_CMB_XY = (195 << 16) | (_jx + 57), (195 << 16) | (_jx + 167)
@@ -15194,6 +15292,40 @@ if HUDPL:
     p.mark(f"{hp_}_cx")
     p.addi(CSW, 1)
     p.mark(f"{hp_}_cn")
+    if PALACE:
+        # C2: THE CRUCIBLE'S INPUTS. Each button newly down this frame is a line queued, in the pad's order; a queued
+        # line is moved out when the movers are free (the feed's first), twice as the feed's are; eight are kept
+        ic_ = p.label("inputs")
+        p.load(CINE).emit(f"jz {ic_}")
+        p.load(FLM).emit(f"jz {ic_}_on", f"jmp {ic_}")
+        p.mark(f"{ic_}_on")
+        p.emit("load 1").load(PV).push(-1).emit("xor", "and").push(0xFFF).emit("and").store(ICT)
+        p.set(ICI, 0)
+        p.mark(f"{ic_}_l")
+        p.load(ICT).emit(f"jz {ic_}_q")
+        p.load(ICT).push(1).emit("and", f"jz {ic_}_n")
+        p.load(ICI).push(int(ICQ)).load(ICH).push(7).emit("and", "add", "storei")
+        p.addi(ICH, 1)
+        p.mark(f"{ic_}_n")
+        p.load(ICT).emit("shr 1").store(ICT).addi(ICI, 1).emit(f"jmp {ic_}_l")
+        p.mark(f"{ic_}_q")
+        p.load(ICW).load(ICH).push(8).emit("sub", "lt", f"jz {ic_}_k")           # (ICW < ICH - 8: more than the ring holds)
+        p.load(ICH).push(8).emit("sub").store(ICW).set(ICS, 0)
+        p.mark(f"{ic_}_k")
+        p.load(ICW).load(ICH).emit("eq", f"jz {ic_}_m", f"jmp {ic_}")
+        p.mark(f"{ic_}_m")
+        p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {ic_}_g", f"jmp {ic_}")
+        p.mark(f"{ic_}_g")
+        p.push(int(ICQ)).load(ICW).push(7).emit("and", "add", "loadi").push(HP_IWH).emit("mul")
+        p.push32(int(HP_INC)).emit("add").store(spec.DMA_SRC)
+        p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, HP_IWH).set(spec.DMA_GO, 1)
+        p.load(ICW).push(7).emit("and").load(ICS).push(8).emit("mul", "add").push(HP_IWH).emit("mul")
+        p.push32(HP_ICOL).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, HP_IWH).set(spec.FAR_GO, spec.FAR_STORE)
+        p.load(ICS).push(1).emit("xor", "dup").store(ICS).emit(f"jz {ic_}_x", f"jmp {ic_}")
+        p.mark(f"{ic_}_x")
+        p.addi(ICW, 1)
+        p.mark(ic_)
     # THE STAMP: a rank risen shakes its letter sixteen frames; THE PUNCH: a count changed, six
     p.load(RLAST).load(SY["rank"]).emit("dup").store(RLAST).emit("lt", f"jz {hp_}_r0")
     p.set(RSH, 16)
@@ -15227,10 +15359,20 @@ if HUDPL:
     p.set(PB, 1)
     p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
     p.push32(MENU_XY).store(PB + 2).push((_hp.MN_H << 16) | _hp.MN_W).store(PB + 3).set(PB + 4, 0)
-    p.load(MSEL).push(1).emit("eq", f"jz {hp_}")                                # (C1: its floor, after the line)
-    p.set(PB, 2)
-    p.load(CRUF).push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + 5)
-    p.push32(MENU_XY + (14 << 16) + _hp.MN_W + 2).store(PB + 6).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + 7).set(PB + 8, 0)
+    p.load(MSET).emit(f"jz {hp_}")
+    # C3: the setup's page -- its lines' names, the values' column after them, the floor's number on the first line,
+    # the mark before his line
+    p.set(PB, 4)
+    p.push32(HP_FAR + _L["setup_labels"][0]).store(PB + 1)
+    p.push32(SETUP_XY).store(PB + 2).push((_hp.SL_H << 16) | _hp.SL_W).store(PB + 3).set(PB + 4, 0)
+    p.push32(HP_SCOL).store(PB + 5)
+    p.push32(SETUP_XY + (_hp.SL_ROW << 16) + _hp.SL_W + 4).store(PB + 6)
+    p.push(((_hp.SL_H - _hp.SL_ROW) << 16) | _hp.SV_W).store(PB + 7).set(PB + 8, 0)
+    p.push32(HP_FAR + _L["setup_mark"][0]).store(PB + 9)
+    p.load(SROW).push(_hp.SL_ROW).emit("mul", "shl 16").push32(SETUP_XY - _hp.SM_W - 1).emit("add").store(PB + 10)
+    p.push((_hp.SM_H << 16) | _hp.SM_W).store(PB + 11).set(PB + 12, 0)
+    p.load(CRUF).push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + 13)
+    p.push32(SETUP_XY + _hp.SL_W + 4 - 24).store(PB + 14).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + 15).set(PB + 16, 0)
     p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_jd")
     p.push(JD_AFTER).load(F["dead"]).emit("lt", f"jz {hp_}")
@@ -15263,6 +15405,11 @@ if HUDPL:
     p.emit("drop").store(PB + 10)
     p.load(CSW).load(CSR).emit("sub", f"mini {_hp.FEED_SHOW}", "dup").push(HP_CH).emit("mul", "shl 16").push(HP_CW).emit("or").store(PB + 15)
     p.load(CSW).emit("swap", "sub").push(_hp.COL_N - 1).emit("and").push(HP_CWH).emit("mul").push32(HP_COL).emit("add").store(PB + 13)
+    if PALACE:                                   # (C2: the inputs' column, down the left under his health)
+        p.load(CINE).emit(f"jz {hp_}")
+        p.load(ICW).emit(f"mini {_hp.IN_SHOW}", "dup").push(HP_IH).emit("mul", "shl 16").push(HP_IW).emit("or").store(PB + 3)
+        p.load(ICW).emit("swap", "sub").push(7).emit("and").push(HP_IWH).emit("mul").push32(HP_ICOL).emit("add").store(PB + 1)
+        p.push32((24 << 16) | 8).store(PB + 2)
     p.mark(hp_)
 # ---- THE GAUGE (P6 dresses it): his health, on the compositor's free
 # rectangles, from the first blow either way -- an untouched opening is

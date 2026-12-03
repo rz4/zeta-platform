@@ -5155,3 +5155,39 @@ cleared, it is that floor again and nothing hardens further; its floors are not 
   cross passes (the game 120 frames, the film's cart 420); every other layer and the full cart byte-identical; the
   first 3,000 frames of tape 20261201-171615 against the cart before L1: addresses, the film's offset and the
   stains' objects, nothing else. Both tapes whole: running when this was written.
+
+## ASCENSION C2, C3 -- the Crucible shows what he pressed; its setup chooses who stands and how
+
+The player: "The crucible should have a way of selecting which enemies, their behavior and show what key presses you
+made, look at how DMC5 does it". (DMC5's Void, as far as could be confirmed: an enemy-action setting -- stand still or
+attack --, enemy damage or attacks off, the button inputs shown, a combo's damage totalled. No full list of its
+settings was found.)
+- C2, THE INPUT COLUMN. Each button newly down is a line (UP DOWN LEFT RIGHT ash; A B X Y L R START SELECT hot), in the
+  pad's order, down the left under his health: the last eight. A ring of its own in the far memory after the feed's,
+  moved the same way when the feed has nothing to move -- ON THE PLATE THE HEART MONITOR LEFT (H1), so the combo's
+  string stays beside it. 4,752 words of cells.
+- C3, THE SETUP. A on the Crucible's line opens it, where the records are shown: FLOOR 1..99; PAWNS 0..4, COMMON,
+  ELITE, TYRANT (who stands: the palace's own seven; nobody chosen is one pawn); THEY fight or stand; THEIR LIFE mortal
+  or endless; INPUTS on or off. Up and Down a line, Left and Right its value, A or Start begins, B goes back.
+  - Four plates are the machine's whole: the lines' names (one image), THE VALUES' COLUMN, the floor's number, the
+    mark. The column is seven value cells laid one under another in the far memory, each moved out of the cart's sheet
+    when its line changes, one a frame when the movers are free (the title film's own game uses them) -- it is laid
+    before he opens the page.
+  - In the run: who may stand is a bit a body (the floor stands every chosen one; the floor ends when ALL are gone --
+    there may be no Tyrant); told to stand, a body is as one not yet woken (its mark, no blow); endless, what a blow
+    takes is given back at once.
+  - What a run reads is taken at its start and PUT TO NOTHING EVERY FRAME UNDER HIS TITLE FILM: C1 as committed left
+    `crucible` set after a run, and the film -- his recorded palace -- would then have played by the Crucible's rules
+    and parted from his stretch. Found reading, not on glass.
+- Room in the far memory: the palace does not carry the intro's rows (6,672 words) and the pause's image is 8,192
+  words, not 12,288; 2,204 words are left in the film's cart. The boot is 69 runs (was 63: SAME_LAG 6).
+- Witnessed: tests (the column: X held is one line, the pad's order, eight kept, none in the palace; the setup: four
+  pawns, the elite and the Tyrant told to stand with endless life -- those six stand and no other, none acts or moves
+  in 240 frames, a blow that would finish one leaves it whole, B goes back, and under his film nothing of the
+  Crucible's is on); renders of the column and the page.
+- 43 tests pass (one's bound widened: it waited 68 frames for the title film to begin and the boot is 69 runs now --
+  the film itself plays his stretch frame for frame, 600 frames checked). The cross passes: the game 120 frames, the
+  film's cart 420. Every other layer and the full cart byte-identical. C1's cart on tape 20261201-171615 whole (31,296
+  frames, the boot's lag taken) against the cart before L1: addresses, the film's offset, the stains' objects, the new
+  sounds' clock, and one scratch cell (w_d2, 336 frames) -- nothing of the fight. The final cart on both tapes: running
+  when this was written; NOT STAGED FOR THE CARD until it is done.

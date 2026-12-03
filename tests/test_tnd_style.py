@@ -560,7 +560,8 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
     sy = X.symbols(palace.read_text())
     m = cabinet.VirtualMachine(cabinet.load_cart(palace))
     d = m.vm.dmem
-    for _ in range(4 + 64):                      # (P127, P128: first the HUD's plates go out to the far memory, a run a frame)
+    for _ in range(4 + 96):                      # (P127, P128: first the HUD's plates go out to the far memory, a run a frame
+                                                 #  -- 69 of them since C3's setup page)
         m.frame(0)
         if d[sy["film_state"][0]] == 3:
             break
@@ -1089,9 +1090,9 @@ def test_the_crucible_is_a_floor_of_his_choosing_again_and_again(palace):
     there (every floor's step taken); he cannot die; the floor cleared, it is that floor again, no harder; and the
     palace, taken after, is the palace"""
     R, D, A = spec.PAD_RIGHT, spec.PAD_DOWN, spec.PAD_A
-    g = _from_menu(palace, [D, 0] + [R, 0] * 6 + [spec.PAD_LEFT, 0, R, 0])
-    assert g.cell("menu_sel") == 1 and g.cell("crucible_floor") == 7 and g.d[spec.PLATE_BASE] == 2, "its floor is not shown"
-    g = _from_menu(palace, [D, 0] + [R, 0] * 6 + [A] * 6)       # (the press held, as the title takes it)
+    g = _from_menu(palace, [D, 0, A, 0] + [R, 0] * 6 + [spec.PAD_LEFT, 0, R, 0])   # (C3: its floor is the setup's first line)
+    assert g.cell("setup_open") == 1 and g.cell("crucible_floor") == 7 and g.d[spec.PLATE_BASE] == 4, "its floor is not shown"
+    g = _from_menu(palace, [D, 0, A, 0] + [R, 0] * 6 + [A] * 6)  # (the press held, as the title takes it)
     assert g.cell("crucible") == 1 and g.cell("palace_floor") == 7, (g.cell("crucible"), g.cell("palace_floor"))
     a, n = g.syms["yard_sizes"], 28
     hard = g.d[a:a + n]
@@ -1101,7 +1102,7 @@ def test_the_crucible_is_a_floor_of_his_choosing_again_and_again(palace):
     for _ in range(6):
         _clear_floor(p)
     assert p.cell("palace_floor") == 7 and p.d[p.syms["yard_sizes"]:p.syms["yard_sizes"] + n] == hard, "not the seventh's bodies"
-    assert stood == min(6, (7 + 1) // 2) + 1, stood      # (the floor's own number, and the Tyrant)
+    assert stood == 2, stood                             # (C3: whom the setup says -- two pawns, as it comes)
     g.d[g.syms["p_hp"]] = 1                              # (he cannot die)
     g.step(0)
     assert g.cell("p_hp") == 140
@@ -1109,6 +1110,73 @@ def test_the_crucible_is_a_floor_of_his_choosing_again_and_again(palace):
     assert g.cell("palace_floor") == 7 and g.d[a:a + n] == hard
     _clear_floor(g)
     assert g.cell("palace_floor") == 7 and g.d[a:a + n] == hard
+
+
+def test_the_crucible_shows_what_he_pressed(palace):
+    """ASCENSION C2 (the player: "show what key presses you made, look at how DMC5 does it"): in the Crucible each
+    button newly down is a line of a column down the left -- in the order pressed, a held one once, the last eight
+    kept; in the palace there is no such column"""
+    R, D, A = spec.PAD_RIGHT, spec.PAD_DOWN, spec.PAD_A
+    g = _from_menu(palace, [D, 0, A, 0] + [A] * 6)
+    pb, ih, iw = spec.PLATE_BASE, 9, 44
+    w0 = g.cell("hud_in_w")
+    seq = [spec.PAD_X, spec.PAD_X, spec.PAD_X, 0, spec.PAD_Y, 0, spec.PAD_L | spec.PAD_B, 0, 0]
+    for q in seq + [0] * 12:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+    h = g.cell("hud_in_h")
+    got = [g.d[g.syms["hud_in_q"] + (i & 7)] for i in range(h - 4, h)]
+    assert got == [6, 7, 5, 8], got                      # (X once though held; Y; then B and L, the pad's order)
+    assert g.cell("hud_in_w") == h, "the lines were not moved out"
+    n = min(8, h)
+    assert g.d[pb + 3] == ((n * ih) << 16 | iw) and g.d[pb] == 4, (hex(g.d[pb + 3]), n)
+    p = _from_menu(palace, [A] * 6)
+    for q in seq + [0] * 12:
+        p.step(q)
+    assert p.d[pb + 3] == 0 and p.cell("hud_in_h") == 0, "the palace shows inputs"
+
+
+def test_the_crucibles_setup_chooses_who_stands_and_how(palace):
+    """ASCENSION C3 (the player: "the crucible should have a way of selecting which enemies, their behavior ... look at
+    how DMC5 does it"): A on the Crucible's line opens its setup -- Up and Down a line, Left and Right its value.
+    Four pawns, the elite and the Tyrant, told to STAND, their life ENDLESS, no inputs shown: those six stand and no
+    other; none comes for him or begins a blow; a blow that would finish one leaves it whole; B from the setup goes
+    back to the menu; and under his title film afterwards nothing of the Crucible's is on"""
+    U, D, L, R, A, B = spec.PAD_UP, spec.PAD_DOWN, spec.PAD_LEFT, spec.PAD_RIGHT, spec.PAD_A, spec.PAD_B
+    g = _from_menu(palace, [D, 0, A, 0, D, 0, R, 0, B, 0])
+    assert g.cell("setup_open") == 0 and g.cell("film_state") == 3 and g.d[g.syms["setup_values"] + 1] == 3
+    pads = [D, 0, A, 0]                                  # the setup, on FLOOR
+    pads += [D, 0] + [R, 0] * 4                          # PAWNS 2 -> 4 (and no further)
+    pads += [D, 0, D, 0, R, 0]                           # (COMMON left off) ELITE on
+    pads += [D, 0, R, 0]                                 # TYRANT on
+    pads += [D, 0, R, 0]                                 # THEY stand
+    pads += [D, 0, R, 0]                                 # THEIR LIFE endless
+    pads += [D, 0, L, 0]                                 # INPUTS off
+    g = _from_menu(palace, pads + [A] * 6)
+    assert [g.d[g.syms["setup_values"] + i] for i in range(1, 8)] == [4, 0, 1, 1, 1, 1, 0]
+    assert g.cell("crucible") == 1 and g.cell("crucible_who") == 0b1111101 and g.cell("setup_dirty") == 0
+    stood = [k for k in range(7) if g.cell(f"e{k}_st")]
+    assert stood == [0, 2, 3, 4, 5, 6], stood
+    at = [(g.cell(f"e{k}_pos"), g.d[g.syms[f"e{k}_pos"] + 1]) for k in stood]
+    for _ in range(240):
+        g.step(0)
+        assert not any(g.d[g.syms["yard_act"] + k] for k in stood), "one of them acts"
+    assert at == [(g.cell(f"e{k}_pos"), g.d[g.syms[f"e{k}_pos"] + 1]) for k in stood], "one of them moved"
+    assert g.cell("p_hp") == 140 and g.d[spec.PLATE_BASE + 3] == 0
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = 2
+    Y13._stand(y, k, 0.0, 1.1)
+    y.put(0.0, 0.0, 256)
+    g.d[g.syms[f"e{k}_hp"]] = 1
+    hit = False
+    for i in range(60):
+        g.step(spec.PAD_X if i % 8 < 3 else 0)
+        hit |= g.cell(f"e{k}_hp") == 99
+    assert hit and g.cell(f"e{k}_st") == 1, (hit, g.cell(f"e{k}_st"), g.cell(f"e{k}_hp"))
+    p = _from_menu(palace, [])
+    assert p.cell("film_state") == 3 and not any(p.cell(c) for c in ("crucible", "crucible_stand", "crucible_endless", "crucible_inputs"))
 
 
 def _execute_at(palace, pts):

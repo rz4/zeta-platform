@@ -399,8 +399,68 @@ def images():
     for k in range(len(MENU_ITEMS)):                       # (M3: the menu, and the records' labels)
         add(f"menu{k}", _menu(k))
     add("rec_labels", _rec_labels())
+    add("setup_labels", _setup_labels())                   # (C3: the Crucible's setup)
+    for k in range(len(SETUP_VALUES)):
+        add(f"sv{k}", _setup_value(k))
+    add("setup_mark", _setup_mark())
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
+
+
+# ---- ASCENSION C2: THE CRUCIBLE SHOWS WHAT HE PRESSED (the player: "show what key presses you made, look at how DMC5
+# does it" -- the Void's input display): a line a button, in the feed's lettering, the pad's own order ---------------
+INPUT_WORDS = ("UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L", "R", "START", "SELECT")
+IN_W, IN_H = 44, 9
+IN_SHOW = 8                                                # the column shows the last eight
+
+
+def _input(k):
+    out = np.zeros((IN_H, IN_W, 4), np.uint8)
+    text = INPUT_WORDS[k]
+    adv = 4 * 0.95 + 1.4 * 0.9 + 0.9
+    cov, _ = _text_cover(text, IN_W, IN_H, 0.95, 1.4, right=IN_W - 2 - len(text) * adv, gap=0.9, top=0.8)
+    face = k >= 4                                          # (the buttons hot, the directions ash)
+    return _set(cov, _grad(IN_H, WHITE_HOT, (255, 120, 90)) if face else _grad(IN_H, (190, 176, 170), (110, 96, 98)), out=out)
+
+
+def inputs():
+    """the input column's lines: one a pad bit"""
+    return np.concatenate([_to_words(_input(k)) for k in range(len(INPUT_WORDS))]).astype(np.int64), IN_W, IN_H
+
+
+# ---- ASCENSION C3: THE CRUCIBLE'S SETUP (the player: "a way of selecting which enemies, their behavior ... look at how
+# DMC5 does it" -- the Void's settings): its lines' names, one image; each line's value a cell, laid in a column in the
+# far memory as it is changed; a mark for the line he is on ------------------------------------------------------------
+SETUP_LINES = ("FLOOR", "PAWNS", "COMMON", "ELITE", "TYRANT", "THEY", "THEIR LIFE", "INPUTS")
+SETUP_VALUES = ("0", "1", "2", "3", "4", "OFF", "ON", "FIGHT", "STAND", "MORTAL", "ENDLESS")
+SETUP_BASE = (0, 0, 5, 5, 5, 7, 9, 5)                      # a line's first value cell (the floor's is a number's plate)
+SETUP_MAX = (99, 4, 1, 1, 1, 1, 1, 1)
+SL_ROW = 12
+SL_W, SL_H = 74, SL_ROW * len(SETUP_LINES)
+SV_W, SV_H = 50, SL_ROW
+SM_W, SM_H = 8, SL_ROW
+_SADV = 4 * 0.95 + 1.4 * 0.9 + 0.9
+
+
+def _left(text, W, H, top, pad=2):
+    return _text_cover(text, W, H, 0.95, 1.4, right=W - pad - len(text) * _SADV, gap=0.9, top=top)[0]
+
+
+def _setup_labels():
+    out = np.zeros((SL_H, SL_W, 4), np.uint8)
+    for i, word in enumerate(SETUP_LINES):
+        _set(_left(word, SL_W, SL_H, 2.0 + SL_ROW * i), _grad(SL_H, (190, 176, 170), (120, 104, 106)), out=out)
+    return out
+
+
+def _setup_value(k):
+    out = np.zeros((SV_H, SV_W, 4), np.uint8)
+    return _set(_left(SETUP_VALUES[k], SV_W, SV_H, 2.0), _grad(SV_H, WHITE_HOT, (255, 120, 90)), out=out)
+
+
+def _setup_mark():
+    out = np.zeros((SM_H, SM_W, 4), np.uint8)
+    return _set(_left(">", SM_W, SM_H, 2.0, pad=1), _grad(SM_H, WHITE_HOT, (255, 60, 50)), out=out)
 
 
 def cells():
