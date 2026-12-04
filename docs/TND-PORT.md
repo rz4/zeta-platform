@@ -5472,3 +5472,33 @@ units (5.3 at most); 41 met another body (at 0.19); none a wall. What a meeting 
   card's cart: program 31,228 of 32,768. Staged; not yet played. The checks' steps side by side: 12 minutes.
 - NEXT, by his word: the title's film from the best record's run -- the floor of it where the most style was gained
   -- "right after the momenntum"; and the record cleared for it ("we'll need to clear it too").
+
+## Z2 -- the boot: a fade up to white, black while the palace loads, the title up out of black
+
+The player (2026-12-04): "the boot film for the zeta can fade into white first before showing zeta, and the transition
+to the game start menu can be made more smooth too". OBSERVED, the card's cart from power-on, every eighth frame: white
+in sixteen frames and then blank white for thirty-six before the Z; after the name's fade to black, 84 frames of the
+clear's dark blue (a step from the fade's black); then the title, its film and its menu whole in one frame.
+- carts/system/gen_face.py, FACE_SHORT: the wash rises eleven sixteenths of a rung a frame -- white at its 47th
+  frame, the Z at the 52nd. The whole film is as it was.
+- The palace: while its plates go out and the stretch is brought in the glass is BLACK (the compositor's fourth
+  entry, laid by the loading frames themselves); the stretch then COMES UP out of black over 40 frames (boot_fade).
+- Shown it, he said: "only fade in on first and also the logo and menu shows after its faded in". So the stretch
+  beginning again is not faded (boot_faded), and TND, its rule and the menu are laid when the fade is done.
+- Witnessed: rendered from power-on through the menu; the film's cart crossed 420 frames (the handoff and the fade
+  inside them); 54 tests; layers and the full cart byte-identical. Staged with K2 and K3.
+
+## The best run's film, its first question: can a floor be played again? YES (2026-12-04)
+
+His idea: "if the start menu flim playing was from the current best record" -- the floor of that run where the most
+style was gained; "right after the momenntum"; and the record cleared for it.
+- games/tnd/measure/floor_again.py: on 20261204-154648's pads, at each floor's start take what the cart itself
+  could take -- the state the title's film moves ([16, 11123) in the card's cart), the lens's words (2..15) and
+  the frame -- play on 1,200 frames, put it back, tell the minds the frame through film_fofs, feed the same pads:
+  against a second machine that simply played on, he and every body the same on 600 of 600 frames, 12 floors of 12.
+- What it took to see that (three wrong turns, each said to him and taken back): the lens's words are outside the
+  region and are read by the next frame; film_fofs is NOT nothing in play (it is the frames the HUD took to load)
+  -- dropping that was the test's own mistake, and "the built-in film lines up by luck" was wrong; the frame's
+  instructions are no bound (the tightest of 15,750 frames had 24,992 of 65,536 left).
+- To build: the taking at a floor's light, the pads' runs kept a floor, the floor of the most style kept a run, the
+  file written at a new best (stamped with its cart), the title playing it when it is there and this cart's.

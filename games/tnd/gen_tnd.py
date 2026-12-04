@@ -3695,6 +3695,7 @@ if FILM:
     FILM_HI = OL_AT if OL_AT != spec.OL_BASE else spec.LOADER_SIG2     # (L2: the long list is not the film's to move)
     FILM_N = FILM_HI - FILM_LO
     assert 2 * spec.DMA_MAX < FILM_N <= 3 * spec.DMA_MAX
+    print(f"film: the state it moves is [{FILM_LO}, {FILM_HI}), {FILM_N} words")
     _FILM_T, _BOOT_T = Table([0] * FILM_N), Table([0] * FILM_N)
     FILM_IMG, BOOT_IMG = cart.cram(_FILM_T, "title_film_img"), cart.cram(_BOOT_T, "title_boot_img")
     FRUNS = _above("film_runs", [int(w) for w in _film["runs"]])
@@ -3705,6 +3706,14 @@ if FILM:
     FLM = _above("film_state", [1])
     FIMG = _above("film_img", [int(FILM_IMG)])
     FT, FP, FR, FPD, FRP, FOFS = (_above("film_" + k_, [0]) for k_ in ("t", "p", "r", "pad", "real", "fofs"))
+    # (the player, 2026-12-04: "the transition to the game start menu can be made more smooth too" -- after the
+    # machine's name the glass stood the clear's dark blue for 84 frames and the title was there whole in one. Now it
+    # is BLACK while the plates and the stretch are brought in, and the title COMES UP out of it over BOOT_FADE frames)
+    BOOT_FADE = 40
+    BFD, BFO = _above("boot_fade", [0]), _above("boot_faded", [0])
+    # (the same day, shown it: "only fade in on first and also the logo and menu shows after its faded in" -- the
+    # stretch beginning again is not faded; TND, its rule and the menu are laid when the fade is done)
+    _CO3 = spec.CO_BASE + 1 + 3 * spec.CO_STRIDE
     # P127: THE HUD IN PLATES (the player: "Why cant we have nice font with the plates?"; the lettering: "Something
     # resmebling resudent evil") -- games/tnd/hud_plates.py draws them; they are in the cart, and at boot they are moved
     # into the far memory a mover's run a frame (HLD runs left), through the film's own state region, before the film
@@ -5248,6 +5257,9 @@ if FILM:
         hl_ = p.label("hudload")
         p.load(HLD).emit(f"jz {hl_}")
         p.addi(HLD, -1)
+        for k_ in range(3):                                # (nothing of the game's is laid yet: three entries hidden, the fourth black)
+            p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
+        p.set(spec.CO_BASE, 4).rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
         p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
         p.set(spec.DMA_DST, FILM_LO).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
         p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
@@ -5369,6 +5381,10 @@ if FILM:
     p.set(FOFS, HP_RUNS if HUDPL else 0).set(FLM, 0)   # (P128: the frames the HUD took to load are not the game's)
     p.load(FIMG).push(int(FILM_IMG)).emit("eq", f"jz {L_HALT}")                 # (the boot image: the title is next)
     p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP)
+    p.load(BFO).emit(f"jz {fh_}_bf", f"jmp {fh_}_bn")
+    p.mark(f"{fh_}_bf")
+    p.set(BFD, BOOT_FADE).set(BFO, 1)
+    p.mark(f"{fh_}_bn")
     p.load(spec.REG_FRAME).push(1 - int(_film["frame0"])).emit("add").store(FOFS).emit(f"jmp {L_HALT}")
     p.mark(fh_)
 if PALACE:
@@ -15242,6 +15258,8 @@ if FILM:
     # P113: over his stretch, the start's words: TND large (T and D bone, the N blood), START under it
     p.load(FLM).push(3).emit("eq", f"jz {hk}_fm")
     p.set(TX["n"], 0)
+    p.load(BFD).emit(f"jz {hk}_lg", f"jmp {hk}_fs")                              # (not till the fade is done)
+    p.mark(f"{hk}_lg")
     _fw = [(WORDMARK[0][0], 94, 52, 12, 0xD8CFC1), (WORDMARK[1][0], 142, 52, 12, 0xD63A36),
            (WORDMARK[2][0], 190, 52, 12, 0xD8CFC1), (STR_START, 131, 200, 3, 0xD8CFC1)]
     if PALACE and HUDPL:                                                        # (M3: the menu says it -- no START)
@@ -15761,6 +15779,8 @@ if HUDPL:
     # M3: under his film, playing: the menu -- or the records (M1's): the best rank's block, RECORDS, the best floor and
     # the best combo
     p.load(FLM).push(3).emit("eq", f"jz {hp_}")
+    p.load(BFD).emit(f"jz {hp_}_fd", f"jmp {hp_}")                               # (the menu, when the title has come up)
+    p.mark(f"{hp_}_fd")
     p.load(MREC).emit(f"jz {hp_}_mn")
     p.set(PB, 4)
     p.load(int(PRC) + 3).emit("mini 6").push(_hp.FILL_N).emit("mul").push(_hp.FILL_N - 1).emit("add").push(_bw * _bh).emit("mul")
@@ -15995,10 +16015,21 @@ if FILM:
     fo_ = p.label("filmco")
     p.load(FLM).push(3).emit("eq", f"jz {fo_}")
     p.rect(0, 96, 124, 225, 125, 0xD63A36, 16)
+    p.load(BFD).emit(f"jz {fo_}_r")
+    p.set(spec.CO_BASE + 1 + 2, 0)
+    p.mark(f"{fo_}_r")
     p.set(spec.CO_BASE + 1 + spec.CO_STRIDE + 2, 0)
     p.load(YFL).emit(f"jz {fo_}_w", f"jmp {fo_}")
     p.mark(f"{fo_}_w")
     p.set(spec.CO_BASE + 1 + 3 * spec.CO_STRIDE + 2, 0)
+    p.load(BFD).emit(f"jz {fo_}")                      # (the title comes up out of black)
+
+    def _boot_alpha(h):                                # (sixteenths, by comparison: this ISA has no divide)
+        h.push(0)
+        for k_ in range(16):
+            h.push(k_ * BOOT_FADE // 16).load(BFD).emit("lt", "add")
+    p.rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, _boot_alpha)
+    p.addi(BFD, -1)
     p.mark(fo_)
 # ---- the music's frame (stems as one loop over a table: IMEM is 4,096) ----------
 p = Tee(p_main, q, pz)               # the music and the sounds: in all three

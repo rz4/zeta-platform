@@ -641,7 +641,15 @@ def main():
     p.push(0).store(tw_c)
     p.mark(lbl)
     # the final wash rises AFTER the red has struck
-    p.load(fr).push(T_FLASH + 8).emit("sub").push(2).emit("mul").store(tmp2)
+    if SHORT:
+        # (the player, 2026-12-04: "the boot film for the zeta can fade into white first before showing zeta" -- it
+        # was white in sixteen frames and then stood blank for thirty-six. Now eleven sixteenths of a rung a frame:
+        # white at the 47th frame, the Z at the 52nd)
+        p.load(fr).push(T_FLASH + 8).emit("sub").store(tmp2)
+        cap_lo(tmp2, 0)
+        p.load(tmp2).push(11).emit("mul").emit("shr 4").store(tmp2)
+    else:
+        p.load(fr).push(T_FLASH + 8).emit("sub").push(2).emit("mul").store(tmp2)
     cap_lo(tmp2, 0)
     cap_hi(tmp2, 32)
     q = p.label("twmax")
