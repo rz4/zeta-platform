@@ -5502,3 +5502,30 @@ style was gained; "right after the momenntum"; and the record cleared for it.
   instructions are no bound (the tightest of 15,750 frames had 24,992 of 65,536 left).
 - To build: the taking at a floor's light, the pads' runs kept a floor, the floor of the most style kept a run, the
   file written at a new best (stamped with its cart), the title playing it when it is there and this cart's.
+
+## THE BEST RUN'S FILM, in a session (B1) -- and the card's question (CARD SAVE)
+
+- THE TAKING: at a floor's change (its white light on the glass) the world is held four frames: the frame the minds
+  will see, words 2..15 (the lens's), the last floor's runs if it is the run's best so far; then the state the
+  title's film moves, a part a frame, into one of three places in the far memory (0x200000, 16,384 words each: the
+  title's, the run's best, the floor being played). The frames held are given back to the minds' count (film_fofs).
+- THE KEEPING: his pads as runs (frames << 16 | pad, Start left out), 512 words and 1,800 frames at most; a frame
+  the game did not have (the pause) and the floor is not kept. What a floor PAID is summed where the way is paid.
+- THE CHOOSING: of a run's finished floors the one that paid most; at the run's end past the record (M1) it is the
+  title's. THE PLAYING: the title's loader takes it from the far memory (film_state 6, 7, 8, then 9: its runs, the
+  lens's words, the minds' frame), and it is played by the same code as the cut film, to its own length.
+- FOUND, the film's bodies walking otherwise from its first frame: THE CUT FILM IS PLAYED BY THE RULES IT WAS CUT
+  UNDER -- five places asked "is a film playing?" (the stop's cap, the ranks' ways of moving, severity, the floor's
+  end, K3). They ask film_cut now; the best run's film is played by today's rules.
+- Witnessed (tests/test_tnd_style.py): a run of three floors past the record, then the title -- every named cell of
+  the state, every frame of the floor's 383 before the test itself put its bodies out, as he played it. The cut
+  film as it was (its own test). 55 tests; layers and the full cart byte-identical; the film's cart crossed.
+  One test's thumb moved four frames (the sting: its bot pressed between the tells after the hold; five of six
+  beats sting on this cart, six of six on the last).
+- TO HIM: the music is held those four frames at each floor's light; the film is a floor's first thirty seconds; it
+  is seen by LEAVE after a record run and is gone with the power -- until the card has it.
+- THE CARD: the film is 53 KB; no cart has saved past 64 words. carts/probes/gen_cardsave.py (CARD SAVE): sixteen
+  blocks of 1,024 words written into slot 6's file (sized 64 KB beforehand) and read back, grey then green or red;
+  the file itself read on the desk after (`--read`). On the law: whole. Staged for his card, with the record
+  cleared by his word ("we'll need to clear it too"; asked again, "sure").
+- ROOM: the card's cart's program is 31,722 of 32,768.

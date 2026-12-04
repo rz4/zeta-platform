@@ -3678,6 +3678,7 @@ S_STRS = cart.data(Table([int(x) for x in STR_RANK]), "str_ranks", borrow="auto"
 FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
 FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
 HUDPL = False                                                 # (P127: the HUD in plates -- the film's boot carries it)
+BEST = False
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -3710,7 +3711,31 @@ if FILM:
     # machine's name the glass stood the clear's dark blue for 84 frames and the title was there whole in one. Now it
     # is BLACK while the plates and the stretch are brought in, and the title COMES UP out of it over BOOT_FADE frames)
     BOOT_FADE = 40
+    # THE BEST RUN'S FILM (the player, 2026-12-04: "if the start menu flim playing was from the current best record"
+    # -- asked which stretch: "most style gained"). A FLOOR is taken at its start (the state the title's film moves,
+    # into the far memory, the world held four frames in the floor's white light), his pads kept as runs while he
+    # plays it; of a run's finished floors the one that PAID the most is kept; and when the run goes past the record
+    # that floor is the title's film -- brought back from the far memory and played by this code, as the cut film is.
+    # Three places in the far memory: the title's, the run's best so far, the floor being played.
+    # (games/tnd/measure/floor_again.py: a floor so taken plays again the same, 12 of 12.) TND_BEST=0: without.
+    BEST = PALACE and os.environ.get("TND_BEST") != "0"
+    BF_FAR, BF_RUNS_AT, BF_RUNS, BF_FRAMES = 0x200000, 0x3000, 512, 1800
+    if BEST:
+        # (above the mirror: what the title's film is, kept across every image moved in)
+        BHAVE, BSLOT, BLEN, BPLAY, FLEN = (_above("best_" + k_, [0]) for k_ in ("have", "slot", "frames", "playing", "film_len"))
+        # (in the state: a run's own -- the taking's step, the place being played into, the run's best place (+1) and
+        # what it paid, its runs owed to the far memory; the frame the minds see at a floor's start and the lens's
+        # words; the keeping of his pads)
+        BSN, BCUR, BBST, BGAIN, BBLEN, BPEND, BSNF, BREC, BRN, BRF, BFR, BGA, BRP, BLF, BPD = (
+            cart.var("best_" + k_) for k_ in ("step", "cur", "run_best", "run_paid", "run_frames", "owed", "minds_frame", "keeping",
+                                              "runs_n", "run_len", "kept_frames", "paid", "run_pad", "last_frame", "pad"))
+        BLOW, BRUN = cart.var("best_lens", 14), cart.var("best_runs", BF_RUNS)      # (words 2..15: the lens's, and what lies by them)
+        L_BFLUSH = "best_flush"
     BFD, BFO = _above("boot_fade", [0]), _above("boot_faded", [0])
+    # THE CUT FILM IS PLAYED BY THE RULES IT WAS CUT UNDER (the stops uncapped, no severity, the bodies' old ways, the
+    # floor's old end, nothing of K3): film_cut says it is the one playing. The best run's film is played by the
+    # rules it was played under -- today's: found when its bodies walked otherwise from its first frame.
+    OLDF = _above("film_cut", [0])
     # (the same day, shown it: "only fade in on first and also the logo and menu shows after its faded in" -- the
     # stretch beginning again is not faded; TND, its rule and the menu are laid when the fade is done)
     _CO3 = spec.CO_BASE + 1 + 3 * spec.CO_STRIDE
@@ -5362,11 +5387,40 @@ if FILM:
     p.load(FP).emit("loadi", "dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
     p.mark(f"{fh_}_p")
     p.addi(FR, -1).load(FPD).store(spec.REG_PAD)
-    p.addi(FT, 1).load(FT).push(FILM_FRAMES).emit("eq", f"jz {fh_}")
+    if BEST:
+        p.addi(FT, 1).load(FT).load(FLEN).emit("eq", f"jz {fh_}")
+    else:
+        p.addi(FT, 1).load(FT).push(FILM_FRAMES).emit("eq", f"jz {fh_}")
     p.set(FLM, 1).push(int(FILM_IMG)).store(FIMG).emit(f"jmp {fh_}")           # (its end: from the top, next frame)
     p.mark(f"{fh_}_go")
     p.set(FLM, 4).push(int(BOOT_IMG)).store(FIMG)
     p.mark(f"{fh_}_mv")                                                         # MOVING an image in: nothing else
+    if BEST:
+        bq_ = p.label("bestfilm")
+        p.load(FLM).push(1).emit("eq").load(FIMG).push(int(FILM_IMG)).emit("eq", "and").load(BHAVE).emit("and", f"jz {bq_}_no")
+        p.set(FLM, 6)
+        p.mark(f"{bq_}_no")
+        p.push(5).load(FLM).emit("lt", f"jz {bq_}")                             # (5 < it: the far memory's film)
+        p.load(spec.FAR_GO).emit(f"jz {bq_}_free", f"jmp {L_HALT}")
+        p.mark(f"{bq_}_free")
+        p.load(BSLOT).emit("shl 14").push32(BF_FAR).emit("add").store(spec.FAR_ADDR)
+        p.load(FLM).push(9).emit("eq", f"jz {bq_}_part")
+        # (9: every part is in. Its runs, the lens's words, the frame the minds see -- and it plays)
+        p.load(spec.FAR_ADDR).push(BF_RUNS_AT).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS).set(spec.FAR_GO, spec.FAR_FETCH)
+        for i_ in range(14):
+            p.load(int(BLOW) + i_).store(2 + i_)
+        p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(BRUN)).store(FP).set(BPLAY, 1).load(BLEN).store(FLEN).set(OLDF, 0)
+        p.load(spec.REG_FRAME).push(1).emit("add").load(BSNF).emit("sub").store(FOFS).emit(f"jmp {L_HALT}")
+        p.mark(f"{bq_}_part")
+        p.load(FLM).push(6).emit("sub").push(spec.DMA_MAX).emit("mul", "dup").load(spec.FAR_ADDR).emit("add").store(spec.FAR_ADDR)
+        p.push(FILM_LO).emit("add").store(spec.FAR_DMEM)
+        p.set(spec.FAR_LEN, spec.DMA_MAX)
+        p.load(FLM).push(8).emit("eq", f"jz {bq_}_len")
+        p.set(spec.FAR_LEN, FILM_N - 2 * spec.DMA_MAX)
+        p.mark(f"{bq_}_len")
+        p.set(spec.FAR_GO, spec.FAR_FETCH).addi(FLM, 1).emit(f"jmp {L_HALT}")
+        p.mark(bq_)
     p.load(FLM).push(1).emit("eq").load(FLM).push(4).emit("eq", "or", f"jz {fh_}_m2")
     for k_, (s_, d_, n_, g_) in enumerate(((spec.DMA_SRC, spec.DMA_DST, spec.DMA_LEN, spec.DMA_GO),
                                            (spec.DMA2_SRC, spec.DMA2_DST, spec.DMA2_LEN, spec.DMA2_GO))):
@@ -5378,15 +5432,71 @@ if FILM:
     p.mark(f"{fh_}_m2")
     p.load(FIMG).push(2 * spec.DMA_MAX).emit("add").store(spec.DMA_SRC)
     p.set(spec.DMA_DST, FILM_LO + 2 * spec.DMA_MAX).set(spec.DMA_LEN, FILM_N - 2 * spec.DMA_MAX).set(spec.DMA_GO, 1)
-    p.set(FOFS, HP_RUNS if HUDPL else 0).set(FLM, 0)   # (P128: the frames the HUD took to load are not the game's)
+    p.set(FOFS, HP_RUNS if HUDPL else 0).set(FLM, 0).set(OLDF, 0)   # (P128: the frames the HUD took to load are not the game's)
     p.load(FIMG).push(int(FILM_IMG)).emit("eq", f"jz {L_HALT}")                 # (the boot image: the title is next)
-    p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP)
+    p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP).set(OLDF, 1)
+    if BEST:
+        p.set(BPLAY, 0).set(FLEN, FILM_FRAMES)
     p.load(BFO).emit(f"jz {fh_}_bf", f"jmp {fh_}_bn")
     p.mark(f"{fh_}_bf")
     p.set(BFD, BOOT_FADE).set(BFO, 1)
     p.mark(f"{fh_}_bn")
     p.load(spec.REG_FRAME).push(1 - int(_film["frame0"])).emit("add").store(FOFS).emit(f"jmp {L_HALT}")
     p.mark(fh_)
+    if BEST:
+        bt_ = p.label("besttake")
+        p.load(FLM).emit(f"jz {bt_}_play", f"jmp {bt_}")                        # (in play only: not under any film)
+        p.mark(f"{bt_}_play")
+        p.load(BSN).emit(f"jz {bt_}_rec")
+        # THE TAKING: four frames the world is held (the floor's white light is on the glass). First what the minds
+        # will see next and the lens's words, and the last floor's runs if it is the run's best; then the state, a
+        # part a frame. The frames held are not the game's: the minds' count is put back by each (film_fofs).
+        p.addi(FOFS, 1)
+        p.load(spec.FAR_GO).emit(f"jz {bt_}_free", f"jmp {L_HALT}")
+        p.mark(f"{bt_}_free")
+        p.load(BSN).push(4).emit("eq", f"jz {bt_}_part")
+        p.load(BSNF).emit(f"jz {bt_}_sf", f"jmp {bt_}_sg")                       # (once: a frame waited for the mover is not the first)
+        p.mark(f"{bt_}_sf")
+        p.load(spec.REG_FRAME).load(FOFS).emit("sub", "push 1", "add").store(BSNF)
+        p.mark(f"{bt_}_sg")
+        for i_ in range(14):
+            p.load(2 + i_).store(int(BLOW) + i_)
+        p.set(BSN, 3)
+        p.load(BPEND).emit(f"jz {L_HALT}")
+        p.set(BPEND, 0)
+        p.load(BBST).push(1).emit("sub", "shl 14").push32(BF_FAR + BF_RUNS_AT).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {L_HALT}")
+        p.mark(f"{bt_}_part")
+        p.push(3).load(BSN).emit("sub").push(spec.DMA_MAX).emit("mul", "dup")
+        p.load(BCUR).emit("shl 14").push32(BF_FAR).emit("add", "add").store(spec.FAR_ADDR)
+        p.push(FILM_LO).emit("add").store(spec.FAR_DMEM)
+        p.set(spec.FAR_LEN, spec.DMA_MAX)
+        p.load(BSN).push(1).emit("eq", f"jz {bt_}_len")
+        p.set(spec.FAR_LEN, FILM_N - 2 * spec.DMA_MAX)
+        p.set(BREC, 1).set(BRN, 0).set(BRF, 0).set(BFR, 0).set(BGA, 0).push(-1).store(BRP)   # (and from the next frame his pads are kept)
+        p.load(spec.REG_FRAME).store(BLF)
+        p.mark(f"{bt_}_len")
+        p.addi(BSN, -1).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {L_HALT}")
+        # HIS PADS, a run a word (frames << 16 | pad; Start left out: under a film it is his way out). A frame the
+        # game did not have (the pause) and the floor is not kept; full, it is kept as far as it got.
+        p.mark(f"{bt_}_rec")
+        p.load(BREC).push(1).emit("eq", f"jz {bt_}")
+        p.load(spec.REG_FRAME).load(BLF).push(1).emit("add", "eq", f"jz {bt_}_gap")
+        p.load(spec.REG_FRAME).store(BLF)
+        p.load(spec.REG_PAD).push(0xFFFF ^ spec.PAD_START).emit("and").store(BPD)
+        p.load(BPD).load(BRP).emit("eq", f"jz {bt_}_new")
+        p.addi(BRF, 1).emit(f"jmp {bt_}_cnt")
+        p.mark(f"{bt_}_new")
+        p.emit(f"call {L_BFLUSH}")
+        p.load(BPD).store(BRP).set(BRF, 1)
+        p.mark(f"{bt_}_cnt")
+        p.addi(BFR, 1)
+        p.push(BF_RUNS - 4).load(BRN).emit("lt").push(BF_FRAMES - 1).load(BFR).emit("lt", "or", f"jz {bt_}")
+        p.emit(f"call {L_BFLUSH}")
+        p.set(BREC, 2).set(BRF, 0).emit(f"jmp {bt_}")
+        p.mark(f"{bt_}_gap")
+        p.set(BREC, 0)
+        p.mark(bt_)
 if PALACE:
     p.set(PZF, 0)                                 # (P1: the game's own frame, not the pause's)
 if HQ:
@@ -6568,7 +6678,7 @@ if PALACE:
     STOP_MOST = 10
     tc_ = p.label("stopcap")
     if FILM:
-        p.load(FLM).emit(f"jz {tc_}_c", f"jmp {tc_}")
+        p.load(OLDF).emit(f"jz {tc_}_c", f"jmp {tc_}")
         p.mark(f"{tc_}_c")
     p.load(F["stop"]).emit(f"mini {STOP_MOST}").store(F["stop"])
     p.mark(tc_)
@@ -6986,7 +7096,7 @@ if L2:
                 # like KNIGHTS -- three units off and more, half a second across his line at half as much again, half a
                 # second at him; THE PAWNS LURCH -- a step and a drag, faster and slower by turns. (Not while the start
                 # screen plays his stretch: it is played by the rules it was played under.)
-                p.load(FLM).push(3).emit("eq", f"jz {ya}_gk", f"jmp {ya}_gs") if FILM else p.emit(f"jmp {ya}_gk")
+                p.load(OLDF).emit(f"jz {ya}_gk", f"jmp {ya}_gs") if FILM else p.emit(f"jmp {ya}_gk")
                 p.mark(f"{ya}_gk")
                 p.load(YK).push(ENEMY[-1]["k"]).emit("eq", f"jz {ya}_gu")
                 p.push32(int(16 * ONE)).load(YD2).emit("lt", f"jz {ya}_gt")
@@ -7359,6 +7469,8 @@ if L2:
                 g_.load(YPS).store(YLST)
                 g_.mark(f"{yp}_add")
                 g_.load(SY["pts"]).load(YPV).emit("add").store(SY["pts"])
+                if BEST:                                   # (what this floor has paid: the film is the floor that paid most)
+                    g_.load(BGA).load(YPV).emit("add").store(BGA)
                 if PALACE:                                 # (P126: ...and the stance's own meter)
                     g_.push(int(MPT) - 1).load(YPS).emit("add", "dup", "loadi").load(YPV).emit("add", f"mini {M_CAP}", "swap", "storei")
                 g_.addi(SY["combo"], 1).set(SY["idle"], 0)
@@ -7464,7 +7576,7 @@ if L2:
                 g_.mark(f"{yp}_nc")
                 g_.load(YSEV).emit("maxi 0", "mini 5").store(YSEV)
                 if FILM:                                   # (under his title film: none -- the stretch plays as he played it)
-                    g_.load(FLM).emit(f"jz {yp}_sf")
+                    g_.load(OLDF).emit(f"jz {yp}_sf")
                     g_.set(YSEV, 0)
                     g_.mark(f"{yp}_sf")
                 g_.push(int(SEV_STOP)).load(YSEV).emit("add", "loadi").load(F["stop"]).emit("add").store(F["stop"])
@@ -7736,7 +7848,7 @@ if L2:
             p.mark(f"{pf_}_nc")
             p.load(YFLR).emit(f"jz {pf_}_go")                                # (the start: the first floor)
             if FILM:                                                         # (the start screen: P100's rule, as he played it)
-                p.load(FLM).push(3).emit("eq", f"jz {pf_}_ty")
+                p.load(OLDF).emit(f"jz {pf_}_ty")
                 p.set(YBJ, 0)
                 p.mark(f"{pf_}_q")
                 p.push(int(YREC)).load(YBJ).emit("add", "loadi").push(5).emit("add", "loadi", f"jz {pf_}_n", f"jmp {pf_}")
@@ -7752,6 +7864,27 @@ if L2:
             p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
             p.mark(f"{pf_}_go")
             p.load(YFLR).store(CRUT)                                         # (C1: the floor it was: 0, a run's first)
+            if BEST:
+                # THE BEST RUN'S FILM: a floor is over. If it was kept and paid more than any of this run's, it is the
+                # run's best (its runs go to the far memory with the next taking); and the floor beginning is taken
+                # into a place that is neither the title's nor that one.
+                bh_ = p.label("bestfloor")
+                p.load(FLM).load(YCRU).emit("or", f"jz {bh_}_p", f"jmp {bh_}")
+                p.mark(f"{bh_}_p")
+                p.load(BREC).emit(f"jz {bh_}_n")
+                p.load(BREC).push(1).emit("eq", f"jz {bh_}_f")
+                p.emit(f"call {L_BFLUSH}")
+                p.mark(f"{bh_}_f")
+                p.load(BGAIN).load(BGA).emit("lt").push(59).load(BFR).emit("lt", "and", f"jz {bh_}_n")
+                p.load(BGA).store(BGAIN).load(BCUR).push(1).emit("add").store(BBST).set(BPEND, 1).load(BFR).store(BBLEN)
+                p.mark(f"{bh_}_n")
+                p.set(BREC, 0).set(BSNF, 0)
+                for s_ in range(3):
+                    p.set(BCUR, s_)
+                    p.load(BHAVE).load(BSLOT).push(s_).emit("eq", "and").load(BBST).push(s_ + 1).emit("eq", "or", f"jz {bh_}_c")
+                p.mark(f"{bh_}_c")
+                p.set(BSN, 4)
+                p.mark(bh_)
             p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
             for i_ in range(FR_N):                                           # (V2: the light washes the pieces away)
                 p.set(int(FRP_) + i_ * FR_W + 7, 0)
@@ -7871,7 +8004,7 @@ if L2:
             kf_ = p.label("kinflyon")
             p.set(KFON, 1).set(KFKEEP, FLY_KEEP).set(KFB, FLY_BOUNCE).set(KFC, 4)
             if FILM:
-                p.load(FLM).emit(f"jz {kf_}")
+                p.load(OLDF).emit(f"jz {kf_}")
                 p.set(KFON, 0).set(KFB, 0).set(KFC, 30)
                 knob(p, "slide").store(KFKEEP)
             p.mark(kf_)
@@ -11020,6 +11153,9 @@ if PALACE:
     p.set(PNEW, 0)
     p.load(int(PRC) + 2).load(YFLR).emit("lt", f"jz {re_}_f")
     p.load(YFLR).store(int(PRC) + 2).set(PNEW, 1)
+    if BEST:
+        p.load(BBST).emit(f"jz {re_}_f")
+        p.set(BHAVE, 1).load(BBST).push(1).emit("sub").store(BSLOT).load(BBLEN).store(BLEN)
     p.mark(f"{re_}_f")
     for o_, c_ in ((3, YBRK), (5, YMCB), (6, YRT)):
         p.load(int(PRC) + o_).load(c_).emit("lt", f"jz {re_}_{o_}")
@@ -16803,6 +16939,13 @@ if L2:
 if FILM:
     p.mark(L_HALT)
 p.emit("halt")
+if BEST:                                           # ( -- ) the run he has been holding, written: frames << 16 | pad
+    p.mark(L_BFLUSH)
+    p.load(BRF).emit(f"jz {L_BFLUSH}_e")
+    p.load(BRF).emit("shl 16").load(BRP).push(0xFFFF).emit("and", "or").push(int(BRUN)).load(BRN).emit("add", "storei")
+    p.addi(BRN, 1)
+    p.mark(f"{L_BFLUSH}_e")
+    p.emit("ret")
 
 # VIS: ( -- seen? ). The sphere (vis_cx, vis_cy relative to the eye,
 # vis_cz, vis_r) into view space: yaw by the camera's right/forward,

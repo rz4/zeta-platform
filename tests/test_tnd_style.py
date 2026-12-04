@@ -610,7 +610,9 @@ def test_a_blow_in_their_tell_counters_with_a_silver_sting(palace):
     for f in range(2400):
         g.d[g.syms["p_hp"]] = 140
         telling = any(g.cell("yard_act", k) == 1 for k in range(7))
-        g.step(spec.PAD_R | (spec.PAD_X if telling and f % 6 < 3 else 0))
+        # (the thumb's beat is four frames on since the best run's film: a floor's start holds the world four frames,
+        #  and on the beat as it was this bot's jabs fell between the tells -- tried at all six, five sting)
+        g.step(spec.PAD_R | (spec.PAD_X if telling and (f + 4) % 6 < 3 else 0))
         neon += g.d[spec.EDGE_RGB] == 0xF4FF1C
         k = next((k for k in range(7) if g.cell("yard_stung", k)), None)
         if k is not None:
@@ -1548,3 +1550,70 @@ def test_a_body_sent_hard_flies_and_what_it_meets_is_hurt_by_its_speed(palace):
     assert hard[0] >= 2 and feed == ["CRASH"] and shake >= 14 and stop <= 10, (hard, stop, shake, feed)
     _, soft, _, _, feed = _thrown(palace, 0.15, wall=True)
     assert soft[0] == 0 and feed == [], (soft, feed)
+
+
+def test_the_title_plays_the_best_runs_best_floor(palace):
+    """THE BEST RUN'S FILM (the player: "if the start menu flim playing was from the current best record"; which
+    stretch: "most style gained"): a run of three floors -- the first stood through, the second fought -- ends past
+    the record; back at the title the film is that second floor, brought from the far memory and played by the game's
+    own code: every named cell of the state, every frame, as it was when he played it (until the frame this test
+    itself put its bodies out), and by today's rules, not the cut film's"""
+    from zeta import cabinet, measure
+    n = measure.names(palace)
+    m = cabinet.VirtualMachine(cabinet.load_cart(palace))
+    d = m.vm.dmem
+    c = lambda k, o=0: spec.s32(d[n[k][0] + o])
+
+    def put(k, v, o=0):
+        d[n[k][0] + o] = v & 0xFFFFFFFF
+    skip = ("film_", "best_", "music", "hud_", "boot_", "kin_fly_on", "ev_", "dt_", "palace_seal", "wave", "cam_", "au_", "s_g", "s_shown", "fk_")
+    names = [(a, w) for k, (a, w) in n.items() if w <= 2 and 16 <= a < n["film_runs"][0] - 600 and not k.startswith(skip)]
+    look = lambda: [d[a + o] for a, w in names for o in range(w)]
+    while c("film_state") != 3:
+        m.frame(0)
+    cut_img = d[n["film_img"][0]]
+    assert c("film_cut") == 1 and c("best_have") == 0
+    for p_ in [spec.PAD_START] * 6 + [0] * 10:
+        m.frame(p_)
+    assert c("film_state") == 0 and c("mode") == 1 and c("film_cut") == 0
+    rng, log = np.random.RandomState(7), []
+    U, LT, RT = spec.PAD_UP, spec.PAD_LEFT, spec.PAD_RIGHT
+
+    def play(frames, still=False):
+        fed = []
+        while len(fed) < frames:
+            fed += [0 if still else int(rng.choice([0, U, LT, RT, R, R | X, R | B, X, B, spec.PAD_L | U, R | Yb, U | X]))] * int(rng.randint(3, 14))
+        for q in fed[:frames]:
+            put("p_hp", 140)
+            m.frame(q)
+            log.append((c("palace_floor"), c("best_keeping"), look()))
+
+    def clear():
+        for k in range(7):
+            if c(f"e{k}_pos", 5):
+                put(f"e{k}_hp", 0), put(f"e{k}_pos", 2, 5), put(f"e{k}_t", 0)
+    play(120, still=True)
+    clear()
+    play(520)
+    cleared = len(log)
+    clear()
+    play(300)
+    assert c("palace_floor") == 3 and c("best_run_best") and c("best_have") == 0
+    for i in range(120):
+        if i < 3:
+            put("p_hp", 0)
+        m.frame(0)
+    assert c("run_new_best") == 1 and c("best_have") == 1 and c("best_frames") > 300, (c("run_new_best"), c("best_have"), c("best_frames"))
+    put("film_state", 1), put("film_img", cut_img)                  # (back to the title, as LEAVE goes)
+    states = []
+    while c("film_state") != 3:
+        m.frame(0)
+        states.append(c("film_state"))
+    assert states == [7, 8, 9, 3] and c("best_playing") == 1 and c("film_cut") == 0, states
+    st = next(i for i in range(1, len(log)) if log[i][0] == 2 and log[i][1] == 1 and log[i - 1][1] != 1)
+    same = 0
+    for i in range(cleared - st - 2):
+        put("p_hp", 140)
+        m.frame(0)
+        same += look() == log[st + 1 + i][2]
+    assert same == cleared - st - 2 and same > 300, (same, cleared - st - 2)

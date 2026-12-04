@@ -27,3 +27,4 @@ infra/quartus-dist/*.qdz
 
 # glass fixtures: real Pocket captures the witness tests hold
 !tests/glass/*.ppm
+carts/probes/sdprobe-blank.bin
