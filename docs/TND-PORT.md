@@ -5321,3 +5321,34 @@ record's bake and its player take as many pages as the bake has.
   Before the push: the tests' cart byte-identical to the one both tapes proved; the cross of the film's cart, 420
   frames, the card's blocks asked at a wait of two on the silicon; S2's cart and S3's on the same pads, every picture
   compared identical and no cell differing but addresses, the events' and the music's own.
+
+## ASCENSION S4 -- the record in four pages: the walk can say it whole
+
+The player, of three pages on glass (2026-12-03): "the music still sounds like theres static on the pockets
+speakers". MEASURED, on the record's chorus: three pages' walk is a matrix of rank 766 of a frame's 800 ticks --
+however its bytes are chosen it cannot say the frame, a ceiling of 29.5 dB (the bake reached 24.6: error 28 dB under
+the record in its 7.5-15 kHz band; SUPPOSED the static). FOUR pages: rank 800 of 800 -- the frame said exactly, and
+what is left the byte's rounding.
+- tools/tnd_song_hq.py: the exact least squares a frame (the walk is one matrix), rounded, then each byte its best
+  whole step against the rest, five sweeps (three pages: 24.6 -> 27.7 dB; four: 43.8). EVERY SECTION SCALED TO PEAK
+  A FIFTH UNDER THE BYTE'S EDGE and played at its own level, which gives its loudness back (in forty-ninths of the old
+  level: the chorus 62, the intro 15): at the edge there is no room for the differences between pages that say the
+  treble (the chorus 39.1 dB at the edge, 44.6 a fifth under). Where a section of sharp blows still met the edge (the
+  lift) quieter bakes are tried and the best kept. THE WHOLE RECORD: 43.3 dB signal over error (three pages: 24.7).
+- The cart's page on two voices; the card's three on two, two and one, a quarter, a half and three quarters of a
+  sample behind: 192 words a frame of the card, three frames a read at a wait of two.
+- ROOM: the bank's six pages are the SHORT object list's 384 words past its count (the pool has 261 words again);
+  ONE buffer, the seal's page's words -- a block lands where the one before it has just been played to its end, so
+  it is asked for to be heard from the very frame it can be, no frame to spare.
+- THE WALK ENDS A FRAME WHERE IT BEGAN. zeta/bakepcm's law lands a voice one unit short of a page each frame: a
+  65,536th of a sample of creep, nothing to one page of bytes -- but found by the samples' test as ONE TICK IN 800
+  read from the next byte, and after ten minutes it would be half a sample. So: 2^24 a frame to the unit (384 ticks
+  at 20,971, 416 at 20,972). Tried from a voice standing at nothing: the last tick comes round to the page's first
+  byte, one tick a frame no bytes can make right -- the whole record fell to 28.6 dB. So the voices' first frame is
+  walked by the law (which leaves them one unit before the page) and every frame after to the unit: after 1,700
+  frames every voice's phase is 16,777,215 still.
+- Witnessed on the law: the card's pages there in 2,785 of 2,800 frames (the gaps 9 and 6: the start, and the
+  record's save at a death), none wrong; 1,000 of 1,000 in each of two renders; the mixer's samples the bake's model
+  exactly in every frame only the record sounds; the cart's page alone without the file. The cross of the film's
+  cart, 420 frames. The tests' cart byte-identical to the one both tapes proved; this cart and the three-page one on
+  the same pads, every picture compared the same. Staged.

@@ -3828,10 +3828,15 @@ for i in range(256):                    # 2 root cycles, 3 fifths, 4 octaves
 # cart's on three voices and the card's two on a pair each, a third and two thirds of a sample behind; three frames a
 # read, asked to land in TWO frames -- 128 words a frame of the card.
 HQ_NP = int(np.load(ROOT / "assets" / "tnd" / "song_hq.npz")["pages"]) if HQ else 0
-HQ_MAIN = {0: (), 2: (4, 5, 6, 7, 8), 3: (4, 5, 6)}[HQ_NP]
-HQ_HELP = {0: (), 2: (((9, 10), 0x8000),), 3: (((7, 8), round(65536 / 3)), ((9, 10), round(2 * 65536 / 3)))}[HQ_NP]   # (voices, held back)
+# FOUR (S4; the player, of three on glass: "the music still sounds like theres static on the pockets speakers"): with
+# three pages the walk cannot say a frame whole (its matrix is 766 of 800: a ceiling of 29 dB, however the values are
+# chosen); with four it can, and what is left is the byte's rounding -- 43 dB over the record. The cart's page on two
+# voices; the card's three on two, two and one, a quarter, a half and three quarters of a sample behind.
+HQ_MAIN = {0: (), 2: (4, 5, 6, 7, 8), 3: (4, 5, 6), 4: (4, 5)}[HQ_NP]
+HQ_HELP = {0: (), 2: (((9, 10), 0x8000),), 3: (((7, 8), round(65536 / 3)), ((9, 10), round(2 * 65536 / 3))),
+           4: (((6, 7), 0x4000), ((8, 9), 0x8000), ((10,), 0xC000))}[HQ_NP]                              # (voices, held back)
 HQ_FW = spec.WAV_WORDS * max(HQ_NP - 1, 1)             # the card's words a frame
-HQ_BF, HQ_WAIT = {0: (5, 0), 2: (5, 0), 3: (3, 2)}[HQ_NP]   # frames a block; the wait it asks (0: the law's four)
+HQ_BF, HQ_WAIT = {0: (5, 0), 2: (5, 0), 3: (3, 2), 4: (3, 2)}[HQ_NP]   # frames a block; the wait it asks (0: the law's four)
 HQ_LAND = (HQ_WAIT or spec.SD_LATENCY) + 1             # frames from asking to the first it can be heard in
 _noise, _lf, _acc = [], 0xACE1, 0          # a deterministic grain, softened
 for i in range(256):
@@ -3840,8 +3845,18 @@ for i in range(256):
     _noise.append(max(-110, min(110, _acc * 2)))
 # (the song build's page 1 is the RECORD's: the mover lands a page of it
 # there every frame -- P7 -- and nothing else walked the chug)
-WAVES = cart.data(Table(page(_sq_page) + ([0] * spec.WAV_WORDS if SONG else page(_chug))
-                        + page(_noise) + ([0] * (spec.WAV_WORDS * (HQ_NP - 1)) if HQ else [])), "wave_pages")   # (S1: page 3 on, the card's)
+_bank = (page(_sq_page) + ([0] * spec.WAV_WORDS if SONG else page(_chug))
+         + page(_noise) + ([0] * (spec.WAV_WORDS * (HQ_NP - 1)) if HQ else []))                       # (S1: page 3 on, the card's)
+if HQ_NP >= 4:
+    # (S4: six pages are 384 words the pool has not got -- and exactly the SHORT object list's words past its count,
+    #  nothing's since the palace took the long list, L2. The count before them stays nothing: what the machine reads
+    #  when no long list is named.)
+    from zeta.forge import Sym as _SymW
+    assert OL_AT != spec.OL_BASE and len(_bank) <= spec.OL_MAX * spec.OL_STRIDE
+    WAVES = _SymW(spec.OL_BASE + 1, "wave_pages", len(_bank))
+    cart._data.append((WAVES, Table(_bank)))
+else:
+    WAVES = cart.data(Table(_bank), "wave_pages")
 PG_CARD = 3
 cart.boot(spec.WAV_SRC, int(WAVES))
 PG_SQ, PG_CHUG, PG_NOISE = 0, 1, 2
@@ -4796,7 +4811,7 @@ if LAB:
             ST_N = 32
             # (S3: above the mirror when the record's bank needs the pool's words -- the floor's start washes them, so
             #  what the boot's image does not put back is put back anyway)
-            STN_ = _above("stains", [0] * (ST_N * 2)) if (FILM and HQ_NP >= 3) else cart.var("stains", ST_N * 2)
+            STN_ = _above("stains", [0] * (ST_N * 2)) if (FILM and HQ_NP == 3) else cart.var("stains", ST_N * 2)
             STH, STB, STI, STQ = (cart.var("stain_" + k_) for k_ in ("head", "body", "i", "rec"))
             _sr = (0.34, 0.20, 0.38, 0.16, 0.30, 0.22)
             _sv = [(0.0, 0.025, 0.0)] + [(_sr[k_] * np.cos(k_ * np.pi / 3), 0.025, _sr[k_] * np.sin(k_ * np.pi / 3)) for k_ in range(6)]
@@ -15709,7 +15724,11 @@ if HQ:
     # S1: THE CARD'S VOICES (9, 10) are held back half a sample at a frame's first tick by their register and let go
     # at its second -- these two events, the list's first every frame (the list is read in ascending offset); when
     # the card's page is not there the register is the law's own and these change nothing
-    HQ_IA, HQ_IB, HQ_SPLIT = bakepcm.inc_law()
+    # (S4: THE WALK THAT ENDS A FRAME WHERE IT BEGAN -- tools/tnd_song_hq.walk_law: 2^24 a frame to the unit, not the
+    #  law's one short, so no voice creeps against the ticks its pages were solved for)
+    HQ_IA = (1 << 24) // spec.SAMPLES_PER_FRAME
+    HQ_IB, HQ_SPLIT = HQ_IA + 1, spec.SAMPLES_PER_FRAME - ((1 << 24) - spec.SAMPLES_PER_FRAME * HQ_IA)
+    assert HQ_SPLIT * HQ_IA + (spec.SAMPLES_PER_FRAME - HQ_SPLIT) * HQ_IB == 1 << 24 and SFX_SLAP < HQ_SPLIT
     HQ_CH = tuple(c_ for v_, _ in HQ_HELP for c_ in v_)
     for k_, ch_ in enumerate(HQ_CH):
         p.set(EV_BASE + 2 * k_, (ch_ << spec.AU_EV_CH_SHIFT) | 1).set(EV_BASE + 2 * k_ + 1, HQ_IA)
@@ -15934,11 +15953,18 @@ else:
         # (its two halves: the seal's 680 words hold both of a two-page record's; a three-page record's second is the
         #  SHORT object list's words past its count -- nothing's since the palace took the long list, L2, and the
         #  count before them stays nothing, which is what the machine reads when no long list is named)
+        MUS_ONE = False
         if 2 * MUS_BLOCK <= spec.TEX_WORDS:
             MUS_HALF = (int(SIGIL_PG), int(SIGIL_PG) + MUS_BLOCK)
-        else:
+        elif HQ_NP == 3:
             assert MUS_BLOCK <= spec.TEX_WORDS and MUS_BLOCK <= spec.OL_MAX * spec.OL_STRIDE and OL_AT != spec.OL_BASE
             MUS_HALF = (int(SIGIL_PG), spec.OL_BASE + 1)
+        else:
+            # (S4: ONE BUFFER. A block is asked for the frame after the last one landed and lands HQ_WAIT frames on,
+            #  at the frame's end -- by when the block before it, HQ_BF frames, has been played to its last: so it may
+            #  land where that one lies. Two tags still, turn about, the other's put out as each lands.)
+            assert MUS_BLOCK <= spec.TEX_WORDS and HQ_BF == HQ_WAIT + 1
+            MUS_HALF, MUS_ONE = (int(SIGIL_PG), int(SIGIL_PG)), True
         assert "SIGIL_PG" in globals() and HUDPL, "S1's buffer is the seal's page"
 
         def _pack8(a_):
@@ -15961,13 +15987,20 @@ else:
         # S2: A SECTION'S LEVEL, in forty-ninths: seven voices x its level of seven at full bus (a quiet section is
         # baked that much louder). The voices' levels are dealt from this ONE number, so a fade is forty-nine steps
         # and not seven (each was a seventh of the record's loudness at a frame's edge).
-        _lv = dict(zip([str(x) for x in _hq["order"]], (int(x) for x in _hq["levels"])))
-        ZSLV = cart.data(Table([7 * (7 if n_ == "reprise" else _lv[n_]) for n_ in SECS]), "song_levels")
+        _lv = dict(zip([str(x) for x in _hq["order"]], (int(x) for x in _hq["levels49"])))
+        ZSLV = cart.data(Table([_lv["tail"] if n_ == "reprise" else int(_hq["introq_level49"]) if n_ == "intro" else _lv[n_]
+                                for n_ in SECS]), "song_levels")
         ZSNEG = -(1 << 30)
         ZSH = [cart.data(Table([ZSNEG, ZSNEG, 0]), f"music_half{k_}") for k_ in (0, 1)]    # a half: its tag, its tag across the loop, where it splits
         ZSX, ZSPT, ZSPA, ZSPS, ZSNX, ZSLH, ZSOK, ZSON, ZSRC, ZSS0, ZSE, ZSP = (cart.var("music_" + k_) for k_ in (
             "x", "pend_tag", "pend_alt", "pend_split", "next", "last_half", "ok", "on", "src", "sec0", "sec_end", "p"))
         ZSPH = cart.data(Table([-1]), "music_pend")           # (the half a block is out for; -1 none)
+        ZSW = cart.var("music_whole")                         # (the section's level at this bus, before it is dealt)
+        # (S4: where the walk changes its increment. The voices stand at nothing when the game is launched (AU_RESET);
+        #  their FIRST frame is walked by the law -- one unit short of a page, zeta/bakepcm -- which leaves them one
+        #  unit before the page's start; every frame after is walked 2^24 to the unit and leaves them there. Above
+        #  the mirror: the phases are the machine's and no image puts them back.)
+        ZSPL = _above("music_split", [HQ_SPLIT + 1])
     SBEAT = round(bakepcm.PCM_HZ * 60 / 122)               # 7,554 samples
     pg = p.label("prog")
     _lad0 = [len(g_._out) for g_ in p.progs]
@@ -16081,6 +16114,8 @@ else:
         for k_ in (0, 1):
             p.load(ZSPH).push(k_).emit("eq", f"jz {hq_}_l{k_}")
             p.load(ZSPT).store(int(ZSH[k_])).load(ZSPA).store(int(ZSH[k_]) + 1).load(ZSPS).store(int(ZSH[k_]) + 2)
+            if MUS_ONE:                                                      # (what the other tag named is written over)
+                p.push32(ZSNEG).store(int(ZSH[1 - k_])).push32(ZSNEG).store(int(ZSH[1 - k_]) + 1)
             p.mark(f"{hq_}_l{k_}")
         p.set(ZSPH, -1).emit(f"jmp {hq_}_pl")
         p.mark(f"{hq_}_hd")                                                  # (the file's head: is it the record's?)
@@ -16126,7 +16161,9 @@ else:
         p.push(HQ_LAND * W64 - 1).load(ZSP).emit("lt", "and").load(ZSP).push((HQ_LAND + 7) * W64 + 1).emit("lt", "and", f"jz {hq_}_rs")
         p.load(ZSNX).store(ZSP).emit(f"jmp {hq_}_go")
         p.mark(f"{hq_}_rs")                                                      # (anew: six frames ahead of now)
-        p.load(ZSX).push((HQ_LAND + 1) * W64).emit("add").store(ZSP)
+        # (two buffers: a frame to spare. ONE: none -- a block that came a frame early would lie over the last frame
+        #  of the one before it; it must be heard from the very frame it can be)
+        p.load(ZSX).push((HQ_LAND + (0 if MUS_ONE else 1)) * W64).emit("add").store(ZSP)
         p.load(ZSP).load(ZSE).emit("lt", f"jz {hq_}_rw", f"jmp {hq_}_go")
         p.mark(f"{hq_}_rw")
         p.load(ZSP).load(ZSE).emit("sub").load(ZSS0).emit("add").store(ZSP)
@@ -16143,7 +16180,8 @@ else:
         p.mark(f"{hq_}_nt")
         for k_ in (0, 1):
             p.load(ZSLH).push(k_).emit("eq", f"jz {hq_}_h{k_}")
-            p.push32(ZSNEG).store(int(ZSH[k_])).push32(ZSNEG).store(int(ZSH[k_]) + 1)
+            if not MUS_ONE:                                                      # (one buffer: what lies there plays on)
+                p.push32(ZSNEG).store(int(ZSH[k_])).push32(ZSNEG).store(int(ZSH[k_]) + 1)
             p.set(spec.SD_DST, MUS_HALF[k_])
             p.mark(f"{hq_}_h{k_}")
         p.set(spec.SD_LEN, MUS_BLOCK).set(spec.SD_GO, spec.sd_go(spec.SD_READ, HQ_WAIT)).load(ZSLH).store(ZSPH).emit(f"jmp {hq_}")
@@ -16408,13 +16446,15 @@ if SONG:
             for i_, ch_ in enumerate(chs_):
                 p.set(spec.AU_BASE + 2 * ch_, HQ_IA - held_)
                 p.push(i_).load(SM["r"]).emit("lt").load(SM["t"]).emit("add").push(page_ << 8).emit("or").store(spec.AU_BASE + 2 * ch_ + 1)
-                p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | HQ_SPLIT).set(EVV, HQ_IB).emit(f"call {L_EV}")
+                p.load(ZSPL).push(ch_ << spec.AU_EV_CH_SHIFT).emit("or").store(EVW).set(EVV, HQ_IB).emit(f"call {L_EV}")
         p.load(ZSON).emit(f"jz {hv_}_off")
-        p.load(ZSP).push(2 * 9363).emit("mul").push(32768).emit("add", "shr 16").store(ZSRC)   # two sevenths, rounded: a pair's
-        p.load(ZSP).load(ZSRC).push(len(HQ_HELP)).emit("mul", "sub").store(ZSP)                # ...and the rest the cart's
-        _voices(HQ_MAIN, ZSP, {5: 13108, 3: 21846}[len(HQ_MAIN)], 1, 0)
-        for k_, (v_, d_) in enumerate(HQ_HELP):
-            _voices(v_, ZSRC, 32768, PG_CARD + k_, d_)
+        _recip = {1: 65536, 2: 32768, 3: 21846, 5: 13108, 7: 9363}
+        p.load(ZSP).store(ZSW)                                                                 # (the whole, kept)
+        for k_, (v_, d_) in enumerate(HQ_HELP):                                                # a seventh a voice, rounded
+            p.load(ZSW).push(len(v_) * 9363).emit("mul").push(32768).emit("add", "shr 16").store(ZSRC)
+            p.load(ZSP).load(ZSRC).emit("sub").store(ZSP)                                      # ...and the rest the cart's
+            _voices(v_, ZSRC, _recip[len(v_)], PG_CARD + k_, d_)
+        _voices(HQ_MAIN, ZSP, _recip[len(HQ_MAIN)], 1, 0)
         for v_, d_ in HQ_HELP:                                                                 # (the last tick: ascending offsets)
             for ch_ in v_:
                 p.set(EVW, (ch_ << spec.AU_EV_CH_SHIFT) | (spec.SAMPLES_PER_FRAME - 1)).set(EVV, HQ_IB + d_).emit(f"call {L_EV}")
@@ -16422,6 +16462,7 @@ if SONG:
         p.mark(f"{hv_}_off")
         _voices(tuple(SONG_CH), ZSP, 9363, 1, 0)
         p.mark(hv_)
+        p.set(ZSPL, HQ_SPLIT)                                # (every frame after the first: the walk that ends where it began)
 p.load(EVN).store(spec.AU_EV_BASE)
 
 p.emit("load 1").store(PV)

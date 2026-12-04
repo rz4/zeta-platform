@@ -40,8 +40,10 @@ SPF, W, HZ = spec.SAMPLES_PER_FRAME, spec.WAV_W, spec.SND_HZ
 # the voices of each page and their level at full bus (x 8 a step of the byte: zeta/audio.py)
 # (two pages: the first is THE CART'S, five voices; the second THE CARD'S, two voices half a sample later -- and when
 #  the card has not brought it those two voices walk the first page as they always did, the record's loudness kept)
-VOICES = {2: ((4, 5, 6, 7, 8), (9, 10)), 3: ((4, 5, 6), (7, 8), (9, 10))}[PAGES]
-LEVEL = {2: (11, 11), 3: (11, 11, 11)}[PAGES]         # (three: the cart's three voices, and two pairs a third and two thirds behind)
+# (FOUR -- S4: the walk's matrix is then whole, 800 of 800: the voices can say any 48 kHz frame exactly, and what is
+#  left is the byte's rounding. Three leave it 766 of 800 -- a ceiling of 29 dB however the values are chosen.)
+VOICES = {2: ((4, 5, 6, 7, 8), (9, 10)), 3: ((4, 5, 6), (7, 8), (9, 10)), 4: ((4, 5), (6, 7), (8, 9), (10,))}[PAGES]
+LEVEL = {2: (11, 11), 3: (11, 11, 11), 4: (11, 11, 11, 11)}[PAGES]         # (three: the cart's three voices, and two pairs a third and two thirds behind)
 GAIN = [len(v) * l * 8 for v, l in zip(VOICES, LEVEL)]
 DELAY = [round(k * 65536 / PAGES) for k in range(PAGES)]      # of a sample, in the phase's sixteen low bits
 
@@ -57,9 +59,21 @@ ORDER = ("tail", "intro", "lift", "drive", "chorus", "verse", "surge", "breakdow
 PCM = bakepcm.PCM_HZ                                          # 15,360: the grid the cart's cut was made on
 
 
+def walk_law():
+    """(inc_a, inc_b, split): the walk that ends a frame EXACTLY where it began. zeta/bakepcm.inc_law lands one unit
+    short each frame, so a voice creeps a 65,536th of a sample a frame -- nothing to one page of bytes, but these
+    pages are solved against where every tick reads, and after ten minutes the creep is half a sample. 2^24 a frame,
+    to the unit: 384 ticks at 20,971 and 416 at 20,972 -- FROM ONE UNIT BEFORE A PAGE'S START, where the law's own
+    walk leaves a voice after its first frame (the cart walks that one frame by the law, then by this). From nothing
+    the last tick would come round to the page's first byte again: one tick a frame that no values can make right,
+    which alone is a ceiling of 29 dB (tried: the whole record fell from 43.3 to 28.6)."""
+    ia = (1 << 24) // SPF
+    return ia, ia + 1, SPF - ((1 << 24) - SPF * ia)
+
+
 def schedule(delay):
     """a held-back voice's increments: (the frame's register value, [(tick, inc)] events)"""
-    ia, ib, split = bakepcm.inc_law()
+    ia, ib, split = walk_law()
     if not delay:
         return ia, [(split, ib)]
     return ia - delay, [(1, ia), (split, ib), (SPF - 1, ib + delay)]
@@ -68,28 +82,40 @@ def schedule(delay):
 def index_map(delay):
     inc, ev = schedule(delay)
     ev = dict(ev)
-    ph, out = (1 << 24) - 1, np.empty(SPF, np.int64)
+    ph, out = (1 << 24) - 1, np.empty(SPF, np.int64)           # (one unit before the page: see walk_law)
     for s in range(SPF):
         inc = ev.get(s, inc)
         ph = (ph + inc) & 0xFFFFFF
         out[s] = (ph >> 16) & (W - 1)
-    assert ph == (1 << 24) - 2, ph                            # (every voice ends the frame where the law's does)
+    assert ph == (1 << 24) - 1, ph                            # (every voice ends the frame where it began)
     return out
 
 
 MAPS = [index_map(d) for d in DELAY]
 
 
-def solve(t, iters=10):
-    """t: (frames, SPF) the target in the mixer's units -> one (frames, W) int8 a page"""
-    M = [np.eye(W)[m] for m in MAPS]
-    cnt = [np.maximum(m.sum(0), 1) for m in M]
-    v = [np.zeros((len(t), W)) for _ in MAPS]
-    for _ in range(iters):
-        for k, g in enumerate(GAIN):
-            r = t - sum(GAIN[j] * v[j][:, MAPS[j]] for j in range(PAGES) if j != k)
-            v[k] = np.clip(np.round((r @ M[k]) / cnt[k] / g), -128, 127)
-    return [x.astype(np.int8) for x in v]
+_WALK = np.concatenate([GAIN[k] * np.eye(W)[MAPS[k]] for k in range(PAGES)], 1)   # (SPF, PAGES * W): what the mixer sums
+_WALK_INV = np.linalg.pinv(_WALK)
+_WALK_SQ = (_WALK ** 2).sum(0)
+
+
+def solve(t, sweeps=5):
+    """t: (frames, SPF) the target in the mixer's units -> one (frames, W) int8 a page.
+    THE EXACT LEAST SQUARES a frame (the walk is the same matrix every frame), rounded into the byte, and then each
+    value in turn given its best whole step against what the rest leave -- a few sweeps. (S1's solver rounded a page
+    at a time against the others, ten passes: on three pages 24.6 dB where this reaches 27.7; on four, 43.8.)"""
+    v = np.clip(np.round(t @ _WALK_INV.T), -128, 127)
+    for sweep in range(sweeps):
+        r = t - v @ _WALK.T
+        for j in np.random.default_rng(sweep).permutation(_WALK.shape[1]):
+            if _WALK_SQ[j] == 0:
+                continue
+            nv = np.clip(v[:, j] + np.round((r @ _WALK[:, j]) / _WALK_SQ[j]), -128, 127)
+            dv = nv - v[:, j]
+            if dv.any():
+                r -= np.outer(dv, _WALK[:, j])
+                v[:, j] = nv
+    return [v[:, k * W:(k + 1) * W].astype(np.int8) for k in range(PAGES)]
 
 
 def heard(pages):
@@ -134,18 +160,21 @@ def cut(full):
     return parts, bars
 
 
-# A QUIET SECTION IS BAKED LOUD AND PLAYED SOFT (S2; the player, of S1 on glass: "sounds better still a bit of crackling,
-# most noticable on the D rank"). The record's intro -- rank D's -- peaks at 24% of the record's height: under six of
-# a byte's eight bits, its steps four times as coarse against the music as the chorus's. A section whose peak leaves
-# room is baked `7 / v` times as loud and its voices set to level v of 7 at full bus: the same loudness, finer steps.
-# Such a bake is `<name>q`; the plain one is kept where another section runs through it (the reprise, through the
-# intro).
-FULL_LEVEL = 7                                                # a voice's level at full bus today (11 x 176 >> 8)
+# EVERY SECTION IS BAKED TO FILL THE BYTE AND PLAYED AT ITS OWN LEVEL (S2, S4). The record's intro -- rank D's -- peaks
+# at 24% of the record's height: baked at the record's scale it used under six of a byte's eight bits (the player, of
+# S1 on glass: "still a bit of crackling, most noticable on the D rank"). And a section at the byte's very edge has no
+# room for the differences between its pages that say its treble: the chorus is 39.1 dB at the edge and 44.6 a fifth
+# under it. So each section is scaled to peak at HEADROOM of the byte, and its voices' level (in forty-ninths of the
+# old full level: seven voices at 7) is set to give the loudness back: level x scale is the same for every section.
+# The reprise runs from the tail through the intro as ONE section at one level, so the intro is baked twice: at its
+# own level (`introq`) and at the tail's (`intro`, the reprise's).
+FULL_49 = 49                                                  # seven voices at level 7: the record's loudness to keep
+HEADROOM = 0.80
 
 
-def quiet_level(peak):
-    """the least level of FULL_LEVEL at which the section, made that much louder, still fits the byte"""
-    return max(1, min(FULL_LEVEL, int(np.ceil(FULL_LEVEL * peak / 0.98))))
+def level_for(peak):
+    """the section's level in forty-ninths: the least at which, scaled to keep its loudness, it peaks under HEADROOM"""
+    return max(1, min(105, int(np.ceil(FULL_49 * peak / HEADROOM))))
 
 
 def main():
@@ -153,25 +182,37 @@ def main():
     pk = np.percentile(np.abs(np.concatenate(list(parts.values()))), 99.95)
     full_scale = 127.0 * sum(GAIN)
     out, err, sig, level = {}, 0.0, 0.0, {}
-    for name in ORDER:
-        t = (parts[name] * (full_scale / pk)).reshape(-1, SPF)
-        peak = float(np.percentile(np.abs(t), 99.95)) / full_scale
-        v = quiet_level(peak) if name != "tail" else FULL_LEVEL
-        level[name] = v
-        for tag, k_ in (("", 1.0),) + ((("q", FULL_LEVEL / v),) if v < FULL_LEVEL else ()):
-            pages = solve(t * k_)
-            e = heard(pages) * 4.0 - (t * k_).ravel()
-            if tag or v == FULL_LEVEL:
-                err, sig = err + float((e ** 2).sum()), sig + float(((t * k_) ** 2).sum())
-            for k in range(PAGES):
-                out[f"{name}{tag}_{k}"] = pages[k]
-            print(f"  {name + tag:11s} {len(t):5d} frames  {len(t) / 60:6.2f} s  level {v if tag or v == FULL_LEVEL else FULL_LEVEL} of {FULL_LEVEL}"
-                  f"  peak {peak * k_:.2f}  signal over error {10 * np.log10(((t * k_) ** 2).sum() / (e ** 2).sum()):.1f} dB"
-                  + (f"  {bars[name]} bars" if name in bars else ""))
+    peak = {n: float(np.percentile(np.abs(parts[n]), 99.95)) / pk for n in ORDER}
+    level = {n: level_for(peak[n]) for n in ORDER}
+    bakes = [(n, n, level[n]) for n in ORDER if n != "intro"] + [("intro", "intro", level["tail"]), ("introq", "intro", level["intro"])]
+    def bake(src, lv):
+        t = (parts[src] * (full_scale / pk) * (FULL_49 / lv)).reshape(-1, SPF)
+        pages = solve(t)
+        e = heard(pages) * 4.0 - t.ravel()
+        return t, pages, e, 10 * np.log10((t ** 2).sum() / (e ** 2).sum())
+    for i, (name, src, lv) in enumerate(bakes):
+        t, pages, e, snr = bake(src, lv)
+        # (the peak is the 99.95th hundredth: a section of sharp blows -- the lift -- still met the byte's edge at
+        #  it. Where the bake is poor, quieter bakes are tried, and the best kept.)
+        if snr < 40 and name != "intro":
+            for lv2 in sorted({min(105, round(lv * f)) for f in (1.3, 1.6, 1.9)} - {lv}):
+                cand = bake(src, lv2)
+                if cand[3] > snr + 0.5:
+                    t, pages, e, snr, lv = *cand, lv2
+            bakes[i] = (name, src, lv)
+            level[src if name != "introq" else "intro"] = lv
+        if name != "intro":
+            err, sig = err + float((e ** 2).sum()), sig + float((t ** 2).sum())
+        for k in range(PAGES):
+            out[f"{name}_{k}"] = pages[k]
+        print(f"  {name:11s} {len(t):5d} frames  {len(t) / 60:6.2f} s  level {lv:3d}/49  peak {peak[src] * FULL_49 / lv:.2f}"
+              f"  signal over error {10 * np.log10((t ** 2).sum() / (e ** 2).sum()):.1f} dB" + (f"  {bars[src]} bars" if src in bars else ""))
+    level["introq"] = level["intro"]
+    level["intro"] = level["tail"]
     frames = [len(out[f"{n}_0"]) for n in ORDER]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(OUT, order=np.array(ORDER), frames=np.array(frames), bars=np.array([bars.get(n, 0) for n in ORDER]),
-                        levels=np.array([level[n] for n in ORDER]), full_level=FULL_LEVEL,
+                        levels49=np.array([level[n] for n in ORDER]), introq_level49=level["introq"],
                         pages=PAGES, gain=np.array(GAIN), delay=np.array(DELAY), level=np.array(LEVEL),
                         voices=np.array([",".join(map(str, v)) for v in VOICES]), **out)
     print(f"  {PAGES} pages a frame, gains {GAIN}, {sum(frames)} frames = {sum(frames) / 60:.1f} s = "
