@@ -5381,3 +5381,38 @@ by their light (466 vertices where the lit meshes had 770). A flash and the gutt
   the frame, 81.9% under the massacre.
 - ROOM: the card's cart has 2,855 words of data memory free (261); the program 30,833 of 32,768.
 - TND_TOWNLIT=1 builds the lit town, as it was. Staged.
+
+## ASCENSION K1 -- the boxer's RISE KICK: Y in his rise throws a body up, and he hangs with it (4.3)
+
+OBSERVED (his exact sessions, the card's cart: 20261202-235325 and 20261204-072201, 26 minutes of the fight): no body
+left the floor (one, 0.06 of a unit, six frames); the launcher (Y after two jabs) thrown once; he himself off the floor
+18 to 25% of the time -- 514 takeoffs, 392 with a flip, 288 from the run and 221 from the boxer; 161 flip kicks, 159 of
+them X, 110 hurting a body.
+MISREAD, and put to him as fact twice before it was caught: "56 of his 82 lead hooks are thrown while he rises". The
+move's cell is 2 there, but there is no Y within twelve frames of any of them: they are THE RUN'S DIVE AND HANDSPRING
+(tnd-024, his pogo -- X, the stance 1). Y pressed while he rose: 3 times in the 26 minutes. And "the launch never
+fired on his tape" was read from two TEST carts on his pads, which is not his session (no title film: his presses
+land elsewhere). What he then said, of the kick: "it should be the special button, and the jab button stays the same
+but they can be labeled as kicks too"; and of the run: "are you [trying] to make a launcher in running now?" -- no.
+So, IN THE BOXER ONLY, and nothing of the run's is touched:
+- Y PRESSED WHILE HE RISES (a jump, A) is the RISE KICK: where it lands the body is thrown up by his rise AT THE
+  PRESS (0.04 and half his rise, over its weight: thrown four frames into a jump a light body goes 1.6 up, his own
+  height; ten frames in, 0.8; sixteen, 0.3; at the top or falling, nothing). By his rise at the landing only a hook
+  thrown in a jump's first five frames threw. It is sent a quarter as far along the floor.
+- HE HANGS. The blow lands at the top of his jump, the world's stop holds the body ten frames, and it rose as he
+  fell: he was on the floor as it reached its height. Now for thirty frames (his kick's own recovery: it is not cut)
+  he does not fall and his lunge is ended (it carried him through the body); when the body stops rising he comes
+  level with it, and it only drifts down (0.02 a frame).
+- WHAT LANDS ON A BODY ALOFT: a jab, a cross or a round HOLDS IT UP (its fall stopped, 0.10 of rise) and adds to the
+  hang; a jab or a cross landed while he FALLS drives it down (one and a half times his fall, and 0.08). Each throw
+  or hold is half the one before until the body has stood again (a count a body): it always comes down. Hung, his
+  round is LEVEL (P90's air round goes down to his landing mark, and passed under it); a blow on the hung body does
+  not send it along the floor.
+- THE FEED: a boxer's fist thrown off the floor is KICK, the one that throws up RISE KICK -- a way of its own
+  (bit 14), as a round from the air is; from the floor Y is HOOK as it was. Words only: his mesh and poses as they are.
+- Witnessed (tests/test_tnd_style.py, three): from the floor nothing is thrown; the peaks by when in the rise; hung
+  30 frames and level; the hook alone 40 frames aloft, with jabs 72 (three holds, each less, then driven down), with
+  rounds 62 (five); the feed's words. TND_KIN_AIR=0 builds the cart before it, byte for byte (before the feed's two
+  words were added). Layers 0, 4, 8, 10-14 and the full cart byte-identical; 54 tests; the film's cart crossed, 420
+  frames. The card's cart: program 31,182 of 32,768, 2,840 words of data memory free. Staged; NOT YET PLAYED.
+- NOT DONE of 4.3: rounds that turn a body's path, wall rebounds, the old follow's turning to face it.

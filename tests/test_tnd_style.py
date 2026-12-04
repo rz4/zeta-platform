@@ -1340,3 +1340,106 @@ def test_the_world_never_stops_more_than_a_sixth_of_a_second(palace):
         g.step(0)
         held += g.cell("f_stop") > 0
     assert held <= 10, held
+
+
+def _air(palace, keys, pin=30):
+    """one body of the floor a pace before him, held there till the blow; the pads -> its frames aloft, its peak, his
+    lowest height while he hung, every blow that landed (frame, its height, its rise after), the juggle's count at most"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    Y13._stand(y, k, 0.0, 1.1)
+    y.put(0.0, 0.0, 256)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 30
+    up = peak = jug = 0
+    hung, hits = [], []
+    for i, q in enumerate(keys):
+        g.d[g.syms["p_hp"]] = 140
+        if i < pin and not g.cell("lab_ey", k):
+            Y13._stand(y, k, 0.0, 0.95)
+        hp = g.cell(f"e{k}_hp")
+        g.step(q)
+        ey = g.cell("lab_ey", k)
+        up, peak, jug = up + (ey > 0), max(peak, ey / Y13.ONE), max(jug, g.cell("kin_juggle", k))
+        if g.cell("kin_hang"):
+            hung.append(g.cell("f_py") / Y13.ONE)
+        if g.cell(f"e{k}_hp") != hp:
+            hits.append((i, ey / Y13.ONE, g.cell("lab_evy", k) / Y13.ONE))
+    return up, peak, hung, hits, jug
+
+
+def test_a_hook_thrown_in_his_rise_throws_the_body_up_and_he_hangs_with_it(palace):
+    """ASCENSION K1 (his tapes: 56 of 82 lead hooks thrown while he rises, the launcher once in 26 minutes, no body
+    ever off the floor; the player, asked how a body is launched: "Rising hook launches"): a hook from the floor
+    throws nothing; thrown early in his rise it throws the body about as high as he is, later lower, at the top or
+    past it not at all; and he HANGS at its height till his hook is over"""
+    L, A = spec.PAD_L, spec.PAD_A
+    floor = _air(palace, [L] * 6 + [L | Yb] * 3 + [L] * 60)
+    assert floor[1] == 0 and len(floor[3]) == 1 and not floor[2], floor
+    peaks = []
+    for d in (4, 10, 16, 24):
+        up, peak, hung, hits, jug = _air(palace, [L] * 6 + [L | A] * 3 + [L] * (d - 3) + [L | Yb] * 3 + [L] * 110, pin=6 + d + 14)
+        peaks.append(peak)
+        if d == 4:
+            assert len(hung) >= 30 and min(hung) > 0.8 and jug == 1, (len(hung), min(hung), jug)   # (level with it, not on the floor)
+    assert peaks[0] > 1.2 and peaks[0] > peaks[1] > peaks[2] > 0.1 and peaks[3] == 0, peaks
+
+
+def test_what_he_does_in_the_air_is_what_the_blow_does_to_a_body_aloft(palace):
+    """K1: hung with the body he threw up, jabs and rounds HOLD IT UP -- each half as much as the one before, so it
+    comes down -- and a jab landed as he falls DRIVES IT DOWN"""
+    L, A = spec.PAD_L, spec.PAD_A
+    hook = [L] * 6 + [L | A] * 3 + [L] * 3 + [L | Yb] * 3
+    alone = _air(palace, hook + [L] * 110)
+    for name, btn in (("jabs", X), ("rounds", B)):
+        up, peak, hung, hits, jug = _air(palace, hook + [L] * 36 + ([L | btn] * 3 + [L] * 5) * 8 + [L] * 30)
+        air = [h for h in hits[1:] if h[1] > 0]
+        assert up > alone[0] + 15 and len(air) >= 3 and jug >= 3, (name, up, alone[0], hits)
+        held = [h[2] for h in air if h[2] > 0]
+        assert len(held) >= 2 and all(a > b for a, b in zip(held, held[1:])), (name, held)        # (half, and half again)
+    up, peak, hung, hits, jug = _air(palace, hook + [L] * 52 + [L | X] * 3 + [L] * 60)
+    assert len(hits) == 2 and hits[1][1] > 0 and hits[1][2] < -0.2, hits                          # (driven down)
+
+
+def test_the_boxers_fists_in_the_air_are_named_kicks(palace):
+    """K1 (the player: "this is like a kick ... it should be the special button, and the jab button stays the same but
+    they can be labeled as kicks too"): in the feed a boxer's fist thrown off the floor is a KICK, and the hook that
+    throws a body up a RISE KICK; from the floor the hook is a HOOK as it was"""
+    sys.path.insert(0, str(ROOT / "games" / "tnd"))
+    import hud_plates as hp
+    L, A = spec.PAD_L, spec.PAD_A
+
+    def last_word(keys, pin=30):
+        g = _palace_bot(palace)
+        y = Y13.Yard.__new__(Y13.Yard)
+        y.bot, y.g = sys.modules["bot"], g
+        y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+        k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+        for k_ in range(7):
+            if k_ != k:
+                g.d[g.syms[f"e{k_}_st"]] = 0
+        Y13._stand(y, k, 0.0, 1.1)
+        y.put(0.0, 0.0, 256)
+        for _ in range(3):
+            g.step(0)
+        g.d[g.syms[f"e{k}_hp"]] = 30
+        h0 = g.cell("hud_cs_h")
+        for i, q in enumerate(keys):
+            g.d[g.syms["p_hp"]] = 140
+            if i < pin and not g.cell("lab_ey", k):
+                Y13._stand(y, k, 0.0, 0.95)
+            g.step(q)
+        n = g.cell("hud_cs_h") - h0
+        return [hp.WAY_WORDS[g.cell("hud_cell_q", (h0 + i) % hp.COL_N) % hp.CELL_N] for i in range(n)]
+    hook = [L] * 6 + [L | A] * 3 + [L] * 3 + [L | Yb] * 3
+    assert last_word([L] * 6 + [L | Yb] * 3 + [L] * 40) == ["HOOK"]
+    assert last_word(hook + [L] * 60) == ["RISE KICK"]
+    words = last_word(hook + [L] * 36 + [L | X] * 3 + [L] * 40)
+    assert words[:2] == ["RISE KICK", "KICK"], words

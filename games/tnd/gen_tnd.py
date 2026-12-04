@@ -4355,6 +4355,12 @@ if LAB:
                 return n_
     QF_T = _air_frames(QF_V0)
 UWIN_F, ACMB_F, ACMB_REFRESH = 40, 110, 48
+# ASCENSION K1 (docs/TND-PORT.md): the palace's air. kin_rise his rise at Y's press; kin_hang the frames he and the
+# body he threw up are HELD at their height (his hook's own recovery: he cannot act sooner), kin_who that body.
+KIN_AIR = PALACE and os.environ.get("TND_KIN_AIR") != "0"
+KIN_HANG, KIN_DRIFT = 30, int(round(0.02 * ONE))
+if KIN_AIR:
+    KRV, KYD, KHG, KHK = (cart.var("kin_" + n_) for n_ in ("rise", "y_down", "hang", "who"))
 FOLLOW_GAP, FOLLOW_RANGE = int(round(0.12 * ONE)), 0.80
 FOLLOW_EASE = int(round(0.34 * ONE))
 SLOWFALL = int(round(0.03 * ONE))
@@ -7323,6 +7329,11 @@ if L2:
                     g_.load(YWAY).emit("dup").push(0x1000).emit("and", f"jz {yp}_cf")
                     g_.push(3).emit("and").push(16).emit("add", f"jmp {yp}_ck")                   # (a round: 16 + its kind)
                     g_.mark(f"{yp}_cf")
+                    if KIN_AIR:                            # (K1: the boxer's fist in the air is a KICK; the one that throws up, a RISE KICK)
+                        g_.emit("dup").push(0x4000).emit("and", f"jz {yp}_cg")
+                        g_.push(15).emit("and").push(PMN.index("lead_hook")).emit("eq").load(KRV).push(0).emit("eq", "push 1", "xor", "and")
+                        g_.push(20).emit("add", f"jmp {yp}_ck")
+                        g_.mark(f"{yp}_cg")
                     g_.push(15).emit("and")
                     g_.mark(f"{yp}_ck")
                     g_.emit("add").push(int(CSQ)).load(CSH).push(_hp.COL_N - 1).emit("and", "add", "storei")
@@ -7358,7 +7369,12 @@ if L2:
                 g_.emit("dup").push(9).emit("sub").push(int(YSVT)).emit("add", "loadi").store(YSV)
                 g_.push(0x100).emit("or").store(YWAY).emit(f"jmp {yp}_wt")
                 g_.mark(f"{yp}_wf")
-                g_.load(F["sty"]).emit("shl 8").load(HITZ).emit("shl 4", "or").load(F["mv"]).emit("or").store(YWAY)
+                g_.load(F["sty"]).emit("shl 8").load(HITZ).emit("shl 4", "or").load(F["mv"]).emit("or")
+                if KIN_AIR:                                # (K1: ...a way of its own, as a round from the air is)
+                    g_.load(F["sty"]).push(2).emit("eq").push(0).load(F["py"]).emit("lt", "and", f"jz {yp}_wa")
+                    g_.push(0x4000).emit("or")
+                    g_.mark(f"{yp}_wa")
+                g_.store(YWAY)
                 g_.push(int(PMT)).load(F["mv"]).push(NMR).emit("mul", "add").push(MR["style"]).emit("add", "loadi").store(YSV)
                 g_.mark(f"{yp}_wt")
                 g_.emit(f"call {L_YPAY}")
@@ -7792,6 +7808,12 @@ if L2:
             p.push(1).emit("lt", f"jz {ea}_gr")
             p.set(ey_, 0).set(vy_, 0)
             p.mark(f"{ea}_gr")
+            if KIN_AIR:                            # (K1: while he hangs, the body he threw up only drifts down)
+                p.load(KHG).emit(f"jz {ea}_kd")
+                p.load(KHK).push(k_).emit("eq", f"jz {ea}_kd")
+                p.load(vy_).push(-KIN_DRIFT).emit("lt", f"jz {ea}_kd")
+                p.set(vy_, -KIN_DRIFT)
+                p.mark(f"{ea}_kd")
             # its lean comes back
             p.load(tl_).emit(f"jz {ea}_nt")
             p.load(tl_).load(tl_).emit("shr 3").push(1).emit("add", "sub", "dup").push(0).emit("lt", f"jz {ea}_tp")
@@ -9883,6 +9905,19 @@ for pos, vel in ((PX, F["vx"]), (PZ, F["vz"])):
     else:
         p.load(pos).load(vel).emit("add").store(pos)
     p.load(vel).load(W["dg"]).emit("mulq").store(vel)
+if KIN_AIR:
+    # (K1: his rise at the frame Y goes down -- nothing if he is on the floor or falling)
+    kr_ = p.label("kinrise")
+    p.load(spec.REG_PAD).push(spec.PAD_Y).emit("and", f"jz {kr_}_up")
+    p.load(KYD).emit(f"jz {kr_}_edge", f"jmp {kr_}")
+    p.mark(f"{kr_}_edge")
+    p.set(KYD, 1).set(KRV, 0)
+    p.push(0).load(F["py"]).emit("lt", f"jz {kr_}")
+    p.push(0).load(F["pvy"]).emit("lt", f"jz {kr_}")
+    p.load(F["pvy"]).store(KRV).emit(f"jmp {kr_}")
+    p.mark(f"{kr_}_up")
+    p.set(KYD, 0)
+    p.mark(kr_)
 # ---- P9: aloft -- the follow owns him, or his own arc ------------------------
 av = p.label("air")
 p.load(F["uwin"]).emit(f"jz {av}_w")
@@ -10047,6 +10082,16 @@ if PARK:
     p.store(W["k"])
 p.load(F["pvy"]).emit(*((f"load {int(W['k'])}",) if PARK else (f"load {int(GRISE)}",) if LAB else (f"push {JUMP_RISE}",))).emit("sub").store(F["pvy"]).emit(f"jmp {av}_int")
 p.mark(f"{av}_fall")
+if KIN_AIR:                                        # (K1: at the top with the body he threw up, he hangs)
+    kh_ = p.label("kinhang")
+    p.load(KHG).emit(f"jz {kh_}")
+    p.addi(KHG, -1).set(F["pvy"], 0).set(F["vx"], 0).set(F["vz"], 0)
+    # (...and once it has stopped rising he comes level with it, a fifth of the way a frame: his rounds fly level,
+    # and from his own height they passed over its head)
+    p.push(int(EVY)).load(KHK).emit("add", "loadi").push(1).emit("lt", f"jz {av}_e")
+    p.push(int(EY)).load(KHK).emit("add", "loadi").load(F["py"]).emit("sub").push(int(0.2 * ONE)).emit("mulq")
+    p.load(F["py"]).emit("add", "maxi 1").store(F["py"]).emit(f"jmp {av}_e")
+    p.mark(kh_)
 p.load(F["pvy"]).emit(*((f"load {int(GFALL)}",) if LAB else (f"push {JUMP_FALL}",))).emit("sub").store(F["pvy"])
 p.mark(f"{av}_int")
 p.load(F["py"]).load(F["pvy"]).emit("add").store(F["py"])
@@ -14668,6 +14713,9 @@ if L2:
             p.set(YDH, 0).set(YEX, 0).emit(f"jmp {ad_}")
             p.mark(f"{ad_}_air")
         p.load(F["py"]).emit(f"jz {ad_}")
+        if KIN_AIR:                                # (K1: hung with the body he threw up, his round is LEVEL, for it)
+            p.load(KHG).emit(f"jz {ad_}_kh", f"jmp {ad_}")
+            p.mark(f"{ad_}_kh")
         p.load(LNDON).emit(f"jz {ad_}")
         # (P90, the player: "on running the jump flip shooting lazer should be on the jump landing" -- P84 asked
         # Down for it, and in his next thirteen minutes 7 of 47 rounds from the air had it: no Down)
@@ -17930,6 +17978,9 @@ if L2:
             p.push(int(YFALL)).load(YK).emit("add", "storei")
             p.push(0).push(int(YF0)).load(YK).emit("add", "storei", "ret")
         p.mark(L_HITR)
+        if KIN_AIR:
+            KIN_RISE, KIN_BASE, KIN_FALL, KIN_SPIKE, KIN_POP = 0.5, 0.04, 1.5, 0.08, 0.10
+            KLF, KJP, KJN, KUP, KJG = cart.var("kin_lift"), cart.var("kin_at"), cart.var("kin_n"), cart.var("kin_up"), cart.var("kin_juggle", len(ENEMY))
         _wn = int(KNOTCH) + [k_[0] for k_ in KNOBS].index("weight")
 
         def _over_weight():
@@ -17948,6 +17999,19 @@ if L2:
             p.push(int(YFALL)).load(HK).emit("add", "loadi").push(0).emit("eq", "push 1", "xor", "and", f"jz {sf_}")
             p.load(IMPV).emit("shr 2").store(IMPV)
             p.mark(sf_)
+        if KIN_AIR:                               # (K1: a hook thrown in his rise sends it UP: a quarter of its send along the floor)
+            p.load(HM).push(MOVE["lead_hook"]).emit("eq").load(KRV).push(0).emit("eq", "push 1", "xor", "and", f"jz {L_HITR}_ku")
+            p.load(IMPV).emit("shr 2").store(IMPV)
+            p.set(F["vx"], 0).set(F["vz"], 0)        # (and his own lunge ends at the blow: it carried him through the body)
+            p.mark(f"{L_HITR}_ku")
+            p.load(KHG).push(0).emit("eq", "push 1", "xor").load(KHK).load(HK).emit("eq", "and", f"jz {L_HITR}_kw")   # (...nor a blow on the body hung with him)
+            p.set(IMPV, 0)
+            p.mark(f"{L_HITR}_kw")
+            # (...and a jab or a cross on a body aloft: it has nothing to be sent from)
+            p.push(MOVE["cross"]).load(HM).emit("lt", "push 1", "xor")
+            p.push(0).push(int(EY)).load(HK).emit("add", "loadi", "lt", "and", f"jz {L_HITR}_kv")
+            p.load(IMPV).emit("shr 2").store(IMPV)
+            p.mark(f"{L_HITR}_kv")
         for arr_, d_ in ((EVX, HDX), (EVZ, HDZ)):
             p.push(int(arr_)).load(HK).emit("add").store(LS1)
             p.load(d_).load(IMPV).emit("mulq").load(LS1).emit("loadi", "add").load(LS1).emit("storei")
@@ -17955,6 +18019,66 @@ if L2:
         knob(p, "lift").emit("mulq")
         _over_weight()
         p.push(int(ZLIFT_T)).load(HITZ).emit("add", "loadi", "mulq")
+        if KIN_AIR:
+            # ASCENSION K1 (4.3; the player, 2026-12-04, of his own tapes -- 56 of 82 lead hooks thrown while he
+            # RISES, the launcher once in 26 minutes, no body ever off the ground: "Rising hook launches"). WHAT HE IS
+            # DOING IN THE AIR IS WHAT THE BLOW DOES TO THE BODY:
+            #   a lead hook landed while he rises THROWS IT UP with his own rise (and a little: KIN_BASE), over its weight;
+            #   a jab or a cross landed while he falls, on a body aloft, DRIVES IT DOWN by his fall;
+            #   a round on a body aloft, or a blow not driven down, HOLDS IT UP (its fall stopped, a little rise).
+            # And each throw or hold is half the one before until the body has stood on the floor again (a count a body).
+            kl = p.label("kin")
+            p.store(KLF)
+            p.push(int(KJG)).load(HK).emit("add").store(KJP)
+            p.push(0).push(int(EY)).load(HK).emit("add", "loadi", "lt", "dup").store(KUP).emit(f"jz {kl}_g", f"jmp {kl}_a")
+            p.mark(f"{kl}_g")
+            p.push(0).load(KJP).emit("storei")                                          # (it stands: the count begins again)
+            p.mark(f"{kl}_a")
+
+            def _halved(tag_):                                                           # ( v -- v >> its count ), and the count one more
+                p.load(KJP).emit("loadi").store(KJN)
+                p.mark(f"{kl}_{tag_}h")
+                p.load(KJN).emit(f"jz {kl}_{tag_}c")
+                p.emit("shr 1").addi(KJN, -1).emit(f"jmp {kl}_{tag_}h")
+                p.mark(f"{kl}_{tag_}c")
+                p.load(KJP).emit("loadi").push(1).emit("add", "mini 6").load(KJP).emit("storei")
+            # (the hook: by his rise WHEN HE THREW IT -- kin_rise, kept at Y's press. At its landing he is ten frames
+            # on and nearly at his height: by his rise then, only a hook thrown in a jump's first five frames threw)
+            p.load(HM).push(MOVE["lead_hook"]).emit("eq", f"jz {kl}_air")
+            p.load(KRV).emit(f"jz {kl}_e")
+            p.load(KRV).push(int(KIN_RISE * ONE)).emit("mulq").push(int(KIN_BASE * ONE)).emit("add")
+            _over_weight()
+            _halved("r")
+            p.load(KLF).emit("add").store(KLF).set(KRV, 0)
+            p.set(KHG, KIN_HANG).load(HK).store(KHK).emit(f"jmp {kl}_e")
+            p.mark(f"{kl}_air")
+            p.load(KUP).emit(f"jz {kl}_e")                                             # (the rest is for a body aloft)
+            p.load(HM).push(MOVE["gun"]).emit("eq").load(HM).push(MOVE["gun_charged"]).emit("eq", "or", f"jz {kl}_fist", f"jmp {kl}_pop")
+            p.mark(f"{kl}_fist")
+            p.push(MOVE["cross"]).load(HM).emit("lt", f"jz {kl}_j1", f"jmp {kl}_e")    # (the jab, the cross)
+            p.mark(f"{kl}_j1")
+            p.push(0).load(F["py"]).emit("lt", f"jz {kl}_pop")                         # (he is off the floor...
+            p.load(F["pvy"]).push(0).emit("lt", f"jz {kl}_pop")                        # ...and falling: he drives it down)
+            p.load(F["pvy"]).push(int(KIN_FALL * ONE)).emit("mulq").push(int(KIN_SPIKE * ONE)).emit("sub")
+            p.load(KLF).emit("add").store(KLF).emit(f"jmp {kl}_e")
+            p.mark(f"{kl}_pop")                                                         # (a round, or a blow not driven: it is
+            p.push(int(KIN_POP * ONE))                                                  #  held up -- half as long each time)
+            _halved("p")
+            p.load(KHG).emit(f"jz {kl}_nh")                                            # (and hung, the hang with it: 16, 8, 4 frames more)
+            p.load(KHK).load(HK).emit("eq", f"jz {kl}_nh")
+            p.push(32).load(KJP).emit("loadi").store(KJN)
+            p.mark(f"{kl}_th")
+            p.load(KJN).emit(f"jz {kl}_tc")
+            p.emit("shr 1").addi(KJN, -1).emit(f"jmp {kl}_th")
+            p.mark(f"{kl}_tc")
+            p.load(KHG).emit("add", f"mini {KIN_HANG + 10}").store(KHG)
+            p.mark(f"{kl}_nh")
+            p.push(int(EVY)).load(HK).emit("add", "loadi", "sub", "dup").push(0).emit("swap", "lt", f"jz {kl}_pn")   # (0 < what it lacks)
+            p.load(KLF).emit("add").store(KLF).emit(f"jmp {kl}_e")
+            p.mark(f"{kl}_pn")
+            p.emit("drop")
+            p.mark(f"{kl}_e")
+            p.load(KLF)
         p.push(int(EVY)).load(HK).emit("add").store(LS1)
         p.load(LS1).emit("loadi", "add", "dup").push(LIFT_MAX).emit("lt", f"jz {L_HITR}_lc")     # (a rise is a rise: blows
         p.emit(f"jmp {L_HITR}_ls")                                                              # stacked do not stack it)

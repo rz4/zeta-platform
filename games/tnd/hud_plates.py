@@ -272,7 +272,8 @@ RANK_NAMES = ("DUST", "CRUEL", "BUTCHER", "ANATHEMA", "SACRILEGE", "SAINT SLAYER
 FILL_N = 6                                                 # the letter's fill: 0 (only its shape) .. 5 (whole)
 BLOCK_W, BLOCK_H = 124, 31
 WAY_WORDS = ("JAB", "CROSS", "HOOK", "HOOK", "HAYMAKER", "UPPERCUT", "UPPERCUT", "SHOT", "BIG SHOT", "DIVE", "SLIDE",
-             "SPRING", "SLAM", "LANCE", "HEEL", "STING", "ROUND", "BIG ROUND", "SKY ROUND", "SKY BLAST")
+             "SPRING", "SLAM", "LANCE", "HEEL", "STING", "ROUND", "BIG ROUND", "SKY ROUND", "SKY BLAST",
+             "KICK", "RISE KICK")                          # (K1: the boxer's fists in the air)
 CELL_N = len(WAY_WORDS)
 FEED_INKS = 3                                              # paid, spent, the critical stance's
 FEED_MARK = ("|", ">", "^")                                # tank, run, boxer
