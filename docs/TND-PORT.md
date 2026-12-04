@@ -5352,3 +5352,32 @@ what is left the byte's rounding.
   exactly in every frame only the record sounds; the cart's page alone without the file. The cross of the film's
   cart, 420 frames. The tests' cart byte-identical to the one both tapes proved; this cart and the three-page one on
   the same pads, every picture compared the same. Staged.
+
+## ASCENSION W1 -- the palace's town from the far memory, unlit (Liberation III)
+
+The player, of the town lit and unlit side by side (2026-12-03): "unlit if fine". The seven pieces' lit meshes were
+4,132 words of data memory, there whether or not a piece was in sight; they are cart meshes now (spec.OBJ_CART), each
+face at the colour the light AT REST gives it (spec.light_of's own sum; amb 13, dif 20), its corners no longer split
+by their light (466 vertices where the lit meshes had 770). A flash and the gutter's flicker no longer touch the town.
+- THE STORE IS THE BOUND, AND IT IS VERTICES. MEASURED on 20261204-072201 (11 m 07 s, 39,627 frames of the fight;
+  games/tnd/measure/town_store.py): the bodies' cart meshes are up to 1,591 of the frame's 2,048 vertices; the town's
+  up to 820; together over 2,048 in 146 frames (0.4%, 15 moments). Faces are no bound (3,001 of 4,096).
+- So the town is MARKED where it was listed (a bit a piece: near, its middle under 24 units' depth, or the rest) and
+  LISTED after every body and before whatever is blended (first tried last of all: a shadow blends with what is
+  already painted, and lay on nothing where the walk came after it). The cart COUNTS THE STORE as the machine will
+  fill it (the list's cart meshes, in order), then lists the near pieces and then the rest from one table and one
+  loop -- each from the far memory while there is room, and when there is not in its PLAIN form: a flat mesh of data
+  memory, the same fronts at the same colours and corners, without the walk, the curb and the lantern (1,406 words
+  for the seven). First tried dropping the piece (a strip of far wall, 8% of the glass, changing shade) and then a
+  plain form relit a wall at a time (the same); written out a piece at a time the listing was 1,800 words of program
+  and the card's cart did not fit.
+- WITNESSED (games/tnd/measure/town_w1.py: the lit cart and this one on that tape, every frame): the town's count and
+  the list's length the same in every frame; nothing but the town ever short of the store; no piece undrawn; the
+  plain form 215 times in 146 frames. Painted by both -- at rest, 191 frames: a median of 9 pixels of 92,160 differ,
+  at most 565 (edges: the far memory's vertices are sixteen bits); in the plain form at rest, 140 frames: a median
+  of 4, at most 48; the light away from rest (13 frames): 5,000 to 41,000, which is what was chosen. Every named
+  cell on 20261202-235325's 55,620 frames as the cart before it (the film's image moved, with the layout); layers 0,
+  4, 8, 10-14 and the full cart byte-identical; 47 tests. The busiest frame of that tape on the silicon: 79.8% of
+  the frame, 81.9% under the massacre.
+- ROOM: the card's cart has 2,855 words of data memory free (261); the program 30,833 of 32,768.
+- TND_TOWNLIT=1 builds the lit town, as it was. Staged.

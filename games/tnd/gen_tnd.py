@@ -1446,6 +1446,56 @@ if BASE:                         # (P22: lit, the walk is darker stone -- at ful
 SIDES = [node_sides(n) for n in range(CS * CS)]
 KINDS = sorted({canon(s)[0] for s in SIDES})
 PIECE_M = []
+# W1 (docs/TND-WORLD-STREAM.md; the player, 2026-12-03, of the town lit and unlit side by side: "unlit if fine"): THE
+# PALACE'S TOWN IS DRAWN FROM THE FAR MEMORY (spec.OBJ_CART) -- seven meshes, 4,132 words of data memory that were
+# there whether or not a piece was in sight, are seven descriptors of five. A cart mesh is not lit: each face is
+# stored at the colour the light AT REST gives it (the law's own sum, spec.light_of; amb 13, dif 20 -- 97% of his
+# frames), so a flash and the gutter's flicker no longer touch the town. And its corners are no longer split by
+# their light: 466 vertices where the lit meshes had 770. TND_TOWNLIT=1: the lit meshes, as it was.
+TOWN_CART = PALACE and os.environ.get("TND_TOWNLIT") != "1"
+PIECE_FAR, PIECE_NV = {}, {}      # (a piece's descriptor: its plain form in data memory; its vertices and faces)
+TOWN_NEAR = 24.0                 # (a piece whose middle is nearer the lens than this is listed before the rest)
+
+
+def _town_cart(m_, name_, plain_=False):
+    """a lit piece (piece_light's mesh) as a cart mesh at the resting light: its descriptor's place. plain_: as a
+    mesh of data memory, flat, at the same colours"""
+    rest_ = [0] * spec.DMEM_WORDS
+    rest_[spec.LIGHT_DIR], rest_[spec.LIGHT_AMB], rest_[spec.LIGHT_DIF] = 0x007F00, LIT_AMB0, 33 - LIT_AMB0
+    sh_, at_, vs_, fs_, cs_, pf_ = 5, {}, [], [], [], []
+    _ns = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+    lamp_ = {rgb(shade(LAMP_C, n_)) for n_ in _ns}
+    for a_, b_, c_, col_ in m_.faces:
+        # (the plain form: the fronts and their caps, as they are; not the walk, its curb, a corner's pad, the lantern)
+        if plain_ and (col_ in lamp_ or max(m_.verts[3 * i_ + 1] for i_ in (a_, b_, c_)) <= int(round(CURB * ONE)) + 1):
+            continue
+        tri_ = []
+        for i_ in (a_, b_, c_):
+            v_ = tuple(int(x_) for x_ in m_.verts[3 * i_:3 * i_ + 3])
+            if v_ not in at_:
+                at_[v_] = len(vs_)
+                vs_.append(v_)
+            tri_.append(at_[v_])
+        assert len({m_.colors[i_] for i_ in (a_, b_, c_)}) == 1, name_       # (one level a face: P24)
+        lv_ = spec.light_of(m_.colors[a_], rest_)
+        r8_, g8_, b8_ = (min(255, (((col_ >> s_) & 255) * lv_) >> 5) for s_ in (16, 8, 0))
+        r_, g_, bl_ = r8_ >> 3, g8_ >> 3, b8_ >> 3
+        fs_.append(tri_[0] | tri_[1] << 10 | tri_[2] << 20)
+        cs_.append(r_ << 10 | g_ << 5 | bl_)
+        tri_.append(r_ << 19 | g_ << 11 | bl_ << 3)              # (as the far memory's five bits come back)
+        pf_.append(tuple(tri_))
+    if plain_:
+        return int(cart.data(Mesh([((c_ + (1 << sh_ >> 1)) >> sh_) << sh_ for v_ in vs_ for c_ in v_], pf_), name_))
+    v16_ = [(c_ + (1 << sh_ >> 1)) >> sh_ for v_ in vs_ for c_ in v_]
+    assert len(vs_) < 1024 and max(abs(c_) for c_ in v16_) < 32768, name_
+    vw_ = _halves16(v16_)
+    bank_ = int(cart.cram(Table(vw_ + _halves16(cs_)), name_ + "_far"))
+    fa_ = int(cart.cram(Table(fs_), name_ + "_faces"))
+    d_ = int(cart.data(Table([len(vs_) | len(fs_) << 16, bank_, fa_, bank_ + len(vw_), sh_]), name_))
+    PIECE_NV[d_] = (len(vs_), len(fs_))
+    return d_
+
+
 CITY_FACES = 0
 # P77: THE YARD'S CART SHOWS THE CITY ONLY AT ITS TITLE, from the first plaza (world 0, 0: the corner its nodes
 # share); in the hall he is off the map and nothing of it is listed. A piece is listed for his node, the nodes its
@@ -1462,9 +1512,16 @@ for kd in KINDS:
     _pb = piece_build(kd)
     CITY_FACES += len(_pb.f)
     if os.environ.get("TND_PIECES"):
-        print("piece", kd, "v", len(_pb.v), "f", len(_pb.f), "words", 2 + 3 * len(_pb.v) + 2 * len(_pb.f))
+        print("piece", kd, "v", len(_pb.v), "welded", len({tuple(v_) for v_ in _pb.v}), "lit", piece_light(_pb).nv if BASE else 0,
+              "f", len(_pb.f), "words", 2 + 3 * len(_pb.v) + 2 * len(_pb.f))
     ms = _pb.meshes()
     assert len(ms) == 1, f"piece {kd} needs {len(ms)} meshes"
+    if TOWN_CART:
+        # (and each piece's PLAIN form, in data memory: its fronts and their caps, no walk, no lantern
+        # -- what is drawn of a piece the frame's store has no room for)
+        PIECE_M.append(_town_cart(piece_light(_pb), "piece_" + "".join(map(str, kd))))
+        PIECE_FAR[PIECE_M[-1]] = _town_cart(piece_light(_pb), "piece_" + "".join(map(str, kd)) + "_plain", True)
+        continue
     PIECE_M.append(int(cart.data(piece_light(_pb) if BASE else ms[0],
                                  "piece_" + "".join(map(str, kd)))))
 # THE ORIGIN IS THE FIRST DISTRICT'S PLAZA: its centre (the corner its four
@@ -1839,7 +1896,7 @@ if LAB:
                 if max(abs(cx_), abs(cz_)) < 2 * TILE:
                     w_ = CMAP_W[n_]
                     LAB_TILES.append(((int(round(cx_ * ONE)), int(round(cz_ * ONE))), PIECE_M[(w_ >> 18) & 31], (w_ >> 8) & 1023,
-                                      spec.OBJ_CULL | spec.OBJ_LIT))
+                                      spec.OBJ_CULL | (spec.OBJ_CART if TOWN_CART else spec.OBJ_LIT)))
             # (P103, the player: "the boxer backflip has a weird artifact lokks like black on the bottom border". The
             # town's ground rides the lens and is cut for the town's own lens -- 2.15 up, looking 7 degrees down. The
             # palace's lens is the lab's: in a flip it is five units up and looks down 35, and the glass's bottom
@@ -13749,6 +13806,10 @@ if LAB:
         p.push(0).emit("swap", "sub")
         p.mark(ab_)
         p.push(int(PIECE_CY * ONE)).emit("mulq", "add").push(int(TOWN_FOG_END * ONE)).emit("add").store(TWF)
+    TOWN_AT = []
+    if TOWN_CART:
+        TWN, TWR = cart.var("town_near"), cart.var("town_rest")
+        p.set(TWN, 0).set(TWR, 0)
     for (tx_, tz_), m_, yaw_, *fl_ in LAB_TILES:     # P42: the hall, a tile at a time, where it can be seen
         lt_ = p.label("labtile")
         p.push32(tx_).store(VIS["cx"]).push32(tz_).store(VIS["cz"])
@@ -13756,6 +13817,19 @@ if LAB:
         p.emit(f"call {L_VIS}", f"jz {lt_}")
         if TOWN_FOG:
             p.load(VIS["zc"]).load(TWF).emit("lt", f"jz {lt_}")          # (its nearest point is this side of the fog's end)
+        if TOWN_CART:
+            # (W1: the frame's store of cart meshes is 2,048 vertices, admitted in the list's order, and one that does
+            # not fit draws nothing. So the town is listed AFTER every body -- here it is only marked, a bit a piece
+            # -- and its near pieces before its far: on 20261204-072201 bodies and town pass the store in 146 of
+            # 39,627 frames, and what is not drawn then is a piece whose middle is 24 units or more into the fog)
+            _tb = 1 << len(TOWN_AT)
+            TOWN_AT.append((tx_, tz_, m_, yaw_, fl_[0]))
+            p.load(VIS["zc"]).push(int(TOWN_NEAR * ONE)).emit("lt", f"jz {lt_}_far")
+            p.load(TWN).push32(_tb).emit("or").store(TWN).emit(f"jmp {lt_}")
+            p.mark(f"{lt_}_far")
+            p.load(TWR).push32(_tb).emit("or").store(TWR)
+            p.mark(lt_)
+            continue
         p.object(NOBJ, m_, lambda h, v_=tx_: h.push32(v_), 0, lambda h, v_=tz_: h.push32(v_), yaw_, fl_[0] if fl_ else spec.OBJ_CULL)
         p.mark(lt_)
     if PARK:
@@ -14295,6 +14369,50 @@ for i in range(N_IMP):
                  ang_ops, spec.OBJ_CULL)
     if_visible((f"load {imp(i, 'x')}",), 0.7, (f"load {imp(i, 'z')}",), 1.0, body)
     p.mark(e)
+if PALACE and TOWN_CART:
+    # (W1: the town, after every body and BEFORE whatever is blended -- a shadow blends with what is already painted
+    # under it, and listed before the walk it lay on nothing. FIRST THE STORE IS COUNTED as the machine will fill it
+    # (spec.OBJ_CART: in the list's order, a mesh that would pass either bound taking nothing); then the near pieces
+    # and then the rest, each from the far memory while there is room for it and in its plain form when there is not)
+    TWV, TWC, TWI, TWP, TWD = (cart.var("town_" + n_) for n_ in ("verts", "faces", "i", "at", "head"))
+    tc_ = p.label("towncount")
+    p.set(TWV, 0).set(TWC, 0).set(TWI, 0)
+    p.mark(tc_)
+    p.load(TWI).load(NOBJ).emit("lt", f"jz {tc_}_e")
+    p.load(TWI).push(spec.OL_STRIDE).emit("mul").push(getattr(cart, "ol_base", spec.OL_BASE) + 1).emit("add").store(TWP)
+    p.load(TWP).push(5).emit("add", "loadi").push(spec.OBJ_CART).emit("and", f"jz {tc_}_n")
+    p.load(TWP).emit("loadi", "loadi").store(TWD)
+    p.load(TWV).load(TWD).push(0xFFFF).emit("and", "add").push(spec.CM_VMAX + 1).emit("lt", f"jz {tc_}_n")
+    p.load(TWC).load(TWD).emit("shr 16", "add").push(spec.CM_FMAX + 1).emit("lt", f"jz {tc_}_n")
+    p.load(TWV).load(TWD).push(0xFFFF).emit("and", "add").store(TWV)
+    p.load(TWC).load(TWD).emit("shr 16", "add").store(TWC)
+    p.mark(f"{tc_}_n")
+    p.addi(TWI, 1).emit(f"jmp {tc_}")
+    p.mark(f"{tc_}_e")
+    # (a row a piece -- where, its mesh, its plain form, its turn -- and one loop over them for each of the two marks:
+    # written out a piece at a time it was 1,800 words of program, and the card's cart did not fit)
+    TOWN_T = cart.data(Table([w_ & 0xFFFFFFFF for tx_, tz_, m_, yaw_, fl_ in TOWN_AT for w_ in (tx_, tz_, m_, PIECE_FAR[m_], yaw_)]), "town_rows")
+    assert all(fl_ == spec.OBJ_CULL | spec.OBJ_CART for *_, fl_ in TOWN_AT)
+    _row = lambda k_: (f"load {int(TWP)}", f"push {k_}", "add", "loadi")
+    for c_ in (TWN, TWR):
+        tw_ = p.label("town")
+        p.push(int(TOWN_T)).store(TWP).set(TWI, 0)
+        p.mark(tw_)
+        p.load(c_).push(1).emit("and", f"jz {tw_}_n")
+        p.emit(*_row(2)).emit("loadi").store(TWD)
+        p.load(TWV).load(TWD).push(0xFFFF).emit("and", "add").push(spec.CM_VMAX + 1).emit("lt", f"jz {tw_}_p")
+        p.load(TWC).load(TWD).emit("shr 16", "add").push(spec.CM_FMAX + 1).emit("lt", f"jz {tw_}_p")
+        p.load(TWV).load(TWD).push(0xFFFF).emit("and", "add").store(TWV)
+        p.load(TWC).load(TWD).emit("shr 16", "add").store(TWC)
+        p.object(NOBJ, _row(2), _row(0), 0, _row(1), _row(4), spec.OBJ_CULL | spec.OBJ_CART)
+        p.emit(f"jmp {tw_}_n")
+        p.mark(f"{tw_}_p")
+        p.object(NOBJ, _row(3), _row(0), 0, _row(1), _row(4), spec.OBJ_CULL)
+        p.mark(f"{tw_}_n")
+        p.load(c_).emit("shr 1").store(c_)
+        p.load(TWP).push(5).emit("add").store(TWP)
+        p.addi(TWI, 1).load(TWI).push(len(TOWN_AT)).emit("lt", f"jz {tw_}_e", f"jmp {tw_}")
+        p.mark(f"{tw_}_e")
 if BASE:
     kd_ = p.label("dkey")
     KDX, KDZ = (KYX, KYZ) if L5 else (KX, KZ)
