@@ -64,3 +64,22 @@ staging buffer held (zeta_top never waits on the card): the risk is the cart's, 
 - THE FIT (2026-12-03): both seeds pass -- runs 47220849202 (the file's seed: 18,002 ALMs, 97%; 304 of 308 memory
   blocks) and 47220854659 (seed 3: 17,987). Staged in build/tnd-cart-yard with the probe's second form and
   sdprobe.bin; the core it replaces kept in build/core-108-yard-saved. NOT YET: glass.
+
+## BUILD 109 ON GLASS, AND THE WAITS MEASURED (2026-12-03; build/tapes/20261203-215937.sdprobe.bin)
+
+The core booted; TND played on it (the palace's record: a twelfth run). CARD RATE ran 259 seconds, 4,352 reads of
+1,024 words (17 MiB), the waits in turn:
+
+| wait asked | reads | blocks wrong | measured latency, most |
+|---:|---:|---:|---:|
+| 4 | 1,088 | 0 | 2 |
+| 3 | 1,088 | 0 | 1 |
+| 2 | 1,088 | 0 | 1 |
+| 1 | 1,088 | 17 | 1 |
+
+- A WAIT OF TWO: none wrong in 1,088 (so, at 95%, fewer than 3 in a thousand; more sittings would say how many
+  fewer). A wait of one: 1.6% wrong -- and the measured latency says 1 for them too: CARD_DIAG word 3 does NOT tell a
+  block that missed. A cart that must not be wrong (the world's blocks) checks what it was given.
+- The rate over the sitting, all waits mixed: 17,177 words (68.7 kB) a second.
+- So the record's three pages go at a wait of two (TND S3, on his card the same visit), and the world's blocks will
+  carry their own check.

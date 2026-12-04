@@ -5317,3 +5317,7 @@ record's bake and its player take as many pages as the bake has.
   two frames): the card's pages there in every frame of two renders (900 of 900 at rank D, 1,000 of 1,000 in a run);
   the mixer's samples the bake's model exactly, each voice on its page at its dealt level; the cart's page alone
   when the file is not there. NOT STAGED: it needs build 109, and the probe's word on a wait of two.
+- S3 ON HIS CARD (2026-12-03), after the probe's word (docs/SD-LIBRARY.md: a wait of two, none wrong in 1,088).
+  Before the push: the tests' cart byte-identical to the one both tapes proved; the cross of the film's cart, 420
+  frames, the card's blocks asked at a wait of two on the silicon; S2's cart and S3's on the same pads, every picture
+  compared identical and no cell differing but addresses, the events' and the music's own.
