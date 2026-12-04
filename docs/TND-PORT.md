@@ -5416,3 +5416,30 @@ So, IN THE BOXER ONLY, and nothing of the run's is touched:
   words were added). Layers 0, 4, 8, 10-14 and the full cart byte-identical; 54 tests; the film's cart crossed, 420
   frames. The card's cart: program 31,182 of 32,768, 2,840 words of data memory free. Staged; NOT YET PLAYED.
 - NOT DONE of 4.3: rounds that turn a body's path, wall rebounds, the old follow's turning to face it.
+
+## ASCENSION K2 -- the SWEEP: Y in the boxer's flip, tuned to clear room; his legs thrown out
+
+K1 ON GLASS (20261204-154648, 4.4 minutes of the fight, the card's cart): the rise kick as built -- a plain jump, Y in
+its rise -- NEVER FIRED. All 132 of his Y presses off the floor were inside a boxer's flip, where Y was already the
+flip's kick "with the worth of the move he pressed" (P96): the haymaker's. 81 landed (a median of 12 off the bodies in
+six frames, 46 at most; 54 bodies put out; sent at 0.42 a frame); X in the flip 38 (2, 5; 5; 0.11). What K1 gave him
+was the word KICK. The player: "its no[t] what was intended but seems actually pretty fun can be tuned more towards a
+area of control move, its very strong and throws the enemies around if not utterly killing them in gorey detail. i
+think we could do a very simple mesh pose change with that one where the player extends his legs, the other kick with
+jab is more of a cycling kick i found i can hit that one many times in a row."
+- THE SWEEP (Y in the boxer's flip): it takes what a JAB takes (1 where the haymaker's 4 stood: three bodies round him
+  lost 1 or 2 each where they lost 6); it reaches 1.6 where the kick reaches 1.25; and what it meets is sent STRAIGHT
+  OUT FROM HIM (its bearing from where he is; before, the way his body faced -- a body before him could be sent
+  back through him), as hard as it was. X in the flip: as it was.
+- HIS LEGS (tools/tnd_kicks.py, assets/tnd/kicks.npz: `mv_sweep`, four poses baked on the archive's rig from the
+  tuck's own pose words -- his mesh and every other bake as they are): out of the tuck both legs thrown out straight,
+  a hand apart, the trunk opened, the arms back; from the kick's first frame until he is down. Shown to him in the
+  game's own frames: "seems fine for now".
+- TND_KIN_SWEEP=0 builds it without. Witnessed: tests/test_tnd_style.py (what each of three bodies loses, how fast
+  and how straight out it is sent, the reach, the legs; X unchanged); 55 tests; layers 0, 4, 8, 10-14 and the full
+  cart byte-identical; the film's cart crossed, 420 frames. The card's cart: program 31,264 of 32,768. Staged.
+- K1's rise kick is still in the cart and still unplayed.
+- WHAT HE SAID NEXT, and it governs what follows: "the idea of kinetic fighting we were trying to do has more to do
+  with enemies flying from the force of the hits and making contact with other enemies and walls, impact and
+  momenentum is key." MEASURED on the same tape: 93 bodies sent at more than 0.15 a frame (a median of 0.26); they go
+  a median of 2.1 units (5.3 at most); 41 met another body (at 0.19); NONE met a wall.

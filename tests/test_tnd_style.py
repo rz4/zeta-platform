@@ -1443,3 +1443,51 @@ def test_the_boxers_fists_in_the_air_are_named_kicks(palace):
     assert last_word(hook + [L] * 60) == ["RISE KICK"]
     words = last_word(hook + [L] * 36 + [L | X] * 3 + [L] * 40)
     assert words[:2] == ["RISE KICK", "KICK"], words
+
+
+def _flip_kick(palace, btn, dist):
+    """three bodies round him as his flip's kick begins, each `dist` from him -> for each (what it took off it, the
+    speed it was sent at, how straight out from him: 1 is straight out), and whether his legs were thrown out"""
+    L, A, U = spec.PAD_L, spec.PAD_A, spec.PAD_UP
+    g = _palace_bot(palace)
+    for _ in range(3):
+        _clear_floor(g)
+    ks = [k for k in range(7) if g.cell(f"e{k}_st") == 1][:3]
+    for k in range(7):
+        if k not in ks:
+            g.d[g.syms[f"e{k}_st"]] = 0
+    began, out, legs = None, {}, 0
+    for i, q in enumerate([L] * 8 + [L | A | U] * 3 + [L | U] * 5 + [L | U | btn] * 3 + [L] * 40):
+        g.d[g.syms["p_hp"]] = 140
+        if began is None and g.cell("yard_flip_kick"):       # (its first frame has struck: they are left as it left them)
+            began = (g.cell("px"), g.cell("pz"), {k: (g.cell(f"e{k}_pos"), g.cell(f"e{k}_pos", 1)) for k in ks})
+        if began is None:
+            px, pz = g.cell("px"), g.cell("pz")
+            for k, a in zip(ks, (0, 2.1, 4.2)):
+                x, z = px + int(dist * np.cos(a) * 65536), pz + int(dist * np.sin(a) * 65536)
+                for o, w in ((0, x), (1, z), (2, x), (3, z)):
+                    g.d[g.syms[f"e{k}_pos"] + o] = w & 0xFFFFFFFF
+                g.d[g.syms[f"e{k}_hp"]], g.d[g.syms["lab_evx"] + k], g.d[g.syms["lab_evz"] + k] = 20, 0, 0
+        g.step(q)
+        legs += g.cell("kin_sweep_pose") > 0 and g.cell("f_py") > 0
+        for k in ks:
+            v = np.array([g.cell("lab_evx", k), g.cell("lab_evz", k)]) / 65536
+            if began and k not in out and np.hypot(*v) > 0.02:
+                r = np.array([began[2][k][0] - began[0], began[2][k][1] - began[1]]) / 65536
+                out[k] = (float(np.hypot(*v)), float(np.dot(v, r) / (np.hypot(*v) * np.hypot(*r))))
+    return [(20 - g.cell(f"e{k}_hp"),) + out.get(k, (0.0, 0.0)) for k in ks], legs
+
+
+def test_y_in_the_boxers_flip_is_the_sweep(palace):
+    """K2 (the player, of the flip's kick with the haymaker's worth: "can be tuned more towards a area of control
+    move, its very strong and throws the enemies around if not utterly killing them in gorey detail ... a very simple
+    mesh pose change with that one where the player extends his legs"): it takes what a jab takes, sends what it
+    meets straight out from him as hard as it did, reaches further -- and his legs are out till he lands. X in the
+    flip is the kick it was"""
+    near, legs = _flip_kick(palace, Yb, 1.0)
+    assert legs >= 8 and len(near) == 3, legs
+    assert all(off <= 2 and speed > 0.2 and out > 0.97 for off, speed, out in near), near
+    wide, _ = _flip_kick(palace, Yb, 1.4)
+    assert sum(off > 0 for off, _, _ in wide) == 3, wide                       # (1.4 out: the kick's 1.25 did not reach all three)
+    jab, legs = _flip_kick(palace, X, 1.0)
+    assert legs == 0 and all(off == 1 and speed < 0.1 for off, speed, _ in jab), jab

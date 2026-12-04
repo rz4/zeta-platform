@@ -166,6 +166,8 @@ if LAYER in (10, 11, 12, 13):
         if PALACE:                 # (ASCENSION S3: the boxer's steps with the gun, one body -- tools/tnd_strafebody.py)
             d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "strafebody.npz"))
             d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "runlean.npz"))   # (R2: the run's gun leant down)
+            if os.environ.get("TND_KIN_SWEEP") != "0":                       # (K2: the sweep's legs -- tools/tnd_kicks.py)
+                d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "kicks.npz"))
 F, C = d["F"], d["C"]
 PLAYER_NF = len(F)               # (his own faces: of the 2,048 a frame's cart meshes may have)
 SEQS = ("idle", "walk", "air", "jab", "cross", "lead_hook", "rear_hook", "special",
@@ -220,6 +222,8 @@ FALLS = ("hurt_hook", "hurt_hook_l", "shot_hi", "shot_hi_l", "shot_lo", "shot_lo
 if LAYER == 13:
     SEQS += REACTS
     SEQS += ("mv_start", "mv_stop", "mv_stop_l", "mv_spring", "mv_lance")   # P92
+    if PALACE and os.environ.get("TND_KIN_SWEEP") != "0":
+        SEQS += ("mv_sweep",)                                               # K2: the sweep, his legs thrown out
     # (the whole bodies come LAST: no half of them is ever set against another pose's, so the table of waists stops
     # before them -- a word a pose, and there are 560 of them)
     SEQS += ("gb_run", "gb_leap", "gb_leap_l", "gb_land")      # P91: one body with the gun
@@ -4359,6 +4363,14 @@ UWIN_F, ACMB_F, ACMB_REFRESH = 40, 110, 48
 # body he threw up are HELD at their height (his hook's own recovery: he cannot act sooner), kin_who that body.
 KIN_AIR = PALACE and os.environ.get("TND_KIN_AIR") != "0"
 KIN_HANG, KIN_DRIFT = 30, int(round(0.02 * ONE))
+# ASCENSION K2 (the player, of Y pressed in the boxer's flip -- the flip's kick with the haymaker's worth: "can be
+# tuned more towards a area of control move, its very strong and throws the enemies around if not utterly killing
+# them in gorey detail"): THE SWEEP. It takes what a jab takes; it reaches 1.6 where the kick reaches 1.25; and what
+# it meets is sent STRAIGHT OUT FROM HIM, as hard as it was. TND_KIN_SWEEP=0: as it was.
+KIN_SWEEP = PALACE and os.environ.get("TND_KIN_SWEEP") != "0"
+SWEEP_REACH, SWEEP_DMG = int((1.6 - 0.75) * ONE), 1
+if KIN_SWEEP:
+    KSX, KSZ, KSB, KSP = (cart.var("kin_" + n_) for n_ in ("keep_qx", "keep_qz", "keep_brg", "sweep_pose"))
 if KIN_AIR:
     KRV, KYD, KHG, KHK = (cart.var("kin_" + n_) for n_ in ("rise", "y_down", "hang", "who"))
 FOLLOW_GAP, FOLLOW_RANGE = int(round(0.12 * ONE)), 0.80
@@ -7394,6 +7406,10 @@ if L2:
                 # x1.5, x2, x3 for none, one, two, all three of his stances at SSS (rounded up); and from the floor's
                 # critical stance x2.5 more -- the world held six frames longer for it, the lens thrown
                 g_.mark(L_DMGX)
+                if KIN_SWEEP:
+                    g_.load(YFKA).load(F["mv"]).push(PMN.index("special")).emit("eq", "and", f"jz {yp}_ksw")
+                    g_.set(W["dmg"], SWEEP_DMG)
+                    g_.mark(f"{yp}_ksw")
                 g_.push(int(DMGX_T)).load(NSSS).emit("add", "loadi").load(W["dmg"]).emit("mul").push(3).emit("add", "shr 2").store(W["dmg"])
                 # (V1: what it takes off -- 2, 4, 7, 12 each a step -- an execution two more, his rank's step)
                 g_.push(0)
@@ -10548,6 +10564,16 @@ if YARD:
     p.mark(f"{hs_}_end")
     p.set(YHS, 0)
     p.mark(hs_)
+    if KIN_SWEEP:                                    # K2: the sweep -- out of the tuck his legs are thrown out, till he lands
+        sw_ = p.label("sweeppose")
+        p.load(KSP).emit(f"jz {sw_}")
+        p.load(F["py"]).emit(f"jz {sw_}_end")
+        p.load(KSP).push(1).emit("sub", f"mini {NPOSE['mv_sweep'] - 1}").push(base["mv_sweep"]).emit("add").store(POSE)
+        p.load(KSP).emit("mini 8").push(1).emit("add").store(KSP)
+        p.emit(f"jmp {L['pd']}")
+        p.mark(f"{sw_}_end")
+        p.set(KSP, 0)
+        p.mark(sw_)
     ln_ = p.label("lancepose")                       # P84: the lance; P92: its own body -- a straight line, feet first
     p.load(YLN).emit(f"jz {ln_}")
     p.load(F["py"]).emit(f"jz {ln_}")
@@ -11657,6 +11683,13 @@ if PARK:
         p.load(YFK).emit(f"jz {fk_}")
         p.addi(YFK, -1).set(YFKA, 1)
         p.set(YBX, FLIPKICK_REACH)
+        if KIN_SWEEP:
+            p.load(F["mv"]).push(MOVE["special"]).emit("eq", f"jz {fk_}_sw")
+            p.set(YBX, SWEEP_REACH)
+            p.load(KSP).emit(f"jz {fk_}_sp", f"jmp {fk_}_sw")
+            p.mark(f"{fk_}_sp")
+            p.set(KSP, 1)                             # (his legs go out, and stay out till he is down)
+            p.mark(f"{fk_}_sw")
         row(PMT, F["mv"], "start")
         p.push(FLIPKICK_N - 1).load(YFK).emit("sub", "add").store(AF)
         p.load(PX).store(F["fx"]).load(PZ).store(F["fz"])
@@ -17978,6 +18011,20 @@ if L2:
             p.push(int(YFALL)).load(YK).emit("add", "storei")
             p.push(0).push(int(YF0)).load(YK).emit("add", "storei", "ret")
         p.mark(L_HITR)
+        if KIN_SWEEP:                             # (K2: the sweep sends a body straight out from him -- its bearing from where he is)
+            ks_ = p.label("kinsweep")
+            p.load(YFKA).load(HM).push(MOVE["special"]).emit("eq", "and", f"jz {ks_}")
+            p.load(W["qx"]).store(KSX).load(W["qz"]).store(KSZ).load(F["brg"]).store(KSB)
+            p.push(int(YREC)).load(HK).emit("add", "loadi").store(LS1)
+            p.load(LS1).emit("loadi").load(PX).emit("sub").store(W["qx"])
+            p.load(LS1).push(1).emit("add", "loadi").load(PZ).emit("sub").store(W["qz"])
+            p.emit(f"call {L_YAW}")
+            sin_of(p, cell=F["brg"])
+            p.push(0).emit("swap", "sub").store(HDX)
+            sin_of(p, 256, cell=F["brg"])
+            p.store(HDZ)
+            p.load(KSX).store(W["qx"]).load(KSZ).store(W["qz"]).load(KSB).store(F["brg"])
+            p.mark(ks_)
         if KIN_AIR:
             KIN_RISE, KIN_BASE, KIN_FALL, KIN_SPIKE, KIN_POP = 0.5, 0.04, 1.5, 0.08, 0.10
             KLF, KJP, KJN, KUP, KJG = cart.var("kin_lift"), cart.var("kin_at"), cart.var("kin_n"), cart.var("kin_up"), cart.var("kin_juggle", len(ENEMY))
