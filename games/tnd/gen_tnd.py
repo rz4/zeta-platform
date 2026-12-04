@@ -504,7 +504,7 @@ SMALL_PAGE = 12288 if PALACE else PAGE
 # (C1: the palace has no flight -- P101 -- and L1 proved neither of its pages pages the intro in: its page is not carried)
 assert NO_INTRO == (PALACE and os.environ.get("TND_KEEPDEAD") != "1")
 INTRO_PROG = cart.cram(Table([0] * (1 if NO_INTRO else SMALL_PAGE)), "intro_prog")
-PAUSE_PROG = cart.cram(Table([0] * (8192 if NO_INTRO else SMALL_PAGE)), "pause_prog")   # (C3: L1 cut it to under 7,000)
+PAUSE_PROG = cart.cram(Table([0] * (10240 if NO_INTRO else SMALL_PAGE)), "pause_prog")   # (C3: L1 cut it to under 7,000; W0: 8,238)
 MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 
 
@@ -2901,6 +2901,7 @@ if L5:
 if L6:
     MAPICON = cart.data(Table([10, 42, 24, 42, 24, 56, 0x3CDC78, 10, 42, 24, 56, 10, 56, 0x3CDC78]), "map_icon")
 CT_MAX = 12                     # pieces a frame, at most
+TOWN_FOG_END = 17.5 + 0.25      # (W0: the depth the palace's fog is whole at -- FOG_NEAR 1.5 + 16 << FOG_SHIFT 9 -- and a hair)
 FOG_FROM, FOG_FULL = 2.0, 34.0   # P20b: a HEAVY haze, from his heels to two nodes on
 PIECE_CY, PIECE_R = 6.5, 13.5   # a piece's bounding sphere: centre height, radius
 PIECE_T = cart.data(Table(PIECE_M), "pieces")
@@ -13712,11 +13713,34 @@ if LAB:
         p.mark(f"{pf_}_n")
         p.load(YBJ).push(2).emit("add", "dup").store(YBJ).push(int(PAL_FT) + 18).emit("lt", f"jz {pf_}_e", f"jmp {pf_}")
         p.mark(f"{pf_}_e")
+    TOWN_FOG = PALACE and os.environ.get("TND_KEEPDEAD") != "1"
+    if TOWN_FOG:
+        # ASCENSION W0 (docs/TND-WORLD-STREAM.md): A PIECE WHOLLY PAST THE FOG IS NOT LISTED. The palace's fog is
+        # whole at a depth of 17.5 (FOG_NEAR 1.5, FOG_SHIFT 9: sixteen steps of one unit). Measured on his tape
+        # (20261203-222138, 75 frames, each listed piece taken off in turn and the frame painted again): of 646 pieces
+        # listed 152 changed the picture -- 37,060 of 47,316 faces listed for nothing. A piece is a block: 16 by 16
+        # about its middle, 13 high. Its NEAREST point's depth is its middle's (L_VIS leaves it, pitched, in
+        # vis_zc) less what the block's half reaches toward the lens: 8 (|fx| + |fz|) by the pitch's cosine, and 6.5
+        # by its sine -- worked once a frame (TWF). Past the fog's end, every pixel of it would be the fog's colour.
+        TWF = cart.var("town_far")
+        for c_ in (VIS["rx"], VIS["rz"]):
+            ab_ = p.label("twabs")
+            p.load(c_).emit("dup").push(0).emit("lt", f"jz {ab_}")
+            p.push(0).emit("swap", "sub")
+            p.mark(ab_)
+        p.emit("add").push(int(HT * ONE)).emit("mulq").load(VPC).emit("mulq")
+        ab_ = p.label("twabs")
+        p.load(VPS).emit("dup").push(0).emit("lt", f"jz {ab_}")
+        p.push(0).emit("swap", "sub")
+        p.mark(ab_)
+        p.push(int(PIECE_CY * ONE)).emit("mulq", "add").push(int(TOWN_FOG_END * ONE)).emit("add").store(TWF)
     for (tx_, tz_), m_, yaw_, *fl_ in LAB_TILES:     # P42: the hall, a tile at a time, where it can be seen
         lt_ = p.label("labtile")
         p.push32(tx_).store(VIS["cx"]).push32(tz_).store(VIS["cz"])
         p.push(int(round((PIECE_CY - 2.15) * ONE))).store(VIS["cy"]).push(int(round(PIECE_R * ONE))).store(VIS["r"])
         p.emit(f"call {L_VIS}", f"jz {lt_}")
+        if TOWN_FOG:
+            p.load(VIS["zc"]).load(TWF).emit("lt", f"jz {lt_}")          # (its nearest point is this side of the fog's end)
         p.object(NOBJ, m_, lambda h, v_=tx_: h.push32(v_), 0, lambda h, v_=tz_: h.push32(v_), yaw_, fl_[0] if fl_ else spec.OBJ_CULL)
         p.mark(lt_)
     if PARK:
