@@ -4361,13 +4361,34 @@ if LAB:
 UWIN_F, ACMB_F, ACMB_REFRESH = 40, 110, 48
 # ASCENSION K1 (docs/TND-PORT.md): the palace's air. kin_rise his rise at Y's press; kin_hang the frames he and the
 # body he threw up are HELD at their height (his hook's own recovery: he cannot act sooner), kin_who that body.
-KIN_AIR = PALACE and os.environ.get("TND_KIN_AIR") != "0"
+# (2026-12-04, the player, having had it explained -- a jump with no direction held, then Y in its rise: "just turn
+# off the arial things, i dont want them anymore". OFF. TND_KIN_AIR=1 builds it. What he kept: the sweep (K2), the
+# bodies' flight and what they meet (K3), and the boxer's fists off the floor named KICK -- KIN_WORDS.)
+KIN_AIR = PALACE and os.environ.get("TND_KIN_AIR") == "1"
+KIN_WORDS = PALACE and os.environ.get("TND_KIN_WORDS") != "0"
 KIN_HANG, KIN_DRIFT = 30, int(round(0.02 * ONE))
 # ASCENSION K2 (the player, of Y pressed in the boxer's flip -- the flip's kick with the haymaker's worth: "can be
 # tuned more towards a area of control move, its very strong and throws the enemies around if not utterly killing
 # them in gorey detail"): THE SWEEP. It takes what a jab takes; it reaches 1.6 where the kick reaches 1.25; and what
 # it meets is sent STRAIGHT OUT FROM HIM, as hard as it was. TND_KIN_SWEEP=0: as it was.
 KIN_SWEEP = PALACE and os.environ.get("TND_KIN_SWEEP") != "0"
+# ASCENSION K3 (the player: "the idea of kinetic fighting we were trying to do has more to do with enemies flying from
+# the force of the hits and making contact with other enemies and walls, impact and momenentum is key"; his tape
+# 20261204-154648: 93 bodies sent at 0.15 a frame or more went a median of 2.1 units, 41 met another body, none a wall):
+#   A BODY SENT HARD KEEPS ITS SPEED LONGER (FLY_KEEP a frame while it is over FLY_V; then the slide's own 0.88);
+#   WHAT IT MEETS IS HURT BY HOW FAST IT CAME: a wall 1, 2 or 3 off it, and it comes BACK off the wall with FLY_BOUNCE
+#     of its speed; another body 1, 2 or 3 off the one met, 1 off itself when it came hard, half its speed to each --
+#     and the one met may meet a third at once;
+#   and each is his: a way of its own (the wall's, the body's), paid, CRASH in the feed. TND_KIN_FLY=0: as it was.
+KIN_FLY = PALACE and os.environ.get("TND_KIN_FLY") != "0"
+FLY_V, FLY_KEEP, FLY_BOUNCE = int(0.10 * ONE), int(0.95 * ONE), int(0.45 * ONE)
+FLY_WALL, FLY_BODY, FLY_WORTH = (int(0.12 * ONE), int(0.25 * ONE)), (int(0.25 * ONE), int(0.50 * ONE)), 20
+if KIN_FLY:
+    KFK, KFS, KFX, KF_YAB, KF_YK, KF_YBR, KF_YBJ = (cart.var("kin_fly_" + n_) for n_ in ("keep", "speed", "more", "yab", "yk", "ybr", "ybj"))
+    KFW = cart.var("kin_fly_walled", 7)          # (the frame before which a wall does not strike a body again: a third of a second)
+    # (THE TITLE'S FILM IS HIS STRETCH AS HE PLAYED IT, by this code: under it the bodies fly, bounce and meet as
+    # they did when it was cut -- kin_fly_on is nothing there, and each rule below reads it)
+    KFON, KFKEEP, KFB, KFC = (cart.var("kin_fly_" + n_) for n_ in ("on", "keeps", "bounce", "again"))
 SWEEP_REACH, SWEEP_DMG = int((1.6 - 0.75) * ONE), 1
 if KIN_SWEEP:
     KSX, KSZ, KSB, KSP = (cart.var("kin_" + n_) for n_ in ("keep_qx", "keep_qz", "keep_brg", "sweep_pose"))
@@ -7341,11 +7362,14 @@ if L2:
                     g_.load(YWAY).emit("dup").push(0x1000).emit("and", f"jz {yp}_cf")
                     g_.push(3).emit("and").push(16).emit("add", f"jmp {yp}_ck")                   # (a round: 16 + its kind)
                     g_.mark(f"{yp}_cf")
-                    if KIN_AIR:                            # (K1: the boxer's fist in the air is a KICK; the one that throws up, a RISE KICK)
+                    if KIN_WORDS:                          # (K1: the boxer's fist in the air is a KICK)
                         g_.emit("dup").push(0x4000).emit("and", f"jz {yp}_cg")
-                        g_.push(15).emit("and").push(PMN.index("lead_hook")).emit("eq").load(KRV).push(0).emit("eq", "push 1", "xor", "and")
-                        g_.push(20).emit("add", f"jmp {yp}_ck")
+                        g_.emit("drop").push(20).emit(f"jmp {yp}_ck")
                         g_.mark(f"{yp}_cg")
+                    if KIN_FLY:                            # (K3: a body met by a wall or by another: CRASH)
+                        g_.emit("dup").push(0x8000).emit("and", f"jz {yp}_ch")
+                        g_.emit("drop").push(21).emit(f"jmp {yp}_ck")
+                        g_.mark(f"{yp}_ch")
                     g_.push(15).emit("and")
                     g_.mark(f"{yp}_ck")
                     g_.emit("add").push(int(CSQ)).load(CSH).push(_hp.COL_N - 1).emit("and", "add", "storei")
@@ -7382,7 +7406,7 @@ if L2:
                 g_.push(0x100).emit("or").store(YWAY).emit(f"jmp {yp}_wt")
                 g_.mark(f"{yp}_wf")
                 g_.load(F["sty"]).emit("shl 8").load(HITZ).emit("shl 4", "or").load(F["mv"]).emit("or")
-                if KIN_AIR:                                # (K1: ...a way of its own, as a round from the air is)
+                if KIN_WORDS:                              # (K1: ...a way of its own, as a round from the air is)
                     g_.load(F["sty"]).push(2).emit("eq").push(0).load(F["py"]).emit("lt", "and", f"jz {yp}_wa")
                     g_.push(0x4000).emit("or")
                     g_.mark(f"{yp}_wa")
@@ -7547,12 +7571,36 @@ if L2:
             # world stopped three frames and the lens shaken, the blow's own sound. If that is the last of it, it
             # folds off the wall onto its face.
             p.mark(L_SLAM)                                         # ( its speed that way -- )
-            p.emit("abs").push(SLAM_V).emit("lt", f"jz {ys_}_go", "ret")
+            p.emit("abs")
+            if KIN_FLY:
+                p.emit("dup").store(KFS)
+            p.push(SLAM_V).emit("lt", f"jz {ys_}_go", "ret")
             p.mark(f"{ys_}_go")
-            p.load(YAB).push(6).emit("add", "loadi").push(1).emit("sub").load(YAB).push(6).emit("add", "storei")
-            p.push(8).load(YAB).push(8).emit("add", "storei")
-            p.set(F["shake"], 10)
-            p.load(F["stop"]).emit("maxi 3").store(F["stop"])
+            if KIN_FLY:                                # (K3: by how fast it came -- one more off it at each of two speeds; and it is his)
+                p.set(KFX, 0)
+                p.load(KFON).emit(f"jz {ys_}_wf")
+                frame_of(p).push(int(KFW)).load(YK).emit("add", "loadi", "lt", f"jz {ys_}_wg", "ret")   # (a corner, or held to the wall: once)
+                p.mark(f"{ys_}_wg")
+                frame_of(p).push(20).emit("add").push(int(KFW)).load(YK).emit("add", "storei")
+                p.push(FLY_WALL[0]).load(KFS).emit("lt").push(FLY_WALL[1]).load(KFS).emit("lt", "add").store(KFX)
+                p.mark(f"{ys_}_wf")
+                p.load(YAB).push(6).emit("add", "loadi").push(1).emit("sub").load(KFX).emit("sub").load(YAB).push(6).emit("add", "storei")
+                p.push(8).load(YAB).push(8).emit("add", "storei")
+                p.load(KFX).emit("shl 2").push(10).emit("add").store(F["shake"])
+                p.load(KFX).emit("shl 1").push(3).emit("add").load(F["stop"]).emit("over", "over", "lt", f"jz {ys_}_wm", "swap")
+                p.mark(f"{ys_}_wm")
+                p.emit("drop").store(F["stop"])
+                p.load(KFON).emit(f"jz {ys_}_wp")
+                p.load(F["sty"]).emit("shl 8").push(0x8000).emit("or").store(YWAY).set(YSV, FLY_WORTH)
+                p.load(YAB).store(KF_YAB).load(YK).store(KF_YK).load(YBR).store(KF_YBR).load(YBJ).store(KF_YBJ)
+                p.emit(f"call {L_YPAY}")
+                p.load(KF_YAB).store(YAB).load(KF_YK).store(YK).load(KF_YBR).store(YBR).load(KF_YBJ).store(YBJ)
+                p.mark(f"{ys_}_wp")
+            else:
+                p.load(YAB).push(6).emit("add", "loadi").push(1).emit("sub").load(YAB).push(6).emit("add", "storei")
+                p.push(8).load(YAB).push(8).emit("add", "storei")
+                p.set(F["shake"], 10)
+                p.load(F["stop"]).emit("maxi 3").store(F["stop"])
             p.set(SFX_T, 0).set(SFX_H, 1)
             p.load(YAB).push(5).emit("add", "loadi").push(2).emit("eq", f"jz {ys_}_up", "ret")     # (down already: it lies as it fell)
             p.mark(f"{ys_}_up")
@@ -7573,6 +7621,8 @@ if L2:
             # for the count). Once a throw a body, and not again for half a second.
             p.mark(L_BUMP)
             p.push(int(EVX)).load(YK).emit("add", "loadi", "abs").push(int(EVZ)).load(YK).emit("add", "loadi", "abs", "add")
+            if KIN_FLY:
+                p.emit("dup").store(KFS)
             p.push(BUMP_V).emit("lt", f"jz {ys_}_bf", "ret")
             p.mark(f"{ys_}_bf")
             frame_of(p).push(int(YBMP)).load(YK).emit("add", "loadi", "lt", f"jz {ys_}_bg", "ret")   # (frame < its count)
@@ -7591,7 +7641,15 @@ if L2:
                 p.push(int(arr_)).load(YK).emit("add", "loadi").push(ONE >> 1).emit("mulq", "dup")
                 p.push(int(arr_)).load(YK).emit("add", "storei")
                 p.push(int(arr_)).load(YBJ).emit("add", "loadi", "add").push(int(arr_)).load(YBJ).emit("add", "storei")
-            p.load(YBR).push(6).emit("add", "loadi").push(1).emit("sub", "dup").load(YBR).push(6).emit("add", "storei")
+            if KIN_FLY:                                # (K3: by how fast it came; and the one that came hard takes one itself, not its last)
+                p.push(FLY_BODY[0]).load(KFS).emit("lt").push(FLY_BODY[1]).load(KFS).emit("lt", "add").load(KFON).emit("mul").store(KFX)
+                p.load(KFX).emit(f"jz {ys_}_bh")
+                p.load(YAB).push(6).emit("add", "loadi").push(1).emit("sub", "maxi 1").load(YAB).push(6).emit("add", "storei")
+                p.push(8).load(YAB).push(8).emit("add", "storei")
+                p.mark(f"{ys_}_bh")
+                p.load(YBR).push(6).emit("add", "loadi").push(1).emit("sub").load(KFX).emit("sub", "dup").load(YBR).push(6).emit("add", "storei")
+            else:
+                p.load(YBR).push(6).emit("add", "loadi").push(1).emit("sub", "dup").load(YBR).push(6).emit("add", "storei")
             p.push(8).load(YBR).push(8).emit("add", "storei")
             p.push(2).load(YBR).push(5).emit("add", "storei")                                 # down
             p.push(3).push(int(YFALL)).load(YBJ).emit("add", "storei")                        # ...its legs taken
@@ -7603,8 +7661,22 @@ if L2:
             p.push(DOWN_FOR - TRIP).load(YBR).push(12).emit("add", "storei")
             p.push(DOWN_FOR - TRIP).push(int(YF0)).load(YBJ).emit("add", "storei")
             p.mark(f"{ys_}_bd")
-            for i_ in (YBJ, YK):
-                frame_of(p).push(30).emit("add").push(int(YBMP)).load(i_).emit("add", "storei")
+            for i_ in (YBJ, YK):                                   # (K3: the one met may meet a third at once)
+                frame_of(p)
+                (p.load(KFC) if KIN_FLY and i_ is YBJ else p.push(30)).emit("add").push(int(YBMP)).load(i_).emit("add", "storei")
+            if KIN_FLY:
+                for c_, k_, t_ in ((F["stop"], 2, "bs"), (F["shake"], 7, "bk")):
+                    p.load(KFX).emit("shl 1" if t_ == "bs" else "shl 2").push(k_).emit("add").load(c_).emit("over", "over", "lt", f"jz {ys_}_{t_}", "swap")
+                    p.mark(f"{ys_}_{t_}")
+                    p.emit("drop").store(c_)
+                p.set(SFX_T, 0).load(KFX).emit("mini 1").store(SFX_H)
+                p.load(KFON).emit(f"jz {ys_}_bp")
+                p.load(F["sty"]).emit("shl 8").push(0x8001).emit("or").store(YWAY).set(YSV, FLY_WORTH)
+                p.load(YAB).store(KF_YAB).load(YK).store(KF_YK)
+                p.emit(f"call {L_YPAY}")
+                p.load(KF_YAB).store(YAB).load(KF_YK).store(YK)
+                p.mark(f"{ys_}_bp")
+                p.emit("ret")
             p.load(F["stop"]).emit("maxi 2").store(F["stop"])
             p.load(F["shake"]).emit("maxi 7").store(F["shake"])
             p.set(SFX_T, 0).set(SFX_H, 0)
@@ -7779,6 +7851,14 @@ if L2:
             p.mark(pf_)
         if YARD:
             p.set(YSC, 0).set(YHC, 0)
+        if KIN_FLY:                                # (K3: in play; under the title's film, as it was)
+            kf_ = p.label("kinflyon")
+            p.set(KFON, 1).set(KFKEEP, FLY_KEEP).set(KFB, FLY_BOUNCE).set(KFC, 4)
+            if FILM:
+                p.load(FLM).emit(f"jz {kf_}")
+                p.set(KFON, 0).set(KFB, 0).set(KFC, 30)
+                knob(p, "slide").store(KFKEEP)
+            p.mark(kf_)
         for e_ in ENEMY:
             ea = p.label("labenemy")
             k_ = e_["k"]
@@ -7793,6 +7873,11 @@ if L2:
             p.load(vx_).load(vz_).emit("or", f"jz {ea}_still")
             if STYLE:                                                         # (for the wall's blow and the bowl, below)
                 p.set(YK, e_["k"]).push(int(e_["pos"])).store(YAB)
+            if KIN_FLY:                                                       # (K3: sent hard, it keeps more of its speed)
+                p.load(KFKEEP).store(KFK)
+                p.load(vx_).emit("abs").load(vz_).emit("abs", "add").push(FLY_V).emit("lt", f"jz {ea}_fk")
+                knob(p, "slide").store(KFK)
+                p.mark(f"{ea}_fk")
             p.load(ex_).store(int(e_["old"])).load(ez_).store(int(e_["old"]) + 1)
             p.load(ex_).load(vx_).emit("add").store(ex_).load(ez_).load(vz_).emit("add").store(ez_)
             keep_in_arena(e_["pos"], int(e_["pos"]) + 1, e_["old"], int(e_["old"]) + 1)
@@ -7800,10 +7885,13 @@ if L2:
                 p.load(c_).load(o_).emit("eq", f"jz {ea}_m{v_}")              # (a wall has that way: it stops)
                 if STYLE:                                                     # (P97: ...and at speed, the wall hits it)
                     p.load(v_).emit(f"call {L_SLAM}")
-                p.set(v_, 0)
+                if KIN_FLY:                                                   # (K3: ...and it comes back off it)
+                    p.push(0).load(v_).load(KFB).emit("mulq", "sub").store(v_)
+                else:
+                    p.set(v_, 0)
                 p.mark(f"{ea}_m{v_}")
                 p.load(v_)
-                knob(p, "slide").emit("mulq", "dup").store(v_)
+                (p.load(KFK) if KIN_FLY else knob(p, "slide")).emit("mulq", "dup").store(v_)
                 p.emit("dup").push(0).emit("lt", f"jz {ea}_p{v_}")
                 p.push(0).emit("swap", "sub")
                 p.mark(f"{ea}_p{v_}")

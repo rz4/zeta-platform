@@ -1375,6 +1375,7 @@ def _air(palace, keys, pin=30):
     return up, peak, hung, hits, jug
 
 
+@pytest.mark.skipif(os.environ.get("TND_KIN_AIR") != "1", reason="K1 is off by his word (2026-12-04): TND_KIN_AIR=1 builds it")
 def test_a_hook_thrown_in_his_rise_throws_the_body_up_and_he_hangs_with_it(palace):
     """ASCENSION K1 (his tapes: 56 of 82 lead hooks thrown while he rises, the launcher once in 26 minutes, no body
     ever off the floor; the player, asked how a body is launched: "Rising hook launches"): a hook from the floor
@@ -1392,6 +1393,7 @@ def test_a_hook_thrown_in_his_rise_throws_the_body_up_and_he_hangs_with_it(palac
     assert peaks[0] > 1.2 and peaks[0] > peaks[1] > peaks[2] > 0.1 and peaks[3] == 0, peaks
 
 
+@pytest.mark.skipif(os.environ.get("TND_KIN_AIR") != "1", reason="K1 is off by his word (2026-12-04): TND_KIN_AIR=1 builds it")
 def test_what_he_does_in_the_air_is_what_the_blow_does_to_a_body_aloft(palace):
     """K1: hung with the body he threw up, jabs and rounds HOLD IT UP -- each half as much as the one before, so it
     comes down -- and a jab landed as he falls DRIVES IT DOWN"""
@@ -1411,7 +1413,7 @@ def test_what_he_does_in_the_air_is_what_the_blow_does_to_a_body_aloft(palace):
 def test_the_boxers_fists_in_the_air_are_named_kicks(palace):
     """K1 (the player: "this is like a kick ... it should be the special button, and the jab button stays the same but
     they can be labeled as kicks too"): in the feed a boxer's fist thrown off the floor is a KICK, and the hook that
-    throws a body up a RISE KICK; from the floor the hook is a HOOK as it was"""
+    throws a body up one too; from the floor the hook is a HOOK as it was"""
     sys.path.insert(0, str(ROOT / "games" / "tnd"))
     import hud_plates as hp
     L, A = spec.PAD_L, spec.PAD_A
@@ -1440,9 +1442,7 @@ def test_the_boxers_fists_in_the_air_are_named_kicks(palace):
         return [hp.WAY_WORDS[g.cell("hud_cell_q", (h0 + i) % hp.COL_N) % hp.CELL_N] for i in range(n)]
     hook = [L] * 6 + [L | A] * 3 + [L] * 3 + [L | Yb] * 3
     assert last_word([L] * 6 + [L | Yb] * 3 + [L] * 40) == ["HOOK"]
-    assert last_word(hook + [L] * 60) == ["RISE KICK"]
-    words = last_word(hook + [L] * 36 + [L | X] * 3 + [L] * 40)
-    assert words[:2] == ["RISE KICK", "KICK"], words
+    assert last_word(hook + [L] * 60) == ["KICK"]
 
 
 def _flip_kick(palace, btn, dist):
@@ -1456,7 +1456,7 @@ def _flip_kick(palace, btn, dist):
     for k in range(7):
         if k not in ks:
             g.d[g.syms[f"e{k}_st"]] = 0
-    began, out, legs = None, {}, 0
+    began, out, legs, at, took = None, {}, 0, None, {}
     for i, q in enumerate([L] * 8 + [L | A | U] * 3 + [L | U] * 5 + [L | U | btn] * 3 + [L] * 40):
         g.d[g.syms["p_hp"]] = 140
         if began is None and g.cell("yard_flip_kick"):       # (its first frame has struck: they are left as it left them)
@@ -1469,13 +1469,17 @@ def _flip_kick(palace, btn, dist):
                     g.d[g.syms[f"e{k}_pos"] + o] = w & 0xFFFFFFFF
                 g.d[g.syms[f"e{k}_hp"]], g.d[g.syms["lab_evx"] + k], g.d[g.syms["lab_evz"] + k] = 20, 0, 0
         g.step(q)
+        if began and at is None:
+            at = i
+        if at is not None and i == at + 5:                   # (what the kick itself took: later a wall or another body may take more)
+            took = {k: 20 - g.cell(f"e{k}_hp") for k in ks}
         legs += g.cell("kin_sweep_pose") > 0 and g.cell("f_py") > 0
         for k in ks:
             v = np.array([g.cell("lab_evx", k), g.cell("lab_evz", k)]) / 65536
             if began and k not in out and np.hypot(*v) > 0.02:
                 r = np.array([began[2][k][0] - began[0], began[2][k][1] - began[1]]) / 65536
                 out[k] = (float(np.hypot(*v)), float(np.dot(v, r) / (np.hypot(*v) * np.hypot(*r))))
-    return [(20 - g.cell(f"e{k}_hp"),) + out.get(k, (0.0, 0.0)) for k in ks], legs
+    return [(took.get(k, 0),) + out.get(k, (0.0, 0.0)) for k in ks], legs
 
 
 def test_y_in_the_boxers_flip_is_the_sweep(palace):
@@ -1491,3 +1495,56 @@ def test_y_in_the_boxers_flip_is_the_sweep(palace):
     assert sum(off > 0 for off, _, _ in wide) == 3, wide                       # (1.4 out: the kick's 1.25 did not reach all three)
     jab, legs = _flip_kick(palace, X, 1.0)
     assert legs == 0 and all(off == 1 and speed < 0.1 for off, speed, _ in jab), jab
+
+
+def _thrown(palace, v, others=(), wall=False):
+    """one body of the floor sent along the floor at v -- away from the wall he stands by, others standing ahead of
+    it; or at that wall, 2.5 off -> how far it got, what each lost, the world's stop and the lens's shake at their
+    most, the feed's words"""
+    sys.path.insert(0, str(ROOT / "games" / "tnd"))
+    import hud_plates as hp
+    g = _palace_bot(palace)
+    for _ in range(3):
+        _clear_floor(g)
+    ks = [k for k in range(7) if g.cell(f"e{k}_st") == 1][:3]
+    for k in range(7):
+        if k not in ks:
+            g.d[g.syms[f"e{k}_st"]] = 0
+
+    def put(k, x, z):
+        for o, w in ((0, x), (1, z), (2, x), (3, z)):
+            g.d[g.syms[f"e{k}_pos"] + o] = int(w * Y13.ONE) & 0xFFFFFFFF
+        g.d[g.syms[f"e{k}_hp"]], g.d[g.syms["lab_evx"] + k], g.d[g.syms["lab_evz"] + k] = 20, 0, 0
+    px, pz = g.cell("px") / Y13.ONE, g.cell("pz") / Y13.ONE
+    sg = 1 if wall else -1
+    x0, z0 = px + sg * (1.0 if wall else 2.0), pz + 2.0
+    put(ks[0], x0, z0)
+    for k, d_ in zip(ks[1:], list(others) + [None] * 3):
+        put(k, *((x0 + sg * d_, z0) if d_ is not None else (px - 6.0, pz - 6.0 - 2 * k)))
+    g.d[g.syms["lab_evx"] + ks[0]] = int(sg * v * Y13.ONE) & 0xFFFFFFFF
+    h0, far, stop, shake = g.cell("hud_cs_h"), 0.0, 0, 0
+    for i in range(90):
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+        if i < 60:
+            far = max(far, sg * (g.cell(f"e{ks[0]}_pos") / Y13.ONE - x0))
+        stop, shake = max(stop, g.cell("f_stop")), max(shake, g.cell("f_shake"))
+    feed = [hp.WAY_WORDS[g.cell("hud_cell_q", i % hp.COL_N) % hp.CELL_N] for i in range(h0, g.cell("hud_cs_h"))]
+    return far, [20 - g.cell(f"e{k}_hp") for k in ks], stop, shake, feed
+
+
+def test_a_body_sent_hard_flies_and_what_it_meets_is_hurt_by_its_speed(palace):
+    """K3 ("enemies flying from the force of the hits and making contact with other enemies and walls, impact and
+    momenentum is key"; his tape: thrown bodies went a median of 2.1 units, 41 of 93 met another, none a wall): sent
+    hard a body goes about twice as far; the one it meets is hurt by how fast it came and MEETS THE NEXT; the wall
+    takes more off it the faster it comes, once; each is CRASH in the feed. Sent gently, nothing is new"""
+    far = {v: _thrown(palace, v)[0] for v in (0.15, 0.42)}
+    assert far[0.42] > 4.0 and far[0.15] < 1.3, far                           # (2.4 and 0.95 before)
+    _, off, stop, shake, feed = _thrown(palace, 0.42, others=(1.5, 3.0))
+    assert off[0] == 1 and off[1] >= 2 and off[2] >= 1 and feed == ["CRASH", "CRASH"] and stop <= 10, (off, stop, feed)
+    _, off, _, _, feed = _thrown(palace, 0.26, others=(1.5, 3.0))
+    assert off[0] == 0 and off[1] == 1 and feed[:1] == ["CRASH"], (off, feed)
+    _, hard, stop, shake, feed = _thrown(palace, 0.42, wall=True)
+    assert hard[0] >= 2 and feed == ["CRASH"] and shake >= 14 and stop <= 10, (hard, stop, shake, feed)
+    _, soft, _, _, feed = _thrown(palace, 0.15, wall=True)
+    assert soft[0] == 0 and feed == [], (soft, feed)

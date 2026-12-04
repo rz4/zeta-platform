@@ -5443,3 +5443,32 @@ jab is more of a cycling kick i found i can hit that one many times in a row."
   with enemies flying from the force of the hits and making contact with other enemies and walls, impact and
   momenentum is key." MEASURED on the same tape: 93 bodies sent at more than 0.15 a frame (a median of 0.26); they go
   a median of 2.1 units (5.3 at most); 41 met another body (at 0.19); NONE met a wall.
+
+## ASCENSION K3 -- bodies fly, and what they meet is hurt by their speed; K1 switched off
+
+The player (2026-12-04): "the idea of kinetic fighting we were trying to do has more to do with enemies flying from
+the force of the hits and making contact with other enemies and walls, impact and momenentum is key." MEASURED, his
+tape 20261204-154648: 93 bodies sent at 0.15 a frame or more (a median of 0.26, 0.52 at most) went a median of 2.1
+units (5.3 at most); 41 met another body (at 0.19); none a wall. What a meeting was: a wall took 1 and stopped it dead
+(P97); a body took 1 off the one met and half the speed (P98), and neither met anything for half a second. Flat.
+- FLIGHT: over 0.10 a frame (its two speeds summed) a body keeps 0.95 of its speed a frame, not the slide's 0.88:
+  sent at 0.42 it goes 4.6 units where it went 2.4; at 0.26, 2.2 where 1.4; at 0.15 as before.
+- A WALL: 1, 2 or 3 off it by how fast it came (over 0.12, over 0.25 a frame), the world's stop and the lens's
+  shake by the same (3, 5, 7 frames; 10, 14, 18), and it COMES BACK off the wall with 0.45 of its speed. Once in
+  twenty frames a body (the first trial stood a body in a wall: it was struck by its own bounce four times).
+- ANOTHER BODY: 1, 2 or 3 off the one met by the thrown one's speed (over 0.25, over 0.50, summed); the thrown one
+  1 itself when it came hard, never its last; half its speed to each; and the one met may meet a third after four
+  frames (the thrown one not for thirty): a line of three, the first sent at 0.42 -- 1, 2 and 1 off them.
+- HIS: each is a way of its own (the wall's, the body's: bit 15), paid 20, and CRASH in the feed. The feed's word
+  RISE KICK is gone to make its room: the film's cart has 5,479 words of far memory left.
+- UNDER THE TITLE'S FILM none of it (kin_fly_on): the film is his stretch played by this code, and with the bodies
+  flying further it played otherwise from its frame 140 (tests' own witness). TND_KIN_FLY=0: the cart without.
+- K1 IS OFF. Told how it was done (a jump with no direction held, Y in its rise -- on his tape all 132 of his Y
+  presses off the floor were in a flip), he said: "just turn off the arial things, i dont want them anymore".
+  TND_KIN_AIR=1 builds it; its two tests are skipped without. KEPT (my reading of "arial things": the launch, the
+  hang, the holds; said to him, not yet answered): the sweep, its legs, and KICK in the feed.
+- Witnessed: tests/test_tnd_style.py (the flight, the line of three, the wall hard and soft, the feed); 54 tests and
+  2 skipped; layers 0, 4, 8, 10-14 and the full cart byte-identical; the film's cart crossed, 420 frames. The
+  card's cart: program 31,228 of 32,768. Staged; not yet played. The checks' steps side by side: 12 minutes.
+- NEXT, by his word: the title's film from the best record's run -- the floor of it where the most style was gained
+  -- "right after the momenntum"; and the record cleared for it ("we'll need to clear it too").
