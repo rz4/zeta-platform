@@ -9,3 +9,14 @@ As they were used, not yet tidied: some hold a scratch path or expect to be run 
 - `deadref.py`, `dnames.py` -- names no palace program holds; a build's names and addresses.
 - `freeze.py CART.zol SYMS.zol TAPE.ztp` -- how much of a fight the world's stop held, and each stop's length.
 - `same_layers.sh` -- every layer and the full cart against their kept bytes.
+
+## In the SDK since 2026-12-04 (`zeta/measure.py`; `tests/test_measure.py` on a cart that is not TND)
+
+- `zeta same A.zol B.zol TAPE.ztp [--hold name=1,2] [--hold "name>0"] [--lag N] [--card SAVE] [--pictures N]` --
+  `same4.py` and `same_picture.py` for any forged cart. `same4.py` is now its caller with the palace's holds.
+  A pointer is told apart by what it points INTO (an address inside a named thing, moved as that thing moved), not
+  by the palace's "nothing under 4096 is an address".
+- `zeta reads CART.zol TAPE.ztp [--after F]` -- `reads.py` with the names beside it: every name with a word the
+  session never read. Candidates only (docs/TND-PORT.md, "L1 corrected").
+
+Still here, and the palace's own: `town*.py` (W0, W1), `freeze.py`, `deadref.py`, `same_layers.sh`, `same5.py`.

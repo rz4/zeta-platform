@@ -85,6 +85,28 @@ def main(argv=None) -> int:
                         "must write the same words")
     p.add_argument("--shot", default=None, help="write the last frame here (.ppm)")
 
+    p = sub.add_parser("same", help="two carts on one tape: every named cell, "
+                                    "every frame (zeta/measure.py)")
+    p.add_argument("a", help="the cart before (.zol, forged: its names are read)")
+    p.add_argument("b", help="the cart after")
+    p.add_argument("tape", help="a .ztp from the Pocket")
+    p.add_argument("--skip", default="", help="name prefixes not compared, comma-separated")
+    p.add_argument("--frames", type=int, default=None)
+    p.add_argument("--lag", type=int, default=0, help="B's boot is this many frames longer")
+    p.add_argument("--hold", action="append", default=[],
+                   help="'name=1,2' or 'name>0': not compared while A's cell holds (state being moved)")
+    p.add_argument("--pictures", type=int, default=0, metavar="N",
+                   help="also paint every Nth frame by both and compare")
+    p.add_argument("--card", default=None,
+                   help="the save both start with (a card*.bin, or a folder of them)")
+
+    p = sub.add_parser("reads", help="the names a session never reads, in whole "
+                                     "or in part (candidates only)")
+    p.add_argument("cart", help="a forged .zol")
+    p.add_argument("tape", help="a .ztp from the Pocket")
+    p.add_argument("--after", type=int, default=0, help="from this frame on")
+    p.add_argument("--frames", type=int, default=None)
+
     p = sub.add_parser("profile", help="what a recorded session cost, frame "
                                        "by frame, on the silicon meter")
     p.add_argument("tape", help="a .ztp from the Pocket, or a text tape")
@@ -171,6 +193,35 @@ def main(argv=None) -> int:
               f"object-list entries here")
         return 0
 
+    if args.cmd == "same":
+        from . import measure
+        sd = None
+        if args.card:
+            from . import deploy
+            sd = deploy.card_images(Path(args.card))
+        r = measure.same(args.a, args.b, args.tape, skip=[x for x in args.skip.split(",") if x],
+                         frames=args.frames, lag=args.lag, holds=args.hold, sd_a=sd, sd_b=sd)
+        print(f"{r['frames']:,} frames; {r['cells']} cells named by both")
+        print(f"moved with the layout (pointers): {len(r['pointers'])}  {[n for n, _ in r['pointers']][:24]}")
+        print(f"DIFFERENT: {len(r['different'])}")
+        for (n, o), (f0, k, x, y) in sorted(r["different"].items(), key=lambda kv: kv[1][0])[:60]:
+            print(f"  {n}[{o}]: first at frame {f0:,}, {k:,} frames; then A {x} B {y}")
+        bad = bool(r["different"])
+        if args.pictures:
+            q = measure.pictures(args.a, args.b, args.tape, args.pictures, frames=args.frames, lag=args.lag, sd_a=sd, sd_b=sd)
+            print(f"{q['painted']} frames painted by both; pictures that differ: {q['differ']}"
+                  + (f" (the most: {q['worst'][0]} pixels at frame {q['worst'][1]:,})" if q["differ"] else ""))
+            bad = bad or bool(q["differ"])
+        return 1 if bad else 0
+    if args.cmd == "reads":
+        from . import measure
+        seen = measure.reads(args.cart, args.tape, after=args.after, frames=args.frames)
+        rows = measure.unread(args.cart, seen)
+        print(f"{int(seen.sum()):,} words of data memory read; {len(rows)} names with a word never read "
+              f"(candidates only: a table is read by index from its neighbour)")
+        for n, k, miss in rows[:80]:
+            print(f"  {n}: {miss} of {k} words")
+        return 0
     if args.cmd == "replay":
         import struct
         import time

@@ -197,6 +197,8 @@ them plus scratch scripts.
 | `zeta profile <cart>` | frame cost by stage and by band | `tools/tnd_meter.py`, the band histogram |
 | `zeta inspect <cart>` | program and data memory by section | the scratch memory map that found 629 words |
 | `zeta verify <cart>` | cross and glass, on routes or tapes | `tools/route_cross.py` |
+| `zeta same <a> <b> <tape>` (done 2026-12-04, `zeta/measure.py`) | two carts on one tape: every named cell every frame, pointers told apart; `--pictures N` paints both | the scratch `same4.py`, `same_picture.py` |
+| `zeta reads <cart> <tape>` (done 2026-12-04) | every name with a word the session never read: candidates for cutting | the scratch `reads.py` |
 
 ### 6. A language people already know
 
