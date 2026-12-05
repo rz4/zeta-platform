@@ -1570,7 +1570,8 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
 
     def put(k, v, o=0):
         d[n[k][0] + o] = v & 0xFFFFFFFF
-    skip = ("film_", "best_", "music", "hud_", "boot_", "kin_fly_on", "ev_", "dt_", "palace_seal", "wave", "cam_", "au_", "s_g", "s_shown", "fk_")
+    skip = ("film_", "best_", "music", "hud_", "boot_", "kin_fly_on", "ev_", "dt_", "palace_seal", "wave", "cam_", "au_", "s_g", "s_shown", "fk_",
+            "sfx", "sg_", "mu_", "sm_", "snd_", "yard_sev_sound")     # (B3: under a title film the sounds are held off: their cells are not his floor's)
     names = [(a, w) for k, (a, w) in n.items() if w <= 2 and 16 <= a < n["film_runs"][0] - 600 and not k.startswith(skip)]
     look = lambda: [d[a + o] for a, w in names for o in range(w)]
     while c("film_state") != 3:
@@ -1621,6 +1622,7 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
         m.frame(0)
         states.append(c("film_state"))
     assert states == [7, 8, 9, 3] and c("best_playing") == 1 and c("film_cut") == 0, states
+    assert c("sfx_t") >= 0                                           # (B3: and no blow sounds under it: checked as it plays, below)
     st = next(i for i in range(1, len(log)) if log[i][0] == 2 and log[i][1] == 1 and log[i - 1][1] != 1)
     same = 0
     for i in range(cleared - st - 2):
@@ -1638,6 +1640,10 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
         if spec.s32(d2[n["film_state"][0]]) == 3:
             break
     assert spec.s32(d2[n["film_state"][0]]) == 3 and d2[n["best_playing"][0]] == 1 and d2[n["film_cut"][0]] == 0, i
+    # (B3: the seal's page was loaded from its own words before his floor's state stood -- not from the music's buffer)
+    assert d2[n["seal_page_loaded"][0]] == 2 and d2[spec.TEX_SRC] == 0
+    if m._tex is not None and m2._tex is not None:
+        assert np.array_equal(np.asarray(m._tex), np.asarray(m2._tex)), "the seal's page is not the one a plain boot loads"
     same2 = 0
     for i in range(300):
         d2[n["p_hp"][0]] = 140

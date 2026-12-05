@@ -3758,6 +3758,7 @@ if FILM:
             g_.set(spec.SD_SLOT, BF_SLOT).load(j_cell).push(1).emit("add", "shl 10").store(spec.SD_OFF)
             g_.set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 1024).set(spec.SD_GO, way_)
         L_BFLUSH = "best_flush"
+        BHF = cart.var("best_held")                # (a frame the world was held: the music's frame, and nothing of the pad's)
     BFD, BFO = _above("boot_fade", [0]), _above("boot_faded", [0])
     # THE CUT FILM IS PLAYED BY THE RULES IT WAS CUT UNDER (the stops uncapped, no severity, the bodies' old ways, the
     # floor's old end, nothing of K3): film_cut says it is the one playing. The best run's film is played by the
@@ -5180,6 +5181,65 @@ if L1:
     SJ_RISE = 0.72              # its rise, x the jump's: lower, and longer
 
 
+# ASCENSION R1 (II, "data-driven"; the room for what comes next): A BODY AS A ROW. Each body's cells are a record of
+# thirteen words (REC_OFF); code written once for the seven, a body at a time through a pointer to its record, does
+# what seven copies of it did. ER_K the body, ER_R its record.
+REC_OFF = {"pos": 0, "old": 2, "yaw": 4, "st": 5, "hp": 6, "stun": 7, "fl": 8, "ph": 9, "clk": 10, "walk": 11, "t": 12}
+BODY_ROWS = PALACE and os.environ.get("TND_ROWS") == "1"      # (off until proven on his tapes)
+if BODY_ROWS:
+    ER_K, ER_R = cart.var("row_k"), cart.var("row_rec")
+
+
+def r_at(g, f, extra=0):
+    """( -- addr ) of field f (+extra) of the body ER_R points at"""
+    o = REC_OFF[f] + extra
+    g.load(ER_R)
+    if o:
+        g.push(o).emit("add")
+    return g
+
+
+def r_ld(g, f, extra=0):
+    return r_at(g, f, extra).emit("loadi")
+
+
+def r_st(g, f, extra=0):
+    """( v -- )"""
+    return r_at(g, f, extra).emit("storei")
+
+
+def r_set(g, f, v, extra=0):
+    g.push(v) if -(1 << 23) <= v < (1 << 23) else g.push32(v)
+    return r_st(g, f, extra)
+
+
+def a_at(g, arr):
+    """( -- addr ) of the body's own word of a per-body array"""
+    return g.push(int(arr)).load(ER_K).emit("add")
+
+
+def enemy_hurt_row(g):
+    """enemy_hurt, for the body ER_K / ER_R"""
+    eh = g.label("ehurtr")
+    g.emit(f"call {L_DMGX}")
+    g.load(ER_R).store(STB).emit(f"call {L_STAIN}")
+    r_ld(g, "hp").load(W["dmg"]).emit("sub", "dup")
+    r_st(g, "hp")
+    g.load(CENE).emit(f"jz {eh}_m")
+    g.emit("drop")
+    r_set(g, "hp", 99).emit(f"jmp {eh}")
+    g.mark(f"{eh}_m")
+    g.push(1).emit("lt", f"jz {eh}")
+    r_set(g, "st", 2)
+    r_set(g, "t", 0)
+    g.load(ER_R).store(YAB).load(ER_K).store(YK).emit(f"call {L_RUPT}")
+    g.mark(eh)
+    g.load(W["stop"])
+    r_st(g, "stun")
+    r_set(g, "fl", 8)
+    r_set(g, "walk", 0)
+
+
 def enemy_hurt(g, e):
     """w_dmg off what enemy e can take, and w_stop frames it is held: it
     flashes; with nothing left it goes down"""
@@ -5343,11 +5403,22 @@ if FILM:
         _best_sd(p, BRJ, spec.SD_READ)
         p.set(BRD, 4).emit(f"jmp {L_HALT}")
         p.mark(f"{br_}_done")
-        p.set(BHAVE, 1).set(BRD, 0).emit(f"jmp {br_}")
+        # (B3, the player: "the signils on the ground are corrputed now random noise as pixels" -- the seal's page is
+        # loaded from the first state that stands (S1), and with the card's film that state is HIS FLOOR'S, where
+        # those 680 words are the music's buffer. So the page's own words are brought from the boot's image and
+        # loaded here, a frame standing for the paint, before the film is)
+        p.push(7777002).store(spec.DMA_SRC).push(7777001).store(spec.DMA_DST).set(spec.DMA_LEN, spec.TEX_WORDS).set(spec.DMA_GO, 1)
+        p.set(BHAVE, 1).set(BRD, 5).emit(f"jmp {L_HALT}")
         p.mark(f"{br_}_4")
+        p.load(BRD).push(4).emit("eq", f"jz {br_}_5")
         _best_far(p, BRJ, f"{br_}_f")
         p.set(spec.FAR_DMEM, int(BST)).set(spec.FAR_LEN, 1024).set(spec.FAR_GO, spec.FAR_STORE)
         p.addi(BRJ, 1).set(BRD, 3).emit(f"jmp {L_HALT}")
+        p.mark(f"{br_}_5")
+        p.load(BRD).push(5).emit("eq", f"jz {br_}_6")
+        p.set(BRD, 6).emit(f"jmp {L_HALT}")              # (its words are in: this frame's paint loads the page)
+        p.mark(f"{br_}_6")
+        p.set(spec.TEX_SRC, 0).set(TEXOK, 2).set(BRD, 0)
         p.mark(br_)
     p.load(FLM).emit(f"jz {fh_}")
     p.load(FLM).push(3).emit("eq", f"jz {fh_}_mv")
@@ -5503,14 +5574,17 @@ if FILM:
     p.mark(fh_)
     if BEST:
         bt_ = p.label("besttake")
+        _BHOLD = L_HALT if os.environ.get("TND_BEST_HOLD") == "halt" else L_MUSIC
         p.load(FLM).emit(f"jz {bt_}_play", f"jmp {bt_}")                        # (in play only: not under any film)
         p.mark(f"{bt_}_play")
         p.load(BSN).emit(f"jz {bt_}_rec")
+        # (B3, the player: "on the level transition the music gives a zzzzz sound" -- the frames held went straight to
+        # the halt and the voices walked the same page four times. They go by the music's frame now.)
         # THE TAKING: four frames the world is held (the floor's white light is on the glass). First what the minds
         # will see next and the lens's words, and the last floor's runs if it is the run's best; then the state, a
         # part a frame. The frames held are not the game's: the minds' count is put back by each (film_fofs).
-        p.addi(FOFS, 1)
-        p.load(spec.FAR_GO).emit(f"jz {bt_}_free", f"jmp {L_HALT}")
+        p.addi(FOFS, 1).set(BHF, 1)
+        p.load(spec.FAR_GO).emit(f"jz {bt_}_free", f"jmp {_BHOLD}")
         p.mark(f"{bt_}_free")
         p.load(BSN).push(4).emit("eq", f"jz {bt_}_part")
         p.load(BSNF).emit(f"jz {bt_}_sf", f"jmp {bt_}_sg")                       # (once: a frame waited for the mover is not the first)
@@ -5520,10 +5594,10 @@ if FILM:
         for i_ in range(14):
             p.load(2 + i_).store(int(BLOW) + i_)
         p.set(BSN, 3)
-        p.load(BPEND).emit(f"jz {L_HALT}")
+        p.load(BPEND).emit(f"jz {_BHOLD}")
         p.set(BPEND, 0)
         p.load(BBST).push(1).emit("sub", "shl 14").push32(BF_FAR + BF_RUNS_AT).emit("add").store(spec.FAR_ADDR)
-        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {L_HALT}")
+        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {_BHOLD}")
         p.mark(f"{bt_}_part")
         p.push(3).load(BSN).emit("sub").push(spec.DMA_MAX).emit("mul", "dup")
         p.load(BCUR).emit("shl 14").push32(BF_FAR).emit("add", "add").store(spec.FAR_ADDR)
@@ -5534,7 +5608,7 @@ if FILM:
         p.set(BREC, 1).set(BRN, 0).set(BRF, 0).set(BFR, 0).set(BGA, 0).push(-1).store(BRP)   # (and from the next frame his pads are kept)
         p.load(spec.REG_FRAME).store(BLF)
         p.mark(f"{bt_}_len")
-        p.addi(BSN, -1).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {L_HALT}")
+        p.addi(BSN, -1).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {_BHOLD}")
         # HIS PADS, a run a word (frames << 16 | pad; Start left out: under a film it is his way out). A frame the
         # game did not have (the pause) and the floor is not kept; full, it is kept as far as it got.
         p.mark(f"{bt_}_rec")
@@ -12101,7 +12175,95 @@ if L4:
         # it lies as his heel strikes it (YSDN 2 while sliding: the state a body down has; else -1, no body's)
         p.load(ANIM).push(7).emit("eq").load(PARK_SPQ).push(0).emit("eq", "push 1", "xor", "and")
         p.push(3).emit("mul").push(1).emit("sub").store(YSDN)
-    for e_ in ENEMY:
+    if BODY_ROWS:
+        assert all(int(e_["st"]) == int(e_["pos"]) + REC_OFF["st"] and int(e_["t"]) == int(e_["pos"]) + REC_OFF["t"]
+                   and int(e_["stun"]) == int(e_["pos"]) + REC_OFF["stun"] and e_["k"] == i_ for i_, e_ in enumerate(ENEMY))
+        assert YARD and STYLE and LAB and not REACTOR
+        # (R1: his fist meeting a body -- seven copies of 203 words, now one loop)
+        fn_ = p.label("fer")
+        p.set(ER_K, 0)
+        p.mark(f"{fn_}_l")
+        p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
+        p.load(YCON).push(int(BIT_T)).load(ER_K).emit("add", "loadi", "and", f"jz {fn_}_c", f"jmp {fn_}")
+        p.mark(f"{fn_}_c")
+        r_ld(p, "st").push(1).load(YGND).emit("add", "eq")
+        r_ld(p, "st").load(YSDN).emit("eq", "or", f"jz {fn_}")
+        for o_, f_ in ((0, "fx"), (1, "fz")):
+            r_ld(p, "pos", o_).load(F[f_]).emit("sub", "dup").push(0).emit("lt", f"jz {fn_}_a{f_}")
+            p.push(0).emit("swap", "sub")
+            p.mark(f"{fn_}_a{f_}")
+            p.push(int(0.75 * ONE)).load(YBX).emit("add", "lt", f"jz {fn_}")
+        p.set(F["con"], 1)
+        p.load(YCON).push(int(BIT_T)).load(ER_K).emit("add", "loadi", "or").store(YCON)
+        r_ld(p, "st").push(2).emit("eq", f"jz {fn_}_ng")
+        p.load(ER_K).store(YK).load(ER_R).store(YAB).push(STOMP_WORTH).emit(f"call {L_FLOOR}", f"jmp {fn_}")
+        p.mark(f"{fn_}_ng")
+        p.push(int(FDMG)).load(F["mv"]).emit("add", "loadi").store(W["dmg"])
+        row(PMT, F["mv"], "stop")
+        knob(p, "hstop").emit("mul", "shr 16")
+        p.emit("dup").push(12).emit("add").store(W["stop"])
+        p.load(YCON).push(int(BIT_T)).load(ER_K).emit("add", "loadi", "xor", f"jz {fn_}_s1")
+        p.emit("drop", f"jmp {fn_}_s2")
+        p.mark(f"{fn_}_s1")
+        p.emit("dup").store(F["stop"]).store(F["shake"])
+        p.load(YFKA).emit(f"jz {fn_}_s2")
+        p.load(F["stop"]).emit("mini 3").store(F["stop"])
+        p.mark(f"{fn_}_s2")
+        p.load(W["stop"])
+        knob(p, "stun").emit("mul", "shr 16").store(W["stop"])
+        p.load(PASSK).push(1).emit("eq", f"jz {fn_}_ns")
+        p.load(W["stop"]).push(4).emit("mul").store(W["stop"])
+        p.mark(f"{fn_}_ns")
+        p.set(HITZ, 1)
+        p.load(F["fy"])
+        a_at(p, EY).emit("loadi", "sub").store(LS2)
+        p.load(LS2).push(ZONE_HEAD).emit("lt", f"jz {fn_}_zh")
+        p.load(LS2).push(ZONE_LEGS).emit("lt", f"jz {fn_}_zz")
+        p.set(HITZ, 2).load(W["stop"]).push(2).emit("mul").store(W["stop"])
+        p.push(0)
+        a_at(p, EVY).emit("storei", f"jmp {fn_}_zz")
+        p.mark(f"{fn_}_zh")
+        p.set(HITZ, 0).load(W["dmg"]).emit("dup", "shr 1", "add").store(W["dmg"])
+        p.load(W["stop"]).push(3).emit("mul", "shr 1").store(W["stop"])
+        p.mark(f"{fn_}_zz")
+        for k2_, c2_ in enumerate(("fx", "fy", "fz")):
+            p.load(F[c2_]).store(int(SPK) + k2_)
+        p.set(int(SPK) + 3, SPARK_FOR)
+        p.push(int(ZMESH_T)).load(HITZ).emit("add", "loadi").store(SPKM)
+        p.load(ER_K).store(YK).load(ER_R).store(YAB).emit(f"call {L_YHV}", f"call {L_YFK}")      # (fall_kind)
+        enemy_hurt_row(p)
+        p.emit(f"call {L_YRKF}")
+        r_ld(p, "stun")
+        a_at(p, YR0).emit("storei")
+        p.push(1)
+        a_at(p, YZP).emit("storei")
+        p.push(0)
+        r_ld(p, "hp").emit("lt", f"jz {fn_}_kd", f"jmp {fn_}_nk")
+        p.mark(f"{fn_}_kd")
+        p.addi(F["stop"], 6).set(F["shake"], 12)
+        p.mark(f"{fn_}_nk")
+        p.emit(f"call {L_YWF}")
+        if PARK:
+            p.load(PARK_SPQ).emit(f"jz {fn_}_tk")
+            r_set(p, "st", 2)
+            r_set(p, "t", 0)
+            p.mark(f"{fn_}_tk")
+        p.load(ER_K).store(HK).load(F["mv"]).store(HM)
+        p.load(PASSK).emit(f"jz {fn_}_np")
+        p.load(PASSK).push(HM_STUN - 1).emit("add").store(HM)
+        p.load(PASSK).push(2).emit("eq", f"jz {fn_}_np")
+        r_set(p, "st", 2)
+        r_set(p, "t", 0)
+        p.set(F["vx"], 0).set(F["vz"], 0)
+        p.mark(f"{fn_}_np")
+        sin_of(p, cell=HEAD)
+        p.push(0).emit("swap", "sub").store(HDX)
+        sin_of(p, 256, cell=HEAD)
+        p.store(HDZ).emit(f"call {L_HITR}")
+        p.mark(fn_)
+        p.addi(ER_K, 1).load(ER_K).push(len(ENEMY)).emit("lt", f"jz {fn_}_e", f"jmp {fn_}_l")
+        p.mark(f"{fn_}_e")
+    for e_ in ([] if BODY_ROWS else ENEMY):
         fn_ = p.label("fe")
         ex_, ez_ = int(e_["pos"]), int(e_["pos"]) + 1
         if YARD:
@@ -14959,6 +15121,15 @@ if BASE:
             _tx = [int(v_) for l_ in _lv for v_ in l_.reshape(-1)]
             assert len(_tx) == 2 * spec.TEX_WORDS
             SIGIL_PG = cart.data(Table([_tx[2 * i_] | _tx[2 * i_ + 1] << 16 for i_ in range(spec.TEX_WORDS)]), "palace_seal_page")
+            if BEST:                               # (B3: the boot's reader was written before the page had a place)
+                _n = 0
+                for i_, ln_ in enumerate(p_main._out):
+                    if ln_.strip() in ("push 7777001", "push 7777002"):
+                        v_ = int(SIGIL_PG) if ln_.strip().endswith("1") else int(BOOT_IMG) + int(SIGIL_PG) - FILM_LO
+                        assert v_ < (1 << 23)
+                        p_main._out[i_] = ln_.replace(ln_.strip(), f"push {v_}")
+                        _n += 1
+                assert _n == 2, _n
             cart.boot(spec.TEX_SRC, int(SIGIL_PG))          # (into page 0, before every paint: nothing else in the palace has one)
             cart.boot(spec.TEX_ANCHOR, 1)
             _sv, _su, _sf = [], [], []
@@ -16771,6 +16942,12 @@ else:
     p.mark(f"{pg}_bs")
     p.load(SM["bus"]).store(MU["inten"])                 # (the stinger rides it)
 
+if FILM:
+    # (B3, the player: "can we make the title screen film not have the sound effects just the mussic?")
+    fm_ = p.label("filmquiet")
+    p.load(FLM).emit(f"jz {fm_}")
+    p.set(SFX_T, SFX_N)
+    p.mark(fm_)
 sx = p.label("sfx")
 p.load(SFX_T).push(SFX_N).emit("lt", f"jz {sx}_q")
 p.load(SFX_H).push(6).emit("mul").push(int(SFX)).emit("add").store(SFX_R)
@@ -16938,6 +17115,11 @@ if PALACE:
     p.set(int(PLAYD["whiff"]) + 1, int(SND_TEAR)).set(SG["wt"], 0)
     p.mark(sv_)
     p.set(YSND, 0)
+if FILM:
+    fm_ = p.label("filmquiet")
+    p.load(FLM).emit(f"jz {fm_}")
+    p.set(SG["wt"], 9).set(SG["st"], 9).set(SG["nt"], 9).set(SG["gt"], 99)
+    p.mark(fm_)
 for name in ("whiff", "step", "gun"):
     p.push(int(PLAYD[name])).store(SG["d"]).emit(f"call {L_PLAY}")
 # the stinger: note k = t / 3 of (3 + rank/2), a fifth above at half level
@@ -17010,6 +17192,13 @@ if SONG:
         p.set(ZSPL, HQ_SPLIT)                                # (every frame after the first: the walk that ends where it began)
 p.load(EVN).store(spec.AU_EV_BASE)
 
+if BEST:
+    # (B3: a frame the world was held for the taking keeps the pad's "before" as it was -- kept, a press made in the
+    # hold was never fresh to the game: a slide's click was lost in the tests' own first frames)
+    bhe_ = p.label("bestheld")
+    p.load(BHF).emit(f"jz {bhe_}_n")
+    p.set(BHF, 0).emit(f"jmp {bhe_}")
+    p.mark(f"{bhe_}_n")
 p.emit("load 1").store(PV)
 if L2:
     # P33: THE FIGHT'S OWN "BEFORE". A press is fresh against the pad of the
@@ -17025,6 +17214,8 @@ if L2:
     p.mark(f"{pvf}_r")
     p.emit("load 1").store(PVF)
     p.mark(pvf)
+if BEST:
+    p.mark(bhe_)
 
 # ---- subroutines (after the halt) -------------------------------------------
 if FILM:

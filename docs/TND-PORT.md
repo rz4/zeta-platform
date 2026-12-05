@@ -5556,3 +5556,22 @@ film's first frame. SUPPOSED (not observed: the Pocket's glass cannot be read fr
 showing the core's picture in those frames. So FACE_SHORT stands black 48 frames first (SHORT_HOLD: the film's clock
 begun that much earlier) and rises after: white at the 96th frame, the Z at the 100th; the handoff 48 frames later.
 The film's cart crossed, 420 frames. Staged with B2. If it is still not seen, the supposition is wrong.
+
+## B3 -- the floor's hold kept the music; the seal's page under his film; the title's films silent but for the record
+
+His card (2026-12-04, the cart of B2): the film written and read back on glass (floor 25's best floor, 1,688 frames).
+He said: "on the level transition the music gives a zzzzz sound also the signils on the ground are corrputed now
+random noise as pixels, also can we make the title screen film not have the sound effects just the mussic?"
+- THE ZZZZ: the taking's four held frames went straight to the halt; the voices walked the same page four times.
+  They go by the music's frame now -- and keep the pad's "before" as it was (best_held): kept, a press made in the
+  hold was not fresh to the game (the slide's click in a test's first frames).
+- THE SEALS: the seal's page is loaded once, from the first state that stands (S1); with the card's film that
+  state was HIS FLOOR'S, where those 680 words are the music's buffer -- the noise was the record's bytes. The
+  boot's reader now brings the page's own words from the boot's image and has it loaded before the film
+  (reproduced on the desk with his card's cart and his card's film; the test compares the page with a plain boot).
+- THE TITLE'S FILMS: the blows', the steps', the gun's and the stinger's sounds held off under any of them.
+- Witnessed: 55 tests, 2 skipped; layers and the full cart byte-identical; the film's cart crossed 420 frames; the
+  generator unchanged through the run. On his card. The record (floor 25) left, by his word; its film is the last
+  cart's, so the cut film plays until a run passes 25.
+- And by his word: "fade is good now" (Z2's black hold: the supposition held), "loading bar is fine for now"
+  (the Pocket's own bar stops half way: SUPPOSED, its total counts the deferred music and stream files).
