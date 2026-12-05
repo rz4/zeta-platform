@@ -5619,3 +5619,16 @@ copies), a round landing on one (1,356), a body's own frame (1,291), the bodies 
   full cart byte-identical; the film's cart crossed. TND_ROWS=0 builds the copies.
 - Found on the way: the name ROWS was the intro's table's already (the generator's one scope again) -- every other
   layer's intro would have read row 1 for its table; caught before a build left the desk.
+
+## QUEUED, from the player (2026-12-05): the glass as the game's eyes
+
+Two ideas of his, both on the machine's own sensors (spec, THE GPU AS A SENSOR and WHERE ON THE GLASS: each object's
+shown pixels, its box on the glass, and how many of its pixels fall in a window the cart names -- a frame late):
+- DETAIL BY WHERE HIS EYES ARE (ASCENSION V, 5.3). "things near the player sillouette should the highest resolution,
+  i guess the zeta pixel perception can cone in handy there". The window set to his silhouette's box, grown: a body
+  or a piece with pixels in or near it full detail, the rest their far or plain forms -- the 2,048-vertex store spent
+  where he looks (today: a body's far mesh by its distance from him, 2.9 units). After the alley test (A1).
+- ENEMIES THAT KNOW WHAT HE SEES (ASCENSION VI). "so an enemy can know how far or near they are to you based on it's
+  visibility" -- not distance (the game has that) but SEEN or not, how much, where in his view, and in front of or
+  behind another: flanking from outside his view, a strike only after it has been seen (or the unseen ones moving),
+  a body hidden behind another hanging back, tells that respect his eyes. The first sense for VI's archetypes.
