@@ -5195,7 +5195,7 @@ if L1:
 # thirteen words (REC_OFF); code written once for the seven, a body at a time through a pointer to its record, does
 # what seven copies of it did. ER_K the body, ER_R its record.
 REC_OFF = {"pos": 0, "old": 2, "yaw": 4, "st": 5, "hp": 6, "stun": 7, "fl": 8, "ph": 9, "clk": 10, "walk": 11, "t": 12}
-BODY_ROWS = PALACE and os.environ.get("TND_ROWS") == "1"      # (off until proven on his tapes)
+BODY_ROWS = PALACE and os.environ.get("TND_ROWS") != "0"      # (proved on his tapes, 2026-12-04: TND_ROWS=0 the copies)
 if BODY_ROWS:
     ER_K, ER_R = cart.var("row_k"), cart.var("row_rec")
 

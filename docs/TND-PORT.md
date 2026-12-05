@@ -5602,3 +5602,20 @@ likelihood that the player will be a specific coordinate at the time."
 - TO DO, by his word: the calibration -- being where the grind is, when he wants it. Needs his tapes of going for it.
 - ALSO (R1): the body loops proved -- every named cell on three tapes (147,615 frames), the object list every frame
   on two (the meshes by name: the tables before them moved two meshes' addresses), the pictures sampled. Still off.
+
+## ASCENSION R1 -- a body as a row: the room for what comes next (II)
+
+The card's cart's program was 31,995 of 32,768 words. MEASURED, by the label each instruction falls under: the moves
+were already a table (PMT); what was large was code WRITTEN ONCE A BODY -- his fist meeting a body (1,423 words, seven
+copies), a round landing on one (1,356), a body's own frame (1,291), the bodies listed (622), their shadows (254).
+- A body's cells are a record of thirteen words (REC_OFF: pos, old, yaw, st, hp, stun, fl, ph, clk, walk, t); code
+  written once goes through a pointer to it (ER_K which, ER_R where; r_ld/r_st/r_set, a_at for the per-body arrays,
+  enemy_hurt_row). What differs by a body's size is a table (its clock's wrap, its full life, its size's row; its
+  meshes, far mesh, their faces and its tint). A round met ONE body (its number in the round's word): not a loop.
+- The card's cart: 27,620 words (4,364 freed); data memory 1,195 free (the tables, 67).
+- PROVED: every named cell, every frame, the copies against the loops on three of his tapes (147,615 frames); the
+  object list every frame on two (its meshes by name -- the tables moved two meshes' addresses); sampled pictures
+  the same; and on, against the grind cart (K4), on 20261204-212129: nothing otherwise. 56 tests; layers and the
+  full cart byte-identical; the film's cart crossed. TND_ROWS=0 builds the copies.
+- Found on the way: the name ROWS was the intro's table's already (the generator's one scope again) -- every other
+  layer's intro would have read row 1 for its table; caught before a build left the desk.
