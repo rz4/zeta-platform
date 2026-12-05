@@ -5688,3 +5688,23 @@ many of its pixels fell inside a window the cart names.
 - Witnessed: a painted test (the window about him, the Tyrant four units on listed far and drawn whole) that fails
   with TND_PERC=0; 59 tests; layers byte-identical; the film's cart crossed 420 and 900 frames. Staged with K6.
 - NEXT on the same sense (ASCENSION VI, queued): the bodies knowing what he sees -- seen or not, how much, where.
+
+## ASCENSION V1 fix, B4 -- poses kept whole; the card's film carried to a new cart
+
+The player, on the V1 cart: "there are some cruption with the poses, seemed to resolve over time but the starting film
+shows the very old film instead of the recording on first boot with no record set during a run" -- and, on my first
+answer (save a non-record run's floor): "the first boot should use what ever is on the card a recording already".
+- POSES: a body listed far wrote only its far mesh's pose; V1 then drew its WHOLE mesh by his silhouette, in that
+  mesh's last near pose -- until the body came near again ("resolved over time"). Far, both meshes' poses are written.
+- THE CARD'S FILM, CARRIED (tools/tnd_film_migrate.py, on the desk, at the push): a film is its cart's memory, so a new
+  cart showed its built-in film. The tool takes the new cart's own state at its built-in film's start as the ground,
+  puts every name both carts share at the new cart's place for it (places inside named things moved with them), plays
+  BOTH films and compares him and every body each frame. His floor-61 film (taken on the cart before A1): the same to
+  1/20 unit for 740 frames, then the new rules take the floor elsewhere -- so it is CUT 8 frames before (732, 12.2 s)
+  and stamped as the new cart's. Booted: read at boot, plays, loops at its cut. (First tried: the new cart's power-on
+  memory as the ground for what the run never changed -- the game froze: its code sets those cells as it runs.)
+- K6 (the locked jab) turned off by the player: "also revert the slowdown jab thing, i dont like t" (TND_LOCKJAB=1 keeps it).
+- Measured on his alley session: a far body's whole mesh stuck on an old pose while its far pose moved -- 1,281 frames (the
+  Tyrant) on the V1 cart, 4 after (the frame a body turns far, as before V1).
+- B4, the fallback: a run that ends while the card has no film of THIS cart gives the title its best floor even without
+  a record. With a carried film it does not fire.

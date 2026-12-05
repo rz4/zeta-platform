@@ -1726,6 +1726,7 @@ def test_a_slide_that_carries_a_body_keeps_going_to_the_wall(palace):
     assert feed.count("SLAM") >= 1 and slide > 44, (feed, slide)     # (before: 34 frames, the body 0.75 short)
 
 
+@pytest.mark.skipif(os.environ.get("TND_LOCKJAB") != "1", reason="K6 turned off by the player (TND_LOCKJAB=1 builds it)")
 def test_a_locked_jab_in_slowed_time_reaches_the_body_like_a_round(palace):
     """K6 (the player: "the tank target jab in slow mo should be like the gun for targeting"; "you know what i want" --
     my reading, unjudged): in the tank, locked on a body and time slowed (B held), a jab from four units glides him in

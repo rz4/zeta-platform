@@ -3779,6 +3779,7 @@ if FILM:
         BF_STAMP = _zlib.crc32(Path(__file__).read_bytes() + (Path(__file__).parent / "hud_plates.py").read_bytes()
                                + repr(sorted((k_, v_) for k_, v_ in os.environ.items() if k_.startswith("TND_") and k_ != "TND_OUT")).encode()) | 1
         BST, BCAN = cart.var("best_stage", 1024), cart.var("best_staged")
+        cart.data(Table([BF_STAMP]), "best_stamp")          # (B4: for the desk -- which cart a card's film is: tools/tnd_film_migrate.py)
         BWS, BWJ, BRD, BRJ = _above("best_write", [0]), _above("best_write_j", [0]), _above("best_read", [1]), _above("best_read_j", [0])
 
         def _best_far(g_, j_cell, tag_):
@@ -5236,6 +5237,7 @@ if L1:
 # what seven copies of it did. ER_K the body, ER_R its record.
 REC_OFF = {"pos": 0, "old": 2, "yaw": 4, "st": 5, "hp": 6, "stun": 7, "fl": 8, "ph": 9, "clk": 10, "walk": 11, "t": 12}
 BODY_ROWS = PALACE and os.environ.get("TND_ROWS") != "0"      # (proved on his tapes, 2026-12-04: TND_ROWS=0 the copies)
+PERC_ON = PALACE and BODY_ROWS and os.environ.get("TND_PERC") != "0"        # (V1: the glass's detail -- see the object list)
 if BODY_ROWS:
     ER_K, ER_R = cart.var("row_k"), cart.var("row_rec")
 
@@ -9718,7 +9720,8 @@ if L2:
         p.load(HEAD).store(W["head"]).emit(f"call {L_FIRE}", f"jmp {lg_}")
     p.mark(f"{lg_}_f")
     steer_head(p, PIVT)
-    if PALACE and os.environ.get("TND_LOCKJAB") != "0":
+    # (K6 turned off by the player, 2026-12-05: "also revert the slowdown jab thing, i dont like t". TND_LOCKJAB=1 keeps it)
+    if PALACE and os.environ.get("TND_LOCKJAB") == "1":
         # K6 (the player: "the tank target jab in slow mo should be like the gun for targeting"; asked how: "you know
         # what i want" -- MY READING, to be judged on glass: as a locked round lands on the chosen body from anywhere,
         # the jab REACHES it. His 20 minutes of 20261205-003142, locked in the tank: 326 rounds from a median 4.4 units
@@ -11545,11 +11548,17 @@ if PALACE:
     p.set(PNEW, 0)
     p.load(int(PRC) + 2).load(YFLR).emit("lt", f"jz {re_}_f")
     p.load(YFLR).store(int(PRC) + 2).set(PNEW, 1)
+    p.mark(f"{re_}_f")
     if BEST:
-        p.load(BBST).emit(f"jz {re_}_f")
+        # (B4, the player: "the starting film shows the very old film instead of the recording on first boot with no
+        # record set during a run" -- a film is its own cart's, and only a record wrote one: after an update the title
+        # had his old film's place empty until he passed a record set carts ago. Now a run that passes the record, OR
+        # ends while the title has no film of THIS cart, gives the title its best floor: "the last strong memory")
+        p.load(BBST).emit(f"jz {re_}_b")
+        p.load(PNEW).load(BHAVE).emit("push 1", "xor", "or", f"jz {re_}_b")
         p.set(BHAVE, 1).load(BBST).push(1).emit("sub").store(BSLOT).load(BBLEN).store(BLEN)
         p.set(BWS, 1)                                  # (B2: and it is owed to the card)
-    p.mark(f"{re_}_f")
+        p.mark(f"{re_}_b")
     for o_, c_ in ((3, YBRK), (5, YMCB), (6, YRT)):
         p.load(int(PRC) + o_).load(c_).emit("lt", f"jz {re_}_{o_}")
         p.load(c_).store(int(PRC) + o_)
@@ -11897,9 +11906,15 @@ if CARTMESH:                                 # the pose is where its streams are
         if YARD and "far" in e_:                 # (P78: far off, the same pose of the far bank)
             F_ = e_["T"]["far"]
             p.load(int(YFAR) + e_["k"]).emit(f"jz {en_}_nr")
+            if PERC_ON:
+                # (V1, the player of the first cart: "there are some cruption with the poses, seemed to resolve over
+                # time" -- a body listed far by distance and drawn whole by his silhouette was drawn in its whole mesh's
+                # LAST near pose: only the far mesh's was written. Far, both are written now)
+                p.emit("dup")
             p.push(F_["span"]).emit("mul").push(F_["bank"]).emit("add")
             p.emit("dup").store(e_["far"] + 1).push(F_["lv"]).emit("add").store(e_["far"] + 3)
-            p.emit(f"jmp {en_}_fr")
+            if not PERC_ON:
+                p.emit(f"jmp {en_}_fr")
             p.mark(f"{en_}_nr")
         p.push(e_["T"]["span"]).emit("mul").push(e_["T"]["bank"]).emit("add")
         p.emit("dup").store(e_["desc"] + 1).push(e_["T"]["lv"]).emit("add").store(e_["desc"] + 3)
@@ -14565,7 +14580,6 @@ p.store(VIS["rz"])
 
 # ---- the object list --------------------------------------------------------
 p.set(NOBJ, 0)
-PERC_ON = PALACE and BODY_ROWS and os.environ.get("TND_PERC") != "0"
 if PERC_ON:
     # V1 (ASCENSION 5.3; the player: "things near the player sillouette should the highest resolution, i guess the zeta
     # pixel perception can cone in handy there"): THE GLASS SAYS WHERE HIS EYES ARE. The GPU keeps, for each object of
