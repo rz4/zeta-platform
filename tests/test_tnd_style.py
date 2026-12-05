@@ -1809,3 +1809,29 @@ def test_the_glass_puts_the_detail_where_his_eyes_are(palace, monkeypatch):
     meshes = [g.d[ol + 1 + o * spec.OL_STRIDE] for o in range(nn)]
     far = n[f"enemy{k}_far"][0]
     assert far not in meshes, "still drawn far"                                    # (...and drawn whole)
+
+
+def test_a_body_knows_where_it_is_on_his_glass(palace):
+    """VI-2 (the player approved "being watched": they answer where he looks): from the box the glass gives every listed
+    thing -- a body four units straight before him is in the MIDDLE of his view (3); turned a quarter away, it is off the
+    glass (0)"""
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    y.put(0.0, -6.0, 256)
+    for i in range(12):
+        Y13._stand(y, k, 0.0, -6.0 + 4.0)
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+    view_ahead = g.cell("glass_view", k)
+    y.put(0.0, -6.0, 512)
+    for i in range(12):
+        Y13._stand(y, k, 0.0, -6.0 + 4.0)
+        g.d[g.syms["p_hp"]] = 140
+        g.step(0)
+    assert (view_ahead, g.cell("glass_view", k)) == (3, 0), (view_ahead, g.cell("glass_view", k))

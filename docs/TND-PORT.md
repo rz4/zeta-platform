@@ -5777,3 +5777,21 @@ Start, 0 for 7 frames, then 3, 12, 18, 28, 34, 42, 49, 61.
   the listed bodies; 709 tells (19.5 a minute), 225 landed (32%) -- every one begun and landed seen; 3 deaths; a run
   from floor 1 to 47 in fifteen minutes. His record's combo 289 -> 339.
 - Witnessed: 59 tests (the pause's test waits out the dark), layers byte-identical, crossed 420 and 900. Staged.
+
+## ASCENSION VI-2 -- being watched
+
+The player approved the picks ("i like all your picks"): the bodies answer where he looks. From the box the glass gives
+every listed thing (PERC_BASE -- no window: the window stays on his silhouette for V1) each body's place on his glass is
+kept (glass_view): 0 unseen, 1 seen, 2 at the glass's edge (its box at a side), 3 in the middle of his view (its box's
+middle within 20 twos of the glass's). Waiting its turn, awake: in the middle it HOLDS; at the edge it LURKS (still);
+seen elsewhere it eases (x0.5); unseen it hurries (x1.75). TND_WATCH=0: VI-1's.
+- First built slipping sideways out of the glass at its edge: measured on his session (20261205-153555, 9,000 frames,
+  the same pads -- the fight its own under each rule), the slipped ones lost their turns and hurried back in: tells 42
+  without the rule, 26 with. Lurking: 35. A second session (20261205-112429, 12,000 frames): 49 without, 45 with.
+  Waiting bodies' mean step a frame: in the middle 0.020-0.031, at the edge 0.023-0.033, seen elsewhere 0.030-0.043,
+  unseen 0.095-0.133 (bumps and blows still move the held).
+- THE GLASS KEPT AS RUNS: the seven places, two bits each, frames << 16 | places -- in the 450 words after the pads'
+  runs (one far move, the card's runs block); a floor is kept as far as either store goes. The test's best floor:
+  386 of 386 frames every cell the same.
+- Witnessed: 60 tests (a body four units ahead is in the middle of his view; turned away, off it), layers
+  byte-identical, crossed 420 and 900. Staged with the narrow alleys and the black menus.
