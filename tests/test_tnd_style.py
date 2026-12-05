@@ -1199,6 +1199,9 @@ def test_the_pause_is_the_huds_lettering_and_has_a_retry(palace):
     pb = spec.PLATE_BASE
     for q in (S_, 0, 0, 0):
         g.step(q)
+    assert g.cell("paused") == 1 and g.d[spec.CO_BASE] == 1, "D1: the menu opens in the dark"
+    for _ in range(8):
+        g.step(0)
     assert g.cell("paused") == 1 and g.d[pb] == 4 and g.d[spec.CO_BASE] == 4
     first = g.d[pb + 1]
     for q in (D, 0):

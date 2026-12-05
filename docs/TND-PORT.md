@@ -5764,3 +5764,16 @@ more. TND_NARROW=0 / TND_ALLEY_W: as before / another width.
 - Witnessed: 59 tests, layers byte-identical, crossed 420 and 900. The carried film: 688 frames the same (the alleys
   take it elsewhere there), cut at 680. Staged.
 - Next on the same pieces: the small connecting alleys through the blocks between rows.
+
+## ASCENSION D1 -- into a menu and out, black
+
+The player: "the white flash is passing levels of difficulty, black is passing loading zones or into menus"
+(TND-DIRECTION 13). The pause now opens on 8 frames of the glass black -- its words too -- and the menu comes out of
+it; its keys work in the dark (a thumb that knows the menu is not kept waiting). Resumed (or retried), the street
+comes back held black and then up out of it (14 frames: alpha min(16, 2(n+1)), the compositor's last entry, over
+everything the frame lays). Measured on the panel (gpu.compose): brightness 0 for the 8 frames, then the menu; after
+Start, 0 for 7 frames, then 3, 12, 18, 28, 34, 42, 49, 61.
+- His last session on the VI-1 cart (20261205-153555, the tape full: 36.4 minutes of fight): the glass hid 27.6% of
+  the listed bodies; 709 tells (19.5 a minute), 225 landed (32%) -- every one begun and landed seen; 3 deaths; a run
+  from floor 1 to 47 in fifteen minutes. His record's combo 289 -> 339.
+- Witnessed: 59 tests (the pause's test waits out the dark), layers byte-identical, crossed 420 and 900. Staged.

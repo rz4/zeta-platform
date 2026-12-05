@@ -3870,6 +3870,11 @@ if FILM:
         L_BFLUSH = "best_flush"
         BHF = cart.var("best_held")                # (a frame the world was held: the music's frame, and nothing of the pad's)
     BFD, BFO = _above("boot_fade", [0]), _above("boot_faded", [0])
+    # D1 (TND-DIRECTION 13, the player: "black is passing loading zones or into menus"): INTO A MENU AND OUT, BLACK.
+    # The pause opens on PZ_BLACK frames of the glass black -- its words and all -- and the menu comes out of it; and
+    # the street comes back held black, then up out of it over the frames after (OUT_BLACK).
+    PZT, BKO = _above("menu_dark_t", [0]), _above("menu_dark_out", [0])
+    PZ_BLACK, OUT_BLACK = 8, 14
     # THE CUT FILM IS PLAYED BY THE RULES IT WAS CUT UNDER (the stops uncapped, no severity, the bodies' old ways, the
     # floor's old end, nothing of K3): film_cut says it is the one playing. The best run's film is played by the
     # rules it was played under -- today's: found when its bodies walked otherwise from its first frame.
@@ -6913,6 +6918,8 @@ p.load(PV).push(spec.PAD_START).emit("and", f"jz {pa_}_g", f"jmp {pa_}")
 p.mark(f"{pa_}_g")
 p.load(F["dead"]).emit(f"jz {pa_}_go", f"jmp {pa_}")
 p.mark(f"{pa_}_go")
+if FILM:
+    p.set(PZT, 0)                                # (D1: the menu opens in the dark)
 p.set(spec.DMA_SRC, int(END_PAUSE)).set(spec.DMA_DST, END_LO)
 p.set(spec.DMA_LEN, B_END).set(spec.DMA_GO, 1)
 p.set(spec.OVL_SRC, int(PAUSE_PROG)).set(spec.OVL_DST, 0)
@@ -14645,6 +14652,8 @@ if SONG:
     for c in ("cur", "pos", "pend", "acc", "bib", "phr", "ref", "ret", "j", "last"):
         pz.set(SM[c], 0)                         # the record back to its intro lock
 pz.mark(f"{pc_}_res")
+if FILM:
+    pz.set(BKO, OUT_BLACK)                       # (D1: the street comes back out of black)
 for b, _ in BTN:                                 # resuming: every button spent
     pz.set(GT[b], 100).set(GC[b], 1)
 pz.set(spec.DMA_SRC, int(END_MAIN)).set(spec.DMA_DST, END_LO)
@@ -14654,6 +14663,15 @@ page_len(pz, "MAIN")
 pz.set(spec.OVL_GO, 1)
 pz.set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")
 pz.mark(f"{pc_}_dr")
+if FILM:
+    dk1_ = pz.label("menudark")
+    pz.load(PZT).push(PZ_BLACK).emit("lt", f"jz {dk1_}")
+    pz.addi(PZT, 1)
+    pz.set(spec.CO_BASE, 1).rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)   # (its keys work in the dark: a thumb that
+    if PZ_NEW:                                                                     #  knows the menu is not kept waiting)
+        pz.set(PZF, 1)
+    pz.set(spec.PLATE_BASE, 0).set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")
+    pz.mark(dk1_)
 # the dim and the two words
 if PZ_NEW:
     # P1: the dim is four rectangles ABOUT the pause's box (the compositor lies over the plates: one over all would
@@ -17011,6 +17029,14 @@ if PALACE:
     p.push32(0xE01818)
     p.mark(eg_)
     p.store(spec.EDGE_RGB)
+if FILM:
+    # D1: back from a menu -- black, then up out of it (the last entry: over everything the frame has laid)
+    bo_ = p.label("outdark")
+    p.load(BKO).emit(f"jz {bo_}")
+    p.addi(BKO, -1)
+    p.set(HB + 9, 0 | (spec.W - 1) << 10).set(HB + 10, 0 | (spec.H - 1) << 10)
+    p.load(BKO).push(1).emit("add", "shl 1", "mini 16", "shl 24").store(HB + 11)
+    p.mark(bo_)
 if FILM:
     # P113: the blood rule under TND, in place of his gauge; the meter's bar off -- the floor's white light kept
     fo_ = p.label("filmco")
