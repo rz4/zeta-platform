@@ -1894,10 +1894,48 @@ if LAB:
             # (P102: what is drawn is the town's own pieces, as its streets list them -- the plaza's four nodes and the
             # twelve round them, each where the town has it, turned as the town turns it, lit as the town is lit)
             LAB_TILES = []
+            if os.environ.get("TND_DUMP_TOWN"):              # (a map of the town about the plaza, for the desk)
+                import json as _json
+                _json.dump([dict(n=n_, cx=OYA - (n_ // CS) * TILE, cz=(n_ % CS) * TILE - OXA, sides=SIDES[n_], plaza=int(CITY.plaza[n_]))
+                            for n_ in range(CS * CS) if max(abs(OYA - (n_ // CS) * TILE), abs((n_ % CS) * TILE - OXA)) < 5 * TILE],
+                           open(os.environ["TND_DUMP_TOWN"], "w"))
+            # A1 (docs/TND-DIRECTION.md 13, the player: "in the alleys I could feel like how its narrower. could make it
+            # narrow alleys and the fog on the exits"; asked what first: "One alley area"): THE STREETS THAT LEAVE THE
+            # PLAZA, OPENED. The town's fronts were walls already (P102: the city's own test inside the bound); the
+            # bound cut each street five units past the plaza. Now the bound is the plaza's nodes and the nodes its
+            # streets reach, ALLEY_DEPTH of them out -- the square of each, kept LAB_EDGE in only where the street goes
+            # on into a node not opened (the fog is over it) -- and those nodes are drawn. TND_ALLEYS=0: as it was.
+            ALLEYS = os.environ.get("TND_ALLEYS") != "0"
+            ALLEY_DEPTH = 2
+            _nd = {(OYA - (n_ // CS) * TILE, (n_ % CS) * TILE - OXA): n_ for n_ in range(CS * CS)}
+            _step = ((-TILE, 0.0), (0.0, TILE), (TILE, 0.0), (0.0, -TILE))             # N, E, S, W in the world
+            _open = {k_: 0 for k_, n_ in _nd.items() if CITY.plaza[n_] >= 0 and max(abs(k_[0]), abs(k_[1])) < TILE}
+            _q = list(_open)
+            while _q and ALLEYS:
+                k_ = _q.pop(0)
+                for si_, (dx_, dz_) in enumerate(_step):
+                    nk_ = (k_[0] + dx_, k_[1] + dz_)
+                    if SIDES[_nd[k_]][si_] != CLOSED and nk_ in _nd and nk_ not in _open and _open[k_] < ALLEY_DEPTH:
+                        _open[nk_] = _open[k_] + 1
+                        _q.append(nk_)
+            ALLEY_NODES = sorted(_open)
+            # (and one node more is DRAWN past each opened street's end, not walked: the street goes on into the fog)
+            _seen = set(_open)
+            for k_ in ALLEY_NODES if ALLEYS else ():
+                for si_, (dx_, dz_) in enumerate(_step):
+                    if SIDES[_nd[k_]][si_] != CLOSED and (k_[0] + dx_, k_[1] + dz_) in _nd:
+                        _seen.add((k_[0] + dx_, k_[1] + dz_))
+            _rects = []
+            for (cx_, cz_) in ALLEY_NODES:
+                m_ = [-0.0625 if (cx_ + dx_, cz_ + dz_) in _open else LAB_EDGE for dx_, dz_ in _step]   # (open: a sixteenth
+                #  over the shared edge -- a point ON it, the start's own line between the plaza's nodes, was in neither)
+                _rects += [int(round((cx_ - HT + m_[0]) * ONE)), int(round((cx_ + HT - m_[2]) * ONE)),
+                           int(round((cz_ - HT + m_[3]) * ONE)), int(round((cz_ + HT - m_[1]) * ONE))]
+            ALLEY_T = cart.data(Table([w_ & 0xFFFFFFFF for w_ in _rects]), "alley_bound") if ALLEYS else None
             for n_ in range(CS * CS):
                 nx_, ny_ = n_ % CS, n_ // CS
                 cx_, cz_ = OYA - ny_ * TILE, nx_ * TILE - OXA
-                if max(abs(cx_), abs(cz_)) < 2 * TILE:
+                if max(abs(cx_), abs(cz_)) < 2 * TILE or (cx_, cz_) in _seen:
                     w_ = CMAP_W[n_]
                     LAB_TILES.append(((int(round(cx_ * ONE)), int(round(cz_ * ONE))), PIECE_M[(w_ >> 18) & 31], (w_ >> 8) & 1023,
                                       spec.OBJ_CULL | (spec.OBJ_CART if TOWN_CART else spec.OBJ_LIT)))
@@ -17537,10 +17575,21 @@ if LAB:
     # structures, each a wall to anything on the floor; and to HIM (ARP) a
     # wall only while its top is more than a step above his feet.
     la = p.label("labarena")
-    _x0, _z0 = lab_xz(-HALL_U + LAB_EDGE, HALL_V - LAB_EDGE)
-    _x1, _z1 = lab_xz(HALL_U - LAB_EDGE, -HALL_V + LAB_EDGE)
-    p.push32(_x0).load(AR["x"]).emit("lt").load(AR["x"]).push32(_x1).emit("lt", "and")
-    p.push32(_z0).load(AR["z"]).emit("lt", "and").load(AR["z"]).push32(_z1).emit("lt", "and", f"jz {la}_out")
+    if PALACE and ALLEYS:                        # (A1: the plaza and its streets' nodes, each a square)
+        ALR = cart.var("alley_r")
+        p.push(int(ALLEY_T)).store(ALR)
+        p.mark(f"{la}_al")
+        p.load(ALR).emit("loadi").load(AR["x"]).emit("lt").load(AR["x"]).load(ALR).push(1).emit("add", "loadi", "lt", "and")
+        p.load(ALR).push(2).emit("add", "loadi").load(AR["z"]).emit("lt", "and")
+        p.load(AR["z"]).load(ALR).push(3).emit("add", "loadi", "lt", "and", f"jz {la}_an", f"jmp {la}_in")
+        p.mark(f"{la}_an")
+        p.load(ALR).push(4).emit("add", "dup").store(ALR).push(int(ALLEY_T) + 4 * len(ALLEY_NODES)).emit("lt", f"jz {la}_out", f"jmp {la}_al")
+        p.mark(f"{la}_in")
+    else:
+        _x0, _z0 = lab_xz(-HALL_U + LAB_EDGE, HALL_V - LAB_EDGE)
+        _x1, _z1 = lab_xz(HALL_U - LAB_EDGE, -HALL_V + LAB_EDGE)
+        p.push32(_x0).load(AR["x"]).emit("lt").load(AR["x"]).push32(_x1).emit("lt", "and")
+        p.push32(_z0).load(AR["z"]).emit("lt", "and").load(AR["z"]).push32(_z1).emit("lt", "and", f"jz {la}_out")
     for k_, (u0_, u1_, v0_, v1_, top_, how_) in enumerate(PLATS):
         (bx0_, bz0_), (bx1_, bz1_) = lab_xz(u0_ - 0.35, v1_ + 0.35), lab_xz(u1_ + 0.35, v0_ - 0.35)
         p.push32(bx0_).load(AR["x"]).emit("lt").load(AR["x"]).push32(bx1_).emit("lt", "and")

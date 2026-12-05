@@ -5632,3 +5632,19 @@ shown pixels, its box on the glass, and how many of its pixels fall in a window 
   visibility" -- not distance (the game has that) but SEEN or not, how much, where in his view, and in front of or
   behind another: flanking from outside his view, a strike only after it has been seen (or the unseen ones moving),
   a body hidden behind another hanging back, tells that respect his eyes. The first sense for VI's archetypes.
+
+## ASCENSION A1 -- the streets that leave the plaza, opened (DIRECTION 13: "narrow alleys and the fog on the exits")
+
+By his choice, the first piece of section 13: one alley area. FOUND: the town's fronts were walls already (P102: the
+city's own street test inside the bound); what the bound did was cut every street five units past the plaza. Now the
+bound is the plaza's four nodes and the nodes its streets reach, two out (eight more), the square of each kept
+LAB_EDGE in only where a street goes on into a node not opened; one node more is DRAWN past each opened street's
+end (twenty pieces listed, sixteen before) so the street goes on into the fog, walked no further. Streets as the
+town has them: 9.4 wide. TND_ALLEYS=0: the box.
+- Found on the way: a point ON the line between two opened squares was in neither (his start, a spawn mark, on
+  z = 0): open sides overlap by a sixteenth.
+- His grind's own spot in the floor-56 film was one of the old cut-offs (the east street, z = 21.4): the street
+  goes on now; the grind is on the fronts.
+- Witnessed: walked down each opened street (15.5 units in four seconds, the fronts holding); the views; 56 tests;
+  layers byte-identical; the film's cart crossed; his tape's busiest frame 50.6% of the frame (55.4% under the
+  massacre). The card's cart: program 27,741; data memory 1,126 free. Staged; NOT YET PLAYED.
