@@ -5547,3 +5547,12 @@ whole in the sitting. (The file itself, after the core was left, is read at the 
   otherwise, the cut film. 55 tests (one tolerance widened: a body sent gently also walks); layers and the full
   cart byte-identical; the film's cart crossed, 420 frames. Program 31,951 of 32,768; data memory 1,263 free.
 - Staged, NOT to be pushed before the probe's file is read whole off his card.
+
+## Z2 on glass: the name's fade not seen -- a black hold before it
+
+The player (2026-12-04, the cart of Z2, K2, K3 and B1): "everything feels really good, only thing is the white zeta
+at the start doesnt fade in at least i couldnt tell". In the law and on the silicon it rises over 47 frames from the
+film's first frame. SUPPOSED (not observed: the Pocket's glass cannot be read from here): the Pocket is not yet
+showing the core's picture in those frames. So FACE_SHORT stands black 48 frames first (SHORT_HOLD: the film's clock
+begun that much earlier) and rises after: white at the 96th frame, the Z at the 100th; the handoff 48 frames later.
+The film's cart crossed, 420 frames. Staged with B2. If it is still not seen, the supposition is wrong.

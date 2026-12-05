@@ -106,7 +106,11 @@ T_ZETA, T_STEP, T_END = 480, 12, 600
 # power-on, window 0), so the shelf's window is simply its base.
 T_LAUNCH = T_END + 60
 # (short: the film's clock starts where the wash begins to rise, so every beat after it is where it always was)
-OFF = 420 + 8 if SHORT else 0
+# (the player, of the fade on glass: "the white zeta at the start doesnt fade in at least i couldnt tell" -- in the law
+# and on the silicon it rises over 47 frames from the film's first; SUPPOSED: the Pocket is not showing the core's
+# picture yet. So the film stands BLACK for SHORT_HOLD frames first, and rises after)
+SHORT_HOLD = 48
+OFF = 420 + 8 - SHORT_HOLD if SHORT else 0
 FADE_N = 24               # (short: the name fades to black over the last frames before the handoff)
 
 GREEN = 0x125C2E
