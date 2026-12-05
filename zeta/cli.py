@@ -97,6 +97,8 @@ def main(argv=None) -> int:
                    help="'name=1,2' or 'name>0': not compared while A's cell holds (state being moved)")
     p.add_argument("--pictures", type=int, default=0, metavar="N",
                    help="also paint every Nth frame by both and compare")
+    p.add_argument("--senses", action="store_true",
+                   help="paint the depth and owner planes every frame: for carts whose play reads the glass's answers")
     p.add_argument("--card", default=None,
                    help="the save both start with (a card*.bin, or a folder of them)")
 
@@ -200,7 +202,7 @@ def main(argv=None) -> int:
             from . import deploy
             sd = deploy.card_images(Path(args.card))
         r = measure.same(args.a, args.b, args.tape, skip=[x for x in args.skip.split(",") if x],
-                         frames=args.frames, lag=args.lag, holds=args.hold, sd_a=sd, sd_b=sd)
+                         frames=args.frames, lag=args.lag, holds=args.hold, sd_a=sd, sd_b=sd, senses=args.senses)
         print(f"{r['frames']:,} frames; {r['cells']} cells named by both")
         print(f"moved with the layout (pointers): {len(r['pointers'])}  {[n for n, _ in r['pointers']][:24]}")
         print(f"DIFFERENT: {len(r['different'])}")

@@ -21,6 +21,46 @@ from . import clip, spec
 from .spec import s32, tdiv
 
 
+# THE SENSES WITHOUT THE PICTURE (replays only: zeta.measure). The glass's answers -- VIS, WHERE ON THE GLASS, the
+# gaze, the pick -- are read off the depth and owner planes; colour, texture, light and fog never reach them. With
+# SENSE_ONLY a face is edge-tested, depth-tested, and (opaque) commits depth and owner exactly as below, and nothing
+# else: the framebuffer is not the machine's then. The silicon has no such mode; the witness is every word of DMEM,
+# every frame, equal to a full paint (tests/test_measure.py).
+SENSE_ONLY = False
+_SENSE_C = None                    # (the compiled fill, zeta/_sense.c: built on first use; False = none, numpy's then)
+
+
+def _sense_c():
+    """the compiled senses fill, or False. Built once into the user's cache; any failure leaves numpy's (the same law)"""
+    global _SENSE_C
+    if _SENSE_C is None:
+        _SENSE_C = False
+        try:
+            import ctypes
+            import hashlib
+            import os
+            import subprocess
+            from pathlib import Path
+            src = Path(__file__).with_name("_sense.c")
+            tag = hashlib.sha1(src.read_bytes()).hexdigest()[:12]
+            out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "zeta" / f"sense-{tag}.so"
+            if not out.exists():
+                out.parent.mkdir(parents=True, exist_ok=True)
+                tmp = out.with_suffix(f".{os.getpid()}.tmp")
+                subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-fwrapv", "-o", str(tmp), str(src)],
+                               check=True, capture_output=True)
+                os.replace(tmp, out)
+            lib = ctypes.CDLL(str(out))
+            f = lib.sense_fill
+            i64, i32, ptr = ctypes.c_int64, ctypes.c_int, ctypes.c_void_p
+            f.argtypes = [i64] * 9 + [i32, i32] + [i64] * 4 + [i32, i64, i32, ptr, ptr, i64, i64]
+            f.restype = i32
+            _SENSE_C = f
+        except Exception:
+            _SENSE_C = False
+    return _SENSE_C
+
+
 def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
           watch=None, tex=None, fog=None, tint=None, lodspan=False,
           clip=None, naive_clip=False, alpha=None, page=0,
@@ -44,6 +84,13 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
     for flat shading, where c0 is just the face color quantized).
     watch = (wy, wx) or None: returns True iff this fill committed that
     pixel (the pick register's law -- equal depth wins, like the test)."""
+    if SENSE_ONLY and zbuf.shape == (spec.H, spec.W) and zbuf.flags.c_contiguous and zbuf.dtype == np.int64 and (
+            idbuf is None or (idbuf.flags.c_contiguous and idbuf.dtype == np.int64)) and _sense_c():
+        wy, wx = watch if watch is not None else (-1, -1)
+        cx = clip if clip is not None else (0, 0, 0, 0)
+        return bool(_SENSE_C(x0, y0, x1, y1, x2, y2, z0, dzdx, dzdy, clip is not None, bool(naive_clip),
+                             cx[0], cx[1], cx[2], cx[3], alpha is None, oid, idbuf is not None, zbuf.ctypes.data,
+                             idbuf.ctypes.data if idbuf is not None else None, wy, wx))
     lo_x = max(min(x0, x1, x2) >> spec.SUB, 0)
     hi_x = min(max(x0, x1, x2) >> spec.SUB, spec.W - 1)
     lo_y = max(min(y0, y1, y2) >> spec.SUB, 0)
@@ -79,6 +126,16 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
         # face-wide, and only the writes are confined to the tile
         covered &= ((xx[None, :] >= clip[0]) & (xx[None, :] <= clip[2])
                     & (yy[:, None] >= clip[1]) & (yy[:, None] <= clip[3]))
+    if SENSE_ONLY:
+        if alpha is None:
+            ztile[covered] = zpx[covered]
+            if idbuf is not None:
+                idbuf[lo_y:hi_y + 1, lo_x:hi_x + 1][covered] = oid
+        if watch is not None:
+            wy, wx = watch
+            if lo_y <= wy <= hi_y and lo_x <= wx <= hi_x:
+                return bool(covered[wy - lo_y, wx - lo_x])
+        return False
     tile = fb[lo_y:hi_y + 1, lo_x:hi_x + 1]
     def _fogged(c5, ch):
         """Blend a 5-bit channel toward the fog colour by depth, in

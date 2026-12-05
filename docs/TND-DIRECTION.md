@@ -382,6 +382,26 @@ in fog), to learn whether narrow plays as he felt it; then the blackout and the 
 
 ---
 
+## 14. Dread, by What Is Seen (the player, 2026-12-05)
+
+**Said.** Asked what the GPU's perception (what the glass shows of each body: seen or not, how much, where, how much
+by a window) could do for the enemies' behaviour, after five proposals (fairness by the glass, composing the stage,
+bodies as cover, answering his aim, the unseen not fixed): "i agree if the fast sensor only paint", "here was also a
+comment on dread for the behavior, i like all youve talked about so far".
+
+**Supposed (my proposals, unjudged).** Dread is what is not seen, and the glass is the only thing in the machine
+that knows what was not seen:
+- the unseen move and the seen hold -- turn away and they are nearer, look and they stop;
+- the unseen never strike: they gather, flank and wait; only a body he sees commits (dread is anticipation, never
+  a cheap hit -- the fight he turns into is fair and worse);
+- a body in the middle of his view squares to him; at the glass's edge they drift out of it;
+- in the alleys, something in the fogged exit or behind a body, known by a sound or a pixel before it commits;
+- an unseen body close behind told by sound, not by picture;
+- the fight is the release: dread while he looks, violence when he turns -- the rank's rhythm with a pulse of horror.
+
+**The ground it needs.** The glass's answers exist only where the picture is painted; every replay of his tapes must
+then paint. The reference machine's senses-only paint (zeta/gpu.py SENSE_ONLY) is the first step.
+
 ## Toward it (kept up to date)
 
 - **2026-12-01, P120, section 5:** the plaza's first chromatic identity -- blackened stone with violet in it,

@@ -5708,3 +5708,16 @@ answer (save a non-record run's floor): "the first boot should use what ever is 
   Tyrant) on the V1 cart, 4 after (the frame a body turns far, as before V1).
 - B4, the fallback: a run that ends while the card has no film of THIS cart gives the title its best floor even without
   a record. With a carried film it does not fire.
+
+## ASCENSION VI ground -- the senses without the picture (replays that keep the glass's answers)
+
+The player, on enemies that read the glass: "i agree if the fast sensor only paint"; and dread for their behaviour
+(TND-DIRECTION 14). The glass's answers are written by a paint, and the desk's replays did not paint (12 ms a frame
+blind, 113-115 painted on his session). zeta/gpu.py SENSE_ONLY paints the depth and owner planes only -- the edge
+test, the depth test, the opaque commit, the pick -- and no colour, texture, light or fog; zeta/_sense.c the same
+fill compiled (built on first use into ~/.cache/zeta; without a compiler, numpy's, the same law).
+- MEASURED, his session (20261205-112429, 3,600 frames): every word of DMEM every frame as a full paint's; numpy's
+  58 ms a frame, compiled 33 (a 20-minute tape: about 40 minutes, from 2 1/4 hours).
+- Witnessed: tests/test_measure.py, on every witness cart (VIS, WHERE ON THE GLASS, the gaze, the pick, the shade,
+  textures, blends, plates, the long list) every word of DMEM as a full paint's; `zeta suite` passes (57 subsystems).
+- Used by: measure.same(senses=True), `zeta same --senses`. The silicon has no such mode and needs none.

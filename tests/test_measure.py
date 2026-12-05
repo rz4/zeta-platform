@@ -63,3 +63,31 @@ def test_reads_names_the_table_no_frame_read(tmp_path):
     assert "steps" not in rows                                              # (every row of it was read by index)
     late = {n: miss for n, k, miss in measure.unread(a, measure.reads(a, TAPE, after=239))}
     assert late["steps"] == 7                                               # (one frame reads one row)
+
+
+def test_the_senses_paint_leaves_every_word_as_a_full_paint():
+    """gpu.SENSE_ONLY (replays of carts whose play reads the glass): on every witness cart -- the glass's answers
+    (VIS, WHERE ON THE GLASS, the gaze, the pick, the plate's shade) and everything they are made over (textures,
+    blends, plates, outlines, fog, the long list) -- every word of DMEM, every frame, as a full paint's. And it is
+    not a blind paint: on `where` the answers are there"""
+    from pathlib import Path
+    from zeta import cabinet, gpu
+    carts = sorted(Path(__file__).resolve().parents[1].glob("carts/witness/*.zol"))
+    assert len(carts) > 40
+    pads = [(1 << (f // 7 % 12)) if f % 3 else 0 for f in range(90)]
+    for z in carts:
+        a, b = cabinet.VirtualMachine(cabinet.load_cart(z)), cabinet.VirtualMachine(cabinet.load_cart(z))
+        try:
+            for f, p in enumerate(pads):
+                gpu.SENSE_ONLY = False
+                try:
+                    a.frame(p)
+                except Exception:
+                    break                       # (a cart these pads stop, painted fully too: not a comparison)
+                gpu.SENSE_ONLY = True
+                b.frame(p)
+                assert a.vm.dmem == b.vm.dmem, (z.name, f, [i for i in range(len(a.vm.dmem)) if a.vm.dmem[i] != b.vm.dmem[i]][:6])
+        finally:
+            gpu.SENSE_ONLY = False
+        if z.name == "where.zol":
+            assert any(b.vm.dmem[spec.PERC_BASE + 2 * k] != spec.PERC_UNSEEN for k in range(spec.OL_MAX))

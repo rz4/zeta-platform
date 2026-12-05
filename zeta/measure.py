@@ -49,15 +49,23 @@ def _machine(zol, sd=None):
 
 
 class _Blind:
-    """no pictures while it is held: the law's cells do not need them"""
+    """no pictures while it is held: the law's cells do not need them -- UNLESS the cart reads the glass's answers
+    (VIS, WHERE ON THE GLASS, the gaze, the pick), which only a paint writes. senses=True: the depth and owner planes
+    are painted and nothing else (gpu.SENSE_ONLY; every word of DMEM as a full paint's, at about half its cost)"""
+    def __init__(self, senses=False):
+        self.senses = senses
+
     def __enter__(self):
-        self.keep = gpu.render
+        self.keep, self.keep_s = gpu.render, gpu.SENSE_ONLY
+        if self.senses:
+            gpu.SENSE_ONLY = True
+            return self.keep
         blank = np.zeros((spec.H, spec.W, 3), np.uint8)
         gpu.render = lambda *a, **k: blank
         return self.keep
 
     def __exit__(self, *a):
-        gpu.render = self.keep
+        gpu.render, gpu.SENSE_ONLY = self.keep, self.keep_s
 
 
 def hold(text: str):
@@ -70,7 +78,8 @@ def hold(text: str):
     return n, lambda x, s={int(t) for t in v.split(",")}: x in s
 
 
-def same(zol_a, zol_b, tape, *, skip=(), frames=None, lag=0, holds=(), max_words=4, sd_a=None, sd_b=None) -> dict:
+def same(zol_a, zol_b, tape, *, skip=(), frames=None, lag=0, holds=(), max_words=4, sd_a=None, sd_b=None,
+         senses=False) -> dict:
     """every cell both carts name (of max_words or fewer, the same size in both), each word, every frame.
     -> {frames, cells, pointers: [(name, word)], different: {(name, word): (first frame, frames, a, b)}}
     lag: B is run that many idle frames first (its boot is longer). holds: see hold()."""
@@ -86,7 +95,7 @@ def same(zol_a, zol_b, tape, *, skip=(), frames=None, lag=0, holds=(), max_words
         i = bisect.bisect_right(starts, x) - 1
         return i >= 0 and x < spans[i][1] and y - x == spans[i][2]
     seen, quiet = {}, 0
-    with _Blind():
+    with _Blind(senses):
         a, b = _machine(zol_a, sd_a), _machine(zol_b, sd_b)
         for _ in range(lag):
             b.frame(0, 0, 0, 0)
