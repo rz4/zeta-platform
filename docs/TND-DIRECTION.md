@@ -382,6 +382,10 @@ in fog), to learn whether narrow plays as he felt it; then the blackout and the 
 
 ---
 
+**The two flashes (the player, 2026-12-05).** "the white flash is passing levels of difficulty, black is passing
+loading zones or into menus". White is the floor's light: the Palace rising a level. Black is a seam: a loading
+zone between areas of the world, or the way into a menu (the character's dark).
+
 ## 14. Dread, by What Is Seen (the player, 2026-12-05)
 
 **Said.** Asked what the GPU's perception (what the glass shows of each body: seen or not, how much, where, how much

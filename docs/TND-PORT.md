@@ -5749,3 +5749,18 @@ about so far" (TND-DIRECTION 14). The first of it:
   moved it (to 8,130 before, 8,602 now): a place is now one that MOVED in both carts' grounds. 740 frames the same,
   cut at 732, as before -- that limit is the newer rules', not the tool's.
 - Witnessed: 59 tests, layers byte-identical, crossed 420 and 900 frames. Staged with the carried film.
+
+## ASCENSION A2 -- the alleys narrower
+
+The player: "the alleys can be more narrow, or introduce a smaller alley like connecting between city rows". The
+town's streets are 9.4 wall to wall; an alley square (every opened street square past the plaza's, and the fogged
+ring past their ends) is now the town's own piece for its sides built with its fronts ALLEY_W = 4.4 apart
+(piece_narrow: piece_build with FAC 2.2), and a front across each open side's end from 2.2 to 4.7, so where an alley
+meets a wider street the step is a building's corner. Their plain forms (drawn only without room, in the fog) are the
+wide pieces' -- no 200 words a kind of data memory to spare. Walking: in an alley square the street test's width is
+ar_w as its caller set it (a body's, the lens's, a shot's) less 2.5 -- the palace runs on the base's rules, its width
+a cell. He stops 1.58 from an alley's middle (0.6 from its fronts, as in the streets). Town faces listed about 1%
+more. TND_NARROW=0 / TND_ALLEY_W: as before / another width.
+- Witnessed: 59 tests, layers byte-identical, crossed 420 and 900. The carried film: 688 frames the same (the alleys
+  take it elsewhere there), cut at 680. Staged.
+- Next on the same pieces: the small connecting alleys through the blocks between rows.

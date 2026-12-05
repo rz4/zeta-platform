@@ -1500,6 +1500,39 @@ def _town_cart(m_, name_, plain_=False):
     return d_
 
 
+# A2 (the player, of the alleys: "the alleys can be more narrow, or introduce a smaller alley like connecting between
+# city rows"): AN ALLEY IS THE TOWN, NARROWER -- the same piece for its sides, its fronts drawn ALLEY_W wall to wall
+# (the town's streets are 9.4), its walk a curb's width; where it meets a wider street, the step is a front (a cap).
+ALLEY_W = float(os.environ.get("TND_ALLEY_W", "4.4"))
+FAC_N, LANE_N = ALLEY_W / 2, ALLEY_W / 2 - 0.4
+
+
+def piece_narrow(sides):
+    """the piece for `sides` with its fronts ALLEY_W apart, and a front across each open side's end (FAC_N..FAC)"""
+    global FAC, CITY_LANE
+    keep_ = (FAC, CITY_LANE)
+    FAC, CITY_LANE = FAC_N, LANE_N
+    try:
+        b_ = piece_build(sides)
+    finally:
+        FAC, CITY_LANE = keep_
+    col_ = TOWN[sum(sides) % len(TOWN)]
+    for k_, open_ in enumerate(sides):
+        if open_ == CLOSED:
+            continue
+        for lo_, hi_ in ((FAC_N, FAC), (-FAC, -FAC_N)):
+            if k_ in (1, 3):                               # (+x, -x: a cap of constant x, facing out)
+                x_ = HT if k_ == 1 else -HT
+                n_ = (1, 0, 0) if k_ == 1 else (-1, 0, 0)
+                pts_ = [(x_, lo_, CURB), (x_, hi_, CURB), (x_, hi_, H_EDGE), (x_, lo_, H_EDGE)]
+            else:                                          # (+y, -y)
+                y_ = HT if k_ == 0 else -HT
+                n_ = (0, 1, 0) if k_ == 0 else (0, -1, 0)
+                pts_ = [(lo_, y_, CURB), (hi_, y_, CURB), (hi_, y_, H_EDGE), (lo_, y_, H_EDGE)]
+            b_.quad(pts_, n_, col_)
+    return b_
+
+
 CITY_FACES = 0
 # P77: THE YARD'S CART SHOWS THE CITY ONLY AT ITS TITLE, from the first plaza (world 0, 0: the corner its nodes
 # share); in the hall he is off the map and nothing of it is listed. A piece is listed for his node, the nodes its
@@ -1925,6 +1958,21 @@ if LAB:
                 for si_, (dx_, dz_) in enumerate(_step):
                     if SIDES[_nd[k_]][si_] != CLOSED and (k_[0] + dx_, k_[1] + dz_) in _nd:
                         _seen.add((k_[0] + dx_, k_[1] + dz_))
+            ALLEY_NODES = sorted(ALLEY_NODES, key=lambda k_: (_open[k_] > 0, k_))     # (A2: the plaza's squares first)
+            ALLEY_NPL = sum(1 for k_ in ALLEY_NODES if _open[k_] == 0)
+            NARROW = ALLEYS and os.environ.get("TND_NARROW") != "0"
+            _narrow = ({k_ for k_ in _open if _open[k_] > 0} | (_seen - set(_open))) if NARROW else set()
+            _pn = {}
+
+            def _piece_n(kd_):
+                if kd_ not in _pn:
+                    pb_ = piece_narrow(kd_)
+                    d_ = _town_cart(piece_light(pb_), "alley_" + "".join(map(str, kd_)))
+                    # (its plain form -- drawn only when the frame's store has no room, in the fog -- is the wide piece's:
+                    # data memory has no 200 words a kind to spare)
+                    PIECE_FAR[d_] = PIECE_FAR[PIECE_M[KINDS.index(kd_)]]
+                    _pn[kd_] = d_
+                return _pn[kd_]
             _rects = []
             for (cx_, cz_) in ALLEY_NODES:
                 m_ = [-0.0625 if (cx_ + dx_, cz_ + dz_) in _open else LAB_EDGE for dx_, dz_ in _step]   # (open: a sixteenth
@@ -1937,7 +1985,8 @@ if LAB:
                 cx_, cz_ = OYA - ny_ * TILE, nx_ * TILE - OXA
                 if max(abs(cx_), abs(cz_)) < 2 * TILE or (cx_, cz_) in _seen:
                     w_ = CMAP_W[n_]
-                    LAB_TILES.append(((int(round(cx_ * ONE)), int(round(cz_ * ONE))), PIECE_M[(w_ >> 18) & 31], (w_ >> 8) & 1023,
+                    m_ = _piece_n(KINDS[(w_ >> 18) & 31]) if (cx_, cz_) in _narrow and TOWN_CART else PIECE_M[(w_ >> 18) & 31]
+                    LAB_TILES.append(((int(round(cx_ * ONE)), int(round(cz_ * ONE))), m_, (w_ >> 8) & 1023,
                                       spec.OBJ_CULL | (spec.OBJ_CART if TOWN_CART else spec.OBJ_LIT)))
             # (P103, the player: "the boxer backflip has a weird artifact lokks like black on the bottom border". The
             # town's ground rides the lens and is cut for the town's own lens -- 2.15 up, looking 7 degrees down. The
@@ -3536,6 +3585,12 @@ W = {k: cart.var("w_" + k) for k in ("k", "bx", "bz", "c", "s", "x", "y", "z", "
 # what stays on -- for him and for the demons alike.
 AR = {k: cart.var("ar_" + k) for k in ("x", "z", "ox", "oz", "u", "v")}
 AR_W = int((CITY_LANE - 0.7) * ONE)    # how near a wall a body's centre comes
+if PALACE and NARROW:
+    # (A2: in an alley the width asked -- a body's, the lens's, a shot's: ar_w as its caller set it -- less what the
+    # fronts came in by)
+    assert BASE, "the palace's street test takes its width from ar_w"
+    AW_IN = int(round((FAC - FAC_N) * ONE))
+    AWE = cart.var("alley_half")
 if BASE:
     # P23 (the player: "can we step onto the side walk?"): in the base the
     # street is his from wall to wall -- a body's centre comes 0.6 from a
@@ -17824,6 +17879,8 @@ if LAB:
     la = p.label("labarena")
     if PALACE and ALLEYS:                        # (A1: the plaza and its streets' nodes, each a square)
         ALR = cart.var("alley_r")
+        if NARROW:                               # (A2: the street's half-width as the city's test asks it, square by square)
+            p.load(AWC).store(AWE)
         p.push(int(ALLEY_T)).store(ALR)
         p.mark(f"{la}_al")
         p.load(ALR).emit("loadi").load(AR["x"]).emit("lt").load(AR["x"]).load(ALR).push(1).emit("add", "loadi", "lt", "and")
@@ -17832,6 +17889,10 @@ if LAB:
         p.mark(f"{la}_an")
         p.load(ALR).push(4).emit("add", "dup").store(ALR).push(int(ALLEY_T) + 4 * len(ALLEY_NODES)).emit("lt", f"jz {la}_out", f"jmp {la}_al")
         p.mark(f"{la}_in")
+        if NARROW:                               # (past the plaza's squares: an alley's)
+            p.load(ALR).push(int(ALLEY_T) + 4 * ALLEY_NPL - 1).emit("swap", "lt", f"jz {la}_wn")
+            p.load(AWC).push(AW_IN).emit("sub").store(AWE)
+            p.mark(f"{la}_wn")
     else:
         _x0, _z0 = lab_xz(-HALL_U + LAB_EDGE, HALL_V - LAB_EDGE)
         _x1, _z1 = lab_xz(HALL_U - LAB_EDGE, -HALL_V + LAB_EDGE)
@@ -17914,10 +17975,11 @@ if L7:
 for cell, hi_side, lo_side, out in ((AR["u"], 1, 3, "x"), (AR["v"], 0, 2, "y")):
     t_ = p.label("aside")
     p.push(9).store(KP[out])                       # 9: inside on this axis
-    (p.load(AWC) if BASE else p.push(AR_W)).load(cell).emit("lt", f"jz {t_}_lo")
+    (p.load(AWE) if PALACE and NARROW else p.load(AWC) if BASE else p.push(AR_W)).load(cell).emit("lt", f"jz {t_}_lo")
     p.load(CT["w"]).emit(f"shr {2 * hi_side}").push(3).emit("and").store(KP[out])
     p.mark(f"{t_}_lo")
-    (p.load(cell).push(0).load(AWC).emit("sub") if BASE else p.load(cell).push(-AR_W)).emit("lt", f"jz {t_}")
+    (p.load(cell).push(0).load(AWE).emit("sub") if PALACE and NARROW else p.load(cell).push(0).load(AWC).emit("sub") if BASE
+     else p.load(cell).push(-AR_W)).emit("lt", f"jz {t_}")
     p.load(CT["w"]).emit(f"shr {2 * lo_side}").push(3).emit("and").store(KP[out])
     p.mark(t_)
 p.load(KP["x"]).push(9).emit("eq", f"jz {ai_}_x")
