@@ -353,6 +353,33 @@ The Palace should be terrifying, beautiful, extravagant and alive.
 
 The protagonist should look like they are having the time of their life tearing through it.
 
+## 13. Inside Its Head (the player, 2026-12-04)
+
+His words, as he said them, after the title began playing his best run's best floor and after he found the wall
+grind in the town's narrow edges:
+
+> "The start menu is essentially the last strong memory. And the player comes out of a time induced coma"
+
+> "dude its like a dance floor that thing you made into a ring. but in the alleys I could feel like how its
+> narrower. could make it narrow alleys and the fog on the exits. our load screen is the flash but in back. then we
+> can enter and exit levels but it feels like a seemless world. the charcter in trauma goes dark and menu's can
+> exist there. You are inside it's head."
+
+What that sets (my reading, his to correct):
+
+- **The title is the last strong memory**: the film behind it is the player's own best floor of their best run,
+  replayed. **Start is waking** from a time-induced coma; death and the judgment are going back under.
+- **The ring is a dance floor**: open, circling, wide. **The alleys are where the fighting is physical**: narrow,
+  walls always in play (the wall grind, K4, was found there). Levels are **narrow alleys**, their **exits lost in
+  fog**.
+- **The load screen is the floor's flash, in black**: a blackout. Areas are entered and left through blackouts, so
+  the world feels seamless while the card brings in the next piece (docs/TND-WORLD-STREAM.md).
+- **The character in trauma goes dark, and the menus live there**: pause, records and choices are inside the
+  character's head, on black, not laid over the world. **You are inside its head.**
+
+First, by his choice: one alley area (a few of the town's streets about the plaza opened as narrow lanes, the exits
+in fog), to learn whether narrow plays as he felt it; then the blackout and the dark menus; then the seamless world.
+
 ---
 
 ## Toward it (kept up to date)
