@@ -30,8 +30,9 @@ def cart():
 
 @pytest.fixture(autouse=True)
 def no_paint(monkeypatch):
-    blank = np.zeros((spec.H, spec.W, 3), np.uint8)
-    monkeypatch.setattr(gpu, "render", lambda *a, **k: blank)
+    """no PICTURE -- but the glass's answers, which the palace's play reads (VI-1: seen is what the glass showed):
+    the depth and owner planes are painted (gpu.SENSE_ONLY: every word of DMEM as a full paint's)"""
+    monkeypatch.setattr(gpu, "SENSE_ONLY", True)
 
 
 def _before_him(cart, v0=0.0, u0=0.0, hp=None):
@@ -794,8 +795,8 @@ def test_the_boxers_rounds_go_to_the_locked_body_however_fast_and_nothing_is_aut
     for k_ in range(7):
         if k_ != k:
             g.d[g.syms[f"e{k_}_st"]] = 0
-    Y13._stand(y, k, 0.0, 5.0)
-    y.put(0.0, 0.0, 256)
+    Y13._stand(y, k, 0.0, -1.0)                 # (six units in from where it was: strafing left round it, he met the
+    y.put(0.0, -6.0, 256)                       # wall and its corner, where the lens is moved off it -- not this test's)
     for _ in range(3):
         g.step(0)
 
@@ -1571,7 +1572,9 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
     def put(k, v, o=0):
         d[n[k][0] + o] = v & 0xFFFFFFFF
     skip = ("film_", "best_", "music", "hud_", "boot_", "kin_fly_on", "ev_", "dt_", "palace_seal", "wave", "cam_", "au_", "s_g", "s_shown", "fk_",
-            "sfx", "sg_", "mu_", "sm_", "snd_", "yard_sev_sound")     # (B3: under a title film the sounds are held off: their cells are not his floor's)
+            "sfx", "sg_", "mu_", "sm_", "snd_", "yard_sev_sound",     # (B3: under a title film the sounds are held off: their cells are not his floor's)
+            "perc_", "town_verts", "town_faces", "row_draw")          # (V1/VI-1: what is DRAWN by his silhouette -- the title's words cover
+                                                                      # him; the play reads the glass as he saw it, kept with his pads)
     names = [(a, w) for k, (a, w) in n.items() if w <= 2 and 16 <= a < n["film_runs"][0] - 600 and not k.startswith(skip)]
     look = lambda: [d[a + o] for a, w in names for o in range(w)]
     while c("film_state") != 3:
@@ -1600,7 +1603,8 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
     play(120, still=True)
     clear()
     play(520)
-    cleared = len(log)
+    put("best_paid", c("best_paid") + 1000)     # (VI-1: what a random thumb lands depends on how they come -- the floor
+    cleared = len(log)                          # is paid here, so it is the run's best; nothing of the play reads it)
     clear()
     play(300)
     assert c("palace_floor") == 3 and c("best_run_best") and c("best_have") == 0
@@ -1614,6 +1618,8 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
         m.frame(0)
         if not c("best_write"):
             break
+    for i in range(4):                          # (the head's write is asked in the frame the state goes to 0: it lands after)
+        m.frame(0)
     img = list(m.vm.sd[6])
     assert not c("best_write") and len(img) == 13 * 1024 and img[0] == 0x544E4446 and img[3] == c("best_frames"), (c("best_write"), len(img), img[:4])
     put("film_state", 1), put("film_img", cut_img)                  # (back to the title, as LEAVE goes)

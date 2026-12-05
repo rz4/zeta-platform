@@ -35,8 +35,7 @@ def boot_words(film_zol, game_zol, music):
     c["sd"][7] = list(music)
     c["sd"][6] = [0] * 16                          # (no card film: its own)
     m = cabinet.VirtualMachine(c)
-    blank = np.zeros((spec.H, spec.W, 3), np.uint8)
-    keep, gpu.render = gpu.render, (lambda *a, **k: blank)
+    keep, gpu.SENSE_ONLY = gpu.SENSE_ONLY, True       # (the glass's answers: the palace's play reads them -- VI-1)
     try:
         for _ in range(900):
             m.frame(0)
@@ -44,7 +43,7 @@ def boot_words(film_zol, game_zol, music):
                 break
         return list(m.vm.dmem[LO:HI])
     finally:
-        gpu.render = keep
+        gpu.SENSE_ONLY = keep
 
 
 def play(film_zol, game_zol, film, music, frames):
@@ -55,8 +54,7 @@ def play(film_zol, game_zol, film, music, frames):
     c["sd"][6] = list(film)
     m = cabinet.VirtualMachine(c)
     d = m.vm.dmem
-    blank = np.zeros((spec.H, spec.W, 3), np.uint8)
-    keep, gpu.render = gpu.render, (lambda *a, **k: blank)
+    keep, gpu.SENSE_ONLY = gpu.SENSE_ONLY, True       # (the glass's answers: the palace's play reads them -- VI-1)
     try:
         for _ in range(900):
             m.frame(0)
@@ -71,7 +69,7 @@ def play(film_zol, game_zol, film, music, frames):
                        tuple(d[n[f"e{k}_pos"][0] + o] for k in range(7) for o in (0, 1, 5)))
         return out
     finally:
-        gpu.render = keep
+        gpu.SENSE_ONLY = keep
 
 
 def main():
@@ -103,9 +101,16 @@ def main():
         names_kept += 1                            # (every shared name is the film's; only new names are the new cart's)
         for o, v in enumerate(olds):
             bv = ob[a - LO + o]
-            ptr = bv != 0 and moved(bv) is not None and moved(bv) == nb[nn[k][0] - LO + o]   # (a place in both carts' boots)
+            # (a place in both carts' grounds -- and one that MOVED: a speed of 8,058 that falls in a thing the layout
+            # left where it was is a number, not a place; taken for one it started his films too fast)
+            ptr = bv != 0 and moved(bv) is not None and moved(bv) != bv and moved(bv) == nb[nn[k][0] - LO + o]
             mv = moved(v) if ptr and LO <= v < HI else None
             carried[nn[k][0] - LO + o] = mv if mv is not None else v
+    if "glass_old" in nn and "glass_old" not in no:
+        # (VI-1: a film from a cart before "seen is what the glass showed" is played by the rule it was played under --
+        # a body seen when listed -- and its runs block carries no glass bits)
+        carried[nn["glass_old"][0] - LO] = 1
+        print("  taken before VI-1: played by its rule (glass_old)")
     new_file = list(film)
     new_file[HEAD:HEAD + (HI - LO)] = carried
     new_file[2] = new_stamp

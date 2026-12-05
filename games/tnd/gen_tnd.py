@@ -3717,6 +3717,11 @@ FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
 FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
 HUDPL = False                                                 # (P127: the HUD in plates -- the film's boot carries it)
 BEST = False
+# (the body rows, the glass's detail, and VI-1's switches: read before the film's keeping, which keeps the glass too)
+BODY_ROWS = PALACE and os.environ.get("TND_ROWS") != "0"      # (proved on his tapes, 2026-12-04: TND_ROWS=0 the copies)
+PERC_ON = PALACE and BODY_ROWS and os.environ.get("TND_PERC") != "0"        # (V1: the glass's detail -- see the object list)
+GLASS_ON = PERC_ON and os.environ.get("TND_GLASS") != "0"
+GLASS_MIN, GLASS_SEEN_PACE, GLASS_UNSEEN_PACE = 16, 0.5, 1.75
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -3768,6 +3773,17 @@ if FILM:
             cart.var("best_" + k_) for k_ in ("step", "cur", "run_best", "run_paid", "run_frames", "owed", "minds_frame", "keeping",
                                               "runs_n", "run_len", "kept_frames", "paid", "run_pad", "last_frame", "pad"))
         BLOW, BRUN = cart.var("best_lens", 14), cart.var("best_runs", BF_RUNS)      # (words 2..15: the lens's, and what lies by them)
+        # (VI-1: WHAT THE GLASS SHOWED IS KEPT LIKE HIS PADS -- the seven bodies' seen bits, a byte a frame, four a word,
+        # right after the runs so the far memory takes both in one move and the card's runs block holds both. Under the
+        # title the glass shows the title's words over the floor; the film is played by what HIS glass showed)
+        BGL_N = (BF_FRAMES + 3) // 4
+        BGL = cart.var("best_glass", BGL_N) if GLASS_ON else None
+        BF_RUNS_GL = BF_RUNS + (BGL_N if GLASS_ON else 0)
+        assert BF_RUNS_GL <= 1024
+        if GLASS_ON:
+            assert int(BGL) == int(BRUN) + BF_RUNS, "the glass's bits must follow the runs: one move takes both"
+            BGLB, BGLA = cart.var("best_glass_b"), cart.var("best_glass_a")
+            BGLS = cart.data(Table([1, 1 << 8, 1 << 16, 1 << 24]), "best_glass_sh")
         # B2: THE CARD KEEPS IT (carts/probes/gen_cardsave.py on his card, 2026-12-04: sixteen blocks written and read
         # back, "green"). Slot 6's file, 16,384 words: a head (the magic, the version, THIS CART'S STAMP, the film's
         # frames) written LAST and unwritten FIRST, so a film half written is no film; then twelve blocks of 1,024 --
@@ -5236,8 +5252,20 @@ if L1:
 # thirteen words (REC_OFF); code written once for the seven, a body at a time through a pointer to its record, does
 # what seven copies of it did. ER_K the body, ER_R its record.
 REC_OFF = {"pos": 0, "old": 2, "yaw": 4, "st": 5, "hp": 6, "stun": 7, "fl": 8, "ph": 9, "clk": 10, "walk": 11, "t": 12}
-BODY_ROWS = PALACE and os.environ.get("TND_ROWS") != "0"      # (proved on his tapes, 2026-12-04: TND_ROWS=0 the copies)
-PERC_ON = PALACE and BODY_ROWS and os.environ.get("TND_PERC") != "0"        # (V1: the glass's detail -- see the object list)
+# VI-1 (the player, of enemies that know what he sees: "i agree if the fast sensor only paint"; "a comment on dread for
+# the behavior, i like all youve talked about so far" -- TND-DIRECTION 14): SEEN IS WHAT THE GLASS SHOWED. A body was
+# "seen" when it was listed (in the lens, in the store); now when the last paint showed GLASS_MIN of its pixels -- a
+# wall or another body before it hides it. Only a body seen so tells and lands: THE UNSEEN NEVER STRIKE (a side
+# is taken as before: those waiting stand behind the two who fight, hidden by them -- measured, gated they never came). And a body waiting its turn moves by it: unseen it hurries to its place, seen it eases (turn away and they
+# are nearer; look and they slow). Not under the cut film (the rules it was cut under). TND_GLASS=0: as before.
+if PERC_ON:
+    PIDX = cart.var("perc_idx", len(ENEMY))      # (each body's place in the last list painted, +1; 0 not listed)
+    # (THE GLASS'S ANSWERS ARE KEPT IN THE STATE. They lie outside it -- a paint writes them -- and the title's paint
+    # is not the floor's: a film started with the title's answers, and went its own way from its first frame. So what
+    # the play reads of them is kept here, each frame (perc_*, glass_seen); a floor TAKEN marks it stale (glass_stale)
+    # before it is copied, and the frame after -- in the run and in the film alike -- keeps what is kept instead of
+    # reading the paint. glass_old: a film carried from a cart before VI-1 (tools/tnd_film_migrate.py) -- its rules)
+    YGS, GSTALE, GLOLD = cart.var("glass_seen", len(ENEMY)), cart.var("glass_stale"), cart.var("glass_old")
 if BODY_ROWS:
     ER_K, ER_R = cart.var("row_k"), cart.var("row_rec")
 
@@ -5568,6 +5596,16 @@ if FILM:
     p.load(FP).emit("loadi", "dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
     p.mark(f"{fh_}_p")
     p.addi(FR, -1).load(FPD).store(spec.REG_PAD)
+    if BEST and GLASS_ON:                              # (VI-1: the best film -- what his glass showed this frame, not the title's)
+        p.load(BPLAY).load(GLOLD).emit("push 1", "xor", "and", f"jz {fh_}_gn")
+        p.load(FT).emit("shr 2").push(int(BGL)).emit("add", "loadi").store(BGLB)
+        for c_ in (1, 2, 3):
+            p.load(FT).push(3).emit("and").push(c_).emit("eq", f"jz {fh_}_gc{c_}")
+            p.load(BGLB).emit(f"shr {8 * c_}").store(BGLB)
+            p.mark(f"{fh_}_gc{c_}")
+        for k_ in range(len(ENEMY)):
+            (p.load(BGLB).emit(f"shr {k_}") if k_ else p.load(BGLB)).push(1).emit("and").store(int(YGS) + k_)
+        p.mark(f"{fh_}_gn")
     if BEST:
         p.addi(FT, 1).load(FT).load(FLEN).emit("eq", f"jz {fh_}")
     else:
@@ -5588,7 +5626,7 @@ if FILM:
         p.load(FLM).push(9).emit("eq", f"jz {bq_}_part")
         # (9: every part is in. Its runs, the lens's words, the frame the minds see -- and it plays)
         p.load(spec.FAR_ADDR).push(BF_RUNS_AT).emit("add").store(spec.FAR_ADDR)
-        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS).set(spec.FAR_GO, spec.FAR_FETCH)
+        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS_GL).set(spec.FAR_GO, spec.FAR_FETCH)
         for i_ in range(14):
             p.load(int(BLOW) + i_).store(2 + i_)
         p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(BRUN)).store(FP).set(BPLAY, 1).load(BLEN).store(FLEN).set(OLDF, 0)
@@ -5645,11 +5683,13 @@ if FILM:
         p.mark(f"{bt_}_sg")
         for i_ in range(14):
             p.load(2 + i_).store(int(BLOW) + i_)
+        if PERC_ON:                                    # (VI-1: before any part is copied -- the held frames do not reach the
+            p.set(GSTALE, 1)                           # glass's reading, so the frame after, here and in the film, keeps it)
         p.set(BSN, 3)
         p.load(BPEND).emit(f"jz {_BHOLD}")
         p.set(BPEND, 0)
         p.load(BBST).push(1).emit("sub", "shl 14").push32(BF_FAR + BF_RUNS_AT).emit("add").store(spec.FAR_ADDR)
-        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {_BHOLD}")
+        p.set(spec.FAR_DMEM, int(BRUN)).set(spec.FAR_LEN, BF_RUNS_GL).set(spec.FAR_GO, spec.FAR_STORE).emit(f"jmp {_BHOLD}")
         p.mark(f"{bt_}_part")
         p.push(3).load(BSN).emit("sub").push(spec.DMA_MAX).emit("mul", "dup")
         p.load(BCUR).emit("shl 14").push32(BF_FAR).emit("add", "add").store(spec.FAR_ADDR)
@@ -5674,6 +5714,18 @@ if FILM:
         p.emit(f"call {L_BFLUSH}")
         p.load(BPD).store(BRP).set(BRF, 1)
         p.mark(f"{bt_}_cnt")
+        if GLASS_ON:                                   # (VI-1: this frame's seen bits, at its place)
+            p.push(0)
+            for k_ in range(len(ENEMY)):
+                p.load(int(YGS) + k_).push(1 << k_).emit("mul", "or")
+            p.store(BGLB)
+            p.load(BFR).emit("shr 2").push(int(BGL)).emit("add").store(BGLA)
+            p.load(BFR).push(3).emit("and", f"jz {bt_}_g0")
+            p.load(BGLA).emit("loadi").load(BGLB).push(int(BGLS)).load(BFR).push(3).emit("and", "add", "loadi", "mul", "or")
+            p.load(BGLA).emit("storei", f"jmp {bt_}_g1")
+            p.mark(f"{bt_}_g0")
+            p.load(BGLB).load(BGLA).emit("storei")
+            p.mark(f"{bt_}_g1")
         p.addi(BFR, 1)
         p.push(BF_RUNS - 4).load(BRN).emit("lt").push(BF_FRAMES - 1).load(BFR).emit("lt", "or", f"jz {bt_}")
         p.emit(f"call {L_BFLUSH}")
@@ -7046,6 +7098,21 @@ if L2:
                 p.push(v_)
                 as_(a_)
 
+            def seen():                                            # ( -- 1|0) VI-1: body YK, seen by the glass
+                if not GLASS_ON:
+                    af(YSEEN)
+                    return
+                lb_ = p.label("glass")
+                p.load(GLOLD)
+                if FILM:
+                    p.load(OLDF).emit("or")
+                p.emit(f"jz {lb_}_g")
+                af(YSEEN)
+                p.emit(f"jmp {lb_}")
+                p.mark(f"{lb_}_g")
+                af(YGS)
+                p.mark(lb_)
+
             def tp(i_):
                 p.load(YTB)
                 if i_:
@@ -7207,7 +7274,7 @@ if L2:
             p.push(1).emit("add", "dup")
             as_(YTM)
             p.push(150).emit("lt", f"jz {ya}_quit")
-            af(YSEEN)
+            seen()
             p.emit(f"jz {ya}_nodo")
             p.load(YD2).push32(Y_REACH2).emit("lt", f"jz {ya}_nodo")
             p.emit(f"call {L_YAW}")                                # (...and it has come round to its side: a sixteenth
@@ -7229,8 +7296,8 @@ if L2:
             af(YCD)
             p.emit(f"jz {ya}_rdy", f"jmp {ya}_nodo")
             p.mark(f"{ya}_rdy")
-            af(YSEEN)
-            p.emit(f"jz {ya}_nodo")
+            af(YSEEN)                                              # (VI-1: a side is TAKEN as before -- the waiting stand
+            p.emit(f"jz {ya}_nodo")                                # behind the two who fight, hidden by them; they step up)
             frame_of(p).emit("shr 2").load(YK).emit("add").push(7).emit("and", f"jz {ya}_mine", f"jmp {ya}_nodo")
             p.mark(f"{ya}_mine")
             p.load(YSD).load(YSC).emit("or").store(YST)
@@ -7329,6 +7396,23 @@ if L2:
                 p.mark(f"{ya}_gd")
                 p.load(YRAD).push(int(0.6 * ONE)).emit("mulq").store(YRAD)                 # (the drag)
                 p.mark(f"{ya}_gs")
+            if GLASS_ON:                                           # (VI-1: waiting, awake -- unseen it hurries, seen it eases)
+                p.load(GLOLD)
+                if FILM:
+                    p.load(OLDF).emit("or")
+                p.emit(f"jz {ya}_vg", f"jmp {ya}_vn")
+                p.mark(f"{ya}_vg")
+                af(YENG)
+                p.emit(f"jz {ya}_vw", f"jmp {ya}_vn")
+                p.mark(f"{ya}_vw")
+                af(YAWK)
+                p.emit(f"jz {ya}_vn")
+                seen()
+                p.emit(f"jz {ya}_vu")
+                p.load(YRAD).push(int(GLASS_SEEN_PACE * ONE)).emit("mulq").store(YRAD).emit(f"jmp {ya}_vn")
+                p.mark(f"{ya}_vu")
+                p.load(YRAD).push(int(GLASS_UNSEEN_PACE * ONE)).emit("mulq").store(YRAD)
+                p.mark(f"{ya}_vn")
             sin_of(p, cell=YBR)
             p.load(YRAD).emit("mulq")
             ef(0)
@@ -7418,7 +7502,7 @@ if L2:
             p.mark(f"{ya}_dn3")
             p.load(YPK).push(3).emit("eq", f"jz {ya}_see", f"jmp {ya}_adv")               # (down, and getting up: not struck)
             p.mark(f"{ya}_see")
-            af(YSEEN)                                              # (nor by what the frame did not draw)
+            seen()                                                 # (nor by what the frame did not draw -- VI-1: show)
             p.emit(f"jz {ya}_adv")
             p.mark(f"{ya}_land")
             aset(YHIT, 1)
@@ -14588,9 +14672,24 @@ if PERC_ON:
     # drawn whole, whatever its distance -- the far mesh is for what the glass shows away from him. His box unseen (or
     # before the first frame): the whole glass. TND_PERC=0: by distance only, as it was.
     PERC_GROW = 16
-    PME, PIDX, PNEAR = cart.var("perc_me"), cart.var("perc_idx", len(ENEMY)), cart.var("perc_near", len(ENEMY))
+    PME, PNEAR = cart.var("perc_me"), cart.var("perc_near", len(ENEMY))
     PT0, PT1, PT2 = cart.var("perc_win"), cart.var("perc_box"), cart.var("perc_x")      # (its own: LS* are others')
     pc_ = p.label("perc")
+    p.load(GSTALE).emit(f"jz {pc_}_fresh")                          # (a floor was taken: what is kept, not the paint)
+    p.set(GSTALE, 0).emit(f"jmp {pc_}_w")
+    p.mark(f"{pc_}_fresh")
+    if GLASS_ON:                                                      # (VI-1: who the last paint showed, kept)
+        for k_ in range(len(ENEMY)):
+            p.push(0).store(int(YGS) + k_)
+            p.load(int(PIDX) + k_).emit("dup", f"jz {pc_}_g{k_}")
+            p.push(1).emit("sub", "dup").push(spec.OL_MAX).emit("lt", f"jz {pc_}_gx{k_}")
+            p.push(spec.VIS_BASE).emit("add", f"jmp {pc_}_gr{k_}")
+            p.mark(f"{pc_}_gx{k_}")
+            p.push(spec.VISX_BASE - spec.OL_MAX).emit("add")
+            p.mark(f"{pc_}_gr{k_}")
+            p.emit("loadi").push(GLASS_MIN - 1).emit("swap", "lt").store(int(YGS) + k_).push(0)
+            p.mark(f"{pc_}_g{k_}")
+            p.emit("drop")
     p.push32(160 << 8 | 144 << 24).store(PT0)                       # (the whole glass, in twos)
     p.load(PME).emit(f"jz {pc_}_w")
     p.load(PME).emit("shl 1").push(spec.PERC_BASE - 2).emit("add", "loadi").store(PT1)
@@ -14605,13 +14704,13 @@ if PERC_ON:
         else:
             p.store(PT2)
     p.store(PT0)
-    p.mark(f"{pc_}_w")
-    p.load(PT0).store(spec.FOV_WIN)
     for k_ in range(len(ENEMY)):                                      # (who had a pixel in last frame's window)
         p.push(0).store(int(PNEAR) + k_)
         p.load(int(PIDX) + k_).emit(f"jz {pc_}_n{k_}")
         p.load(int(PIDX) + k_).emit("shl 1").push(spec.PERC_BASE - 1).emit("add", "loadi").push(0).emit("swap", "lt").store(int(PNEAR) + k_)
         p.mark(f"{pc_}_n{k_}")
+    p.mark(f"{pc_}_w")
+    p.load(PT0).store(spec.FOV_WIN)
 _PLATE_USE = PALACE and os.environ.get("TND_CCTV") == "1" and os.environ.get("TND_PLATE") == "use"
 if _PLATE_USE:
     _tp = p.label("underplate")                  # (the plate IS the room: nothing of it is listed)

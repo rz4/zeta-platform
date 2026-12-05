@@ -5721,3 +5721,31 @@ fill compiled (built on first use into ~/.cache/zeta; without a compiler, numpy'
 - Witnessed: tests/test_measure.py, on every witness cart (VIS, WHERE ON THE GLASS, the gaze, the pick, the shade,
   textures, blends, plates, the long list) every word of DMEM as a full paint's; `zeta suite` passes (57 subsystems).
 - Used by: measure.same(senses=True), `zeta same --senses`. The silicon has no such mode and needs none.
+
+## ASCENSION VI-1 -- seen is what the glass showed: the unseen never strike
+
+The player: "i agree if the fast sensor only paint"; "a comment on dread for the behavior, i like all youve talked
+about so far" (TND-DIRECTION 14). The first of it:
+- SEEN, for a body's TELL and its blow LANDING, is now the last paint's own count of its pixels (16 or more) --
+  a wall or another body before it hides it. A side is still taken as before (by being listed): gated too, the
+  waiting -- who stand behind the two who fight, hidden by them -- never came (measured on his tape: tells 59 -> 22,
+  listed-but-hidden 63%). A body waiting its turn, awake: unseen it hurries to its place (x1.75), seen it eases
+  (x0.5). TND_GLASS=0: as before. Not under the cut film, nor a film carried from a cart before it (glass_old).
+- Measured, painted with the senses, his session 20261205-112429, 12,000 frames, the same pads (the fight goes its
+  own way under the rule -- a sanity check, not his play): listed bodies hidden by the glass 15% without the rule;
+  with it, tells 53 (59 without), blows landed 21 (15), his hp at the end 134 (140).
+- THE GLASS IS AN INPUT, LIKE HIS PADS. The glass's answers lie outside the state, and the title's paint is not the
+  floor's (its words cover him): the best film parted from its floor at once. Now what the play reads of the glass
+  is kept in the state (glass_seen; the window's perc_*); a floor taken marks it stale in its first held frame (the
+  held frames do not reach the reading), so the frame after keeps it in the run and the film alike; and while a floor
+  is kept its seen bits are kept with his pads (a byte a frame, after the runs: one far move, the card's runs block),
+  and the best film plays by them. Measured: the test's floor, 386 of 386 frames every cell the same (18 differ only
+  in what is drawn by his silhouette, under the title's words).
+- The tests paint the senses now (gpu.SENSE_ONLY: 27 minutes for the style file). Two tests moved off chance: the
+  best-floor test pays its floor (a random thumb's landings depend on how they come) and waits for the head's write
+  to land; the boxer's lens test starts six units in (strafing left it met the wall's corner, where the lens is moved
+  off it -- the lens's own old way, with or without VI-1).
+- The film carried to the new cart: tools/tnd_film_migrate.py took his speed (f_vz, 8,058) for a place in memory and
+  moved it (to 8,130 before, 8,602 now): a place is now one that MOVED in both carts' grounds. 740 frames the same,
+  cut at 732, as before -- that limit is the newer rules', not the tool's.
+- Witnessed: 59 tests, layers byte-identical, crossed 420 and 900 frames. Staged with the carried film.
