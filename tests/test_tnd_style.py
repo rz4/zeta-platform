@@ -1692,3 +1692,71 @@ def test_a_slide_grinds_what_it_drives_along_the_wall(palace):
     feed = [hp.WAY_WORDS[g.cell("hud_cell_q", i % hp.COL_N) % hp.CELL_N] for i in range(h0, g.cell("hud_cs_h"))]
     assert feed.count("SLAM") >= 5 and slide > 60, (feed, slide)
     assert g.cell("t_spot") == 0, g.cell("t_spot")
+
+
+def test_a_slide_that_carries_a_body_keeps_going_to_the_wall(palace):
+    """K5 (his tape 20261205-003142: 11 slides carried a body and missed the wall, most cut short -- Y let go or its
+    frames out -- with pace left; asked, "Carrying keeps it going"): a tapped slide at his run's pace, a body caught,
+    the wall 8.6 units on -- the slide does not time out while it carries, and drives the body into the wall"""
+    sys.path.insert(0, str(ROOT / "games" / "tnd"))
+    import hud_plates as hp
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    y.put(0.0, 0.0, 0)
+    Y13._stand(y, k, 3.5, 0.0)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 200
+    L_, UP, Y_ = spec.PAD_L, spec.PAD_UP, spec.PAD_Y
+    h0, slide, paced = g.cell("hud_cs_h"), 0, False
+    for q in [L_] * 3 + [0] * 3 + [L_ | UP] * 10 + [L_ | UP | Y_] * 3 + [L_ | UP] * 150:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+        if g.cell("anim") == 7:
+            slide += 1
+            if not paced:                                   # (his run's pace: the tapes' near misses began at 0.3)
+                g.d[g.syms["slide_v"]], paced = int(0.30 * Y13.ONE), True
+    feed = [hp.WAY_WORDS[g.cell("hud_cell_q", i % hp.COL_N) % hp.CELL_N] for i in range(h0, g.cell("hud_cs_h"))]
+    assert feed.count("SLAM") >= 1 and slide > 44, (feed, slide)     # (before: 34 frames, the body 0.75 short)
+
+
+def test_a_locked_jab_in_slowed_time_reaches_the_body_like_a_round(palace):
+    """K6 (the player: "the tank target jab in slow mo should be like the gun for targeting"; "you know what i want" --
+    my reading, unjudged): in the tank, locked on a body and time slowed (B held), a jab from four units glides him in
+    and lands -- the jab, not the round: the gun is never let go here; in real time the same jab from there does not"""
+    R, B_ = spec.PAD_R, spec.PAD_B
+
+    def jab(slow, dist=4.0):
+        g = _palace_bot(palace)
+        y = Y13.Yard.__new__(Y13.Yard)
+        y.bot, y.g = sys.modules["bot"], g
+        y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+        k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+        for k_ in range(7):
+            if k_ != k:
+                g.d[g.syms[f"e{k_}_st"]] = 0
+        Y13._stand(y, k, 0.0, dist)
+        y.put(0.0, 0.0, 256)
+        for _ in range(3):
+            g.step(0)
+        hold = B_ if slow else 0
+        keys = [R] * 12 + [R | hold] * 30 + [R | hold | X] * 3 + [R | hold] * 40
+        hp0, landed = None, False
+        for i, q in enumerate(keys):
+            g.d[g.syms["p_hp"]] = 140
+            if i < 42:
+                Y13._stand(y, k, 0.0, dist)
+                g.d[g.syms[f"e{k}_hp"]] = 60
+                hp0 = 60
+            g.step(q)
+            if i >= 42 and g.cell(f"e{k}_hp") < hp0 and g.cell("f_mv") == 0:
+                landed = True
+        return landed, g.cell("locked")
+    assert jab(True) == (True, 1)
+    assert jab(False) == (False, 1)

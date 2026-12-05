@@ -5648,3 +5648,23 @@ town has them: 9.4 wide. TND_ALLEYS=0: the box.
 - Witnessed: walked down each opened street (15.5 units in four seconds, the fronts holding); the views; 56 tests;
   layers byte-identical; the film's cart crossed; his tape's busiest frame 50.6% of the frame (55.4% under the
   massacre). The card's cart: program 27,741; data memory 1,126 free. Staged; NOT YET PLAYED.
+
+## ASCENSION K5, K6 -- a slide that carries keeps going; a locked jab in slowed time reaches like a round
+
+K5. His tape 20261205-003142 (the grind cart, 18.5 minutes of the fight): 49 slides; 9 ground on a wall (257 slams;
+the longest 74 over 6.6 seconds, +25,944; two of the run's largest gains); 39 slammed nothing -- 28 with nobody near,
+7 carrying a body with no wall near, 4 carrying a body that stopped within three units of one. The near misses ended
+with two to four times the pace a slam needs: Y let go (the slide cut to its last six frames) or its frames out.
+Asked how the slide should reach further: "Carrying keeps it going". While the slide carries a body (something
+struck in it, and DRAG_MIN of pace) its clock does not run and Y let go does not end it. At his run's pace (0.30) a
+tapped slide carrying a body to a wall 8.6 units on now grinds it (3 slams, 95 frames); before, 0.75 short.
+TND_CARRY=0. On his card.
+
+K6. The player: "the tank target jab in slow mo should be like the gun for targeting"; asked how, "you know what i
+want". MY READING (unjudged): a locked round lands on the chosen body from anywhere, so the jab REACHES it. His 20
+minutes, locked in the tank: 326 rounds from a median 4.4 units, 6 jabs, the 3 from past an arm's reach landing none.
+In the tank, R locked on a body standing, time slowed, a jab's frames before it lands GLIDE him along its way to an
+arm's reach (0.95), at most 1.5 a fight frame, from no further than 6 units; the walls his walls. Lands from 2.5,
+4 and 5.5 units; real time as it was. Two mistakes on the way, each found by its trace: a comparison the wrong way
+round, and the divide routine's answer (a fixed step replaced it). TND_LOCKJAB=0.
+- Witnessed: 58 tests (the carry and the locked jab added), layers byte-identical, the film's cart crossed. Staged.

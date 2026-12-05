@@ -4208,6 +4208,8 @@ WJ_FRAMES = 24                  # ...and how long it throws him (a flip's length
 # P27: THE SLIDE (the player, asked what Down should do in the run: "slide!!").
 SLIDE_MIN = int(0.09 * ONE)     # he must be running this fast to go down into one
 SLIDE_MAX, SLIDE_LEAST = 44, 16   # frames: the longest (Down held), and the least once begun
+LOCKJAB_REACH, LOCKJAB_MAX, LOCKJAB_STEP = int(0.95 * ONE), int(6.0 * ONE), int(1.5 * ONE)   # (K6: an arm's reach; the farthest a
+#  locked jab glides from; the most it glides in a fight frame)
 SLIDE_BOOST, SLIDE_KEEP = int(1.30 * ONE), int(0.975 * ONE)   # it starts faster than he ran -- a
                                 # lunge at the ball -- and scrubs: 5.4 units held, from a full run
                                 # ("make the slide go out a bit further"; it was 1.12 and 3.9)
@@ -9716,6 +9718,41 @@ if L2:
         p.load(HEAD).store(W["head"]).emit(f"call {L_FIRE}", f"jmp {lg_}")
     p.mark(f"{lg_}_f")
     steer_head(p, PIVT)
+    if PALACE and os.environ.get("TND_LOCKJAB") != "0":
+        # K6 (the player: "the tank target jab in slow mo should be like the gun for targeting"; asked how: "you know
+        # what i want" -- MY READING, to be judged on glass: as a locked round lands on the chosen body from anywhere,
+        # the jab REACHES it. His 20 minutes of 20261205-003142, locked in the tank: 326 rounds from a median 4.4 units
+        # and 6 jabs, the 3 thrown from past an arm's reach landing nothing). In the tank, R's lock on a body and time
+        # slowed: through a jab's frames before it lands he GLIDES along its way to an arm's reach of the body, at most
+        # LOCKJAB_STEP a fight frame, from no further than LOCKJAB_MAX; the walls his walls. TND_LOCKJAB=0.
+        kj_ = p.label("lockjab")
+        KJR, KJF, KJD = cart.var("lockjab_rec"), cart.var("lockjab_frames"), cart.var("lockjab_d")
+        p.load(F["sty"]).emit(f"jz {kj_}_t", f"jmp {kj_}")
+        p.mark(f"{kj_}_t")
+        p.load(LOCK).load(SLOWON).emit("and").load(F["mv"]).push(MOVE["jab"]).emit("eq", "and", f"jz {kj_}")
+        p.load(TSEL).emit("dup").push(0).emit("lt", "push 1", "xor", "swap").push(len(ENEMY)).emit("lt", "and", f"jz {kj_}")
+        p.push(int(YREC)).load(TSEL).emit("add", "loadi").store(KJR)
+        p.load(KJR).push(5).emit("add", "loadi").push(1).emit("eq", f"jz {kj_}")            # (it stands)
+        p.load(AF)
+        row(PMT, F["mv"], "start")
+        p.emit("dup").store(KJF).emit("lt", f"jz {kj_}")                                   # (before it lands)
+        # how far along his way the body is: (it - him) . forward
+        p.load(KJR).emit("loadi").load(PX).emit("sub").store(W["qx"])
+        p.load(KJR).push(1).emit("add", "loadi").load(PZ).emit("sub").store(W["qz"])
+        sin_of(p, cell=PIVT)
+        p.push(0).emit("swap", "sub").load(W["qx"]).emit("mulq")
+        sin_of(p, 256, cell=PIVT)
+        p.load(W["qz"]).emit("mulq", "add").push(LOCKJAB_REACH).emit("sub").store(KJD)
+        p.push(0).load(KJD).emit("lt", f"jz {kj_}")                                        # (out of reach: 0 < what is left)
+        p.load(KJD).push(LOCKJAB_MAX).emit("lt", f"jz {kj_}")                              # (not too far)
+        p.load(KJD).emit(f"mini {LOCKJAB_STEP}").store(KJD)                                # (a fight frame's glide, at most)
+        p.load(PX).store(AR["ox"]).load(PZ).store(AR["oz"])
+        sin_of(p, cell=PIVT)
+        p.load(KJD).emit("mulq").load(PX).emit("swap", "sub").store(PX)
+        sin_of(p, 256, cell=PIVT)
+        p.load(KJD).emit("mulq").load(PZ).emit("add").store(PZ)
+        keep_in_arena(PX, PZ, AR["ox"], AR["oz"])
+        p.mark(kj_)
     if L3:                                        # (P36: the superman punch is the leap's own way)
         p.load(SJD).emit(f"jz {lg_}_sj", f"jmp {lg_}")
         p.mark(f"{lg_}_sj")
@@ -10161,6 +10198,17 @@ if L1:
     # A wall stops it, as it stops him.
     sd_ = p.label("slide")
     p.load(SLT).emit(f"jz {sd_}_no")
+    if PALACE and os.environ.get("TND_CARRY") != "0":
+        # K5 (his tape 20261205-003142: of 49 slides, 9 ground on a wall -- 257 slams -- and 11 that carried a body
+        # missed, seven with no wall near and four stopping within three units of one, most with two to four times
+        # the pace a slam needs left: Y let go, the slide cut to its last six frames, or its 44 run out. Asked how it
+        # should reach further: "Carrying keeps it going"). WHILE THE SLIDE CARRIES A BODY -- something struck in it,
+        # and the pace to drive it (DRAG_MIN) -- its clock does not run and Y let go does not end it: it goes on until
+        # the pace it scrubs off is too little to carry. Anything else that ends a slide still does. TND_CARRY=0: as it was.
+        p.load(YCON).emit(f"jz {sd_}_tk")
+        p.push(DRAG_MIN).load(SLV).emit("lt", f"jz {sd_}_tk")
+        p.addi(SLF, 1).emit(f"jmp {sd_}_on")
+        p.mark(f"{sd_}_tk")
     p.addi(SLT, -1).addi(SLF, 1)                                   # sliding
     held(spec.PAD_Y if PARK else spec.PAD_DOWN)
     p.emit(f"jz {sd_}_rel", f"jmp {sd_}_on")
