@@ -3730,6 +3730,33 @@ if FILM:
             cart.var("best_" + k_) for k_ in ("step", "cur", "run_best", "run_paid", "run_frames", "owed", "minds_frame", "keeping",
                                               "runs_n", "run_len", "kept_frames", "paid", "run_pad", "last_frame", "pad"))
         BLOW, BRUN = cart.var("best_lens", 14), cart.var("best_runs", BF_RUNS)      # (words 2..15: the lens's, and what lies by them)
+        # B2: THE CARD KEEPS IT (carts/probes/gen_cardsave.py on his card, 2026-12-04: sixteen blocks written and read
+        # back, "green"). Slot 6's file, 16,384 words: a head (the magic, the version, THIS CART'S STAMP, the film's
+        # frames) written LAST and unwritten FIRST, so a film half written is no film; then twelve blocks of 1,024 --
+        # the state's eleven and the runs. Written after the run that passed the record, a block as the card and the
+        # far memory's mover are free (the music waits); read at the boot, after the plates, before the title.
+        # A film is only its own cart's: the stamp is this build's source and switches.
+        import zlib as _zlib
+        BF_SLOT, BF_MAGIC, BF_VER, BF_BLOCKS = 6, 0x544E4446, 1, 12
+        BF_STAMP = _zlib.crc32(Path(__file__).read_bytes() + (Path(__file__).parent / "hud_plates.py").read_bytes()
+                               + repr(sorted((k_, v_) for k_, v_ in os.environ.items() if k_.startswith("TND_") and k_ != "TND_OUT")).encode()) | 1
+        BST, BCAN = cart.var("best_stage", 1024), cart.var("best_staged")
+        BWS, BWJ, BRD, BRJ = _above("best_write", [0]), _above("best_write_j", [0]), _above("best_read", [1]), _above("best_read_j", [0])
+
+        def _best_far(g_, j_cell, tag_):
+            """( -- ) FAR_ADDR: block j of the title's place -- the state's eleven thousands, then (11) its runs"""
+            g_.load(BSLOT).emit("shl 14").push32(BF_FAR).emit("add")
+            g_.load(j_cell).push(11).emit("lt", f"jz {tag_}_r")
+            g_.load(j_cell).emit("shl 10", f"jmp {tag_}_s")
+            g_.mark(f"{tag_}_r")
+            g_.push(BF_RUNS_AT)
+            g_.mark(f"{tag_}_s")
+            g_.emit("add").store(spec.FAR_ADDR)
+
+        def _best_sd(g_, j_cell, way_):
+            """( -- ) the card asked for block j of the file (the head is its first thousand)"""
+            g_.set(spec.SD_SLOT, BF_SLOT).load(j_cell).push(1).emit("add", "shl 10").store(spec.SD_OFF)
+            g_.set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 1024).set(spec.SD_GO, way_)
         L_BFLUSH = "best_flush"
     BFD, BFO = _above("boot_fade", [0]), _above("boot_faded", [0])
     # THE CUT FILM IS PLAYED BY THE RULES IT WAS CUT UNDER (the stops uncapped, no severity, the bodies' old ways, the
@@ -5291,6 +5318,37 @@ if FILM:
         p.set(spec.FAR_DMEM, FILM_LO).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
         p.emit(f"jmp {L_HALT}")
         p.mark(hl_)
+    if BEST:
+        # B2: THE CARD'S FILM, read before the title (best_read: 1 its head asked, 2 its head judged, 3 a block
+        # asked of the card, 4 that block put in the far memory; nothing: done). The glass is black as it was.
+        br_ = p.label("bestread")
+        p.load(BRD).emit(f"jz {br_}")
+        p.load(spec.SD_GO).load(spec.FAR_GO).emit("or", f"jz {br_}_free", f"jmp {L_HALT}")
+        p.mark(f"{br_}_free")
+        p.load(BRD).push(1).emit("eq", f"jz {br_}_2")
+        p.push(69).load(spec.REG_FRAME).emit("lt", f"jz {L_HALT}")               # (after the card's own read at 60, and the record's)
+        p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, spec.SD_READ)
+        p.set(BRD, 2).emit(f"jmp {L_HALT}")
+        p.mark(f"{br_}_2")
+        p.load(BRD).push(2).emit("eq", f"jz {br_}_3")
+        p.load(int(BST)).push32(BF_MAGIC).emit("eq").load(int(BST) + 1).push(BF_VER).emit("eq", "and")
+        p.load(int(BST) + 2).push32(BF_STAMP).emit("eq", "and")
+        p.push(59).load(int(BST) + 3).emit("lt", "and").load(int(BST) + 3).push(BF_FRAMES + 1).emit("lt", "and", f"jz {br_}_no")
+        p.load(int(BST) + 3).store(BLEN).set(BSLOT, 0).set(BRJ, 0).set(BRD, 3).emit(f"jmp {L_HALT}")
+        p.mark(f"{br_}_no")
+        p.set(BRD, 0).emit(f"jmp {br_}")
+        p.mark(f"{br_}_3")
+        p.load(BRD).push(3).emit("eq", f"jz {br_}_4")
+        p.load(BRJ).push(BF_BLOCKS).emit("lt", f"jz {br_}_done")
+        _best_sd(p, BRJ, spec.SD_READ)
+        p.set(BRD, 4).emit(f"jmp {L_HALT}")
+        p.mark(f"{br_}_done")
+        p.set(BHAVE, 1).set(BRD, 0).emit(f"jmp {br_}")
+        p.mark(f"{br_}_4")
+        _best_far(p, BRJ, f"{br_}_f")
+        p.set(spec.FAR_DMEM, int(BST)).set(spec.FAR_LEN, 1024).set(spec.FAR_GO, spec.FAR_STORE)
+        p.addi(BRJ, 1).set(BRD, 3).emit(f"jmp {L_HALT}")
+        p.mark(br_)
     p.load(FLM).emit(f"jz {fh_}")
     p.load(FLM).push(3).emit("eq", f"jz {fh_}_mv")
     if PALACE and HUDPL:
@@ -5497,6 +5555,35 @@ if FILM:
         p.mark(f"{bt_}_gap")
         p.set(BREC, 0)
         p.mark(bt_)
+        # B2: THE CARD IS OWED THE TITLE'S FILM (best_write: 1 its head unwritten; 2 a block brought from the far
+        # memory; 3 that block saved; then its head). best_staged is the state's own: a new run's image moved in
+        # while a block stood in the stage, and it is nothing -- the block is brought again.
+        bw_ = p.label("bestwrite")
+        p.load(BWS).emit(f"jz {bw_}")
+        p.load(FLM).load(BSN).emit("or", f"jz {bw_}_p", f"jmp {bw_}")
+        p.mark(f"{bw_}_p")
+        p.load(spec.SD_GO).load(spec.FAR_GO).emit("or", f"jz {bw_}_free", f"jmp {bw_}")
+        p.mark(f"{bw_}_free")
+        p.load(BWS).push(1).emit("eq", f"jz {bw_}_2")
+        p.set(int(BST), 0).set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, spec.SD_SAVE)
+        p.set(BWS, 2).set(BWJ, 0).emit(f"jmp {bw_}")
+        p.mark(f"{bw_}_2")
+        p.load(BWS).push(2).emit("eq", f"jz {bw_}_3")
+        p.load(BWJ).push(BF_BLOCKS).emit("lt", f"jz {bw_}_head")
+        _best_far(p, BWJ, f"{bw_}_f")
+        p.set(spec.FAR_DMEM, int(BST)).set(spec.FAR_LEN, 1024).set(spec.FAR_GO, spec.FAR_FETCH)
+        p.set(BCAN, 1).set(BWS, 3).emit(f"jmp {bw_}")
+        p.mark(f"{bw_}_head")
+        p.push32(BF_MAGIC).store(int(BST)).set(int(BST) + 1, BF_VER).push32(BF_STAMP).store(int(BST) + 2).load(BLEN).store(int(BST) + 3)
+        p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, spec.SD_SAVE)
+        p.set(BWS, 0).emit(f"jmp {bw_}")
+        p.mark(f"{bw_}_3")
+        p.set(BWS, 2)
+        p.load(BCAN).emit(f"jz {bw_}")                                           # (the stage was lost: again)
+        p.set(BCAN, 0)
+        _best_sd(p, BWJ, spec.SD_SAVE)
+        p.addi(BWJ, 1)
+        p.mark(bw_)
 if PALACE:
     p.set(PZF, 0)                                 # (P1: the game's own frame, not the pause's)
 if HQ:
@@ -11156,6 +11243,7 @@ if PALACE:
     if BEST:
         p.load(BBST).emit(f"jz {re_}_f")
         p.set(BHAVE, 1).load(BBST).push(1).emit("sub").store(BSLOT).load(BBLEN).store(BLEN)
+        p.set(BWS, 1)                                  # (B2: and it is owed to the card)
     p.mark(f"{re_}_f")
     for o_, c_ in ((3, YBRK), (5, YMCB), (6, YRT)):
         p.load(int(PRC) + o_).load(c_).emit("lt", f"jz {re_}_{o_}")
@@ -16601,6 +16689,9 @@ else:
         p.mark(f"{hq_}_f2")
         p.load(PRF).push(4).emit("and", f"jz {hq_}_f3", f"jmp {hq_}")            # (the record is owed: it goes first)
         p.mark(f"{hq_}_f3")
+        if BEST:                                                                  # (B2: and the title's film)
+            p.load(BWS).emit(f"jz {hq_}_bw", f"jmp {hq_}")
+            p.mark(f"{hq_}_bw")
         p.push(180).load(spec.REG_FRAME).emit("lt", f"jz {hq_}")                 # (not in the card's first seconds)
         p.load(ZSOK).push(2).emit("eq", f"jz {hq_}_f4", f"jmp {hq_}")             # (no record on the card: the cart's alone)
         p.mark(f"{hq_}_f4")

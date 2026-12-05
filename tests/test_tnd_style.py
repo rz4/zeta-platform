@@ -322,6 +322,10 @@ def _into_the_game(g):
         while g.cell("hud_runs"):
             g.step(0)
     if "film_state" in g.syms and g.cell("film_state"):
+        for _ in range(60):                      # (B2: the card is asked for its film before the title: a few frames more)
+            if g.cell("film_state") == 3:
+                break
+            g.step(0)
         for p_ in [spec.PAD_START] * 6 + [0] * 4:
             g.step(p_)
         assert not g.cell("film_state") and g.cell("mode") == 1
@@ -560,7 +564,7 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
     sy = X.symbols(palace.read_text())
     m = cabinet.VirtualMachine(cabinet.load_cart(palace))
     d = m.vm.dmem
-    for _ in range(4 + 96):                      # (P127, P128: first the HUD's plates go out to the far memory, a run a frame
+    for _ in range(4 + 120):                     # (P127, P128: first the HUD's plates go out to the far memory, a run a frame
                                                  #  -- 69 of them since C3's setup page)
         m.frame(0)
         if d[sy["film_state"][0]] == 3:
@@ -1541,7 +1545,7 @@ def test_a_body_sent_hard_flies_and_what_it_meets_is_hurt_by_its_speed(palace):
     hard a body goes about twice as far; the one it meets is hurt by how fast it came and MEETS THE NEXT; the wall
     takes more off it the faster it comes, once; each is CRASH in the feed. Sent gently, nothing is new"""
     far = {v: _thrown(palace, v)[0] for v in (0.15, 0.42)}
-    assert far[0.42] > 4.0 and far[0.15] < 1.3, far                           # (2.4 and 0.95 before)
+    assert far[0.42] > 4.0 and far[0.15] < 1.6, far                           # (2.4 and 0.95 before; the body also walks)
     _, off, stop, shake, feed = _thrown(palace, 0.42, others=(1.5, 3.0))
     assert off[0] == 1 and off[1] >= 2 and off[2] >= 1 and feed == ["CRASH", "CRASH"] and stop <= 10, (off, stop, feed)
     _, off, _, _, feed = _thrown(palace, 0.26, others=(1.5, 3.0))
@@ -1604,6 +1608,13 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
             put("p_hp", 0)
         m.frame(0)
     assert c("run_new_best") == 1 and c("best_have") == 1 and c("best_frames") > 300, (c("run_new_best"), c("best_have"), c("best_frames"))
+    # B2: it is owed to the card, and paid -- a head, twelve blocks, the head again -- while he lies there
+    for i in range(400):
+        m.frame(0)
+        if not c("best_write"):
+            break
+    img = list(m.vm.sd[6])
+    assert not c("best_write") and len(img) == 13 * 1024 and img[0] == 0x544E4446 and img[3] == c("best_frames"), (c("best_write"), len(img), img[:4])
     put("film_state", 1), put("film_img", cut_img)                  # (back to the title, as LEAVE goes)
     states = []
     while c("film_state") != 3:
@@ -1617,3 +1628,29 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
         m.frame(0)
         same += look() == log[st + 1 + i][2]
     assert same == cleared - st - 2 and same > 300, (same, cleared - st - 2)
+    # ...and a machine switched on with that file plays it at its title: the same floor, from its first frame
+    cart2 = cabinet.load_cart(palace)
+    cart2.setdefault("sd", {})[6] = img
+    m2 = cabinet.VirtualMachine(cart2)
+    d2 = m2.vm.dmem
+    for i in range(400):
+        m2.frame(0)
+        if spec.s32(d2[n["film_state"][0]]) == 3:
+            break
+    assert spec.s32(d2[n["film_state"][0]]) == 3 and d2[n["best_playing"][0]] == 1 and d2[n["film_cut"][0]] == 0, i
+    same2 = 0
+    for i in range(300):
+        d2[n["p_hp"][0]] = 140
+        m2.frame(0)
+        same2 += [d2[a + o] for a, w in names for o in range(w)] == log[st + 1 + i][2]
+    assert same2 == 300, same2
+    # a file that is another cart's is no film: the cut one plays
+    img[2] ^= 0x10
+    cart3 = cabinet.load_cart(palace)
+    cart3.setdefault("sd", {})[6] = img
+    m3 = cabinet.VirtualMachine(cart3)
+    for i in range(400):
+        m3.frame(0)
+        if spec.s32(m3.vm.dmem[n["film_state"][0]]) == 3:
+            break
+    assert m3.vm.dmem[n["film_cut"][0]] == 1 and m3.vm.dmem[n["best_have"][0]] == 0

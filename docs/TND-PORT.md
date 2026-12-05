@@ -5529,3 +5529,21 @@ style was gained; "right after the momenntum"; and the record cleared for it.
   the file itself read on the desk after (`--read`). On the law: whole. Staged for his card, with the record
   cleared by his word ("we'll need to clear it too"; asked again, "sure").
 - ROOM: the card's cart's program is 31,722 of 32,768.
+
+## THE BEST RUN'S FILM ON THE CARD (B2)
+
+CARD SAVE on his card (2026-12-04): "green" -- sixteen blocks of 1,024 words written into slot 6's file and read back
+whole in the sitting. (The file itself, after the core was left, is read at the next plug: owed.)
+- THE FILE (slot 6, 16,384 words): a head -- 0x544E4446, the version, THIS CART'S STAMP (the crc of the generator's
+  and the plates' source and the build's switches), the film's frames -- then twelve blocks of 1,024: the state's
+  eleven, the runs. The head is unwritten first and written last: a film half written is no film.
+- WRITTEN when a run passes the record (best_write), a block as the card and the far memory's mover are both free;
+  the music waits for it as it waits for the record. A new run's image moved in over the stage: that block again.
+- READ at the boot after the plates (best_read): the head; if it is this cart's, the twelve blocks into the far
+  memory's first place, and the title's film is his from its first showing. Else the cut film. A press of Start in
+  those frames is not taken (the glass is black).
+- Witnessed (the same test): the file as the law's card holds it after the run; A SECOND MACHINE switched on with
+  that file plays the floor at its title, every named cell the same for 300 frames; with one bit of the stamp
+  otherwise, the cut film. 55 tests (one tolerance widened: a body sent gently also walks); layers and the full
+  cart byte-identical; the film's cart crossed, 420 frames. Program 31,951 of 32,768; data memory 1,263 free.
+- Staged, NOT to be pushed before the probe's file is read whole off his card.
