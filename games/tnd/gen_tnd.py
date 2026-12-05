@@ -14565,6 +14565,39 @@ p.store(VIS["rz"])
 
 # ---- the object list --------------------------------------------------------
 p.set(NOBJ, 0)
+PERC_ON = PALACE and BODY_ROWS and os.environ.get("TND_PERC") != "0"
+if PERC_ON:
+    # V1 (ASCENSION 5.3; the player: "things near the player sillouette should the highest resolution, i guess the zeta
+    # pixel perception can cone in handy there"): THE GLASS SAYS WHERE HIS EYES ARE. The GPU keeps, for each object of
+    # the last frame's list, its box on the glass and how many of its pixels fell in a window the cart names (spec,
+    # WHERE ON THE GLASS). The window is HIS BOX grown by PERC_GROW (in the glass's twos); a body with a pixel in it is
+    # drawn whole, whatever its distance -- the far mesh is for what the glass shows away from him. His box unseen (or
+    # before the first frame): the whole glass. TND_PERC=0: by distance only, as it was.
+    PERC_GROW = 16
+    PME, PIDX, PNEAR = cart.var("perc_me"), cart.var("perc_idx", len(ENEMY)), cart.var("perc_near", len(ENEMY))
+    PT0, PT1, PT2 = cart.var("perc_win"), cart.var("perc_box"), cart.var("perc_x")      # (its own: LS* are others')
+    pc_ = p.label("perc")
+    p.push32(160 << 8 | 144 << 24).store(PT0)                       # (the whole glass, in twos)
+    p.load(PME).emit(f"jz {pc_}_w")
+    p.load(PME).emit("shl 1").push(spec.PERC_BASE - 2).emit("add", "loadi").store(PT1)
+    p.load(PT1).push(255).emit("and").load(PT1).emit("shr 8").push(255).emit("and", "swap", "lt", f"jz {pc_}_seen")   # (max x < min x: unseen)
+    p.emit(f"jmp {pc_}_w")
+    p.mark(f"{pc_}_seen")
+    for sh_, hi_ in ((0, 160), (16, 144)):                            # (x, then y: min less the margin, max more it)
+        (p.load(PT1).emit(f"shr {sh_}") if sh_ else p.load(PT1)).push(255).emit("and").push(PERC_GROW).emit("sub", "maxi 0")
+        p.load(PT1).emit(f"shr {sh_ + 8}").push(255).emit("and").push(PERC_GROW + 1).emit("add", f"mini {hi_}", "shl 8", "or")
+        if sh_:
+            p.emit("shl 16").load(PT2).emit("or")
+        else:
+            p.store(PT2)
+    p.store(PT0)
+    p.mark(f"{pc_}_w")
+    p.load(PT0).store(spec.FOV_WIN)
+    for k_ in range(len(ENEMY)):                                      # (who had a pixel in last frame's window)
+        p.push(0).store(int(PNEAR) + k_)
+        p.load(int(PIDX) + k_).emit(f"jz {pc_}_n{k_}")
+        p.load(int(PIDX) + k_).emit("shl 1").push(spec.PERC_BASE - 1).emit("add", "loadi").push(0).emit("swap", "lt").store(int(PNEAR) + k_)
+        p.mark(f"{pc_}_n{k_}")
 _PLATE_USE = PALACE and os.environ.get("TND_CCTV") == "1" and os.environ.get("TND_PLATE") == "use"
 if _PLATE_USE:
     _tp = p.label("underplate")                  # (the plate IS the room: nothing of it is listed)
@@ -14914,6 +14947,8 @@ for m in ((UPPER, LOWER) if "player" not in OMIT else ()):
     # archive's collapse folds over the guard, and backwards took him out
     # of the bottom of the shot
     _up = (lambda k_: (f"load {int(UXS) + k_}", "add")) if LAB and m == UPPER else (lambda k_: ())   # (P46: bent at the waist)
+    if PERC_ON and m == UPPER:                    # (V1: his place in this frame's list, for the glass's answer next frame)
+        p.load(NOBJ).push(1).emit("add").store(PME)
     p.object(NOBJ, m, (f"load {int(PX)}", f"load {int(W['x'])}", "add") + _up(0),
              (f"load {int(F['py'])}", f"load {int(W['y'])}", "add")
              + ((f"load {int(GYC)}", "add") if BASE else ()) + ((f"load {int(PARK_VOFF)}", "add") if PARK else ()) + _up(1),
@@ -15027,6 +15062,8 @@ if LAB:
         def listed_r():
             dld(p, 1).emit(f"jz {de_}_nf", f"jmp {de_}_hf")
             p.mark(f"{de_}_nf")
+            if PERC_ON:
+                p.load(NOBJ).push(1).emit("add").push(int(PIDX)).load(ER_K).emit("add", "storei")
             p.object(NOBJ, _M, _X, _Y, _Z, ang_r, flags_r)
             p.load(YCF)
             dld(p, 2).emit("add").store(YCF)
@@ -15035,6 +15072,8 @@ if LAB:
             p.mark(f"{de_}_hf")
             seen_one()
             p.push(int(YFAR)).load(ER_K).emit("add", "loadi", f"jz {de_}_ln")
+            if PERC_ON:
+                p.load(NOBJ).push(1).emit("add").push(int(PIDX)).load(ER_K).emit("add", "storei")
             p.object(NOBJ, _MF, _X, _Y, _Z, ang_r, flags_r)
             p.load(YCF)
             dld(p, 3).emit("add").store(YCF)
@@ -15042,6 +15081,8 @@ if LAB:
             p.mark(f"{de_}_l0")
             p.push(0).push(int(YFAR)).load(ER_K).emit("add", "storei", f"jmp {de_}_n")
             p.mark(f"{de_}_ln")
+            if PERC_ON:
+                p.load(NOBJ).push(1).emit("add").push(int(PIDX)).load(ER_K).emit("add", "storei")
             p.object(NOBJ, _M, _X, _Y, _Z, ang_r, flags_r)
             p.load(YCF)
             dld(p, 2).emit("add").store(YCF)
@@ -15053,6 +15094,8 @@ if LAB:
         p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
         p.push(int(ROW_DRAW)).load(ER_K).push(5).emit("mul", "add").store(ER_D)
         p.push(0).push(int(YSEEN)).load(ER_K).emit("add", "storei")
+        if PERC_ON:                                # (V1: not listed, no answer)
+            p.push(0).push(int(PIDX)).load(ER_K).emit("add", "storei")
         r_ld(p, "st").emit(f"jz {de_}_n")
         r_ld(p, "fl").emit(f"jz {de_}_f")
         r_ld(p, "fl").push(1).emit("sub")
@@ -15076,6 +15119,49 @@ if LAB:
         p.mark(f"{de_}_n")
         p.addi(ER_I, 1).load(ER_I).push(len(ENEMY)).emit("lt", f"jz {de_}_e", f"jmp {de_}_l")
         p.mark(f"{de_}_e")
+        if PERC_ON:
+            # (V1: AFTER the bodies are listed, by the rules as they were -- what is seen, the faces counted, near or
+            # far -- a body listed far that the glass showed by his silhouette has its whole mesh put in its place, while
+            # the frame's store has room for the difference. Nothing of the game's reads it: only what is drawn changes,
+            # and what the store gives the bodies the town's pieces do without -- they fall to their plain forms)
+            pu_ = p.label("percup")
+            _OL1 = getattr(cart, "ol_base", spec.OL_BASE) + 1
+            PSV, PSF, PSA = cart.var("perc_verts"), cart.var("perc_faces"), cart.var("perc_at")
+            p.set(PSV, 0).set(PSF, 0).set(ER_I, 0)
+            p.mark(f"{pu_}_c")                               # (the store so far, as the machine will fill it)
+            p.load(ER_I).load(NOBJ).emit("lt", f"jz {pu_}_cd")
+            p.load(ER_I).push(spec.OL_STRIDE).emit("mul").push(_OL1).emit("add").store(PSA)
+            p.load(PSA).push(5).emit("add", "loadi").push(spec.OBJ_CART).emit("and", f"jz {pu_}_cn")
+            p.load(PSA).emit("loadi", "loadi").store(PT1)
+            p.load(PSV).load(PT1).push(0xFFFF).emit("and", "add").push(spec.CM_VMAX + 1).emit("lt", f"jz {pu_}_cn")
+            p.load(PSF).load(PT1).emit("shr 16", "add").push(spec.CM_FMAX + 1).emit("lt", f"jz {pu_}_cn")
+            p.load(PSV).load(PT1).push(0xFFFF).emit("and", "add").store(PSV)
+            p.load(PSF).load(PT1).emit("shr 16", "add").store(PSF)
+            p.mark(f"{pu_}_cn")
+            p.addi(ER_I, 1).emit(f"jmp {pu_}_c")
+            p.mark(f"{pu_}_cd")
+            p.set(ER_K, 0)
+            p.mark(f"{pu_}_l")
+            p.push(int(PNEAR)).load(ER_K).emit("add", "loadi", f"jz {pu_}_n")
+            p.push(int(PIDX)).load(ER_K).emit("add", "loadi", "dup", f"jz {pu_}_nd")
+            p.push(1).emit("sub").push(spec.OL_STRIDE).emit("mul").push(_OL1).emit("add").store(PSA)
+            p.push(int(ROW_DRAW)).load(ER_K).push(5).emit("mul", "add").store(ER_D)
+            p.load(PSA).emit("loadi")
+            dld(p, 1).emit("eq", f"jz {pu_}_n")                       # (it went far)
+            dld(p, 0).emit("loadi").store(PT1)                        # (near: nv | nf << 16)
+            dld(p, 1).emit("loadi").store(PT2)                        # (far)
+            p.load(PSV).load(PT1).push(0xFFFF).emit("and", "add").load(PT2).push(0xFFFF).emit("and", "sub").push(spec.CM_VMAX + 1).emit("lt", f"jz {pu_}_n")
+            p.load(PSF).load(PT1).emit("shr 16", "add").load(PT2).emit("shr 16", "sub").push(spec.CM_FMAX + 1).emit("lt", f"jz {pu_}_n")
+            p.load(PSV).load(PT1).push(0xFFFF).emit("and", "add").load(PT2).push(0xFFFF).emit("and", "sub").store(PSV)
+            p.load(PSF).load(PT1).emit("shr 16", "add").load(PT2).emit("shr 16", "sub").store(PSF)
+            dld(p, 0)
+            p.load(PSA).emit("storei")
+            p.emit(f"jmp {pu_}_n")
+            p.mark(f"{pu_}_nd")
+            p.emit("drop")
+            p.mark(f"{pu_}_n")
+            p.addi(ER_K, 1).load(ER_K).push(len(ENEMY)).emit("lt", f"jz {pu_}_e", f"jmp {pu_}_l")
+            p.mark(f"{pu_}_e")
     for e_ in ([] if BODY_ROWS else (sorted(ENEMY, key=lambda e2_: e2_["k"] != len(ENEMY) - 1) if YARD else ENEMY)):
         de_ = p.label("dlab")
         k_ = e_["k"]

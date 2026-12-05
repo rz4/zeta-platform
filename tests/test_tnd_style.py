@@ -1760,3 +1760,42 @@ def test_a_locked_jab_in_slowed_time_reaches_the_body_like_a_round(palace):
         return landed, g.cell("locked")
     assert jab(True) == (True, 1)
     assert jab(False) == (False, 1)
+
+
+def test_the_glass_puts_the_detail_where_his_eyes_are(palace, monkeypatch):
+    """V1 (the player: "things near the player sillouette should the highest resolution, i guess the zeta pixel
+    perception can cone in handy there"): PAINTED (the glass's answers are the painting's) -- the window follows his
+    box on the glass; a body four units ahead of him, listed far by its distance, is drawn whole because the glass shows
+    it by his silhouette; and nothing of the game's moves for it (the same body's cells as with the window off)"""
+    from zeta import measure
+    monkeypatch.undo()                                           # (paint: undo the module's blank render)
+    n = measure.names(palace)
+
+    def scene():
+        g = _palace_bot(palace)
+        y = Y13.Yard.__new__(Y13.Yard)
+        y.bot, y.g = sys.modules["bot"], g
+        y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+        k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st") and f"enemy{k_}_far" in n][0]      # (one that has a far mesh)
+        for k_ in range(7):
+            if k_ != k:
+                g.d[g.syms[f"e{k_}_st"]] = 0
+        y.put(0.0, 0.0, 256)
+        whole = 0
+        for i in range(30):
+            g.d[g.syms["p_hp"]] = 140
+            Y13._stand(y, k, 0.0, 4.0)
+            g.step(0)
+            ol, nn = spec.object_list(g.d)
+            meshes = [g.d[ol + 1 + o * spec.OL_STRIDE] for o in range(nn)]
+        return g, k, whole
+    g, k, whole = scene()
+    w = g.d[spec.FOV_WIN]
+    x0, x1, y0, y1 = w & 255, w >> 8 & 255, w >> 16 & 255, w >> 24 & 255
+    assert 0 < x0 < 80 < x1 < 160 and 0 < y0 < y1 <= 144, (x0, x1, y0, y1)        # (about him, not the whole glass)
+    assert g.cell("perc_near", k) == 1, "the body before him was not by his silhouette"
+    assert g.cell("yard_far", k) == 1                                              # (listed far by its distance...)
+    ol, nn = spec.object_list(g.d)
+    meshes = [g.d[ol + 1 + o * spec.OL_STRIDE] for o in range(nn)]
+    far = n[f"enemy{k}_far"][0]
+    assert far not in meshes, "still drawn far"                                    # (...and drawn whole)

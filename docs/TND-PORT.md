@@ -5668,3 +5668,23 @@ arm's reach (0.95), at most 1.5 a fight frame, from no further than 6 units; the
 4 and 5.5 units; real time as it was. Two mistakes on the way, each found by its trace: a comparison the wrong way
 round, and the divide routine's answer (a fixed step replaced it). TND_LOCKJAB=0.
 - Witnessed: 58 tests (the carry and the locked jab added), layers byte-identical, the film's cart crossed. Staged.
+
+## ASCENSION V1 -- the glass says where his eyes are: detail by his silhouette
+
+The player: "things near the player sillouette should the highest resolution, i guess the zeta pixel perception can
+cone in handy there". TND's first use of the GPU's own sensors (spec, WHERE ON THE GLASS -- in the silicon, zgpu.v's
+per_q and the window; the cross covers them): each object of the last frame's list, its box on the glass, and how
+many of its pixels fell inside a window the cart names.
+- Each frame: his upper half's place in the list kept (perc_me); the window (FOV_WIN) his box of the last frame
+  grown 16 twos each way, or the whole glass when he was not seen; each body's place kept (perc_idx) and whether it
+  had a pixel in the window (perc_near).
+- NOTHING OF THE GAME READS IT. The glass's answers are the painting's, and the desk's replays do not paint: what is
+  listed, seen, counted, near or far is decided as it was; AFTER the bodies are listed a pass puts the whole mesh in
+  place of the far one for a body by his silhouette, while the frame's store has room for the difference -- the
+  room the town's pieces then do without (their plain forms). First built the other way (by his silhouette, a body
+  WAS near): it would have changed what is seen and the tapes' replays with it.
+- MEASURED, painted, 8,516 frames of his alley session: a body listed far drawn whole in 32% of the frames (3,504);
+  every cell of the game the same as without it; the window about him (e.g. 51..109 by 49..103 of 160 by 144).
+- Witnessed: a painted test (the window about him, the Tyrant four units on listed far and drawn whole) that fails
+  with TND_PERC=0; 59 tests; layers byte-identical; the film's cart crossed 420 and 900 frames. Staged with K6.
+- NEXT on the same sense (ASCENSION VI, queued): the bodies knowing what he sees -- seen or not, how much, where.
