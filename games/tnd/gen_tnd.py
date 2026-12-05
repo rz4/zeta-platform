@@ -4930,6 +4930,16 @@ if LAB:
             GD_STEP = (GD_FAR - GD_NEAR) // GD_N
             DRAG_MIN, DRAG_D0, DRAG_DD, DRAG_PULL = int(0.08 * ONE), int(0.9 * ONE), int(0.3 * ONE), int(0.5 * ONE)
             YSLW, DGO, DGN = cart.var("drag_walled"), cart.var("drag_old", 2), cart.var("drag_new", 2)   # (W1)
+            # K4: THE WALL GRIND (the player, of his floor-56 film -- one slide along the north wall, the body it carried
+            # slammed into the wall 26 times in four seconds: "a special zone near the invisible walls that seem
+            # genuiunely engaging to play in the narrower space"; asked, "Make it a real move"). IT WAS A NAME: the
+            # slow-time's own cell was ALSO called YSLW, written later, so W1's once-a-slide guard was cleared every
+            # frame by the slow-time code -- which in turn put his aim's spot back to the body's middle at every slam,
+            # and in slowed time held body 0 from the wall. The names are their own now (YSLO the slow time's), and the
+            # grind is ON PURPOSE: a body the wall stops while the slide drives it is slammed each frame the world runs
+            # -- the slam's own stop (seven frames) the rhythm -- and it is dragged on along the wall. TND_GRIND=0: once
+            # a slide, as W1 meant.
+            GRIND = os.environ.get("TND_GRIND") != "0"
             WALL_SLIDE_V = int(0.10 * ONE)          # (W1: a slide this fast or more drives what it carries INTO a wall)
             SLIDE_FALL = int(0.06 * ONE)            # P125: the slide's pace, more, a unit of the drop it came down from
             AIR_AIM_F = 6                           # P125: the gun's frame he holds aiming in the air (locked out)
@@ -5010,7 +5020,7 @@ if LAB:
             S_MULTY = cart.data(Table([20, 12, 4]), "s_mult_yard")
             S_RGBY = cart.data(Table([0x202020, 0x202020, 0x20B040, 0x20B040, 0xE6C010, 0xC42020, 0xC42020]), "s_rgb_yard")
         YCON = cart.var("yard_struck_by")                  # P83: the bodies this blow has struck, a bit each
-        YSLW = cart.var("yard_slow_was")                   # P82: time was slowed last frame
+        YSLO = cart.var("yard_slow_was")                   # P82: time was slowed last frame
         YFAR = cart.var("yard_far", len(ENEMY))            # P78: drawn as its far body (set where it is listed)
         # (from HIM: past the first it goes far; inside the second, near again. Those at his sides, fighting him, are
         # at 1.35 and whole; those that wait their turn in the arc, at 3, are far bodies -- and so more of them fit)
@@ -6379,10 +6389,10 @@ if BASE:
             # the frame slowed time ends, the spot is the body's again -- and his waist, bent to the spot, comes up
             sx_ = p.label("slowout")
             p.load(SLOWON).emit(f"jz {sx_}_off")
-            p.set(YSLW, 1).emit(f"jmp {sx_}")
+            p.set(YSLO, 1).emit(f"jmp {sx_}")
             p.mark(f"{sx_}_off")
-            p.load(YSLW).emit(f"jz {sx_}")
-            p.set(YSLW, 0).set(SPOT, 1)
+            p.load(YSLO).emit(f"jz {sx_}")
+            p.set(YSLO, 0).set(SPOT, 1)
             p.mark(sx_)
     pk = p.label("pick")                          # (he bows to it -- the fold the
     p.push(0).load(PICK).emit("lt", f"jz {pk}_up")   # body already has, part way -- and
@@ -8169,7 +8179,139 @@ if L2:
                 p.set(KFON, 0).set(KFB, 0).set(KFC, 30)
                 knob(p, "slide").store(KFKEEP)
             p.mark(kf_)
-        for e_ in ENEMY:
+        if BODY_ROWS:
+            # (R1: a body's own frame -- along the floor, up and down, its lean, down or held or turning to him, and its
+            # part in the fight -- seven copies of 184 words and a call, now one loop; what differs by its size is
+            # three tables)
+            assert YARD and STYLE and not REACTOR
+            ROW_N2 = cart.data(Table([2 * e_["T"]["n"] for e_ in ENEMY]), "row_clk_wrap")
+            ROW_HP = cart.data(Table([e_["T"]["hp"] for e_ in ENEMY]), "row_full_hp")
+            ROW_TB = cart.data(Table([int(YTP) + YTPW * Y_TIERS.index(_ytier(e_)) for e_ in ENEMY]), "row_size_row")
+            ea = p.label("labenemyr")
+
+            def ald(arr):
+                a_at(p, arr).emit("loadi")
+                return p
+
+            def ast(arr):                                              # ( v -- )
+                a_at(p, arr).emit("storei")
+                return p
+            p.set(ER_K, 0)
+            p.mark(f"{ea}_l")
+            p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
+            r_ld(p, "st").emit(f"jz {ea}_ai")
+            r_ld(p, "clk").push(1).emit("add", "dup")
+            r_st(p, "clk")
+            p.push(int(ROW_N2)).load(ER_K).emit("add", "loadi", "lt", f"jz {ea}_cw", f"jmp {ea}_c")
+            p.mark(f"{ea}_cw")
+            r_set(p, "clk", 0)
+            p.mark(f"{ea}_c")
+            ald(EVX)
+            ald(EVZ).emit("or", f"jz {ea}_still")
+            p.load(ER_K).store(YK).load(ER_R).store(YAB)
+            if KIN_FLY:
+                p.load(KFKEEP).store(KFK)
+                ald(EVX).emit("abs")
+                ald(EVZ).emit("abs", "add").push(FLY_V).emit("lt", f"jz {ea}_fk")
+                knob(p, "slide").store(KFK)
+                p.mark(f"{ea}_fk")
+            for o_ in (0, 1):
+                r_ld(p, "pos", o_)
+                r_st(p, "old", o_)
+            for o_, arr in ((0, EVX), (1, EVZ)):
+                r_ld(p, "pos", o_)
+                ald(arr).emit("add")
+                r_st(p, "pos", o_)
+            p.load(ER_R).store(KP["p"])
+            r_at(p, "old").store(KP["o"]).emit(f"call {L_KIA}")
+            for o_, arr in ((0, EVX), (1, EVZ)):
+                r_ld(p, "pos", o_)
+                r_ld(p, "old", o_).emit("eq", f"jz {ea}_m{o_}")
+                ald(arr).emit(f"call {L_SLAM}")
+                if KIN_FLY:
+                    p.push(0)
+                    ald(arr).load(KFB).emit("mulq", "sub")
+                    ast(arr)
+                else:
+                    p.push(0)
+                    ast(arr)
+                p.mark(f"{ea}_m{o_}")
+                ald(arr)
+                (p.load(KFK) if KIN_FLY else knob(p, "slide")).emit("mulq", "dup")
+                ast(arr)
+                p.emit("dup").push(0).emit("lt", f"jz {ea}_p{o_}")
+                p.push(0).emit("swap", "sub")
+                p.mark(f"{ea}_p{o_}")
+                p.push(48).emit("lt", f"jz {ea}_k{o_}")
+                p.push(0)
+                ast(arr)
+                p.mark(f"{ea}_k{o_}")
+            p.emit(f"call {L_BUMP}")
+            p.mark(f"{ea}_still")
+            ald(EY)
+            ald(EVY).emit("or", f"jz {ea}_gr")
+            ald(EVY)
+            knob(p, "egrav").emit("sub")
+            ast(EVY)
+            ald(EY)
+            ald(EVY).emit("add", "dup")
+            ast(EY)
+            p.push(1).emit("lt", f"jz {ea}_gr")
+            p.push(0)
+            ast(EY)
+            p.push(0)
+            ast(EVY)
+            p.mark(f"{ea}_gr")
+            if KIN_AIR:
+                p.load(KHG).emit(f"jz {ea}_kd")
+                p.load(KHK).load(ER_K).emit("eq", f"jz {ea}_kd")
+                ald(EVY).push(-KIN_DRIFT).emit("lt", f"jz {ea}_kd")
+                p.push(-KIN_DRIFT)
+                ast(EVY)
+                p.mark(f"{ea}_kd")
+            ald(ETL).emit(f"jz {ea}_nt")
+            ald(ETL)
+            ald(ETL).emit("shr 3").push(1).emit("add", "sub", "dup").push(0).emit("lt", f"jz {ea}_tp")
+            p.emit("drop").push(0)
+            p.mark(f"{ea}_tp")
+            ast(ETL)
+            p.mark(f"{ea}_nt")
+            r_ld(p, "st").push(2).emit("eq", f"jz {ea}_up")
+            r_ld(p, "t").push(1).emit("add")
+            r_st(p, "t")
+            p.load(ER_K).store(YK).load(ER_R).store(YAB).emit(f"call {L_YLIFE}")
+            p.push(DOWN_FOR)
+            r_ld(p, "t").emit("lt", f"jz {ea}_ai")
+            r_set(p, "st", 1)
+            r_set(p, "stun", 0)
+            r_ld(p, "hp").push(1).emit("lt", f"jz {ea}_ai")
+            p.push(int(ROW_HP)).load(ER_K).emit("add", "loadi")
+            r_st(p, "hp").emit(f"jmp {ea}_ai")
+            p.mark(f"{ea}_up")
+            r_ld(p, "stun").emit(f"jz {ea}_free")
+            r_ld(p, "stun").push(1).emit("sub")
+            r_st(p, "stun").emit(f"jmp {ea}_ai")
+            p.mark(f"{ea}_free")
+            p.load(PX)
+            r_ld(p, "pos").emit("sub").store(W["qx"]).load(PZ)
+            r_ld(p, "pos", 1).emit("sub").store(W["qz"])
+            p.emit(f"call {L_YAW}")
+            p.load(F["brg"])
+            r_ld(p, "yaw").emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+            p.emit("dup").push(E_TURN).emit("swap", "lt", f"jz {ea}_t1")
+            p.emit("drop").push(E_TURN)
+            p.mark(f"{ea}_t1")
+            p.emit("dup").push(-E_TURN).emit("lt", f"jz {ea}_t2")
+            p.emit("drop").push(-E_TURN)
+            p.mark(f"{ea}_t2")
+            r_ld(p, "yaw").emit("add").push(1023).emit("and")
+            r_st(p, "yaw")
+            p.mark(f"{ea}_ai")
+            p.load(ER_K).store(YK).load(ER_R).store(YAB).push(int(ROW_TB)).load(ER_K).emit("add", "loadi").store(YTB)
+            p.emit(f"call {L_YAI}")
+            p.addi(ER_K, 1).load(ER_K).push(len(ENEMY)).emit("lt", f"jz {ea}_e", f"jmp {ea}_l")
+            p.mark(f"{ea}_e")
+        for e_ in ([] if BODY_ROWS else ENEMY):
             ea = p.label("labenemy")
             k_ = e_["k"]
             ex_, ez_, vx_, vz_, ey_, vy_, tl_ = (int(e_["pos"]), int(e_["pos"]) + 1, int(EVX) + k_, int(EVZ) + k_, int(EY) + k_,
@@ -11040,7 +11182,9 @@ if PALACE:
         p.load(ANIM).push(7).emit("eq", f"jz {dg_}_ns")
         p.emit(f"jmp {dg_}_s")
         p.mark(f"{dg_}_ns")
-        p.set(YSLW, 0).emit(f"jmp {dg_}")
+        if not GRIND:
+            p.set(YSLW, 0)
+        p.emit(f"jmp {dg_}")
         p.mark(f"{dg_}_s")
     p.load(ANIM).push(7).emit("eq", f"jz {dg_}")
     p.load(YCON).emit(f"jz {dg_}")
@@ -11048,7 +11192,7 @@ if PALACE:
     p.set(YDK, 0).set(YDGM, 1).push(DRAG_D0).store(YDD)
     p.mark(f"{dg_}_l")
     p.load(YCON).load(YDGM).emit("and", f"jz {dg_}_n")
-    if PALACE:                                    # (W1: one the wall has stopped stays at the wall)
+    if PALACE and not GRIND:                      # (W1: one the wall has stopped stays at the wall)
         p.load(YSLW).load(YDGM).emit("and", f"jz {dg_}_dw")
         p.emit(f"jmp {dg_}_n")
         p.mark(f"{dg_}_dw")
@@ -11080,7 +11224,8 @@ if PALACE:
         p.emit(f"jz {wl_}_hit", f"jmp {wl_}")
         p.mark(f"{wl_}_hit")
         p.push(WALL_SLIDE_V - 1).load(SLV).emit("lt", f"jz {wl_}")
-        p.load(YSLW).load(YDGM).emit("or").store(YSLW)
+        if not GRIND:
+            p.load(YSLW).load(YDGM).emit("or").store(YSLW)
         p.load(YDK).store(YK).load(YBR).store(YAB)
         p.load(SLV).push(17).emit("mul", "shr 16").push(1).emit("add").store(LS2)          # (dmg - 1: the slam takes the 1)
         p.load(YAB).push(6).emit("add", "loadi").load(LS2).emit("sub", "maxi 1").load(YAB).push(6).emit("add", "storei")
@@ -14735,7 +14880,117 @@ if LAB:
     # P73: IN THE YARD the frame's cart meshes are COUNTED as they are listed (the rows above, his own 737, then these)
     # and a body is listed only where the lens can have it and the store has room for it -- the double first, then the
     # others in their order. What is listed is SEEN; what is not neither begins a string nor lands one.
-    for e_ in (sorted(ENEMY, key=lambda e2_: e2_["k"] != len(ENEMY) - 1) if YARD else ENEMY):
+    if BODY_ROWS:
+        # (R1: the bodies listed -- seven copies of 88 words and their angles' and flags' own, now one loop over a row
+        # a body: its mesh, its far mesh (or nothing), their faces, its tint; in the order the double first)
+        assert YARD and PALACE
+        ER_I, ER_D = cart.var("row_i"), cart.var("row_draw")
+        _ord = [e_["k"] for e_ in sorted(ENEMY, key=lambda e2_: e2_["k"] != len(ENEMY) - 1)]
+        _tint = [spec.OBJ_CART | spec.OBJ_CULL | ((spec.OBJ_OTINT | 13 << 27 | 13 << 22 | 17 << 17) if e_["k"] == len(ENEMY) - 1 else
+                                                 PAWN_TINT if e_["k"] >= 2 else UNDER_TINT) for e_ in ENEMY]
+        ROW_DRAW = cart.data(Table([w_ for e_ in ENEMY for w_ in (e_["desc"], e_.get("far", 0), e_["T"]["nf"],
+                                                                  e_["T"]["far"]["nf"] if "far" in e_ else 0, _tint[e_["k"]])]), "row_draw_rows")
+        ROW_ORD = cart.data(Table(_ord), "row_draw_order")
+        _CF = spec.CM_FMAX - PLAYER_NF - 24 + 1
+        de_ = p.label("dlabr")
+
+        def dld(h, o_):
+            h.load(ER_D)
+            if o_:
+                h.push(o_).emit("add")
+            return h.emit("loadi")
+        _X = (f"load {int(ER_R)}", "loadi")
+        _Z = (f"load {int(ER_R)}", "push 1", "add", "loadi")
+        _Y = (f"push {int(EY)}", f"load {int(ER_K)}", "add", "loadi")
+        _M = (f"load {int(ER_D)}", "loadi")
+        _MF = (f"load {int(ER_D)}", "push 1", "add", "loadi")
+
+        def ang_r(h):
+            r_ld(h, "yaw")
+            h.push(int(ETL)).load(ER_K).emit("add", "loadi")
+            h.push(1023).emit("swap", "sub").push(1023).emit("and", "shl 10", "or")
+
+        def flags_r(h):
+            tf = h.label("eflr")
+            dld(h, 4)
+            h.load(ER_K).push(len(ENEMY) - 1).emit("eq", f"jz {tf}_oc", f"jmp {tf}_o1")
+            h.mark(f"{tf}_oc")
+            h.push(int(YOUT)).load(ER_K).emit("add", "loadi", "dup", f"jz {tf}_o0")
+            h.push32(spec.OBJ_CART | spec.OBJ_CULL).emit("or", "swap", "drop", f"jmp {tf}_o1")
+            h.mark(f"{tf}_o0")
+            h.emit("drop")
+            h.mark(f"{tf}_o1")
+            h.push(int(YTEL)).load(ER_K).emit("add", "loadi", "dup", f"jz {tf}_y0")
+            h.emit("swap", "drop", f"jmp {tf}_y")
+            h.mark(f"{tf}_y0")
+            h.emit("drop")
+            h.mark(f"{tf}_y")
+            r_ld(h, "fl").emit(f"jz {tf}")
+            h.emit("drop").push32(FLASH | spec.OBJ_CART)
+            h.mark(tf)
+            h.load(LOCK).load(TSEL).load(ER_K).emit("eq", "and", f"jz {tf}_e")
+            h.push(spec.OBJ_EDGE).emit("or")
+            h.mark(f"{tf}_e")
+            h.load(YEX).load(EXK).load(ER_K).emit("eq", "and", f"jz {tf}_x")
+            h.push(spec.OBJ_EDGE).emit("or")
+            h.mark(f"{tf}_x")
+
+        def seen_one():
+            p.push(1).push(int(YSEEN)).load(ER_K).emit("add", "storei")
+
+        def listed_r():
+            dld(p, 1).emit(f"jz {de_}_nf", f"jmp {de_}_hf")
+            p.mark(f"{de_}_nf")
+            p.object(NOBJ, _M, _X, _Y, _Z, ang_r, flags_r)
+            p.load(YCF)
+            dld(p, 2).emit("add").store(YCF)
+            seen_one()
+            p.emit(f"jmp {de_}_n")
+            p.mark(f"{de_}_hf")
+            seen_one()
+            p.push(int(YFAR)).load(ER_K).emit("add", "loadi", f"jz {de_}_ln")
+            p.object(NOBJ, _MF, _X, _Y, _Z, ang_r, flags_r)
+            p.load(YCF)
+            dld(p, 3).emit("add").store(YCF)
+            p.push(int(Y_FAR_IN ** 2 * ONE)).load(YD2).emit("lt", f"jz {de_}_l0", f"jmp {de_}_n")
+            p.mark(f"{de_}_l0")
+            p.push(0).push(int(YFAR)).load(ER_K).emit("add", "storei", f"jmp {de_}_n")
+            p.mark(f"{de_}_ln")
+            p.object(NOBJ, _M, _X, _Y, _Z, ang_r, flags_r)
+            p.load(YCF)
+            dld(p, 2).emit("add").store(YCF)
+            p.push(int(Y_FAR_OUT ** 2 * ONE)).load(YD2).emit("lt", f"jz {de_}_n")
+            p.push(1).push(int(YFAR)).load(ER_K).emit("add", "storei")
+        p.set(ER_I, 0)
+        p.mark(f"{de_}_l")
+        p.push(int(ROW_ORD)).load(ER_I).emit("add", "loadi").store(ER_K)
+        p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
+        p.push(int(ROW_DRAW)).load(ER_K).push(5).emit("mul", "add").store(ER_D)
+        p.push(0).push(int(YSEEN)).load(ER_K).emit("add", "storei")
+        r_ld(p, "st").emit(f"jz {de_}_n")
+        r_ld(p, "fl").emit(f"jz {de_}_f")
+        r_ld(p, "fl").push(1).emit("sub")
+        r_st(p, "fl")
+        p.mark(f"{de_}_f")
+        for o_, cam_ in ((0, spec.CAM_X), (1, spec.CAM_Z)):
+            r_ld(p, "pos", o_).load(cam_).emit("sub", "dup", "mulq")
+        p.emit("add").push(int(1.3 ** 2 * ONE)).emit("swap", "lt", f"jz {de_}_n")
+        dld(p, 1).emit(f"jz {de_}_c1")
+        for o_, cam_ in ((0, PX), (1, PZ)):
+            r_ld(p, "pos", o_).load(cam_).emit("sub", "dup", "mulq")
+        p.emit("add").store(YD2)
+        p.push(int(YFAR)).load(ER_K).emit("add", "loadi", f"jz {de_}_c1")
+        p.load(YCF).push(_CF)
+        dld(p, 3).emit("sub", "lt", f"jz {de_}_n", f"jmp {de_}_v")
+        p.mark(f"{de_}_c1")
+        p.load(YCF).push(_CF)
+        dld(p, 2).emit("sub", "lt", f"jz {de_}_n")
+        p.mark(f"{de_}_v")
+        if_visible(_X, 1.0, _Z, 1.3, listed_r)
+        p.mark(f"{de_}_n")
+        p.addi(ER_I, 1).load(ER_I).push(len(ENEMY)).emit("lt", f"jz {de_}_e", f"jmp {de_}_l")
+        p.mark(f"{de_}_e")
+    for e_ in ([] if BODY_ROWS else (sorted(ENEMY, key=lambda e2_: e2_["k"] != len(ENEMY) - 1) if YARD else ENEMY)):
         de_ = p.label("dlab")
         k_ = e_["k"]
         if YARD:
@@ -15048,7 +15303,18 @@ if BASE:
         #   its first use here), each on its own slow way up through a box of eight units that goes where he goes --
         #   so they slide past the lens as he moves, nearer ones faster: the room's depth, seen.
         _there = _cut_at()                           # (the game's own program only: the start screen and the pause go without)
-        for e_ in ENEMY:
+        if BODY_ROWS:                                # (R1: a blot under each body listed -- one loop)
+            sh_ = p.label("eshadowr")
+            p.set(ER_K, 0)
+            p.mark(f"{sh_}_l")
+            p.push(int(YSEEN)).load(ER_K).emit("add", "loadi", f"jz {sh_}_n")
+            p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
+            p.object(NOBJ, SHADOW_M, (f"load {int(ER_R)}", "loadi"), (f"load {int(GYC)}",), (f"load {int(ER_R)}", "push 1", "add", "loadi"),
+                     0, spec.OBJ_BLEND)
+            p.mark(f"{sh_}_n")
+            p.addi(ER_K, 1).load(ER_K).push(len(ENEMY)).emit("lt", f"jz {sh_}_e", f"jmp {sh_}_l")
+            p.mark(f"{sh_}_e")
+        for e_ in ([] if BODY_ROWS else ENEMY):
             sh_ = p.label("eshadow")
             p.load(int(YSEEN) + e_["k"]).emit(f"jz {sh_}")
             p.object(NOBJ, SHADOW_M, (f"load {int(e_['pos'])}",), (f"load {int(GYC)}",), (f"load {int(e_['pos']) + 1}",), 0, spec.OBJ_BLEND)
@@ -18428,7 +18694,83 @@ if L2:
             p.push(256).emit("and", f"jz {ld}_ncq")
             p.load(W["dmg"]).push(3).emit("mul").store(W["dmg"]).addi(W["stop"], 24)
             p.mark(f"{ld}_ncq")
-        for e_ in ENEMY:
+        if BODY_ROWS:
+            # (R1: the round met ONE body -- its number in the round's word less 3 -- so the seven copies of 193 words
+            # are one, through that body's record)
+            le = p.label("lander")
+            bf("hit")
+            p.push(15).emit("and").push(3).emit("sub", "dup").store(ER_K)
+            p.push(0).emit("lt", "push 1", "xor").load(ER_K).push(len(ENEMY)).emit("lt", "and", f"jz {le}")
+            p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
+            p.set(HITZ, 1).set(SPKM, RHIT_M)
+            r_ld(p, "st").push(2).emit("eq", f"jz {le}_zu", f"jmp {le}_zz")
+            p.mark(f"{le}_zu")
+            bf("hit")
+            p.emit("shr 5").push(3).emit("and", "dup").store(HITZ).push(3).emit("eq", f"jz {le}_zl")
+            p.set(HITZ, 1)
+            bf("y")
+            a_at(p, EY).emit("loadi", "sub").store(LS2)
+            p.load(LS2).push(ZONE_TOP).emit("lt").push(-1).load(LS2).emit("lt", "and", f"jz {ld}")
+            p.load(LS2).push(ZONE_HEAD).emit("lt", f"jz {le}_zh")
+            p.load(LS2).push(ZONE_LEGS).emit("lt", f"jz {le}_ze")
+            p.set(HITZ, 2).emit(f"jmp {le}_ze")
+            p.mark(f"{le}_zh")
+            p.set(HITZ, 0).emit(f"jmp {le}_ze")
+            p.mark(f"{le}_zl")
+            p.push(int(SPOTY)).load(HITZ).emit("add", "loadi")
+            a_at(p, EY).emit("loadi", "add").store(int(SPK) + 1)
+            p.mark(f"{le}_ze")
+            p.load(HITZ).emit(f"jz {le}_eh")
+            p.load(HITZ).push(2).emit("eq", f"jz {le}_zz")
+            p.load(W["stop"]).push(3).emit("mul").store(W["stop"]).emit(f"jmp {le}_zz")
+            p.mark(f"{le}_eh")
+            p.load(W["dmg"]).push(2).emit("mul").store(W["dmg"]).addi(W["stop"], 12)
+            p.mark(f"{le}_zz")
+            p.push(1)
+            a_at(p, YZP).emit("storei")
+            bf("hit")
+            p.emit("shr 4").push(1).emit("and").store(YCH)
+            p.emit(f"call {L_YWR}")
+            r_ld(p, "st").push(2).emit("eq").store(LS0)
+            r_ld(p, "t").store(LS1)
+            p.load(ER_K).store(YK).load(ER_R).store(YAB)                       # (fall_kind: the charged round's heavy)
+            bf("hit")
+            p.emit("shr 4").push(1).emit("and", f"call {L_YFK}")
+            p.load(HITZ).push(0).emit("eq", "push 1", "xor", "shl 1").load(YSHP).emit("add").push(4).emit("add")
+            a_at(p, YRK).emit("storei")
+            p.load(YSHP).push(1).emit("xor").store(YSHP)
+            enemy_hurt_row(p)
+            r_ld(p, "stun")
+            a_at(p, YR0).emit("storei")
+            p.load(LS0).emit(f"jz {le}_wu")
+            p.load(LS1)
+            r_st(p, "t")
+            p.mark(f"{le}_wu")
+            p.load(HITZ).push(2).emit("eq")
+            r_ld(p, "st").push(1).emit("eq", "and", f"jz {le}_nt")
+            bf("hit")
+            p.push(256 + 16).emit("and", f"jz {le}_nt")
+            r_set(p, "st", 2)
+            r_set(p, "t", DOWN_FOR - TRIP)
+            p.push(3)
+            a_at(p, YFALL).emit("storei")
+            p.push(DOWN_FOR - TRIP)
+            a_at(p, YF0).emit("storei")
+            p.mark(f"{le}_nt")
+            p.load(ER_K).store(HK)
+            bf("hit")
+            p.emit("shr 4").push(1).emit("and").push(MOVE["gun"]).emit("add").store(HM)
+            bf("hit")
+            p.push(256).emit("and", f"jz {le}_ncq")
+            p.set(HM, MOVE["gun_charged"])
+            p.mark(f"{le}_ncq")
+            bf("dx")
+            p.store(HDX)
+            bf("dz")
+            p.store(HDZ).emit(f"call {L_HITR}")
+            p.emit(f"jmp {ld}")
+            p.mark(le)
+        for e_ in ([] if BODY_ROWS else ENEMY):
             le = p.label("lande")
             bf("hit")
             p.push(15).emit("and").push(3 + e_["k"]).emit("eq", f"jz {le}")

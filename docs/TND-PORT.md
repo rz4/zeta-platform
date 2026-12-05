@@ -5575,3 +5575,30 @@ random noise as pixels, also can we make the title screen film not have the soun
   cart's, so the cut film plays until a run passes 25.
 - And by his word: "fade is good now" (Z2's black hold: the supposition held), "loading bar is fine for now"
   (the Pocket's own bar stops half way: SUPPOSED, its total counts the deferred music and stream files).
+
+## ASCENSION K4 -- the wall grind, found by him and made a move; a name that two systems shared
+
+HIS RUN (2026-12-04): floor 61 at SSS, a run of 24.5 minutes -- not taped (the tape keeps the last power-on), but its
+best floor is on the card as the title's film (floor 56, 1,800 frames), and it replays exactly on the card's cart.
+He said: "check this recording out.. i think I found a special zone near the invisible walls that seem genuiunely
+engaging to play in the narrower space. we essentially need to improve the calibration of controls to maximize the
+likelihood that the player will be a specific coordinate at the time."
+- OBSERVED in the film: 21.4 s to 25.3 s, ONE slide along the north wall, the body it carried pinned there and
+  SLAMMED 26 times -- every eighth frame, each holding the world seven (and the slide's pace does not fall while
+  the world is held: a slide of 46 frames lasted 240). Style +8,057 its first second, then about +800 a second (the
+  same way again pays less, then nothing). His share of the film within three units of a wall: 43%.
+- WHY: a NAME. W1's once-a-slide cell (drag_walled) and P82's (yard_slow_was) were both YSLW in the generator's one
+  scope; the later won. So W1's guard was cleared the next frame by the slow-time code (the grind), every slam put
+  his aim's spot back to the body's middle, slowed time held body 0 from the wall -- and W1's own "a new slide:
+  nothing has met a wall" cleared the cell every frame he was not sliding, so P82 ("it should always return to the
+  neutral position after slow mo is exited") HAD NOT WORKED SINCE W1.
+- Asked (the grind, a bug, put to him: make it a move, keep it as it is, or take it out): "Make it a real move".
+  The names are their own (YSLO the slow time's); THE GRIND IS ON PURPOSE (GRIND; TND_GRIND=0: once a slide): a body
+  the wall stops while the slide drives it is slammed each frame the world runs, the slam's stop the rhythm, dragged
+  on along the wall. A scripted slide into the wall: 7 slams over 81 frames, as the old cart (1 over 46 without).
+- WITNESSED: tests/test_tnd_style.py (the grind: five slams or more, the slide held, the spot not put back -- the
+  old cart fails it on the spot); 56 tests; layers byte-identical; the film's cart crossed. On his tapes the old and
+  new carts part at the first slowed time's end (the spot back to the middle, as P82 meant) and play otherwise after.
+- TO DO, by his word: the calibration -- being where the grind is, when he wants it. Needs his tapes of going for it.
+- ALSO (R1): the body loops proved -- every named cell on three tapes (147,615 frames), the object list every frame
+  on two (the meshes by name: the tables before them moved two meshes' addresses), the pictures sampled. Still off.

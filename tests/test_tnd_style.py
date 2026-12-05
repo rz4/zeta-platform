@@ -1660,3 +1660,35 @@ def test_the_title_plays_the_best_runs_best_floor(palace):
         if spec.s32(m3.vm.dmem[n["film_state"][0]]) == 3:
             break
     assert m3.vm.dmem[n["film_cut"][0]] == 1 and m3.vm.dmem[n["best_have"][0]] == 0
+
+
+def test_a_slide_grinds_what_it_drives_along_the_wall(palace):
+    """K4 (his floor-56 film: one slide along the north wall slammed the body it carried 26 times in four seconds; "a
+    special zone near the invisible walls that seem genuiunely engaging"; asked, "Make it a real move"): a body the
+    wall stops while the slide drives it is slammed each time the world runs again -- the slide lasting as long as the
+    stops hold it -- and the aim's spot is not put back by it (the name it shared with slowed time did that)"""
+    sys.path.insert(0, str(ROOT / "games" / "tnd"))
+    import hud_plates as hp
+    g = _palace_bot(palace)
+    y = Y13.Yard.__new__(Y13.Yard)
+    y.bot, y.g = sys.modules["bot"], g
+    y.hx, y.hz = g.cell("px") / Y13.ONE - (-Y13.START_V), g.cell("pz") / Y13.ONE
+    k = [k_ for k_ in range(7) if g.cell(f"e{k_}_st")][0]
+    for k_ in range(7):
+        if k_ != k:
+            g.d[g.syms[f"e{k_}_st"]] = 0
+    y.put(6.0, 0.0, 0)
+    Y13._stand(y, k, 9.5, 0.0)
+    for _ in range(3):
+        g.step(0)
+    g.d[g.syms[f"e{k}_hp"]] = 200
+    g.d[g.syms["t_spot"]] = 0                                  # (high: a slam must not put it back to the middle)
+    L_, UP, Y_ = spec.PAD_L, spec.PAD_UP, spec.PAD_Y
+    h0, slide = g.cell("hud_cs_h"), 0
+    for q in [L_] * 3 + [0] * 3 + [L_ | UP] * 10 + [L_ | UP | Y_] * 3 + [L_ | UP] * 120:
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+        slide += g.cell("anim") == 7
+    feed = [hp.WAY_WORDS[g.cell("hud_cell_q", i % hp.COL_N) % hp.CELL_N] for i in range(h0, g.cell("hud_cs_h"))]
+    assert feed.count("SLAM") >= 5 and slide > 60, (feed, slide)
+    assert g.cell("t_spot") == 0, g.cell("t_spot")
