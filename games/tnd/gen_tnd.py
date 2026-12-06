@@ -3819,6 +3819,12 @@ TIME_IMPACT = PALACE and os.environ.get("TND_TIMPACT") != "0"
 # black; the tell and the sting keep their casts. TND_EDGE=0: as before.
 EDGE_ON = PALACE and os.environ.get("TND_EDGE") != "0"
 EDGE_BLACK = 0x000000
+# E2 (the player: "if moving makes contact that would be cool" -- asked, "something between" bodies that are solid and a
+# touch that is shown): BODIES MEET HIM. A standing body within the shove's 0.9 of him, at his height (not a flip over
+# its head), is eased apart from him -- the body three parts, he one, a sixteenth of the line between them a frame, so
+# he leans through a crowd rather than passing through it or being walled -- and the first frame they touch is heard, a
+# soft thud. Not while he is down, nor in a frozen frame. TND_TOUCH=0: as before.
+TOUCH_ON = PALACE and os.environ.get("TND_TOUCH") != "0"
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -14629,6 +14635,34 @@ for i in range(3):
 # went from 1 frame over the ceiling to 20.)
 for i in range(3):
     keep_in_arena(dslot(i, "x"), dslot(i, "z"), dslot(i, "ox"), dslot(i, "oz"))
+if TOUCH_ON:
+    # E2: BODIES MEET HIM (above, at TOUCH_ON)
+    assert int(PZ) == int(PX) + 1 and REC_OFF["pos"] == 0
+    TCH_WAS, TCH_NOW, TCH_SND = cart.var("touch_was"), cart.var("touch_now"), cart.var("touch_sound")
+    tc_ = p.label("touch")
+    p.set(TCH_NOW, 0)
+    p.load(F["skip"]).load(F["stop"]).emit("or", f"jz {tc_}_go", f"jmp {tc_}_end")
+    p.mark(f"{tc_}_go")
+    p.load(F["hs"]).emit(f"jz {tc_}_up")
+    p.load(YPK).push(3).emit("eq", f"jz {tc_}_up", f"jmp {tc_}_end")
+    p.mark(f"{tc_}_up")
+    p.set(ER_K, 0)
+    p.mark(f"{tc_}_l")
+    p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
+    r_ld(p, "st").push(1).emit("eq", f"jz {tc_}_n")
+    p.push(int(EY)).load(ER_K).emit("add", "loadi").load(F["py"]).emit("sub", "dup", "mulq")
+    p.push(CLEAR2).emit("lt", f"jz {tc_}_n")
+    p.load(ER_R).store(SV["a"]).push(int(PX)).store(SV["b"])
+    p.push(int(ONE * 3 / 64)).store(SV["wa"]).push(int(ONE / 64)).store(SV["wb"])
+    p.emit(f"call {L_SHV}", f"jz {tc_}_n")
+    p.load(TCH_NOW).push(int(BIT_T)).load(ER_K).emit("add", "loadi", "or").store(TCH_NOW)
+    p.mark(f"{tc_}_n")
+    p.addi(ER_K, 1).load(ER_K).push(len(ENEMY)).emit("lt", f"jz {tc_}_end", f"jmp {tc_}_l")
+    p.mark(f"{tc_}_end")
+    p.load(TCH_WAS).push(-1).emit("xor").load(TCH_NOW).emit("and", f"jz {tc_}_q")     # (a touch begun this frame)
+    p.set(TCH_SND, 1)
+    p.mark(f"{tc_}_q")
+    p.load(TCH_NOW).store(TCH_WAS)
 keep_in_arena(PX, PZ, AR["ox"], AR["oz"])          # a shove cannot either
 
 # THE FLASH (tear.py t.flash): the struck body goes blood-red for the
@@ -17863,6 +17897,8 @@ SND_WHOOSH = cart.data(Table(seq([hz(46 + 9 * k) for k in range(9)],
                                  (3, 6, 9, 9, 7, 5, 3, 2, 0))), "snd_whoosh", borrow="auto")
 SND_BOOM = cart.data(Table(seq([hz(16 - k) for k in range(9)],
                                (15, 15, 13, 11, 9, 7, 5, 3, 0))), "snd_boom", borrow="auto")
+if TOUCH_ON:                                        # (E2: a body met -- a soft thud, below the step's pitch, quieter)
+    SND_BUMP = cart.data(Table(seq([hz(7)] * 9, (8, 7, 5, 3, 2, 1, 1, 0, 0))), "snd_bump")
 SG = {k: cart.var("sg_" + k) for k in ("gr", "last", "d", "t", "n")}
 SG.update(SG_T)                                     # (their time cells: declared with F)
 # a player's descriptor: its time cell, its table, its length, its voice
@@ -17908,6 +17944,10 @@ if SURGE_ON:                                          # (VI-4: the surge is hear
     p.load(SRGS).emit(f"jz {sw}_sg")
     p.set(SRGS, 0).set(int(PLAYD["step"]) + 1, int(SND_BOOM)).set(SG["st"], 0)
     p.mark(f"{sw}_sg")
+if TOUCH_ON:                                          # (E2: a body met is heard)
+    p.load(TCH_SND).emit(f"jz {sw}_tc")
+    p.set(TCH_SND, 0).set(int(PLAYD["step"]) + 1, int(SND_BUMP)).set(SG["st"], 0)
+    p.mark(f"{sw}_tc")
 if PARK:                                              # (P68: the dive is heard)
     p.load(PARK_RJS).emit(f"jz {sw}_rj")
     p.set(PARK_RJS, 0).set(int(PLAYD["whiff"]) + 1, int(SND_WHOOSH)).set(SG["wt"], 0)
