@@ -452,3 +452,18 @@ damnation are directions, or outcomes.
 building, its pit (the club), the key -- lifted, perhaps caught, the pit's fight. Back up through black: the key opens
 the door. Ascension: the white flash, the next level. Every floor a shape -- open fight, descent, theft or pit, return,
 rise -- not only "clear the wave". Built in stages: one building and its key; the door; the loop across the floors.
+
+## 17. The Full Game (the player, 2026-12-05)
+
+**Said.** "Now I think we found the full game." -- after sections 13-16 the same night.
+
+**The shape, gathered from his words (13-16).** The title is the last strong memory; Start is waking from the coma. The
+streets are the Palace -- the fight in the open, the ring a dance floor, narrow alleys and fogged exits; the bodies
+answer what he sees. The way up is locked; the key is below. The buildings are pits: down into damnation through
+black, into places like the club -- a dense crowd, no violence, the key lifted from her; caught by her man, a fight in
+the pit. Back up through black, the key opens the door. Ascension: the white flash, the next level. White is a level
+risen; black a seam or a menu. Governing question (TND-KINETIC): a new way to express himself physically.
+
+**The roadmap from here (proposed).** The descent loop is the main line, built with him in stages: one building and
+its key; the door; the loop across the floors. TND-ASCENSION's floor modifiers (6.3) give way to it -- THE JUDGMENT
+(every fifth floor, the Tyrant alone) stays as built; THE PROCESSION is not started.

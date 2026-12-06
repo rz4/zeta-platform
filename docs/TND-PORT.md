@@ -5807,3 +5807,13 @@ own of eight) -- and the haymaker's boom says so. The unseen still never strike.
   Tells over the stretch 30 and 51 (35 and 45 without) -- the same pads, the fight its own after the first surge: a
   single surge sent the second session elsewhere (fewer awake), so totals are an alarm for a stall, not a verdict.
 - Witnessed: 60 tests, layers byte-identical, crossed 420 and 900; the best film 386 of 386. Staged.
+
+## ASCENSION F1 -- THE JUDGMENT: every fifth floor, the Tyrant alone
+
+TND-ASCENSION 6.3 ("a floor should test a distinct skill rather than simply increase the damage required"; the player:
+"do all this"). Every fifth floor of the palace (not the Crucible's) only the Tyrant stands: a duel. TND_JUDGE=0: as
+before. The descent loop (TND-DIRECTION 17) now gives the floors their shape; THE PROCESSION is not started.
+- Witnessed: a test (floors 1-4 their count, the fifth one body, the sixth the count); the floors' tests taught the
+  exception (the tenth is a judgment too); 61 tests, layers byte-identical, crossed 420 and 900; the carried film cut
+  at 680 as before. Staged.
+- (The desk's temporary volume filled with tonight's scratch carts mid-check; cleared by his word, the checks rerun.)

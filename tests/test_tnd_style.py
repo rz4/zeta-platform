@@ -313,7 +313,8 @@ def test_the_palaces_floors(palace):
             white = max(white, g.d[spec.CO_BASE + 1 + 3 * spec.CO_STRIDE + 2] >> 24)
             if g.cell("palace_floor") == floor and not g.cell("palace_light"):
                 break
-        assert g.cell("palace_floor") == floor and sum(1 for s_ in up() if s_) == min((floor + 1) // 2 + 1, 7), (floor, g.cell("palace_floor"), up())
+        want = 1 if floor % 5 == 0 else min((floor + 1) // 2 + 1, 7)     # (F1: every fifth floor, the Tyrant alone)
+        assert g.cell("palace_floor") == floor and sum(1 for s_ in up() if s_) == want, (floor, g.cell("palace_floor"), up())
         assert white == 16, f"the light at its most {white} of 16"
 
 
@@ -370,9 +371,9 @@ def test_past_the_sixth_floor_they_are_quicker_and_tougher(palace):
     g = _palace_bot(palace)
     a = g.syms["yard_sizes"]
     row0 = [g.d[a + i] for i in range(28)]
-    for _ in range(9):
+    for _ in range(10):                                                 # (F1: the tenth is a judgment: the eleventh)
         _clear_floor(g)
-    assert g.cell("palace_floor") == 10
+    assert g.cell("palace_floor") == 11
     assert g.d[a] > row0[0] and g.d[a + 1] < row0[1] and g.d[a + 2] < row0[2], (row0[:3], [g.d[a + i] for i in range(3)])
     whole = dict(enumerate([8, 5, 3, 3, 3, 3, 12]))
     hp = [g.cell(f"e{k}_hp") for k in range(7)]
@@ -381,7 +382,7 @@ def test_past_the_sixth_floor_they_are_quicker_and_tougher(palace):
     _die(g)
     for i in range(80):
         g.step(spec.PAD_A if i % 10 < 3 else 0)
-    assert g.cell("palace_floor") == 1 and g.cell("palace_best") == 10
+    assert g.cell("palace_floor") == 1 and g.cell("palace_best") == 11
     assert [g.d[a + i] for i in range(28)] == row0, "a new run did not begin from the rows as they were"
 
 
@@ -1835,3 +1836,18 @@ def test_a_body_knows_where_it_is_on_his_glass(palace):
         g.d[g.syms["p_hp"]] = 140
         g.step(0)
     assert (view_ahead, g.cell("glass_view", k)) == (3, 0), (view_ahead, g.cell("glass_view", k))
+
+
+def test_every_fifth_floor_is_a_judgment(palace):
+    """F1 (TND-ASCENSION 6.3: a floor tests a distinct skill, not only more damage): floors 1-4 stand the floor's count,
+    the fifth stands the Tyrant alone, the sixth the count again"""
+    g = _from_menu(palace, [spec.PAD_A, 0])
+    up = lambda: [k_ for k_ in range(7) if g.cell(f"e{k_}_st")]
+    seen = {}
+    for _ in range(6):
+        for _ in range(8):
+            g.step(0)
+        seen[g.cell("palace_floor")] = up()
+        _clear_floor(g)
+    assert len(seen[5]) == 1, seen                                # (the Tyrant, whom every floor stands, alone)
+    assert len(seen[4]) > 1 and len(seen[6]) > 1, seen

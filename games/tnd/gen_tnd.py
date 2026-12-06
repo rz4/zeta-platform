@@ -3791,6 +3791,11 @@ WATCH_HALF, WATCH_EDGE_PACE = 20, 1.25
 # says so. The unseen still never strike. TND_SURGE=0: VI-2's.
 SURGE_ON = WATCH_ON and os.environ.get("TND_SURGE") != "0"
 SURGE_AT, SURGE_T, SURGE_PACE = 300, 90, 2.0
+# F1 (TND-ASCENSION 6.3, "a floor should test a distinct skill rather than simply increase the damage required"; the
+# player: "do all this"): THE JUDGMENT -- every JUDGE_EVERY-th floor of the palace (not the Crucible's) he and the
+# Tyrant stand alone. TND_JUDGE=0: as before.
+JUDGE_ON = PALACE and os.environ.get("TND_JUDGE") != "0"
+JUDGE_EVERY = 5
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -5005,6 +5010,8 @@ if LAB:
                 # added (the four of the horde, the common, the elite, his double); and every array a body has, to be
                 # cleared when it is stood up
                 YFLR, YFL = cart.var("palace_floor"), cart.var("palace_light")
+                if JUDGE_ON:
+                    YJC = cart.var("palace_judge_n")                 # (F1: floors since the last judgment)
                 _pal = [e_["k"] for n_ in ("horde", "common", "elite", "double") for e_ in ENEMY if _ytier(e_) == n_]
                 YORD = cart.data(Table(_pal), "palace_order")
                 L_YSPAWN = p.label("palacespawn")
@@ -8364,6 +8371,16 @@ if L2:
             # (P126, the player: "The game can progress a bit more evenly in difficulty": one more body every SECOND
             #  floor, to six -- on his P124 session floor 7, the first with all of them, cost him 262 of his health)
             p.set(YBJ, 0).load(YFLR).push(1).emit("add", "shr 1", "mini 6").store(YRQ)
+            if JUDGE_ON:                                                     # (F1: every fifth floor, the Tyrant alone)
+                jd_ = p.label("judge")
+                p.load(YCRU).emit(f"jz {jd_}_p", f"jmp {jd_}")
+                p.mark(f"{jd_}_p")
+                p.load(YFLR).push(1).emit("eq", f"jz {jd_}_c")
+                p.set(YJC, 0)
+                p.mark(f"{jd_}_c")
+                p.addi(YJC, 1).load(YJC).push(JUDGE_EVERY).emit("eq", f"jz {jd_}")
+                p.set(YJC, 0).set(YRQ, 0)
+                p.mark(jd_)
             p.mark(f"{pf_}_s")
             p.push(int(YORD)).load(YBJ).emit("add", "loadi", "dup").store(YK).push(int(YREC)).emit("add", "loadi").store(YAB)
             p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr", f"jmp {pf_}_nx")
