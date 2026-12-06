@@ -3784,6 +3784,13 @@ GLASS_MIN, GLASS_SEEN_PACE, GLASS_UNSEEN_PACE = 16, 0.5, 1.75
 # unseen it hurries. TND_WATCH=0: VI-1's.
 WATCH_ON = GLASS_ON and os.environ.get("TND_WATCH") != "0"
 WATCH_HALF, WATCH_EDGE_PACE = 20, 1.25
+# VI-4 (proposed, mine -- "dread while he looks, violence when he turns", TND-DIRECTION 14; the player: "do all this"):
+# THE PACK BREATHES. Each frame a body waiting its turn is held by his look (in the middle of his view, or lurking at
+# its edge) the pack's PRESSURE rises; full (SURGE_AT), it SURGES for SURGE_T frames -- the waiting come at twice
+# their pace whether he looks or not, and a side is taken on any frame, not on a body's own of eight -- and a boom
+# says so. The unseen still never strike. TND_SURGE=0: VI-2's.
+SURGE_ON = WATCH_ON and os.environ.get("TND_SURGE") != "0"
+SURGE_AT, SURGE_T, SURGE_PACE = 300, 90, 2.0
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -5335,6 +5342,8 @@ if PERC_ON:
     # reading the paint. glass_old: a film carried from a cart before VI-1 (tools/tnd_film_migrate.py) -- its rules)
     YGS, GSTALE, GLOLD = cart.var("glass_seen", len(ENEMY)), cart.var("glass_stale"), cart.var("glass_old")
     YGV = cart.var("glass_view", len(ENEMY))     # (VI-2: 0..3, as above; kept like glass_seen)
+    if SURGE_ON:
+        PRS, SRG, SRGS = cart.var("pack_pressure"), cart.var("pack_surge"), cart.var("pack_surge_sound")
 if BODY_ROWS:
     ER_K, ER_R = cart.var("row_k"), cart.var("row_rec")
 
@@ -7377,6 +7386,9 @@ if L2:
             p.mark(f"{ya}_rdy")
             af(YSEEN)                                              # (VI-1: a side is TAKEN as before -- the waiting stand
             p.emit(f"jz {ya}_nodo")                                # behind the two who fight, hidden by them; they step up)
+            if SURGE_ON:                                           # (VI-4: in a surge, any frame)
+                p.load(SRG).emit(f"jz {ya}_rnd", f"jmp {ya}_mine")
+                p.mark(f"{ya}_rnd")
             frame_of(p).emit("shr 2").load(YK).emit("add").push(7).emit("and", f"jz {ya}_mine", f"jmp {ya}_nodo")
             p.mark(f"{ya}_mine")
             p.load(YSD).load(YSC).emit("or").store(YST)
@@ -7486,6 +7498,14 @@ if L2:
                 p.mark(f"{ya}_vw")
                 af(YAWK)
                 p.emit(f"jz {ya}_vn")
+                if SURGE_ON:                                       # (VI-4: in a surge they come; held, the pressure rises)
+                    p.load(SRG).emit(f"jz {ya}_ps")
+                    p.load(YRAD).push(int(SURGE_PACE * ONE)).emit("mulq").store(YRAD).emit(f"jmp {ya}_vn")
+                    p.mark(f"{ya}_ps")
+                    af(YGV)
+                    p.push(1).emit("swap", "lt", f"jz {ya}_pn")    # (1 < its place: at the edge or in the middle)
+                    p.addi(PRS, 1)
+                    p.mark(f"{ya}_pn")
                 if WATCH_ON:                                       # (VI-2: where on his glass)
                     af(YGV)
                     p.push(3).emit("eq", f"jz {ya}_v2")
@@ -14776,6 +14796,13 @@ if PERC_ON:
     PME, PNEAR = cart.var("perc_me"), cart.var("perc_near", len(ENEMY))
     PT0, PT1, PT2 = cart.var("perc_win"), cart.var("perc_box"), cart.var("perc_x")      # (its own: LS* are others')
     pc_ = p.label("perc")
+    if SURGE_ON:                                                      # (VI-4: the surge's clock; full, it surges)
+        p.load(SRG).emit(f"jz {pc_}_sq")
+        p.addi(SRG, -1).emit(f"jmp {pc_}_sd")
+        p.mark(f"{pc_}_sq")
+        p.push(SURGE_AT - 1).load(PRS).emit("lt", f"jz {pc_}_sd")
+        p.set(SRG, SURGE_T).set(PRS, 0).set(SRGS, 1)
+        p.mark(f"{pc_}_sd")
     p.load(GSTALE).emit(f"jz {pc_}_fresh")                          # (a floor was taken: what is kept, not the paint)
     p.set(GSTALE, 0).emit(f"jmp {pc_}_w")
     p.mark(f"{pc_}_fresh")
@@ -17746,6 +17773,10 @@ p.set(int(PLAYD["step"]) + 1, int(SND_BOOM)).set(SG["st"], 0).emit(f"jmp {sw}_l"
 p.mark(f"{sw}_lw")
 p.set(int(PLAYD["whiff"]) + 1, int(SND_WHOOSH)).set(SG["wt"], 0)
 p.mark(f"{sw}_l")
+if SURGE_ON:                                          # (VI-4: the surge is heard -- the haymaker's boom)
+    p.load(SRGS).emit(f"jz {sw}_sg")
+    p.set(SRGS, 0).set(int(PLAYD["step"]) + 1, int(SND_BOOM)).set(SG["st"], 0)
+    p.mark(f"{sw}_sg")
 if PARK:                                              # (P68: the dive is heard)
     p.load(PARK_RJS).emit(f"jz {sw}_rj")
     p.set(PARK_RJS, 0).set(int(PLAYD["whiff"]) + 1, int(SND_WHOOSH)).set(SG["wt"], 0)

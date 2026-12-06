@@ -418,3 +418,37 @@ then paint. The reference machine's senses-only paint (zeta/gpu.py SENSE_ONLY) i
   can only learn the player from a history it can trust); the rank and its rhythm rule (section 7); the counter
   and the tell (section 7); slowed time; additive light (section 5); plates with depth (section 5, "Resident Evil:
   deliberate composition").
+
+## 15. The Club (the player, 2026-12-05, from a concert)
+
+**Said.** "think of this a heavily populated night club with a dense dancing xrowd to silver swarm by thornhill. no
+violence but only if you try to sneak a key from a gurl, and her man catches u"
+
+**Context (researched).** "Silver Swarm", Thornhill (Melbourne), 2025, from BODIES (UNFD): by its singer's account
+about emotional overload and manipulation, the swarm a figure for intrusive thoughts crowding out the self. (A song
+of his choosing, like the palace's: it stays outside the repo.)
+
+**Supposed (my readings, unjudged).** A place where violence is the exception and he causes it: a dense crowd dancing
+on the music's beat (cheap bodies -- the far meshes), cover and noise, nobody fighting; one dancer carries a key (the
+keys and doors of the earlier layers); the lift is a sneak move close to her; her partner is the perception system
+turned round -- what HE sees, not what the player sees; caught, he comes for him and the crowd breaks. In and out
+through black (a loading zone, DIRECTION 13). Open: a place off the alleys or a mode of its own; what the key opens;
+caught, a fight or a chase.
+
+**Said (answer).** Caught: "a fight in the pit". (Supposed: the dance floor opens into a circle pit about the two
+of them; the crowd is the ring's wall -- soft: a body thrown into it comes back in; the palace's ring is its shape.)
+
+## 16. The World's Shape (the player, 2026-12-05)
+
+**Said.** "buildings are pits and the streets are the palace, ascension, and damnation"
+
+**Supposed (my reading, asked of him).** The streets are the Palace (the fight in the open, the alleys); the buildings
+are pits (interiors such as the club, each with its pit); ascension and damnation the two ways through -- up the
+Palace's floors (the white flash) and down into the buildings' pits (through black). Open: whether ascension and
+damnation are directions, or outcomes.
+
+**Said (the loop).** "you have to go down in hell to find the key to unlock the door?" -- asked; agreed as the shape.
+**Supposed (the loop, mine to build, his to judge).** The streets: the fight; the way up locked. Damnation: down into a
+building, its pit (the club), the key -- lifted, perhaps caught, the pit's fight. Back up through black: the key opens
+the door. Ascension: the white flash, the next level. Every floor a shape -- open fight, descent, theft or pit, return,
+rise -- not only "clear the wave". Built in stages: one building and its key; the door; the loop across the floors.

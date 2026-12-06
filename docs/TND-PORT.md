@@ -5795,3 +5795,15 @@ seen elsewhere it eases (x0.5); unseen it hurries (x1.75). TND_WATCH=0: VI-1's.
   386 of 386 frames every cell the same.
 - Witnessed: 60 tests (a body four units ahead is in the middle of his view; turned away, off it), layers
   byte-identical, crossed 420 and 900. Staged with the narrow alleys and the black menus.
+
+## ASCENSION VI-4 -- the pack breathes (mine, proposed; his "do all this")
+
+Dread while he looks, violence when he turns (TND-DIRECTION 14). Each frame a body waiting its turn is held by his look
+(in the middle of his view, or lurking at its edge) the pack's pressure rises; at SURGE_AT = 300 it SURGES for 90
+frames -- the waiting come at twice their pace whether he looks or not, a side is taken on any frame (not a body's
+own of eight) -- and the haymaker's boom says so. The unseen still never strike. TND_SURGE=0: VI-2's.
+- At 540 it came once in 12,000 frames (the pressure's most 538). At 300, on his sessions: 4 surges in 8,341 fight
+  frames (20261205-153555) and 4 in 11,516 (20261205-112429) -- about one a minute or more; a tell begun in most.
+  Tells over the stretch 30 and 51 (35 and 45 without) -- the same pads, the fight its own after the first surge: a
+  single surge sent the second session elsewhere (fewer awake), so totals are an alarm for a stall, not a verdict.
+- Witnessed: 60 tests, layers byte-identical, crossed 420 and 900; the best film 386 of 386. Staged.
