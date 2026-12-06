@@ -3812,6 +3812,13 @@ UP_SPARE = 10
 # T2 (the player, 2026-12-06): IMPACT IN REAL TIME -- the hitstop counts down on every frame of glass, slowed or not.
 # TND_TIMPACT=0: as before (on the fight's frames only).
 TIME_IMPACT = PALACE and os.environ.get("TND_TIMPACT") != "0"
+# T3 (the player: "running is the fastest game play"; of the layering, the time-image: his body's own duration): HIS
+# TIME. Slowed, the world runs one frame in three -- and his RUN ran with it: on his tape of 2026-12-06 the slowed run
+# went 0.007 of a unit a frame against 0.107 in real time. Now a held frame moves him too, while he runs (the run's
+# style, its stride, on his feet or in its leap; not reeling): his place by his speed and the run's pace, his stride's
+# clock with it -- he runs at his own pace through a world slowed round him. Its blows, its rounds, its turns keep
+# the world's time. TND_HISTIME=0: as before.
+HIS_TIME = PALACE and os.environ.get("TND_HISTIME") != "0"
 # E1 (the player, 2026-12-06: "some of the things that's difficult is judging if two meshes make contact ... a semi thin
 # black outline on characters"; "it just needs easier read on space and position of the characters"): EVERY BODY IS
 # OUTLINED, his own too, one pixel of black where it meets the room or another body. The machine's outline has one colour
@@ -7045,6 +7052,21 @@ if PARK:
     p.load(PARK_TOK).load(F["sty"]).push(1).emit("eq", "and", f"jz {pht}")
     park_turn(True)
     p.mark(pht)
+if HIS_TIME:
+    # T3: HIS TIME (above, at HIS_TIME) -- a held frame, and he is running
+    ht_ = p.label("histime")
+    p.load(SLOWON).emit(f"jz {ht_}")
+    p.load(F["sty"]).push(1).emit("eq", f"jz {ht_}")
+    p.load(ANIM).push(5).emit("eq", f"jz {ht_}")
+    p.load(F["hs"]).emit(f"jz {ht_}_go", f"jmp {ht_}")
+    p.mark(f"{ht_}_go")
+    for pos_, vel_ in ((PX, F["vx"]), (PZ, F["vz"])):
+        p.load(pos_).load(vel_)
+        knob(p, "run")
+        p.emit("mulq", "add").store(pos_)
+    keep_in_arena(PX, PZ, AR["ox"], AR["oz"])
+    p.load(F["spd"]).push(int(RUN_STRIDE * ONE)).emit("mulq").load(F["ph"]).emit("add").store(F["ph"])
+    p.mark(ht_)
 if TIME_IMPACT:
     # T2 (the player: "the running gun should be faster in slow mo, i think the impact is slowing things down"; then
     # "how are these systems layered?"): IMPACT IS COUNTED IN THE GLASS'S TIME. The hitstop counted down only on the
