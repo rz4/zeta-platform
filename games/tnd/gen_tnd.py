@@ -3796,6 +3796,22 @@ SURGE_AT, SURGE_T, SURGE_PACE = 300, 90, 2.0
 # Tyrant stand alone. TND_JUDGE=0: as before.
 JUDGE_ON = PALACE and os.environ.get("TND_JUDGE") != "0"
 JUDGE_EVERY = 5
+# C1 (the player, 2026-12-06: "all the cinematics need a good calibration ... it should feel seemless when transitioning
+# to pose, think about it as a matrix and the states of actions could be dpad input, shoulders pressed, and the action as
+# that drives the camera placement, we smooth all those"): THE SEAMLESS LENS. Every stage above it is the matrix -- the
+# state (style, shoulders, the pad, the action, slowed time) says where the lens wants to be -- and its place (as an
+# offset from him), its yaw and its pitch then come there through ONE spring, critically damped at SEAM_W a frame: no
+# state change can step the glass, nor start or stop it moving with a jolt. A cut only where he himself is moved (a
+# door, a retry: past SEAM_CUT in a frame). TND_SEAM=0: as before.
+SEAM_ON = PALACE and os.environ.get("TND_SEAM") != "0"
+SEAM_W, SEAM_CUT = 0.3, 2.0
+# G2, G3 (the player, 2026-12-06): DOWN, HE IS STILL -- the pad does not move him off the floor -- and UP, he has the
+# hold knob's frames and UP_SPARE more untouchable, to reach slowed time. TND_DOWN=0: as before.
+DOWN_STILL = PALACE and os.environ.get("TND_DOWN") != "0"
+UP_SPARE = 10
+# T2 (the player, 2026-12-06): IMPACT IN REAL TIME -- the hitstop counts down on every frame of glass, slowed or not.
+# TND_TIMPACT=0: as before (on the fight's frames only).
+TIME_IMPACT = PALACE and os.environ.get("TND_TIMPACT") != "0"
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -7016,6 +7032,15 @@ if PARK:
     p.load(PARK_TOK).load(F["sty"]).push(1).emit("eq", "and", f"jz {pht}")
     park_turn(True)
     p.mark(pht)
+if TIME_IMPACT:
+    # T2 (the player: "the running gun should be faster in slow mo, i think the impact is slowing things down"; then
+    # "how are these systems layered?"): IMPACT IS COUNTED IN THE GLASS'S TIME. The hitstop counted down only on the
+    # fight's frames, so slowed (one in three) a ten-frame stop held the world thirty -- half a second for every round
+    # that landed in a slowed run. A held frame now counts the stop down too.
+    ti_ = p.label("timpact")
+    p.load(F["stop"]).emit(f"jz {ti_}")
+    p.addi(F["stop"], -1)
+    p.mark(ti_)
 p.emit(f"call {GEST}")
 p.set(GT["jump"], 0).emit(f"jmp {L['frozen']}")
 p.mark(f"{fc}_r")
@@ -9274,6 +9299,12 @@ if L2:
     p.set(APEND, 0)
 else:
     p.load(GT["jump"]).push(1).emit("eq", f"jz {jp}")   # (P18: no chords)
+if DOWN_STILL:
+    # G2 (the player: "when the player is grounded make sure it cannot move or drift based on controls"): ON HIS BACK
+    # AND GETTING UP A PRESS OF A IS SPENT -- no jump, no flip, no dodge out of the floor; the blow's own slide is all
+    p.load(F["hs"]).emit(f"jz {jp}_ok")
+    p.load(YPK).push(3).emit("eq", f"jz {jp}_ok", f"jmp {jp}")
+    p.mark(f"{jp}_ok")
 p.load(F["py"]).load(F["acmb"]).emit("or", f"jz {jp}_g", f"jmp {jp}_fl")   # aloft: flip?
 if PARK:                                          # (P58: just off an edge, A is the ground's -- a jump, not the flip)
     p.mark(f"{jp}_cy")
@@ -9578,6 +9609,16 @@ p.load(F["hs"]).emit(f"jz {L['hurt']}_no")
 p.addi(F["hs"], -1).set(ANIM, 3).set(F["buf"], 0)
 if YARD:
     p.addi(YPT, 1)
+if DOWN_STILL:
+    # G3 (the player: "there should be invulnerability enough to at minimum hit a slow mo"): UP OFF THE FLOOR HE IS
+    # UNTOUCHABLE for the hold knob's frames and UP_SPARE more -- long enough to hold a button into slowed time before
+    # anything can land (they count on the world's clock, as a dodge's do)
+    gu_ = p.label("getupif")
+    p.load(F["hs"]).emit(f"jz {gu_}_z", f"jmp {gu_}")
+    p.mark(f"{gu_}_z")
+    p.load(YPK).push(3).emit("eq", f"jz {gu_}")
+    knob(p, "hold").push(UP_SPARE).emit("add").store(IFR)
+    p.mark(gu_)
 p.emit(f"jmp {L['motion']}")
 p.mark(f"{L['hurt']}_no")
 
@@ -13833,6 +13874,63 @@ if PARK:
     p.mark(f"{ys_}_n")
     p.load(spec.CAM_YAW).store(PARK_YS)
     p.mark(ys_)
+if SEAM_ON:
+    # C1: THE SEAMLESS LENS (above, at SEAM_ON). Everything before this is where the lens WANTS to be this frame; here
+    # its offset from him (x, height over his own, z) and its yaw and pitch come there through one critically damped
+    # spring -- v += K (want - have) - C v, have += v -- so a change of state (a shoulder, the pad, an action, slowed
+    # time) eases in and out with no step and no jolt. Drawn IN (a wall, a structure) it goes in at once: it is never
+    # behind what it was drawn in front of. The shake is laid over it after.
+    SM_LIVE, SM_PX, SM_PZ = cart.var("seam_live"), cart.var("seam_px"), cart.var("seam_pz")
+    SM_O = [cart.var(f"seam_o{i_}") for i_ in range(3)]
+    SM_V = [cart.var(f"seam_v{i_}") for i_ in range(3)]
+    SM_A = [cart.var(f"seam_a{i_}") for i_ in range(2)]          # yaw, pitch, x 65,536 (mod 1,024 x 65,536)
+    SM_AV = [cart.var(f"seam_av{i_}") for i_ in range(2)]
+    SM_T = [cart.var(f"seam_t{i_}") for i_ in range(3)]          # (this frame's wanted offset)
+    SK_, SC_ = int(SEAM_W * SEAM_W * ONE), int(2 * SEAM_W * ONE)
+    AMOD, AHALF = (1 << 26) - 1, 1 << 25
+    sm_ = p.label("seam")
+    p.load(spec.CAM_X).load(PX).emit("sub").store(SM_T[0])
+    p.load(spec.CAM_Y).load(F["py"]).emit("sub").store(SM_T[1])
+    p.load(spec.CAM_Z).load(PZ).emit("sub").store(SM_T[2])
+    # a cut: the first frame, or he was moved past SEAM_CUT in one
+    p.load(SM_LIVE).emit(f"jz {sm_}_cut")
+    p.load(PX).load(SM_PX).emit("sub", "abs").load(PZ).load(SM_PZ).emit("sub", "abs", "add")
+    p.push(int(SEAM_CUT * ONE)).emit("swap", "lt", f"jz {sm_}_run")
+    p.mark(f"{sm_}_cut")
+    for i_ in range(3):
+        p.load(SM_T[i_]).store(SM_O[i_]).set(SM_V[i_], 0)
+    for i_, reg_ in enumerate((spec.CAM_YAW, spec.CAM_PITCH)):
+        p.load(reg_).emit("shl 16").store(SM_A[i_]).set(SM_AV[i_], 0)
+    p.set(SM_LIVE, 1).emit(f"jmp {sm_}_out")
+    p.mark(f"{sm_}_run")
+
+    def _spring(have, vel, err):
+        err()                                                      # ( want - have )
+        p.push(SK_).emit("mulq").load(vel).push(SC_).emit("mulq", "sub")
+        p.load(vel).emit("add", "dup").store(vel)
+        p.load(have).emit("add")
+
+    for i_ in range(3):
+        _spring(SM_O[i_], SM_V[i_], lambda i_=i_: p.load(SM_T[i_]).load(SM_O[i_]).emit("sub"))
+        p.store(SM_O[i_])
+    # drawn in: never farther out (along the floor) than it is wanted
+    p.load(SM_T[0]).emit("dup", "mulq").load(SM_T[2]).emit("dup", "mulq", "add")
+    p.load(SM_O[0]).emit("dup", "mulq").load(SM_O[2]).emit("dup", "mulq", "add", "lt", f"jz {sm_}_in")
+    for i_ in (0, 2):
+        p.load(SM_T[i_]).store(SM_O[i_]).set(SM_V[i_], 0)
+    p.mark(f"{sm_}_in")
+    for i_, reg_ in enumerate((spec.CAM_YAW, spec.CAM_PITCH)):
+        _spring(SM_A[i_], SM_AV[i_], lambda i_=i_, reg_=reg_: (
+            p.load(reg_).emit("shl 16").load(SM_A[i_]).emit("sub").push32(AHALF).emit("add").push32(AMOD).emit("and")
+            .push32(AHALF).emit("sub")))
+        p.push32(AMOD).emit("and").store(SM_A[i_])
+    p.mark(f"{sm_}_out")
+    p.load(PX).store(SM_PX).load(PZ).store(SM_PZ)
+    p.load(SM_O[0]).load(PX).emit("add").store(spec.CAM_X)
+    p.load(SM_O[1]).load(F["py"]).emit("add").store(spec.CAM_Y)
+    p.load(SM_O[2]).load(PZ).emit("add").store(spec.CAM_Z)
+    for i_, reg_ in enumerate((spec.CAM_YAW, spec.CAM_PITCH)):
+        p.load(SM_A[i_]).push32(1 << 15).emit("add", "shr 16").push(1023).emit("and").store(reg_)
 # THE SHAKE: a landed blow jolts the lens side to side for its hitstop
 sk = p.label("shake")
 p.load(F["shake"]).emit(f"jz {sk}")
