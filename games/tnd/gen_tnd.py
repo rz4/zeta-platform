@@ -3812,6 +3812,13 @@ UP_SPARE = 10
 # T2 (the player, 2026-12-06): IMPACT IN REAL TIME -- the hitstop counts down on every frame of glass, slowed or not.
 # TND_TIMPACT=0: as before (on the fight's frames only).
 TIME_IMPACT = PALACE and os.environ.get("TND_TIMPACT") != "0"
+# E1 (the player, 2026-12-06: "some of the things that's difficult is judging if two meshes make contact ... a semi thin
+# black outline on characters"; "it just needs easier read on space and position of the characters"): EVERY BODY IS
+# OUTLINED, his own too, one pixel of black where it meets the room or another body. The machine's outline has one colour
+# a frame, so the coloured outlines (a tell's neon, a sting's silver, the lock's red, an execution's white) give way to
+# black; the tell and the sting keep their casts. TND_EDGE=0: as before.
+EDGE_ON = PALACE and os.environ.get("TND_EDGE") != "0"
+EDGE_BLACK = 0x000000
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -9616,7 +9623,9 @@ if DOWN_STILL:
     gu_ = p.label("getupif")
     p.load(F["hs"]).emit(f"jz {gu_}_z", f"jmp {gu_}")
     p.mark(f"{gu_}_z")
-    p.load(YPK).push(3).emit("eq", f"jz {gu_}")
+    # G4 (the player, of his death on floor 14 -- reeling, then struck dead the frame the reel ended: "yeah that was
+    # one"): AND FREE OF ANY REEL, high or low, the same -- the first frame his own is never the frame he is struck
+    p.load(YPK).emit(f"jz {gu_}")
     knob(p, "hold").push(UP_SPARE).emit("add").store(IFR)
     p.mark(gu_)
 p.emit(f"jmp {L['motion']}")
@@ -15331,7 +15340,8 @@ for m in ((UPPER, LOWER) if "player" not in OMIT else ()):
               "push 1023", "and", "shl 10", "or",
               f"load {int(W['qy'])}", f"load {int(LEANR)}", "add", "push 1023", "and",
               "shl 20", "or"),
-             (f"load {int(PFLAGS)}",) + ((f"push {spec.OBJ_CART}", "or") if CARTMESH else ()))
+             (f"load {int(PFLAGS)}",) + ((f"push {spec.OBJ_CART}", "or") if CARTMESH else ())
+             + ((f"push {spec.OBJ_EDGE}", "or") if EDGE_ON else ()))
 if LAB and "player" not in OMIT:
     lm2 = p.label("landmark")                     # (P48: where he will come down)
     p.load(LNDON).emit(f"jz {lm2}")
@@ -15427,6 +15437,8 @@ if LAB:
             h.load(YEX).load(EXK).load(ER_K).emit("eq", "and", f"jz {tf}_x")
             h.push(spec.OBJ_EDGE).emit("or")
             h.mark(f"{tf}_x")
+            if EDGE_ON:                                        # (E1: every body outlined)
+                h.push(spec.OBJ_EDGE).emit("or")
 
         def seen_one():
             p.push(1).push(int(YSEEN)).load(ER_K).emit("add", "storei")
@@ -15601,6 +15613,8 @@ if LAB:
                 h.load(YEX).load(EXK).push(e_["k"]).emit("eq", "and", f"jz {tf}_x")
                 h.push(spec.OBJ_EDGE).emit("or")
                 h.mark(f"{tf}_x")
+                if EDGE_ON:                                    # (E1: every body outlined)
+                    h.push(spec.OBJ_EDGE).emit("or")
         if YARD:
             def listed(e_=e_, k_=k_, ang=ang, flags=flags, de_=de_):
                 if "far" not in e_:
@@ -17214,6 +17228,8 @@ if PALACE:
     p.mark(f"{eg_}_x")
     p.push32(0xE01818)
     p.mark(eg_)
+    if EDGE_ON:
+        p.emit("drop").push(EDGE_BLACK)                # (E1: one colour a frame -- black, for every body)
     p.store(spec.EDGE_RGB)
 if FILM:
     # D1: back from a menu -- black, then up out of it (the last entry: over everything the frame has laid)
