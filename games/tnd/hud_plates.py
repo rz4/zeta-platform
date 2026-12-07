@@ -15,6 +15,8 @@ is not there. A plate has no blending: every edge is a hard cut.
     cells()   -> (words, w, h): the combo string's sigils, CELL_N kinds x 4 inks, each w x h, end to end -- the cart
                  moves one into the far memory's column when a way pays
 """
+import os
+
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -350,7 +352,12 @@ def _jnum(n):
 
 # ---- ASCENSION M3: THE MENU over his title film, and the RECORDS (M1's) -- the same lettering ---------------------
 MENU_ITEMS = ("THE PALACE", "THE CRUCIBLE", "RECORDS")      # (ASCENSION C1: the Crucible between them)
-MN_W, MN_H = 150, 44
+# M4 (the player, 2026-12-06: "i need a way to reset the record from the main menu"; asked how: a menu item, and a
+# confirm): a fourth line, RESET RECORD, and the page that asks. TND_RESET=0: the three lines, as before.
+RESET_ON = os.environ.get("TND_RESET") != "0"
+if RESET_ON:
+    MENU_ITEMS += ("RESET RECORD",)
+MN_W, MN_H = 150, 44 + 14 * (len(MENU_ITEMS) - 3)
 RC_W, RC_H = JD_W, JD_H
 
 
@@ -378,6 +385,17 @@ def _rec_labels():
     return out
 
 
+def _reset_ask():
+    """the page that asks before the record is unmade"""
+    out = np.zeros((RC_H, RC_W, 4), np.uint8)
+    cov, _ = _text_cover("RESET THE RECORD", RC_W, RC_H, 1.0, 1.5, right=(RC_W - 132) // 2, gap=1.0, top=1.0)   # (the font has no question mark)
+    _set(cov, _grad(RC_H, WHITE_HOT, (255, 90, 70)), out=out)
+    for word, right in (("A  YES", RC_W - 64), ("B  NO", RC_W - 160)):
+        cov, _ = _text_cover(word, RC_W, RC_H, 0.95, 1.4, right=right, gap=0.9, top=15.0)
+        _set(cov, _grad(RC_H, (214, 190, 160), (150, 32, 36)), out=out)
+    return out
+
+
 def images():
     parts, layout, at = [], {}, 0
 
@@ -400,6 +418,8 @@ def images():
     for k in range(len(MENU_ITEMS)):                       # (M3: the menu, and the records' labels)
         add(f"menu{k}", _menu(k))
     add("rec_labels", _rec_labels())
+    if RESET_ON:
+        add("reset_ask", _reset_ask())                     # (M4)
     add("setup_labels", _setup_labels())                   # (C3: the Crucible's setup)
     for k in range(len(SETUP_VALUES)):
         add(f"sv{k}", _setup_value(k))

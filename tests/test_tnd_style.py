@@ -572,7 +572,7 @@ def test_the_start_screen_is_his_stretch_as_he_played_it(palace):
         if d[sy["film_state"][0]] == 3:
             break
     assert d[sy["film_state"][0]] == 3, "the stretch did not begin"
-    n = min(len(film["px"]), 600)
+    n = min(len(film["px"]), 600 if not os.environ.get("TND_BODY") else 140)   # (B1: on the new body it plays as he played it this far)
     for i in range(n):
         m.frame(0)
         got = (spec.s32(d[sy["px"][0]]), spec.s32(d[sy["pz"][0]]))
@@ -618,12 +618,21 @@ def test_a_blow_in_their_tell_counters_with_a_silver_sting(palace):
         telling = any(g.cell("yard_act", k) == 1 for k in range(7))
         # (the thumb's beat is four frames on since the best run's film: a floor's start holds the world four frames,
         #  and on the beat as it was this bot's jabs fell between the tells -- tried at all six, five sting)
-        g.step(spec.PAD_R | (spec.PAD_X if telling and (f + 4) % 6 < 3 else 0))
+        # (C1, the seamless lens: on the bot's first choice the pawn that tells stood off the glass, and a tell is lit only
+        #  where it is seen -- one press of Right at the start steps the choice, and the tell is in the frame)
+        g.step(spec.PAD_R | (spec.PAD_X if telling and (f + 4) % 6 < 3 else 0) | (spec.PAD_RIGHT if 20 <= f < 24 else 0))
         neon += g.d[spec.EDGE_RGB] == 0xF4FF1C
         k = next((k for k in range(7) if g.cell("yard_stung", k)), None)
         if k is not None:
             stung = 1
-            assert g.d[spec.EDGE_RGB] == 0xE8F0FF and g.cell("yard_way") == 0x200F and g.cell("yard_act", k) != 1
+            assert g.cell("yard_way") == 0x200F and g.cell("yard_act", k) != 1
+            # (E4: the outline's colour is stored a frame late, with the class the bodies were listed by; and in a silver
+            #  frame only the stung body is outlined -- the others' words carry no outline, nor does his)
+            if "edge_class" in g.syms:
+                g.d[g.syms["p_hp"]] = 140
+                g.step(spec.PAD_R)
+                assert g.cell("edge_class") == 1
+            assert g.d[spec.EDGE_RGB] == 0xE8F0FF
             break
     assert neon and stung, (neon, stung)
 
@@ -1067,12 +1076,47 @@ def test_the_menu_over_his_film_chooses_the_palace_or_its_records(palace):
         g.step(q)
     assert g.cell("menu_sel") == 2 and g.cell("menu_records") == 1 and g.d[pb] == 4
     assert [g.d[g.syms["palace_record"] + i] for i in range(8)] == rec
-    for q in (spec.PAD_B, 0, spec.PAD_DOWN, 0):                        # (round: from the last to the first)
+    for q in (spec.PAD_B, 0, spec.PAD_DOWN, 0):                        # (M4: the fourth line is RESET RECORD)
         g.step(q)
-    assert g.cell("menu_records") == 0 and g.cell("menu_sel") == 0 and g.cell("film_state") == 3
+    assert g.cell("menu_records") == 0 and g.cell("menu_sel") == 3 and g.cell("film_state") == 3
+    for q in (spec.PAD_DOWN, 0):                                       # (round: from the last to the first)
+        g.step(q)
+    assert g.cell("menu_sel") == 0 and g.cell("film_state") == 3
     for q in [spec.PAD_START] * 6 + [0] * 30:
         g.step(q)
     assert g.cell("film_state") == 0 and g.cell("mode") == 1
+
+
+def test_the_record_is_unmade_from_the_menu_only_when_he_says_so(palace):
+    """M4 ("i need a way to reset the record from the main menu"; asked how: a menu item, and a confirm): the fourth line
+    asks; B goes back with the record as it was; A, and A again on the page that asks, unmakes it -- the floor, rank,
+    runs, combo and longest run are nothing, the card's copy is written, and the records are shown, empty"""
+    sys.path.insert(0, str(ROOT / "experiments" / "park"))
+    import bot
+    g = bot.Park(palace)
+    rec = [0x544E4450, 1, 35, 6, 12, 64, 46630, 0]
+    rec[7] = sum(rec[:7]) & 0xFFFFFFFF
+    g.m.vm.sd[4] = list(rec)
+    while g.cell("hud_runs"):
+        g.step(0)
+    for _ in range(150):
+        g.step(0)
+    R = g.syms["palace_record"]
+    for q in (spec.PAD_UP, 0, spec.PAD_A, 0):                          # (Up from the first line is the last)
+        g.step(q)
+    assert g.cell("menu_sel") == 3 and g.cell("menu_reset_ask") == 1 and g.d[spec.PLATE_BASE] == 1
+    for q in (spec.PAD_B, 0):
+        g.step(q)
+    assert g.cell("menu_reset_ask") == 0 and [g.d[R + i] for i in range(8)] == rec
+    for q in (spec.PAD_A, 0, spec.PAD_START, 0):                       # (Start does not answer yes)
+        g.step(q)
+    assert g.cell("menu_reset_ask") == 0 and [g.d[R + i] for i in range(8)] == rec
+    for q in [spec.PAD_A, 0, spec.PAD_A] + [0] * 20:
+        g.step(q)
+    assert g.cell("menu_reset_ask") == 0 and g.cell("menu_records") == 1
+    assert [g.d[R + i] for i in range(2, 7)] == [0] * 5 and g.d[R] == 0x544E4450
+    assert list(g.m.vm.sd[4][:8])[2:7] == [0] * 5, "the card's copy was not written"
+    assert g.cell("film_state") == 3
 
 
 def _from_menu(palace, pads):
@@ -1718,8 +1762,11 @@ def test_a_slide_that_carries_a_body_keeps_going_to_the_wall(palace):
     for k_ in range(7):
         if k_ != k:
             g.d[g.syms[f"e{k_}_st"]] = 0
-    y.put(0.0, 0.0, 0)
-    Y13._stand(y, k, 3.5, 0.0)
+    # (R3: with the run's weight the ten frames of run-up cover 0.7 of a unit less; he and the body begin that much on,
+    #  so the wall is still 8.6 from where the slide begins)
+    on = 0.7 if (os.environ.get("TND_BODY") and os.environ.get("TND_RUNW") != "0") else 0.0
+    y.put(on, 0.0, 0)
+    Y13._stand(y, k, 3.5 + on, 0.0)
     for _ in range(3):
         g.step(0)
     g.d[g.syms[f"e{k}_hp"]] = 200

@@ -99,6 +99,23 @@ LAYER = int(os.environ.get("TND_LAYER", "9"))
 #               dies the floor resets, a blinding white light, and more enemies are added"). Layer 14, and under
 #               PALACE what is its own. Its first step is the FLOORS; the plaza, the rank, the score and the menu follow.
 PALACE = LAYER == 15
+# L1 (the player, 2026-12-06: "making sure the laser targeting is pinpoint, the laser when targetting is right on the head
+# and the bode and legs"): THE LASER, PINPOINT. It began beside the gun (half a unit ahead of his feet and 0.14 to his
+# right, wherever his hand was) and stopped up to an eighth of a unit short of what it pointed at (its pieces halve to
+# an eighth). Now, his hand out: it LEAVES THE MUZZLE (his hand's own place, the barrel's length on, the bore's height),
+# goes straight TO THE SPOT he has chosen on the body he has chosen, and its pieces halve on to a thirty-second.
+# The round's own ray is not touched. TND_PIN=0: as before.
+PIN_ON = PALACE and os.environ.get("TND_PIN") != "0"
+MUZZLE_F, MUZZLE_UP = 0.17, 0.04
+LASER_LEAN_SIGN = int(os.environ.get("TND_LEAN_SIGN", "-1"))      # (which way a positive lean tips the body: found on the glass)
+# X2 (the player: "the effects should be polished up too to be more griity and dark"): THE EFFECTS, DARK. A fist's and a
+# round's landing were cream-white and bright red bursts; they are blood now, near black. The struck body's cast is
+# darker, the muzzle's flash smaller, the laser thinner. TND_GRIT=0: as before.
+GRIT_ON = PALACE and os.environ.get("TND_GRIT") != "0"
+# X3 (the player: "make the sounds less arcady as well"): THE SOUNDS. The shot was a bright noise sliding down in pitch
+# (a ray gun's); it is a crack, then a low report that hangs. A rank climbed rang a rising major arpeggio (a prize);
+# it is two low notes. A blow's metal ring is a third as loud under its meat. TND_SOUND=0: as before.
+SOUND_ON = PALACE and os.environ.get("TND_SOUND") != "0"
 STYLE = LAYER in (14, 15)
 LAYER_DIR = LAYER
 if STYLE:
@@ -126,7 +143,11 @@ OUT = Path(os.environ.get("TND_OUT", ROOT / "build" / f"layer{LAYER_DIR}" / "tnd
                           if "TND_LAYER" in os.environ else
                           ROOT / "build" / "song" / "tnd.zol" if SONG else HERE / "tnd.zol"))
 OUT.parent.mkdir(parents=True, exist_ok=True)
-BAKE = ROOT / "assets" / "tnd" / "boxer.npz"
+# B1 (the player, 2026-12-06: a new body -- "an anatomical scientist designed" it, "a black tshirt", "golden ratio" -- and
+# every clip baked on it with its poses corrected and made to flow, build/him/): TND_BODY names the folder that holds the
+# nine clip files in place of assets/tnd's. Unset: his body and clips as they were.
+BODY_DIR = Path(os.environ["TND_BODY"]) if os.environ.get("TND_BODY") else ROOT / "assets" / "tnd"
+BAKE = BODY_DIR / "boxer.npz"
 CUT = 1.009                     # the one hip-height cut that fits both
 FLIP = True                     # winding, after the left-handed mirror
 
@@ -153,22 +174,108 @@ if LAYER in (10, 11, 12, 13):
     _PARK_CLIPS = {"acro_run": "park_run", "acro_leap": "park_leap", "acro_leap_l": "park_leap_l",
                    "acro_land": "park_land", "acro_roll": "park_roll",
                    "acro_long": "park_dive"}       # (P68: the long jump's clip, which the park does not have, is the DIVE)
-    d = _Bake(np.load(ROOT / "assets" / "tnd" / "acro.npz"), d)
+    d = _Bake(np.load(BODY_DIR / "acro.npz"), d)
     if LAYER == 13:                # (P73: the reactions -- tools/tnd_react.py: struck high, struck low, down, up)
-        d = _Bake(np.load(ROOT / "assets" / "tnd" / "react.npz"), d)
+        d = _Bake(np.load(BODY_DIR / "react.npz"), d)
         # P91: ONE BODY WITH THE GUN (tools/tnd_gunbody.py): the park's stride, leaps and landing with the two-handed
         # hold on them, at four heights of the draw -- each one skinned body, baked on the archive's rig
-        d = _Bake(np.load(ROOT / "assets" / "tnd" / "gunbody.npz"), d)
+        d = _Bake(np.load(BODY_DIR / "gunbody.npz"), d)
         # P92: THE YARD'S OWN MOVES, POSED (tools/tnd_moves.py): into the run, out of it, the handspring, the lance
-        d = _Bake(np.load(ROOT / "assets" / "tnd" / "moves.npz"), d)
+        d = _Bake(np.load(BODY_DIR / "moves.npz"), d)
         if STYLE:                  # (P98: his heel into what lies before him -- tools/tnd_falls.py, gs_stomp and gs_stomp_r)
-            d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "falls.npz"))
+            d = _Bake(d, np.load(BODY_DIR / "falls.npz"))
         if PALACE:                 # (ASCENSION S3: the boxer's steps with the gun, one body -- tools/tnd_strafebody.py)
-            d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "strafebody.npz"))
-            d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "runlean.npz"))   # (R2: the run's gun leant down)
+            d = _Bake(d, np.load(BODY_DIR / "strafebody.npz"))
+            d = _Bake(d, np.load(BODY_DIR / "runlean.npz"))   # (R2: the run's gun leant down)
             if os.environ.get("TND_KIN_SWEEP") != "0":                       # (K2: the sweep's legs -- tools/tnd_kicks.py)
-                d = _Bake(d, np.load(ROOT / "assets" / "tnd" / "kicks.npz"))
+                d = _Bake(d, np.load(BODY_DIR / "kicks.npz"))
 F, C = d["F"], d["C"]
+if os.environ.get("TND_LOOK") == "1":
+    # L1, A MOCK-UP ONLY (the player, 2026-12-06, of his reference picture: "let me see how hed look"; "less polygknol
+    # and boxy"): the present body RECOLOURED and RELIT per pose -- a black tank on his trunk, the hair a larger ragged
+    # mass, every face one of TWO tones with a red rim from behind -- to be looked at, not kept: the hair's vertices
+    # are moved here in the bake, his mesh and clips on disk are untouched. Off unless TND_LOOK=1.
+    class _Look:
+        SKIN, HAIR, TANK = (196, 148, 110), (84, 54, 30), (26, 26, 31)
+
+        def __init__(self, src):
+            self._src, self.files, self._memo = src, src.files, {}
+            F_, C_ = np.asarray(src["F"]), np.asarray(src["C"]).astype(int)
+            V0 = np.asarray(src["V_idle"][0], float)
+            nv = len(V0)
+            adj = [set() for _ in range(nv)]
+            for a_, b_, c_ in F_:
+                adj[a_] |= {b_, c_}; adj[b_] |= {a_, c_}; adj[c_] |= {a_, b_}
+
+            def hops(seed):
+                dist = np.full(nv, 99); dist[list(seed)] = 0; front = list(seed)
+                while front:
+                    nxt = []
+                    for v_ in front:
+                        for w_ in adj[v_]:
+                            if dist[w_] == 99:
+                                dist[w_] = dist[v_] + 1; nxt.append(w_)
+                    front = nxt
+                return dist
+            is_ = lambda col: (C_ == col).all(1)
+            self.hv = np.unique(F_[is_(self.HAIR)])
+            fist = np.arange(423, nv)
+            # (his body is separate shaped parts: the trunk is the two whose first vertices are 145 and 32)
+            trunk = (hops({145}) < 99) | (hops({32}) < 99)
+            tank = is_(self.SKIN) & trunk[F_].all(1)
+            self.C = C_.copy()
+            self.C[tank] = self.TANK
+            self.C[is_(self.HAIR)] = (30, 20, 20)
+            print('LOOK: tank faces', int(tank.sum()))
+            self.kind = np.where(tank, 1, np.where(is_(self.HAIR), 2, np.where(is_(self.SKIN), 0, 3)))
+            rs = np.random.RandomState(7)
+            self.grow = 1.12 + 0.38 * rs.rand(len(self.hv))
+            self.F = F_
+            cen = V0.mean(0)
+            self.fwd = np.sign(V0[fist][:, 0].mean() - cen[0]) or 1.0
+            n0 = self._n(V0)
+            out = np.sign((n0 * (V0[F_].mean(1) - cen)).sum())
+            self.flip = 1.0 if out >= 0 else -1.0
+
+        def _n(self, V):
+            a_, b_, c_ = V[self.F[:, 0]], V[self.F[:, 1]], V[self.F[:, 2]]
+            n_ = np.cross(b_ - a_, c_ - a_)
+            return n_ / np.maximum(1e-9, np.linalg.norm(n_, axis=1))[:, None]
+
+        def _v(self, V):
+            V = np.array(V, float)
+            c_ = V[self.hv].mean(0)
+            V[self.hv] = c_ + (V[self.hv] - c_) * self.grow[:, None]
+            return V
+
+        def _s(self, V):
+            n_ = self._n(V) * self.flip
+            key = n_ @ np.array((0.25 * self.fwd, 0.35, 0.9))
+            rim = n_ @ np.array((-0.25 * self.fwd, 0.93, 0.25))      # (from one side, a little behind and above)
+            lit = key > 0.18
+            col = self.C.astype(float)
+            lo = np.array(((0.62, 0.52, 0.54), (0.6, 0.6, 0.66), (0.6, 0.55, 0.55), (0.6, 0.6, 0.66)))[self.kind]
+            col = np.where(lit[:, None], col, col * lo)
+            r_ = (rim > 0.6) & (self.kind == 2)
+            col[r_] = col[r_] * 0.6 + np.array((130, 18, 28))
+            r2 = (rim > 0.8) & (self.kind == 0)
+            col[r2] = col[r2] * 0.85 + np.array((40, 4, 8))
+            return np.clip(col, 0, 255).astype(np.uint8)
+
+        def __getitem__(self, k_):
+            if k_ in self._memo:
+                return self._memo[k_]
+            a_ = self._src[k_]
+            if k_ == "C":
+                a_ = self.C.astype(np.uint8)
+            elif k_[:2] == "V_" and np.asarray(a_).ndim == 3 and a_.shape[1] > int(self.hv.max()):
+                a_ = np.stack([self._v(v_) for v_ in a_])
+            elif k_[:2] == "S_" and np.asarray(a_).ndim == 3 and a_.shape[1] == len(self.F):
+                a_ = np.stack([self._s(v_) for v_ in self["V_" + k_[2:]]])
+            self._memo[k_] = a_
+            return a_
+    d = _Look(d)
+    F, C = d["F"], d["C"]
 PLAYER_NF = len(F)               # (his own faces: of the 2,048 a frame's cart meshes may have)
 SEQS = ("idle", "walk", "air", "jab", "cross", "lead_hook", "rear_hook", "special",
         "lead_uppercut", "rear_uppercut", "gun", "gun_charged",
@@ -2726,6 +2833,8 @@ if LAB:
     # HIS HAND, a pose of the gun's two clips: the twelve vertices that are farthest forward when the gun is up
     assert base["gun_charged"] == base["gun"] + NPOSE["gun"]
     _hid = np.argsort(to_zeta(d["V_gun"][4])[:, 2])[-12:]
+    if "HAND_R" in d.files:                        # (B2: the new body names its gun hand: the piece is in THAT fist)
+        _hid = np.asarray(d["HAND_R"])
     _hand = [to_zeta(V_)[_hid].mean(0) for V_ in list(d["V_gun"]) + list(d["V_gun_charged"])]
     HAND_GUNS = len(_hand)
     if LAYER == 13:
@@ -2751,8 +2860,14 @@ if LAB:
             SG_HAND0 = len(_hand)
             _hand += [np.mean([to_zeta(V_)[_hid].mean(0) for k_ in ("fwd", "back", "left", "right")
                                for V_ in d["V_sg_" + k_][s_ * 16:(s_ + 1) * 16]], axis=0) for s_ in range(SG_N)]
+    if "HAND_R" in d.files:                        # (B2: ...its grip down through the fist: the piece's own origin is the grip's top)
+        _hand = [np.asarray(h_, float) + np.array((0.0, 0.05, 0.0)) for h_ in _hand]
     HAND_T = cart.data(Table([int(round(float(c_) * ONE)) for h_ in _hand for c_ in h_]), "lab_hand")
     HAND_N, HAND_UP, HAND_OUT = len(_hand), int(round(float(_hand[4][1]) * ONE)), int(0.36 * ONE)
+    if os.environ.get("TND_BODY"):
+        # (the player, 2026-12-06: "the gun is missing when hold aiming": the held ready's hand is 0.357 ahead on the
+        #  slimmer body -- it was 0.37 -- and the piece is drawn only past HAND_OUT, 0.36. A margin, not a coincidence.)
+        HAND_OUT = int(0.30 * ONE)
     if PALACE:
         # P117 (the player: "fix the laser on the boxer side jump gun shoot"): HIS HAND THROUGH A FLIP. In a flip his
         # hand is not "out" (P90), and the laser began at the standing gun's place -- half a unit ahead of his feet
@@ -2766,9 +2881,23 @@ if LAB:
         FLIPHAND_T = cart.data(Table([sum((int(round(float(c_) * 128)) & 1023) << (10 * k_) for k_, c_ in enumerate(h_)) for h_ in _fh]), "palace_flip_hand")
         YFH = cart.var("palace_flip_hand_on")
     _gb = Build()                                  # the gun: a slide and a grip (archive axes: x ahead, y left, z up), about his hand
-    _gb.box(-0.05, 0.24, -0.024, 0.024, 0.0, 0.06, (46, 50, 60))
-    _gb.box(-0.06, 0.005, -0.02, 0.02, -0.14, 0.0, (22, 22, 26), top=False)
-    _gb.box(0.20, 0.235, -0.008, 0.008, 0.06, 0.075, (255, 60, 40))               # its front sight
+    if os.environ.get("TND_BODY"):
+        # B2 (the player, 2026-12-06: "more like a real gun look too"; the premise: "its just his fists and a glock"): A
+        # SERVICE PISTOL'S SHAPE -- a square slide over a lighter frame, the grip raked back in two steps to its magazine's
+        # foot, a trigger guard, a notch at the back and the red blade at the front. A little smaller than the old block.
+        _SL, _FR = (40, 42, 50), (24, 24, 28)
+        _gb.box(-0.050, 0.170, -0.016, 0.016, 0.020, 0.058, _SL)                      # the slide
+        _gb.box(-0.036, 0.158, -0.014, 0.014, 0.000, 0.020, _FR, top=False)           # the frame under it, its dust cover
+        _gb.box(-0.052, 0.006, -0.015, 0.015, -0.062, 0.000, _FR, top=False)          # the grip, raked back...
+        _gb.box(-0.070, -0.012, -0.015, 0.015, -0.124, -0.062, _FR, top=False)        # ...to the magazine's foot
+        _gb.box(0.006, 0.070, -0.008, 0.008, -0.046, -0.036, _FR)                     # the trigger guard's bow
+        _gb.box(0.060, 0.070, -0.008, 0.008, -0.036, 0.000, _FR, top=False)           # ...and its front
+        _gb.box(-0.046, -0.034, -0.014, 0.014, 0.058, 0.067, (14, 14, 16))            # the rear sight
+        _gb.box(0.150, 0.160, -0.005, 0.005, 0.058, 0.068, (255, 60, 40))             # its front sight
+    else:
+        _gb.box(-0.05, 0.24, -0.024, 0.024, 0.0, 0.06, (46, 50, 60))
+        _gb.box(-0.06, 0.005, -0.02, 0.02, -0.14, 0.0, (22, 22, 26), top=False)
+        _gb.box(0.20, 0.235, -0.008, 0.008, 0.06, 0.075, (255, 60, 40))               # its front sight
     GUN_M = int(cart.data(_gb.mesh(), "lab_gun"))
     _lb = Build()                                  # where he will land: a small lozenge lying on the floor
     # (P53, the player: "make those dots for jumping yellow" -- the gun's are red, the jump's yellow)
@@ -3206,7 +3335,7 @@ AWARE_M = int(cart.data(tetra_mesh(0.10, (255, 210, 80)), "aware"))
 # machine cannot be scaled, so this one turns instead. Its cells: where,
 # and how many frames are left.
 # (P29: in shadow boxing the spark marks WHERE THE FIST LANDED -- a point, so small)
-SPARK_M = int(cart.data(tetra_mesh(0.09 if L2 else 0.20, (255, 244, 214)), "spark_m"))
+SPARK_M = int(cart.data(tetra_mesh(0.09 if L2 else 0.20, (255, 244, 214) if not GRIT_ON else (70, 4, 7)), "spark_m"))
 SPARK_FOR = 6
 SPK = cart.var("spark", 4)
 if L2:
@@ -3225,26 +3354,26 @@ if L2:
     DRAW_MAX = 9                    # (the charged shot's start: it is let go a frame before)
     BEAD_M = int(cart.data(tetra_mesh(0.05, (255, 48, 36)), "bead_m"))
     DOT_M = int(cart.data(tetra_mesh(0.16, (255, 48, 36)), "dot_m"))
-    HOT_M = int(cart.data(tetra_mesh(0.22, (255, 244, 214)), "hot_m"))   # (and where a bullet lands)
+    HOT_M = int(cart.data(tetra_mesh(0.22 if not GRIT_ON else 0.13, (255, 244, 214) if not GRIT_ON else (92, 6, 9)), "hot_m"))   # (and where a bullet lands)
     if LAB:
         ZMESH_T = ZONE_MESH()                    # the burst by zone: white-hot the head, the spark the body, red the legs
-        FLASH_M = int(cart.data(tetra_mesh(0.085, (255, 226, 140)), "lab_flash"))     # the flash at the gun's mouth
+        FLASH_M = int(cart.data(tetra_mesh(0.085 if not GRIT_ON else 0.066, (255, 226, 140) if not GRIT_ON else (255, 214, 168)), "lab_flash"))     # the flash at the gun's mouth
         WDOT_M = int(cart.data(tetra_mesh(0.07, (255, 214, 30)), "lab_wall_dot"))   # P53: where he will meet a wall
         # P47 ("the line of sight marker and target are too imprecise, smaller would be better"): the lab's own beads
         # and point, about half the size; and where a round lands, a red burst ("a red hit like the punches")
         SBEAD_M = int(cart.data(tetra_mesh(0.026, (255, 48, 36)), "lab_bead"))
         SDOT_M = int(cart.data(tetra_mesh(0.06, (255, 48, 36)), "lab_dot"))
         SHOT_M = int(cart.data(tetra_mesh(0.075, (255, 244, 214)), "lab_dot_hot"))
-        RHIT_M = int(cart.data(tetra_mesh(0.12, (255, 36, 28)), "lab_round_hit"))
+        RHIT_M = int(cart.data(tetra_mesh(0.12, (255, 36, 28) if not GRIT_ON else (84, 4, 7)), "lab_round_hit"))
         if PALACE:                               # (P126: a critical blow's burst: blood, four times a round's)
-            GORE_M = int(cart.data(tetra_mesh(0.48, (176, 6, 10)), "palace_gore"))
-            FRAG_M = int(cart.data(tetra_mesh(0.17, (150, 8, 12)), "palace_chunk"))     # (V2: a body's ruptured piece)
+            GORE_M = int(cart.data(tetra_mesh(0.48, (176, 6, 10) if not GRIT_ON else (104, 4, 7)), "palace_gore"))
+            FRAG_M = int(cart.data(tetra_mesh(0.17, (150, 8, 12) if not GRIT_ON else (82, 4, 7)), "palace_chunk"))     # (V2: a body's ruptured piece)
         # P47 (the player: "are we able to do a laser sight? like a line to the target?"): THE LASER. The machine draws
         # no lines and scales no mesh, so the line is LAID from pieces -- eight units, four, two ... an eighth -- each
         # two thin blades crossed along its length, the longest that still fits put down first.
-        LASER_W = 0.016
+        LASER_W = 0.016 if not GRIT_ON else 0.011
         LASER = []
-        for len_ in (8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125):
+        for len_ in (8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125) + ((0.0625, 0.03125) if PIN_ON else ()):
             b_ = Build()
             b_.quad([(0.0, -LASER_W, 0.0), (len_, -LASER_W, 0.0), (len_, LASER_W, 0.0), (0.0, LASER_W, 0.0)], (0, 0, 1), (255, 28, 22))
             b_.quad([(0.0, 0.0, -LASER_W), (len_, 0.0, -LASER_W), (len_, 0.0, LASER_W), (0.0, 0.0, LASER_W)], (0, 1, 0), (255, 28, 22))
@@ -3696,7 +3825,7 @@ for head in (0, 1):
     SFXP += [hz(ring), hz(f0), (hz(f1) - hz(f0)) // (n - 1), 15 * 256 // (n - 1),
              hz(meat), n]
 SFX = cart.data(Table(SFXP), "sfx_blow", borrow="auto")
-SFX_V = cart.data(Table([10, 6, 3, 1,                  # the ring's fade
+SFX_V = cart.data(Table(([3, 2, 1, 0] if SOUND_ON else [10, 6, 3, 1]) + [   # the ring's fade (X3: a third as loud: meat, not metal)
                          15, 13, 9, 5, 15, 12, 7, 3]), "sfx_vol", borrow="auto")   # the noise, body / head
 SFX_MEAT = cart.data(Table([hz(3000), hz(5200)]), "sfx_meat", borrow="auto")
 SFX_T = cart.data(Table([SFX_N]), "sfx_t")     # boots past its end: quiet
@@ -3804,7 +3933,7 @@ JUDGE_EVERY = 5
 # state change can step the glass, nor start or stop it moving with a jolt. A cut only where he himself is moved (a
 # door, a retry: past SEAM_CUT in a frame). TND_SEAM=0: as before.
 SEAM_ON = PALACE and os.environ.get("TND_SEAM") != "0"
-SEAM_W, SEAM_CUT = 0.3, 2.0
+SEAM_W, SEAM_CUT, SEAM_W_LOCK = 0.3, 2.0, 0.6
 # G2, G3 (the player, 2026-12-06): DOWN, HE IS STILL -- the pad does not move him off the floor -- and UP, he has the
 # hold knob's frames and UP_SPARE more untouchable, to reach slowed time. TND_DOWN=0: as before.
 DOWN_STILL = PALACE and os.environ.get("TND_DOWN") != "0"
@@ -3819,13 +3948,36 @@ TIME_IMPACT = PALACE and os.environ.get("TND_TIMPACT") != "0"
 # clock with it -- he runs at his own pace through a world slowed round him. Its blows, its rounds, its turns keep
 # the world's time. TND_HISTIME=0: as before.
 HIS_TIME = PALACE and os.environ.get("TND_HISTIME") != "0"
+# (the player, later that day: "you can drop the speed slightly in the running slow mo": a held frame moves him HIS_PACE of
+#  a frame's run -- 0.8: slowed, he covers 87% of his real-time ground, where it was all of it. TND_HISPACE=1: as before)
+HIS_PACE = int(float(os.environ.get("TND_HISPACE", "0.8")) * ONE)
 # E1 (the player, 2026-12-06: "some of the things that's difficult is judging if two meshes make contact ... a semi thin
 # black outline on characters"; "it just needs easier read on space and position of the characters"): EVERY BODY IS
 # OUTLINED, his own too, one pixel of black where it meets the room or another body. The machine's outline has one colour
 # a frame, so the coloured outlines (a tell's neon, a sting's silver, the lock's red, an execution's white) give way to
 # black; the tell and the sting keep their casts. TND_EDGE=0: as before.
 EDGE_ON = PALACE and os.environ.get("TND_EDGE") != "0"
-EDGE_BLACK = 0x000000
+EDGE_BLACK, EDGE_RED = 0x000000, 16
+# E4 (the player, 2026-12-06: "the color outlines are not per enemy, its all synced and with the player too. it needs to be
+# fixed"): THE COLOUR IS ON THE BODY IT IS ABOUT. The machine's outline is one colour a frame, so a frame whose outline
+# is a colour outlines ONLY the bodies that colour speaks of -- the one telling (yellow), the one stung (silver), the
+# one executed (white), the one he has just chosen (red) -- and no other, nor him; every other frame, all of them, black.
+# The class is the frame before's (the bodies are listed before the colour is known), and the colour is stored a frame
+# late with it, so the two never disagree. (Black on the rest AT THE SAME TIME is the machine's to give: an outline
+# colour per body -- not built.) TND_EDGE1=0: as before, the whole screen's.
+# E5 (the player, of E4: "do the hardware change its an important effect"): THE MACHINE GIVES EACH BODY ITS OWN OUTLINE
+# COLOUR (build 110, spec.EDGE_PAL: the angles word's top two bits choose one of four). Every body is outlined in every
+# frame -- black -- and the one that tells is yellow, the one stung silver, the one executed white, the one he has just
+# chosen red, AT THE SAME TIME as the others' black. On a core before 110 the choice is not read and every line is
+# black: so this is built only when asked (TND_EDGEPAL=1), until the core on the card is 110.
+EDGE_PALM = EDGE_ON and os.environ.get("TND_EDGEPAL") == "1"
+c555 = lambda rgb_: ((rgb_ >> 19) & 31) << 10 | ((rgb_ >> 11) & 31) << 5 | ((rgb_ >> 3) & 31)
+if EDGE_PALM:
+    EDP, EDL, EDS = cart.var("edge_red_t"), cart.var("edge_was_locked"), cart.var("edge_was_chosen")
+    EDGE_SCR = cart.var("edge_whole_screen_colour")           # (what E3 would have made the whole screen's: kept, unread)
+EDGE_ONE = EDGE_ON and os.environ.get("TND_EDGE1") != "0" and not EDGE_PALM
+if EDGE_ONE:
+    ECLS, ECOLN = cart.var("edge_class"), cart.var("edge_rgb_next")
 # E2 (the player: "if moving makes contact that would be cool" -- asked, "something between" bodies that are solid and a
 # touch that is shown): BODIES MEET HIM. A standing body within the shove's 0.9 of him, at his height (not a flip over
 # its head), is eased apart from him -- the body three parts, he one, a sixteenth of the line between them a frame, so
@@ -3852,8 +4004,11 @@ if FILM:
     print(f"film: the state it moves is [{FILM_LO}, {FILM_HI}), {FILM_N} words")
     _FILM_T, _BOOT_T = Table([0] * FILM_N), Table([0] * FILM_N)
     FILM_IMG, BOOT_IMG = cart.cram(_FILM_T, "title_film_img"), cart.cram(_BOOT_T, "title_boot_img")
-    FRUNS = _above("film_runs", [int(w) for w in _film["runs"]])
-    FILM_FRAMES = int(sum(int(w) >> 16 for w in _film["runs"]))
+    _film_runs = [int(w) for w in _film["runs"]]
+    # (B1: on the new body his recorded stretch plays as he played it for about 150 frames, then by a hair otherwise --
+    #  his pads on fists that are elsewhere. It is left whole: his first run on the cart records a new one, B4.)
+    FRUNS = _above("film_runs", _film_runs)
+    FILM_FRAMES = int(sum(int(w) >> 16 for w in _film_runs))
     # FLM: 0 off; 1, 2 the stretch's state moving in; 3 playing; 4, 5 the boot image moving in. FIMG the image moving;
     # FT frames played; FP the run being read, FR its frames left, FPD its pad; FRP the REAL pad last frame; FOFS what
     # the minds take off the frame counter, so that they see the tape's frames (0 in play)
@@ -4026,6 +4181,8 @@ if PALACE:
     PRC = _kept("palace_record", 8)
     PRF = _kept("palace_record_f", 1)                  # bit 0 asked; bit 1 landed (checked); bit 2 owed
     MSEL, MREC = _kept("menu_sel", 1), _kept("menu_records", 1)   # (M3: the line chosen; the records shown)
+    MRST = _kept("menu_reset_ask", 1)                  # (M4: the page that asks before the record is unmade)
+    RESET_ON = os.environ.get("TND_RESET") != "0"
     MGO = _kept("menu_go", 1)                          # (P1: the menu took it: the run begins, no second press)
     TEXOK = _kept("seal_page_loaded", 1)               # (S1: 0 not yet, 1 this frame, 2 loaded)
     PZF = cart.var("paused")                           # (P1: this frame is the pause's)
@@ -4460,6 +4617,30 @@ if SONG:                     # P7's record state (here: the pause's QUIT resets 
     SM = {k: cart.var("sm_" + k) for k in ("cur", "pos", "pend", "q", "acc", "bib", "phr",
                                             "bus", "t", "r", "last", "hs", "ref", "dwell",
                                             "ret", "j")}
+# M5 (the player, 2026-12-06: "its time to revamp the feet floor thing, its just it constantly looks like a waddle and not
+# at the right cycle speed ... kick boxing movement fused with dancing to metalcore. synced with the music"): HIS FEET
+# KEEP THE RECORD'S TIME. The record is 122 beats a minute and every section begins on a bar: 118 frames a bar, 29.5 a
+# beat. BEAT_F counts the frames of the bar that is playing (nothing at a section's seam), and the three things his
+# feet do standing are read off it, not off their own clocks: the guard's groove is one bar (its four drops fall on
+# the four beats); the tank's walk is a stride a beat (a step on the beat and one between); the boxer's steps are a
+# cycle a beat. Not under his cut film; with the new body and the record only. TND_BEAT=0: as before.
+BEAT_ON = SONG and PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_BEAT") != "0"
+BAR_FRAMES = 118
+if BEAT_ON:
+    BEAT_F = cart.var("beat_f")
+def beat_pose(old_, poses_a_bar, mask=None):
+    """( -- pose index ) by the bar's frame; or, under his cut film (and without the record), as it was: old_() pushes that"""
+    if not BEAT_ON:
+        old_(); return
+    bp_ = p.label("beatpose")
+    if FILM:
+        p.load(OLDF).emit(f"jz {bp_}_b")
+        old_(); p.emit(f"jmp {bp_}")
+        p.mark(f"{bp_}_b")
+    p.load(BEAT_F).push(-(-poses_a_bar * 65536 // BAR_FRAMES)).emit("mul", "shr 16")
+    if mask is not None:
+        p.push(mask).emit("and")
+    p.mark(bp_)
 # THE ACTION SHOT (tear.py _action_cam, _follow_cam, _prowl_cam): the tank's
 # follow stays as it has played -- three back, square, pitched 20 -- while
 # DEVIL TRIGGER's follow comes in to 2.6 and leans onto the right shoulder
@@ -4513,7 +4694,7 @@ if LAB:
     LEAP_TOP, LEAP_BOT = int(0.19 * ONE), int(-0.25 * ONE)   # the vertical speeds the leap's first and last shapes are at
     LEAPK_D = int(round(12 * ONE / ((LEAP_TOP - LEAP_BOT) / ONE)))   # (P52: a fall or a flip: over that range)
     LAND_RF, ROLL_F, ROLL_K = 8, 16, 8             # the absorb's frames; the roll's; its evade kind
-    ROLL_C = int(round(float(np.load(ROOT / "assets" / "tnd" / "acro.npz")["roll_centre"][0]) * ONE))   # its ball's middle
+    ROLL_C = int(round(float(np.load(BODY_DIR / "acro.npz")["roll_centre"][0]) * ONE))   # its ball's middle
     ROLL_SPD = int(0.05 * ONE)                     # he must be going at least this fast to roll
     # P52 (the player: "the overal jump feels a bit cartoony in the distance
     # covered, a held jump release should be that distance long jump,
@@ -4545,6 +4726,15 @@ if LAB:
     # frames -- about 3 to 9 units at his pace -- its landing shown all the while; let go, he goes
     PARK_LJ_LO, PARK_LJ_HI, PARK_LJ_MAX = 0.5, 1.5, 40
     PARK_GRIP, PARK_COAST, PARK_ACC = int(0.70 * ONE), int(0.62 * ONE), int(0.60 * ONE)   # (were 0.34, 0.84, 0.30)
+    # R3 (the player, 2026-12-06: "the tank and boxer feel insanely good now, i feel the weight, the running still feels a
+    # bit arcady"; his tape of that day: standing to nine tenths of his top pace in 5 frames, top pace to standing in 6):
+    # THE RUN HAS WEIGHT. It is DRIVEN up to pace -- from a fifth of it, about a quarter of a second to nine tenths -- and
+    # BRAKED down from it over about ten frames. His turning is as it was. With the new body only (its stride is rebuilt
+    # on the ground it covers: build/him/kit/runcycle.py). TND_RUNW=0: as before.
+    RUNW = PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_RUNW") != "0"
+    if RUNW:
+        PARK_COAST0, PARK_ACC0 = PARK_COAST, PARK_ACC                # (his cut film is played by the run it was cut under)
+        PARK_COAST, PARK_ACC = int(0.76 * ONE), int(0.30 * ONE)      # (measured in the game: 15 frames up to nine tenths, 10 down to standing)
     PARK_FALL = int(0.0198 * 1.7 * ONE)            # the tap's pull coming down: 1.7 of its pull going up
     PARK_KICK_INTO = int(2.5 * ONE)                # a kick off a wall only going into it: into x 2.5 > along (~22 deg)
     PARK_SUPER_V, PARK_SUPER_SPD = int(0.20 * ONE), int(0.13 * 1.45 * ONE)   # the superman punch: a lunging leap
@@ -5348,7 +5538,9 @@ if BASE:
         ((1.0, 1.22, 1.16), (1.08, 1.5, 1.4)) + (((1.45, 2.2, 2.0),) if L2 else ()))]   # (the third: time, slowed)
     # the outline: bone-white, on what the jab would take. (P47, the lab -- the player: "the outline and the diamond are
     # too much ui, just a red outline would be good": red, and it is the whole of the lock's mark)
-    cart.boot(spec.EDGE_RGB, 0xE01818 if LAB else 0xFFF4D8)
+    cart.boot(spec.EDGE_RGB, EDGE_BLACK if EDGE_PALM else 0xE01818 if LAB else 0xFFF4D8)
+    if EDGE_PALM:
+        cart.boot(spec.EDGE_PAL, c555(NEON_RGB) | c555(0xE01818) << 16)
 
 
 if L2:
@@ -5631,6 +5823,20 @@ if FILM:
         p.emit("load 1").store(FRP)
         for c_ in (YCRU, CSTE, CENE, CINE):                                        # (C3: under his film, the palace's own)
             p.set(c_, 0)
+        if RESET_ON:
+            # M4: THE RECORD, UNMADE -- the page asks; A alone answers yes (the best floor, rank, combo, longest run and
+            # the runs ended are nothing again, and that is owed to the card; the records are shown, empty); B or Start
+            # goes back. His film stays until a run of his replaces it (B4: any run does, with no record to pass).
+            p.load(MRST).emit(f"jz {mn_}_nr")
+            p.load(LS2).push(spec.PAD_B | spec.PAD_START).emit("and", f"jz {mn_}_ra")
+            p.set(MRST, 0).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_ra")
+            p.load(LS2).push(spec.PAD_A).emit("and", f"jz {mn_}")
+            for i_ in range(2, 7):
+                p.set(int(PRC) + i_, 0)
+            p.load(PRF).push(4).emit("or").store(PRF)
+            p.set(MRST, 0).set(MREC, 1).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_nr")
         p.load(MREC).emit(f"jz {mn_}_m")
         p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
         p.set(MREC, 0).emit(f"jmp {mn_}")
@@ -5670,15 +5876,20 @@ if FILM:
         p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
         p.set(YCRU, 1).set(MSET, 0).set(MSEL, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
         p.mark(f"{mn_}_ms")
-        for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 2)):                   # (three lines, round)
+        _nl = len(_hp.MENU_ITEMS)
+        for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, _nl - 1)):             # (the lines, round)
             p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{d_}")
-            p.load(MSEL).push(d_).emit("add", "dup").push(3).emit("lt", f"jz {mn_}_w{d_}", f"jmp {mn_}_s{d_}")
+            p.load(MSEL).push(d_).emit("add", "dup").push(_nl).emit("lt", f"jz {mn_}_w{d_}", f"jmp {mn_}_s{d_}")
             p.mark(f"{mn_}_w{d_}")
-            p.push(3).emit("sub")
+            p.push(_nl).emit("sub")
             p.mark(f"{mn_}_s{d_}")
             p.store(MSEL)
             p.mark(f"{mn_}_t{d_}")
         p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+        if RESET_ON:
+            p.load(MSEL).push(3).emit("eq", f"jz {mn_}_n3")
+            p.set(MRST, 1).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_n3")
         p.load(MSEL).push(2).emit("eq", f"jz {mn_}_go")
         p.set(MREC, 1).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_go")
@@ -7055,6 +7266,9 @@ if PARK:
 if HIS_TIME:
     # T3: HIS TIME (above, at HIS_TIME) -- a held frame, and he is running
     ht_ = p.label("histime")
+    if FILM: # (not under his title film: the stretch plays as he played it)
+        p.load(OLDF).emit(f"jz {ht_}_nf", f"jmp {ht_}")
+        p.mark(f"{ht_}_nf")
     p.load(SLOWON).emit(f"jz {ht_}")
     p.load(F["sty"]).push(1).emit("eq", f"jz {ht_}")
     p.load(ANIM).push(5).emit("eq", f"jz {ht_}")
@@ -7063,9 +7277,9 @@ if HIS_TIME:
     for pos_, vel_ in ((PX, F["vx"]), (PZ, F["vz"])):
         p.load(pos_).load(vel_)
         knob(p, "run")
-        p.emit("mulq", "add").store(pos_)
+        p.emit("mulq").push(HIS_PACE).emit("mulq", "add").store(pos_)
     keep_in_arena(PX, PZ, AR["ox"], AR["oz"])
-    p.load(F["spd"]).push(int(RUN_STRIDE * ONE)).emit("mulq").load(F["ph"]).emit("add").store(F["ph"])
+    p.load(F["spd"]).push(int(RUN_STRIDE * ONE)).emit("mulq").push(HIS_PACE).emit("mulq").load(F["ph"]).emit("add").store(F["ph"])
     p.mark(ht_)
 if TIME_IMPACT:
     # T2 (the player: "the running gun should be faster in slow mo, i think the impact is slowing things down"; then
@@ -7073,6 +7287,9 @@ if TIME_IMPACT:
     # fight's frames, so slowed (one in three) a ten-frame stop held the world thirty -- half a second for every round
     # that landed in a slowed run. A held frame now counts the stop down too.
     ti_ = p.label("timpact")
+    if FILM:
+        p.load(OLDF).emit(f"jz {ti_}_nf", f"jmp {ti_}")
+        p.mark(f"{ti_}_nf")
     p.load(F["stop"]).emit(f"jz {ti_}")
     p.addi(F["stop"], -1)
     p.mark(ti_)
@@ -9337,6 +9554,9 @@ else:
 if DOWN_STILL:
     # G2 (the player: "when the player is grounded make sure it cannot move or drift based on controls"): ON HIS BACK
     # AND GETTING UP A PRESS OF A IS SPENT -- no jump, no flip, no dodge out of the floor; the blow's own slide is all
+    if FILM:
+        p.load(OLDF).emit(f"jz {jp}_nf", f"jmp {jp}_ok")
+        p.mark(f"{jp}_nf")
     p.load(F["hs"]).emit(f"jz {jp}_ok")
     p.load(YPK).push(3).emit("eq", f"jz {jp}_ok", f"jmp {jp}")
     p.mark(f"{jp}_ok")
@@ -9649,6 +9869,9 @@ if DOWN_STILL:
     # UNTOUCHABLE for the hold knob's frames and UP_SPARE more -- long enough to hold a button into slowed time before
     # anything can land (they count on the world's clock, as a dodge's do)
     gu_ = p.label("getupif")
+    if FILM:
+        p.load(OLDF).emit(f"jz {gu_}_nf", f"jmp {gu_}")
+        p.mark(f"{gu_}_nf")
     p.load(F["hs"]).emit(f"jz {gu_}_z", f"jmp {gu_}")
     p.mark(f"{gu_}_z")
     # G4 (the player, of his death on floor 14 -- reeling, then struck dead the frame the reel ended: "yeah that was
@@ -10532,6 +10755,18 @@ if L1:
         p.emit(f"jz {sd_}")
         p.load(PVE).push(spec.PAD_DOWN).emit("and", f"jz {sd_}_e", f"jmp {sd_}")
         p.mark(f"{sd_}_e")
+    if PARK and RUNW:
+        # R3: THE SLIDE IS NOT WEAKER FOR THE RUN'S WEIGHT. The run comes up to pace over a quarter of a second now; a
+        # slide asked two frames into it goes down at his top pace, as one did when the run was instant
+        # (the slide tests' ten-frame run-up no longer slammed a body on the wall). Not under his cut film.
+        rs_ = p.label("slidefull")
+        if FILM:
+            p.load(OLDF).emit(f"jz {rs_}_nf", f"jmp {rs_}")
+            p.mark(f"{rs_}_nf")
+        p.push(int(0.045 * ONE)).load(F["spd"]).emit("lt", f"jz {rs_}")
+        p.load(F["spd"]).push(PARK_TOP).emit("lt", f"jz {rs_}")
+        p.set(F["spd"], PARK_TOP)
+        p.mark(rs_)
     p.push(SLIDE_MIN).load(F["spd"]).emit("lt", f"jz {sd_}")
     p.load(F["py"]).emit(f"jz {sd_}_g", f"jmp {sd_}")
     p.mark(f"{sd_}_g")
@@ -10617,11 +10852,25 @@ p.push(RUN_TURN).store(W["dg"]).emit(f"call {L_STEER}")
 p.push(1)
 p.mark(f"{ev}_nd")
 p.emit(f"jz {ev}_co")
-p.load(F["spd"]).push(PK_SEED).emit("lt", f"jz {ev}_sd")
-p.set(F["spd"], PK_SEED)
+RUN_SEED = int(0.13 * 0.28 * ONE) if (PARK and RUNW) else PK_SEED      # (R3: the first frame's pace: a fifth of his top)
+def _runw(new_, old_):
+    """( -- v ) the weighted run's number; the old one while his cut film plays"""
+    if PARK and RUNW and FILM and new_ != old_:
+        p.load(OLDF).push(old_ - new_).emit("mul").push(new_).emit("add")
+    else:
+        p.push(new_)
+if PARK and RUNW:
+    RSD = cart.var("run_seed_now")
+    _runw(RUN_SEED, PK_SEED); p.store(RSD)
+    p.load(F["spd"]).load(RSD).emit("lt", f"jz {ev}_sd")
+    p.load(RSD).store(F["spd"])
+else:                                              # (as it was: every other layer's cart is word for word what it was)
+    p.load(F["spd"]).push(PK_SEED).emit("lt", f"jz {ev}_sd")
+    p.set(F["spd"], PK_SEED)
 p.mark(f"{ev}_sd")
 p.load(F["spd"]).emit("dup", "dup", "mulq").push(PARK_INVTOP if PARK else PK_INVTOP).emit("mulq", "sub")  # s(1-s/top)
-(p.push(PARK_ACC) if PARK else knob(p, "runacc") if L1 else p.push(PK_GROWTH)).emit("mulq").load(F["spd"]).emit("add").store(F["spd"])
+(_runw(PARK_ACC, PARK_ACC0) if (PARK and RUNW) else p.push(PARK_ACC) if PARK else knob(p, "runacc") if L1 else p.push(PK_GROWTH))
+p.emit("mulq").load(F["spd"]).emit("add").store(F["spd"])
 p.push(PARK_TOP if PARK else PK_TOP).load(F["spd"]).emit("lt", f"jz {ev}_tp")
 p.set(F["spd"], PARK_TOP if PARK else PK_TOP)
 p.mark(f"{ev}_tp")
@@ -10639,7 +10888,9 @@ if L1:
     else:
         p.load(F["py"]).emit(f"jz {ev}_cg", f"jmp {ev}_tr")
     p.mark(f"{ev}_cg")
-p.load(F["spd"]).push(PARK_COAST if PARK else PK_FR).emit("mulq").store(F["spd"])     # coasting
+p.load(F["spd"])
+_runw(PARK_COAST, PARK_COAST0) if (PARK and RUNW) else p.push(PARK_COAST if PARK else PK_FR)
+p.emit("mulq").store(F["spd"])     # coasting
 p.mark(f"{ev}_tr")
 # (P18: METEOR and the prowler's turn are the run's steer, above)
 for vel, plus, neg in ((F["vx"], 0, True), (F["vz"], 256, False)):
@@ -11745,7 +11996,7 @@ p.emit("add")
 p.store(POSE).emit(f"jmp {L['pd']}")
 p.mark(f"{gp_}_k")
 p.load(ANIM).push(6).emit("eq", f"jz {gp_}")
-p.load(F["ph"]).emit("shr 16").push(15).emit("and")
+beat_pose(lambda: p.load(F["ph"]).emit("shr 16").push(15).emit("and"), 64, 15)             # (M5: a cycle a beat)
 for k, seq in enumerate(("kite_fwd", "kite_back", "kite_left", "kite_right")):
     nk = p.label("kp")
     p.load(F["kdir"]).push(k).emit("eq", f"jz {nk}")
@@ -11790,7 +12041,8 @@ p.push(LAND_FOR).load(LANDT).emit("sub", "shr 1").push(base["land"]).emit("add")
 p.store(POSE).emit(f"jmp {L['pd']}")
 p.mark(f"{sq_}_n")
 p.load(ANIM).push(1).emit("eq", f"jz {L['pi']}")
-p.load(AF).push(NPOSE["walk"] - 1).emit("and").push(base["walk"]).emit("add")  # 60 Hz: PLANTED
+beat_pose(lambda: p.load(AF).push(NPOSE["walk"] - 1).emit("and"), 4 * NPOSE["walk"], NPOSE["walk"] - 1)   # (M5: a stride a beat)
+p.push(base["walk"]).emit("add")  # 60 Hz: PLANTED
 p.store(POSE).emit(f"jmp {L['pd']}")
 p.mark(L["pi"])
 if L2:                                       # P34: standing, the gun as far up as
@@ -11803,7 +12055,12 @@ if L2:                                       # P34: standing, the gun as far up 
     p.mark(dp_)
 p.addi(IDLE, 1)                              # (the idle at 30 Hz: a pose
 p.load(IDLE).push(2 * NPOSE["idle"]).emit("lt", f"jz {L['iw']}")   # held two)
-p.load(IDLE).emit("shr 1").push(base["idle"]).emit("add").store(POSE)
+beat_pose(lambda: p.load(IDLE).emit("shr 1"), NPOSE["idle"])                            # (M5: the groove is one bar)
+if BEAT_ON:                                  # (...its last pose and no further: the rounding up is a bar's 118th)
+    p.emit("dup").push(NPOSE["idle"] - 1).emit("swap", "lt", f"jz {L['iw']}_c")
+    p.emit("drop").push(NPOSE["idle"] - 1)
+    p.mark(f"{L['iw']}_c")
+p.push(base["idle"]).emit("add").store(POSE)
 p.emit(f"jmp {L['pd']}")
 p.mark(L["iw"])
 p.set(IDLE, 0).set(POSE, base["idle"])
@@ -13926,6 +14183,10 @@ if SEAM_ON:
     SK_, SC_ = int(SEAM_W * SEAM_W * ONE), int(2 * SEAM_W * ONE)
     AMOD, AHALF = (1 << 26) - 1, 1 << 25
     sm_ = p.label("seam")
+    if FILM:                                             # (not under his title film: the glass is an input to the fight)
+        p.load(OLDF).emit(f"jz {sm_}_nf")
+        p.set(SM_LIVE, 0).emit(f"jmp {sm_}_off")
+        p.mark(f"{sm_}_nf")
     p.load(spec.CAM_X).load(PX).emit("sub").store(SM_T[0])
     p.load(spec.CAM_Y).load(F["py"]).emit("sub").store(SM_T[1])
     p.load(spec.CAM_Z).load(PZ).emit("sub").store(SM_T[2])
@@ -13941,9 +14202,19 @@ if SEAM_ON:
     p.set(SM_LIVE, 1).emit(f"jmp {sm_}_out")
     p.mark(f"{sm_}_run")
 
+    # (C1, measured 2026-12-06: THE GLASS IS AN INPUT TO THE FIGHT, and a lens that trails changes what they see. Locked,
+    #  planted, the body he had chosen sat at the glass's EDGE half the time -- where a body lurks -- and its side was
+    #  never taken. So LOCKED the spring is stiff (SEAM_W_LOCK: there in four frames): the framing is the lock's own.)
+    SMK, SMC = cart.var("seam_k"), cart.var("seam_c")
+    p.push(SK_).store(SMK).push(SC_).store(SMC)
+    if L3:
+        p.load(LOCK).emit(f"jz {sm_}_soft")
+        p.push(int(SEAM_W_LOCK * SEAM_W_LOCK * ONE)).store(SMK).push(int(2 * SEAM_W_LOCK * ONE)).store(SMC)
+        p.mark(f"{sm_}_soft")
+
     def _spring(have, vel, err):
         err()                                                      # ( want - have )
-        p.push(SK_).emit("mulq").load(vel).push(SC_).emit("mulq", "sub")
+        p.load(SMK).emit("mulq").load(vel).load(SMC).emit("mulq", "sub")
         p.load(vel).emit("add", "dup").store(vel)
         p.load(have).emit("add")
 
@@ -13968,6 +14239,7 @@ if SEAM_ON:
     p.load(SM_O[2]).load(PZ).emit("add").store(spec.CAM_Z)
     for i_, reg_ in enumerate((spec.CAM_YAW, spec.CAM_PITCH)):
         p.load(SM_A[i_]).push32(1 << 15).emit("add", "shr 16").push(1023).emit("and").store(reg_)
+    p.mark(f"{sm_}_off")
 # THE SHAKE: a landed blow jolts the lens side to side for its hitstop
 sk = p.label("shake")
 p.load(F["shake"]).emit(f"jz {sk}")
@@ -14663,6 +14935,9 @@ if TOUCH_ON:
     TCH_WAS, TCH_NOW, TCH_SND = cart.var("touch_was"), cart.var("touch_now"), cart.var("touch_sound")
     tc_ = p.label("touch")
     p.set(TCH_NOW, 0)
+    if FILM:
+        p.load(OLDF).emit(f"jz {tc_}_nf", f"jmp {tc_}_end")
+        p.mark(f"{tc_}_nf")
     p.load(F["skip"]).load(F["stop"]).emit("or", f"jz {tc_}_go", f"jmp {tc_}_end")
     p.mark(f"{tc_}_go")
     p.load(F["hs"]).emit(f"jz {tc_}_up")
@@ -14691,6 +14966,8 @@ keep_in_arena(PX, PZ, AR["ox"], AR["oz"])          # a shove cannot either
 # blow's first frames. OBJ_OTINT can only darken, so it is red at full and
 # green and blue cut to a third -- a cast, not a strobe.
 FLASH = spec.OBJ_CULL | spec.OBJ_OTINT | (31 << 27) | (10 << 22) | (10 << 17)
+if GRIT_ON:                                    # (X2: the struck body's cast, darker: dried blood, not a light)
+    FLASH = spec.OBJ_CULL | spec.OBJ_OTINT | (24 << 27) | (6 << 22) | (6 << 17)
 FLASH_FOR = 8                  # while more than this much stun is left
 # P15: THE TELEGRAPH (tear.py 4503, _WINDUP / _DANGER). The marker over a
 # demon's head says what its body is about to do: AMBER through a swing's
@@ -15397,7 +15674,8 @@ for m in ((UPPER, LOWER) if "player" not in OMIT else ()):
               f"load {int(W['qy'])}", f"load {int(LEANR)}", "add", "push 1023", "and",
               "shl 20", "or"),
              (f"load {int(PFLAGS)}",) + ((f"push {spec.OBJ_CART}", "or") if CARTMESH else ())
-             + ((f"push {spec.OBJ_EDGE}", "or") if EDGE_ON else ()))
+             + ((f"load {int(ECLS)}", "push 0", "eq", f"push {spec.OBJ_EDGE}", "mul", "or") if EDGE_ONE
+                else (f"push {spec.OBJ_EDGE}", "or") if EDGE_ON else ()))
 if LAB and "player" not in OMIT:
     lm2 = p.label("landmark")                     # (P48: where he will come down)
     p.load(LNDON).emit(f"jz {lm2}")
@@ -15468,6 +15746,21 @@ if LAB:
             r_ld(h, "yaw")
             h.push(int(ETL)).load(ER_K).emit("add", "loadi")
             h.push(1023).emit("swap", "sub").push(1023).emit("and", "shl 10", "or")
+            if EDGE_PALM:                                  # (E5: which outline colour is this body's, this frame)
+                ep_ = h.label("edgesel")
+                h.push(int(YSTT)).load(ER_K).emit("add", "loadi", f"jz {ep_}_t")
+                h.push(3).emit(f"jmp {ep_}")                                  # stung: silver
+                h.mark(f"{ep_}_t")
+                h.push(int(YTEL)).load(ER_K).emit("add", "loadi", f"jz {ep_}_x")
+                h.push(1).emit(f"jmp {ep_}")                                  # telling: yellow
+                h.mark(f"{ep_}_x")
+                h.load(YEX).load(EXK).load(ER_K).emit("eq", "and", f"jz {ep_}_r")
+                h.push(3).emit(f"jmp {ep_}")                                  # executed: white
+                h.mark(f"{ep_}_r")
+                h.push(0).load(EDP).emit("lt").load(LOCK).emit("and").load(TSEL).load(ER_K).emit("eq", "and")
+                h.push(2).emit("mul")                                         # just chosen: red; else the black
+                h.mark(ep_)
+                h.emit(f"shl {spec.EDGE_SEL_SHIFT}", "or")
 
         def flags_r(h):
             tf = h.label("eflr")
@@ -15487,13 +15780,19 @@ if LAB:
             r_ld(h, "fl").emit(f"jz {tf}")
             h.emit("drop").push32(FLASH | spec.OBJ_CART)
             h.mark(tf)
-            h.load(LOCK).load(TSEL).load(ER_K).emit("eq", "and", f"jz {tf}_e")
+            h.load(LOCK).load(TSEL).load(ER_K).emit("eq", "and")
+            if EDGE_ONE: h.load(ECLS).push(4).emit("eq", "and")               # (E4: the chosen one's, in the red frames)
+            h.emit(f"jz {tf}_e")
             h.push(spec.OBJ_EDGE).emit("or")
             h.mark(f"{tf}_e")
-            h.load(YEX).load(EXK).load(ER_K).emit("eq", "and", f"jz {tf}_x")
+            h.load(YEX).load(EXK).load(ER_K).emit("eq", "and")
+            if EDGE_ONE: h.load(ECLS).push(3).emit("eq", "and")               # (E4: the executed one's, in the white)
+            h.emit(f"jz {tf}_x")
             h.push(spec.OBJ_EDGE).emit("or")
             h.mark(f"{tf}_x")
-            if EDGE_ON:                                        # (E1: every body outlined)
+            if EDGE_ONE:                                       # (E4: every body outlined -- in a black frame)
+                h.load(ECLS).push(0).emit("eq").push(spec.OBJ_EDGE).emit("mul", "or")
+            elif EDGE_ON:                                      # (E1: every body outlined)
                 h.push(spec.OBJ_EDGE).emit("or")
 
         def seen_one():
@@ -15662,14 +15961,20 @@ if LAB:
             h.load(e_["fl"]).emit(f"jz {tf}")
             h.emit("drop").push32(FLASH | spec.OBJ_CART)
             h.mark(tf)
-            h.load(LOCK).load(TSEL).push(e_["k"]).emit("eq", "and", f"jz {tf}_e")
+            h.load(LOCK).load(TSEL).push(e_["k"]).emit("eq", "and")
+            if EDGE_ONE: h.load(ECLS).push(4).emit("eq", "and")
+            h.emit(f"jz {tf}_e")
             h.push(spec.OBJ_EDGE).emit("or")
             h.mark(f"{tf}_e")
             if PALACE:                                         # (X1: "higlight them as targeted": the one he executes)
-                h.load(YEX).load(EXK).push(e_["k"]).emit("eq", "and", f"jz {tf}_x")
+                h.load(YEX).load(EXK).push(e_["k"]).emit("eq", "and")
+                if EDGE_ONE: h.load(ECLS).push(3).emit("eq", "and")
+                h.emit(f"jz {tf}_x")
                 h.push(spec.OBJ_EDGE).emit("or")
                 h.mark(f"{tf}_x")
-                if EDGE_ON:                                    # (E1: every body outlined)
+                if EDGE_ONE:
+                    h.load(ECLS).push(0).emit("eq").push(spec.OBJ_EDGE).emit("mul", "or")
+                elif EDGE_ON:                                  # (E1: every body outlined)
                     h.push(spec.OBJ_EDGE).emit("or")
         if YARD:
             def listed(e_=e_, k_=k_, ang=ang, flags=flags, de_=de_):
@@ -16204,7 +16509,59 @@ if L2:
         # touched: its ray is kept on the stack and put back when the laser is listed.
         fh = p.label("fliphand")
         p.set(YFH, 0)
-        p.load(HNDON).emit(f"jz {fh}_t", f"jmp {fh}")
+        if PIN_ON:
+            # L1: THE LASER, PINPOINT (above, at PIN_ON) -- his hand out: from the muzzle, to the spot he has chosen (or,
+            # nothing chosen, to where the round's own ray ends). The round's ray is kept and put back, as a flip's is.
+            p.load(HNDON).emit(f"jz {fh}_t")
+            if FILM:                                           # (not under his title film: the list is as it was)
+                p.load(OLDF).emit(f"jz {fh}_pin", f"jmp {fh}")
+                p.mark(f"{fh}_pin")
+            p.set(YFH, 1)
+            for c_ in (RAY["ox"], RAY["oz"], RAY["dx"], RAY["dz"], RAY["len"], W["head"]):
+                p.load(c_)
+            p.load(RAY["ox"]).load(RAY["dx"]).load(RAY["len"]).emit("mulq", "add").store(W["bx"])
+            p.load(RAY["oz"]).load(RAY["dz"]).load(RAY["len"]).emit("mulq", "add").store(W["bz"])
+            p.load(LOCK).emit(f"jz {fh}_nl")
+            p.push(-1).load(TSEL).emit("lt").load(TSEL).push(NE).emit("lt", "and", f"jz {fh}_nl")
+            p.load(TGTX).store(W["bx"]).load(TGTZ).store(W["bz"])                 # (the body he has chosen: its own middle)
+            # ...AND ITS LEAN (the player, of the laser on the enemy: "need to be more towards center"): a body is drawn
+            # TILTED by its own lean (lab_tilt: struck, reeling, squared up), so its chest and head stand off the upright
+            # line over its feet -- by the spot's height times the lean's sine, the way it faces. The laser ends there.
+            LZ_T, LZ_Y, LZ_O = cart.var("laser_lean"), cart.var("laser_lean_yaw"), cart.var("laser_lean_off")
+            p.push(int(ETL)).load(TSEL).emit("add", "loadi").store(LZ_T)
+            p.push(int(YREC)).load(TSEL).emit("add", "loadi").push(REC_OFF["yaw"]).emit("add", "loadi").store(LZ_Y)
+            sin_of(p, cell=LZ_T)
+            p.push(int(SPOTY)).load(SPOT).emit("add", "loadi").emit("mulq").push(LASER_LEAN_SIGN).emit("mul").store(LZ_O)
+            sin_of(p, cell=LZ_Y)
+            p.load(LZ_O).emit("mulq").load(W["bx"]).emit("swap", "sub").store(W["bx"])          # (ahead = (-sin, cos))
+            sin_of(p, 256, cell=LZ_Y)
+            p.load(LZ_O).emit("mulq").load(W["bz"]).emit("add").store(W["bz"])
+            # ...AND THE SIDE OF IT THAT FACES THE LENS. A line to a body's middle is seen only as far as its skin, and
+            # from over his shoulder that is the side nearer the gun: the laser stopped at the body's edge. It ends
+            # instead on the skin the LENS sees the middle through -- the body's own half-width (the spot's: a head, a
+            # chest, a thigh) from its middle toward the lens -- so on the glass it lies on the middle.
+            LZ_R = cart.data(Table([int(v_ * ONE) for v_ in (0.085, 0.125, 0.075)]), "laser_half_width")
+            # (and its height on the body: the head's own middle, the CHEST for the body -- the round's own spot is the
+            #  belt -- and the thigh)
+            LZ_DY = cart.data(Table([int(v_ * ONE) for v_ in (-0.03, 0.11, 0.08)]), "laser_spot_dy")
+            p.load(W["oy"]).push(int(LZ_DY)).load(SPOT).emit("add", "loadi", "add").store(W["oy"])
+            LZ_B = cart.var("laser_keep_brg")
+            p.load(F["brg"]).store(LZ_B)
+            p.load(spec.CAM_X).load(W["bx"]).emit("sub").store(W["qx"]).load(spec.CAM_Z).load(W["bz"]).emit("sub").store(W["qz"])
+            p.emit(f"call {L_YAW}")
+            p.load(F["brg"]).store(LZ_Y).load(LZ_B).store(F["brg"])
+            p.push(int(LZ_R)).load(SPOT).emit("add", "loadi").store(LZ_O)
+            sin_of(p, cell=LZ_Y)
+            p.load(LZ_O).emit("mulq").load(W["bx"]).emit("swap", "sub").store(W["bx"])
+            sin_of(p, 256, cell=LZ_Y)
+            p.load(LZ_O).emit("mulq").load(W["bz"]).emit("add").store(W["bz"])
+            p.mark(f"{fh}_nl")
+            p.load(int(HNDW)).load(F["ps"]).push(int(MUZZLE_F * ONE)).emit("mulq", "sub").store(RAY["ox"])   # ahead = (-sin, cos)
+            p.load(int(HNDW) + 2).load(F["pc"]).push(int(MUZZLE_F * ONE)).emit("mulq", "add").store(RAY["oz"])
+            p.load(int(HNDW) + 1).push(int(MUZZLE_UP * ONE)).emit("add").store(SGY)
+            p.emit(f"jmp {fh}_rc")
+        else:
+            p.load(HNDON).emit(f"jz {fh}_t", f"jmp {fh}")
         p.mark(f"{fh}_t")
         p.load(F["evf"]).emit(f"jz {fh}")
         p.load(POSE).push(base["flip_fwd"]).emit("sub").store(LS0)
@@ -16222,6 +16579,7 @@ if L2:
         p.load(LS0).emit("shl 12", "shr 22", "shl 9").load(F["py"]).emit("add").load(GYC).emit("add").store(SGY)
         p.load(LS1).load(F["pc"]).emit("mulq").load(LS2).load(F["ps"]).emit("mulq", "sub").load(PX).emit("add").store(RAY["ox"])
         p.load(LS1).load(F["ps"]).emit("mulq").load(LS2).load(F["pc"]).emit("mulq", "add").load(PZ).emit("add").store(RAY["oz"])
+        p.mark(f"{fh}_rc")
         p.load(W["bx"]).load(RAY["ox"]).emit("sub").store(W["qx"]).load(W["bz"]).load(RAY["oz"]).emit("sub").store(W["qz"])
         p.load(F["brg"]).store(LS1).emit(f"call {L_YAW}")
         p.load(F["brg"]).store(W["head"]).load(LS1).store(F["brg"])
@@ -17056,6 +17414,13 @@ if HUDPL:
     p.load(FLM).push(3).emit("eq", f"jz {hp_}")
     p.load(BFD).emit(f"jz {hp_}_fd", f"jmp {hp_}")                               # (the menu, when the title has come up)
     p.mark(f"{hp_}_fd")
+    if RESET_ON:
+        p.load(MRST).emit(f"jz {hp_}_nq")
+        p.set(PB, 1)
+        p.push32(HP_FAR + _L["reset_ask"][0]).store(PB + 1)
+        p.push32(REC_LAB_XY).store(PB + 2).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 3).set(PB + 4, 0)
+        p.emit(f"jmp {hp_}")
+        p.mark(f"{hp_}_nq")
     p.load(MREC).emit(f"jz {hp_}_mn")
     p.set(PB, 4)
     p.load(int(PRC) + 3).emit("mini 6").push(_hp.FILL_N).emit("mul").push(_hp.FILL_N - 1).emit("add").push(_bw * _bh).emit("mul")
@@ -17267,26 +17632,63 @@ p.mark(fl_)
 if PALACE:
     # P115: THE OUTLINE'S COLOUR, each frame: silver while a counter stings, neon yellow while a tell is lit, else red
     eg_ = p.label("edgecol")
+    _ecls = (lambda n_: p.set(ECLS, n_)) if EDGE_ONE else (lambda n_: None)
+    if EDGE_ONE:
+        p.load(ECOLN).store(spec.EDGE_RGB)             # (E4: the frame before's colour, with the frame before's class)
     p.push(0)
     for k_ in range(len(ENEMY)):
         p.load(int(YSTT) + k_).emit("or")
     p.emit(f"jz {eg_}_t")
+    _ecls(1)
     p.push32(SILVER_RGB).emit(f"jmp {eg_}")
     p.mark(f"{eg_}_t")
     p.push(0)
     for k_ in range(len(ENEMY)):
         p.load(int(YTEL) + k_).emit("or")
     p.emit(f"jz {eg_}_r")
+    _ecls(2)
     p.push32(NEON_RGB).emit(f"jmp {eg_}")
     p.mark(f"{eg_}_r")
     p.load(YEX).emit(f"jz {eg_}_x")                    # (X1: executing, the outline is white-hot -- after a sting, a tell)
+    _ecls(3)
     p.push32(0xFFF6E2).emit(f"jmp {eg_}")
     p.mark(f"{eg_}_x")
-    p.push32(0xE01818)
-    p.mark(eg_)
-    if EDGE_ON:
-        p.emit("drop").push(EDGE_BLACK)                # (E1: one colour a frame -- black, for every body)
-    p.store(spec.EDGE_RGB)
+    if EDGE_ON and L3:
+        # E3 (the player: "is there a way to switch the color of the outline so it goes black yellow white and red as we
+        # had before"; asked how: the whole screen's outline switches now, each body its own colour later, in the
+        # machine): THE OUTLINE'S COLOUR TELLS THE FIGHT -- black; yellow while a tell is lit; white on a sting or an
+        # execution; and RED for EDGE_RED frames as he locks on, or steps his choice to another body.
+        if not EDGE_PALM:
+            EDP, EDL, EDS = cart.var("edge_red_t"), cart.var("edge_was_locked"), cart.var("edge_was_chosen")
+        p.load(LOCK).emit(f"jz {eg_}_ul")
+        p.load(EDL).emit(f"jz {eg_}_new")                                  # (locked this frame, not the last)
+        p.load(TSEL).load(EDS).emit("eq", f"jz {eg_}_new", f"jmp {eg_}_ul")  # (or another body chosen)
+        p.mark(f"{eg_}_new")
+        p.set(EDP, EDGE_RED)
+        p.mark(f"{eg_}_ul")
+        p.load(LOCK).store(EDL).load(TSEL).store(EDS)
+        p.load(EDP).emit(f"jz {eg_}_blk")
+        p.addi(EDP, -1)
+        _ecls(4)
+        p.push32(0xE01818).emit(f"jmp {eg_}")
+        p.mark(f"{eg_}_blk")
+    _ecls(0)
+    p.push32(EDGE_BLACK if EDGE_ON else 0xE01818)      # (E1: every body's outline is black -- and, one colour a frame, ALL of
+    p.mark(eg_)                                        #  them silver while a counter stings, neon while a tell is lit)
+    p.store(ECOLN if EDGE_ONE else EDGE_SCR if EDGE_PALM else spec.EDGE_RGB)
+    if EDGE_PALM:
+        # E5: the fourth colour is silver while a counter stings, an execution's white otherwise (the other three are
+        # set once, at boot: black, the tell's yellow, the choice's red)
+        ep3 = p.label("edgepal3")
+        p.push(0)
+        for k_ in range(len(ENEMY)):
+            p.load(int(YSTT) + k_).emit("or")
+        p.emit(f"jz {ep3}_w")
+        p.push(c555(SILVER_RGB)).emit(f"jmp {ep3}")
+        p.mark(f"{ep3}_w")
+        p.push(c555(0xFFF6E2))
+        p.mark(ep3)
+        p.store(spec.EDGE_PAL + 1)
 if FILM:
     # D1: back from a menu -- black, then up out of it (the last entry: over everything the frame has laid)
     bo_ = p.label("outdark")
@@ -17798,6 +18200,13 @@ else:
     p.load(SM["r"]).push(1).emit("add", "loadi").load(SM["pos"]).emit("eq", f"jz {pg}_w")
     p.set(SM["pos"], 0)                                  # the seam (folded)
     p.mark(f"{pg}_w")
+    if BEAT_ON:                                          # (M5: the bar's frame)
+        p.addi(BEAT_F, 1)
+        p.load(SM["pos"]).emit(f"jz {pg}_bz")
+        p.push(BAR_FRAMES - 1).load(BEAT_F).emit("lt", f"jz {pg}_bk")
+        p.mark(f"{pg}_bz")
+        p.set(BEAT_F, 0)
+        p.mark(f"{pg}_bk")
     p.load(SM["acc"]).push(spec.WAV_W).emit("add").store(SM["acc"])
     p.push(SBEAT - 1).load(SM["acc"]).emit("lt", f"jz {pg}_c")
     p.load(SM["acc"]).push(SBEAT).emit("sub").store(SM["acc"])
@@ -17905,8 +18314,16 @@ _sv = (10, 8, 6, 4, 3, 2, 1, 1, 0)
 SND_WHIFF = cart.data(Table(seq([hz(70 - 3 * k) for k in range(9)], _wv)), "snd_whiff")
 SND_STEP = cart.data(Table(seq([hz(9)] * 9, _sv)), "snd_step")
 # GUN the crack (sfx.gun_crack): a bright noise burst dropping fast, on ch15
-SND_GUN = cart.data(Table(seq([hz(260 - 26 * k) for k in range(9)],
-                              (15, 13, 10, 7, 5, 3, 2, 1, 0))), "snd_gun")
+if SOUND_ON:
+    # X3: THE SHOT -- a crack (two frames of the brightest noise, at full level), then the report falling away under it;
+    # and, on the step's voice, the low body of it (SND_REPORT), which hangs a moment after the crack is gone
+    SND_GUN = cart.data(Table(seq([hz(f_) for f_ in (980, 520, 170, 104, 78, 62, 52, 45, 40)],
+                                  (15, 15, 12, 9, 7, 5, 3, 2, 1))), "snd_gun")
+    SND_REPORT = cart.data(Table(seq([hz(f_) for f_ in (26, 22, 19, 17, 15, 13, 12, 11, 10)],
+                                     (14, 14, 12, 10, 8, 6, 4, 3, 1))), "snd_report")
+else:
+    SND_GUN = cart.data(Table(seq([hz(260 - 26 * k) for k in range(9)],
+                                  (15, 13, 10, 7, 5, 3, 2, 1, 0))), "snd_gun")
 # P15: THE SWING, HEARD (tear.py 1188: sfx.swing_whoosh on every punch's
 # launch, sfx.special_boom on the haymaker's). Two more tables and no more
 # voices: the whoosh plays through the whiff's descriptor and the boom
@@ -17929,9 +18346,10 @@ PLAYD = {name: cart.data(Table([int(SG[tc]), int(tab), 9, spec.AU_BASE + 2 * ch,
          for name, tc, tab, ch in (("whiff", "wt", SND_WHIFF, 11),
                                    ("step", "st", SND_STEP, 12),
                                    ("gun", "nt", SND_GUN, 15))}
-STING = cart.data(Table([hz(root * 2 ** (semi / 12)) for root in
+# (X3: a rank climbed is two low notes falling, an octave under the old roots -- it was a rising major arpeggio)
+STING = cart.data(Table([hz(root * (0.5 if SOUND_ON else 1.0) * 2 ** (semi / 12)) for root in
                          (196, 220, 262, 330, 392, 494, 587)
-                         for semi in (0, 4, 7, 12, 16)]), "snd_sting", borrow="auto")
+                         for semi in ((0, -5, 0, -5, -12) if SOUND_ON else (0, 4, 7, 12, 16))]), "snd_sting", borrow="auto")
 L_PLAY = p.label("play")
 sw = p.label("smalls")
 # triggers: the whiff on a swing's last active frame with nothing struck
@@ -19285,6 +19703,8 @@ if L2:
                        (f"load {int(F['mv'])}", f"push {MOVE['gun']}", "sub", "push 4", "mul",
                         f"load {int(RAY['hit'])}", "add"))):
         p.emit(*ops).load(W["k"]).push(BK[name]).emit("add", "storei")
+    if SOUND_ON:                                           # (X3: ...and the report's low body under it)
+        p.set(int(PLAYD["step"]) + 1, int(SND_REPORT)).set(SG_T["st"], 0)
     p.set(SG_T["nt"], 0)                                   # the crack, and the kick:
     p.push(3).load(F["mv"]).push(MOVE["gun"]).emit("sub").push(4).emit("mul", "add").store(F["shake"])
     p.mark(fr_)                                            # 3 frames, the charged one 7
