@@ -1,6 +1,6 @@
 # THE GEOMETRY CENSUS: where a frame's triangles and pixels go, on the law.
 #
-# The silicon meter (tools/tnd_meter.py) says WHICH UNIT spends the clocks
+# The silicon meter (games/tnd/tools/tnd_meter.py) says WHICH UNIT spends the clocks
 # (clr / walk / idle / seq / blkd); this says what the rasterizer's walk is
 # made of, by wrapping the law's own rasterizer (gpu._fill, which runs once
 # per triangle per band and masks its writes to the band) and counting,
@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "games" / "tnd" / "tools"))
 
 from zeta import cabinet, gpu, spec  # noqa: E402
 from tnd_meter import pad, ROUTES     # noqa: E402

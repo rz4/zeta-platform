@@ -89,7 +89,7 @@ rows.
 
 ## 3. The profile before B1
 
-**The silicon meter** (tools/tnd_meter.py, song build), in clocks at each
+**The silicon meter** (games/tnd/tools/tnd_meter.py, song build), in clocks at each
 route's worst frame:
 
 | route (frame) | total | clr | walk | idle | stall | seq | blkd |

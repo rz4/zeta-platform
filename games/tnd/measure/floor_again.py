@@ -1,4 +1,4 @@
-"""THE BEST RUN'S FILM, its first question (docs/TND-PORT.md): can a FLOOR be taken at its start and played again
+"""THE BEST RUN'S FILM, its first question (games/tnd/docs/TND-PORT.md): can a FLOOR be taken at its start and played again
 later in the same session, by the game's own code, and come out the same? On a tape (any pads will do): at each
 floor's start take what the cart itself could take -- the state the title's film moves [LO, HI), the lens's words
 (2..15) and the frame the minds see -- play on, then put it back LATER, tell the minds the frame through film_fofs,

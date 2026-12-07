@@ -1,4 +1,4 @@
-"""W0 (docs/TND-WORLD-STREAM.md): what a session lists of the TOWN, frame by frame, and how fast he covers ground.
+"""W0 (games/tnd/docs/TND-WORLD-STREAM.md): what a session lists of the TOWN, frame by frame, and how fast he covers ground.
 python3 town.py FILM_CART.zol GAME.zol TAPE.ztp [MUSIC.bin]"""
 import sys, re, collections; sys.path.insert(0, ".")
 import numpy as np

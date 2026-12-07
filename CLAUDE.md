@@ -13,8 +13,8 @@ for the loop you are about to touch before changing anything in it.
 - **The player's loop** -- play on the Pocket, bring the tape home, read
   it, let the player turn knobs, change the game, play again:
   `docs/EXPERIENCE-IMPRINTING.md`, `experiments/README.md`.
-- The flagship game and its history: `docs/TND-PORT.md`,
-  `docs/TND-WORLD.md`, `games/tnd/IMPRINTS.md`.
+- The flagship game and its history: `games/tnd/docs/TND-PORT.md`,
+  `games/tnd/docs/TND-WORLD.md`, `games/tnd/IMPRINTS.md`.
 
 ## Contracts that hold
 
@@ -44,7 +44,7 @@ for the loop you are about to touch before changing anything in it.
 - The player's control design is his. Build what he said; where his
   words can be read two ways, ask rather than choose.
 - One factor at a time where you can. Record what was turned down
-  (`experiments/tnd/REJECTED.md`) as carefully as what was kept.
+  (`games/tnd/experiments/REJECTED.md`) as carefully as what was kept.
 - A discovery becomes part of the game only when he says so; then give
   it an entry in `games/tnd/IMPRINTS.md` that names its source.
 

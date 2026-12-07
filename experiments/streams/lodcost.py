@@ -1,5 +1,5 @@
 """what one body costs the frame on the simulated silicon, by its faces and its distance"""
-import sys, math, json; sys.path.insert(0, "experiments/park"); sys.path.insert(0, "."); sys.path.insert(0, "tests")
+import sys, math, json; sys.path.insert(0, "experiments/park"); sys.path.insert(0, "."); sys.path.insert(0, "games/tnd/tests")
 import numpy as np
 from zeta import gpu, spec, profile, cabinet, silicon
 keep = gpu.render

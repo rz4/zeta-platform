@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: run the law's tests
-        run: python -m pytest tests -q
+        run: python -m pytest tests games/tnd/tests -q
 
   cross:
     name: cross (the standing suite — every claim, both machines)

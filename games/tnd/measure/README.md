@@ -1,4 +1,4 @@
-# The instruments (brought in from a session's scratch, 2026-12-03; docs/TND-AFTER-ASCENSION.md)
+# The instruments (brought in from a session's scratch, 2026-12-03; games/tnd/docs/TND-AFTER-ASCENSION.md)
 
 As they were used, not yet tidied: some hold a scratch path or expect to be run from the repository's root with
 `PYTHONPATH=$PWD`.
@@ -17,6 +17,6 @@ As they were used, not yet tidied: some hold a scratch path or expect to be run 
   A pointer is told apart by what it points INTO (an address inside a named thing, moved as that thing moved), not
   by the palace's "nothing under 4096 is an address".
 - `zeta reads CART.zol TAPE.ztp [--after F]` -- `reads.py` with the names beside it: every name with a word the
-  session never read. Candidates only (docs/TND-PORT.md, "L1 corrected").
+  session never read. Candidates only (games/tnd/docs/TND-PORT.md, "L1 corrected").
 
 Still here, and the palace's own: `town*.py` (W0, W1), `freeze.py`, `deadref.py`, `same_layers.sh`, `same5.py`.

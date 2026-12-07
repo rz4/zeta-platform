@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bot.py -- THE MACHINE PLAYS ITS OWN COURSE (TND's park, layer 12; docs/TND-PORT.md P58).
+"""bot.py -- THE MACHINE PLAYS ITS OWN COURSE (TND's park, layer 12; games/tnd/docs/TND-PORT.md P58).
 
 The park's course is a function: a station a movement mode, its gaps the mode's
 measured reach times a tightness. Whether a station can be cleared is a claim,

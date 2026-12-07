@@ -194,7 +194,7 @@ them plus scratch scripts.
 | `zeta build <game>` | generates and links every cart the game needs | running `gen_tnd`, `gen_shelf`, `gen_face` in order |
 | `zeta stage <game> --core <fit>` | makes a card folder from a cart and a core | hand-copying `.rbf_r` files and calling the packer |
 | `zeta push` | copies, verifies and ejects | the four-step card routine |
-| `zeta profile <cart>` | frame cost by stage and by band | `tools/tnd_meter.py`, the band histogram |
+| `zeta profile <cart>` | frame cost by stage and by band | `games/tnd/tools/tnd_meter.py`, the band histogram |
 | `zeta inspect <cart>` | program and data memory by section | the scratch memory map that found 629 words |
 | `zeta verify <cart>` | cross and glass, on routes or tapes | `tools/route_cross.py` |
 | `zeta same <a> <b> <tape>` (done 2026-12-04, `zeta/measure.py`) | two carts on one tape: every named cell every frame, pointers told apart; `--pictures N` paints both | the scratch `same4.py`, `same_picture.py` |

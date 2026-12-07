@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CARD SAVE -- can a cart keep TENS OF KILOBYTES on the card, at offsets, and have them back?
 
-The best run's film (docs/TND-PORT.md) is 53 KB that must outlive the power. Until now a cart has saved 8 words (the
+The best run's film (games/tnd/docs/TND-PORT.md) is 53 KB that must outlive the power. Until now a cart has saved 8 words (the
 palace's record) and 64 (the rate probe's results); nothing has written past a file's first block. This probe writes
 BLOCKS blocks of 1,024 words into slot 6 (sdprobe.bin, sized for it beforehand: the Pocket does not grow a file), each
 word of the file its own (i * K + C), then reads every block back and counts the words that are not what was written.

@@ -67,7 +67,7 @@ LAUNCH = Path(_os.environ["FACE_LAUNCH"]) if _os.environ.get("FACE_LAUNCH") \
 OUT = Path(_os.environ.get("FACE_OUT", SONGDIR / "face.zol"))
 # FACE_SHORT=1: ONLY THE NAME -- the film from the white (the red, the sky and the world left out): the wash rises out of
 # black, Z, Xi, T land on their chord, the A turns, and the frame fades to black before the game is handed over. For a
-# game whose cart leaves no room for the whole film (TEAR NOT DEMON's palace: Z1 in docs/TND-PORT.md).
+# game whose cart leaves no room for the whole film (TEAR NOT DEMON's palace: Z1 in games/tnd/docs/TND-PORT.md).
 SHORT = _os.environ.get("FACE_SHORT") == "1"
 
 from zeta import spec                                      # noqa: E402

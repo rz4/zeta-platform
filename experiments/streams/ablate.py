@@ -1,5 +1,5 @@
 """what a yard frame is made of: the same frame on the simulated silicon with parts of it taken away"""
-import sys; sys.path.insert(0, "experiments/park"); sys.path.insert(0, "."); sys.path.insert(0, "tests")
+import sys; sys.path.insert(0, "experiments/park"); sys.path.insert(0, "."); sys.path.insert(0, "games/tnd/tests")
 import numpy as np
 from zeta import gpu, spec, profile, cabinet, silicon
 gpu.render = lambda *a, **k: np.zeros((spec.H, spec.W, 3), np.uint8)

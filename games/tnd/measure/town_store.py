@@ -1,4 +1,4 @@
-"""W1 (docs/TND-WORLD-STREAM.md): would the TOWN's pieces fit the frame's cart-mesh store (spec.CM_VMAX vertices,
+"""W1 (games/tnd/docs/TND-WORLD-STREAM.md): would the TOWN's pieces fit the frame's cart-mesh store (spec.CM_VMAX vertices,
 spec.CM_FMAX faces, admitted in list order) if they were cart meshes listed AFTER everything that is one today?
 python3 town_store.py FILM_CART.zol GAME.zol TAPE.ztp [MUSIC.bin]"""
 import sys, re; sys.path.insert(0, ".")

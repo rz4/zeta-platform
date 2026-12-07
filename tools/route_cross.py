@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "games" / "tnd" / "tools"))
 
 from zeta import cabinet, gpu, silicon   # noqa: E402
 from tnd_meter import pad, ROUTES        # noqa: E402

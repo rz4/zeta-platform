@@ -43,7 +43,7 @@ def _ranges(mask, least=1):
 
 
 def kinetic(t, start=None, hit=None):
-    """ASCENSION (docs/TND-KINETIC.md: "can two players perform nominally the same attacks, yet produce substantially
+    """ASCENSION (games/tnd/docs/TND-KINETIC.md: "can two players perform nominally the same attacks, yet produce substantially
     different fights?"): the tape along the six dimensions -- space, momentum, time, rhythm, power, contact -- as
     distributions, so two tapes can be set side by side. Measures only; nothing here says what is good."""
     F, mins = t.frames, t.frames / 3600

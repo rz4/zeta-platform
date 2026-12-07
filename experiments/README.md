@@ -7,8 +7,8 @@ One file an experiment (`zeta-xp-1`), named by game. The design is
         --game <the .zbin it was played on> --symbols <that build's .zol> \
         --axes games/tnd/axes.json --observer games/tnd/observe.py \
         --card <the save it began with> --built-at <commit> --recipe "<how>" \
-        --id <id> --out experiments/tnd/<id>.json
-    python3 -m zeta.experience compare experiments/tnd/A.json experiments/tnd/B.json
+        --id <id> --out games/tnd/experiments/<id>.json
+    python3 -m zeta.experience compare games/tnd/experiments/A.json games/tnd/experiments/B.json
 
 `ingest` writes `machine`, `evidence`, `knobs` and `observed`, and leaves
 any other key in the file alone. The rest is written by hand:

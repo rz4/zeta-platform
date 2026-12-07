@@ -26,7 +26,7 @@ experience is always produced by the same machine it is judged on.
 | **An experiment record** | `zeta/experience.py`, `experiments/` | **new: first record `tnd-lab-0001`** |
 | **A knob registry** | `games/tnd/axes.json` | **new: the lab's fifteen** |
 | **An observer for the game** | `games/tnd/observe.py` | **new** |
-| **Imprints and rejections** | `games/tnd/IMPRINTS.md`, `experiments/tnd/REJECTED.md` | **new, written from the record so far** |
+| **Imprints and rejections** | `games/tnd/IMPRINTS.md`, `games/tnd/experiments/REJECTED.md` | **new, written from the record so far** |
 
 What does not exist: knobs that survive power-off (each session starts
 at the cart's defaults; where the player left them is only on the tape);
@@ -129,7 +129,7 @@ design decision can be found from the decision.
 - **adopted**: he specified it and plays with it; no verdict in words.
 - **candidate**: built, not yet played.
 
-`experiments/tnd/REJECTED.md` is the other half: what was tried and
+`games/tnd/experiments/REJECTED.md` is the other half: what was tried and
 turned down, with his words. A rejected region of the space is knowledge
 too, and it keeps the same idea from being proposed twice.
 
@@ -149,14 +149,14 @@ not one because it was cheap.
 
 ## The first record
 
-`experiments/tnd/tnd-lab-0001.json`: 32 minutes of the lab on the
+`games/tnd/experiments/tnd-lab-0001.json`: 32 minutes of the lab on the
 Pocket. Observed: long jab strings never missed; the pass (Y with B
 held) twenty times, all in slowed time; the lift knob at 1.0 for 22
 minutes and then at 0 for ten, after bodies went 6.5 units up. Said: the
 string should be four and a miss, the gun held ready, the lens on the
 juggled body. Changed: TND-PORT P43.
 
-`experiments/tnd/tnd-lab-0002.json`: the comparison -- 38 minutes of
+`games/tnd/experiments/tnd-lab-0002.json`: the comparison -- 38 minutes of
 P43's lab, the same observer (`python3 -m zeta.experience compare`).
 The cap held (highest body 2.28 units against 6.47) and he left every
 knob but `who` alone; five or more jabs in a row still landed twenty
