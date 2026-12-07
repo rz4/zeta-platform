@@ -221,7 +221,7 @@ module zeta_top #(
   wire        seq_skip;
   wire [10:0] seq_skip_n;
   wire        t_tex, t_tinton, t_otint, t_span, t_blend, t_add, t_wrap, t_join;
-  wire  [9:0] t_oid;
+  wire [11:0] t_oid;
   wire [16:0] vis_q;
   reg   [9:0] visi;          // spec.VIS_BASE: the readback walk
   // ---- THE LONG LIST (spec.OLX_PTR) -------------------------------------
@@ -566,6 +566,8 @@ module zeta_top #(
                                      // once a frame like the AU regs
   reg [31:0] f_rgb, f_near, f_shift, f_lod;       // and the fog's
   reg [31:0] e_rgb;                               // OBJ_EDGE's colour
+  reg [30:0] e_pal0;                              // spec.EDGE_PAL: colours 1 (14:0) and 2 (30:16)
+  reg [14:0] e_pal1;                              // ...and 3
   reg        dma_imem;               // this burst lands in IMEM, not DMEM
   reg        dma_ret;                // ...and returns to the overlay path
   // spec.DMA2_*: the second request, latched with the rest and then
@@ -675,7 +677,7 @@ module zeta_top #(
   // 16 id, 39 flags): as flip-flops a 2-deep queue is ~550 ALMs. As MLAB
   // it is 28 MLABs, 32 deep for the same price -- and M10K is 308 of 308,
   // so it MUST say MLAB (verify in the map report).
-  localparam TQ_W = 550;
+  localparam TQ_W = 552;             // (build 110: the owner's word is twelve bits, the outline's colour in it)
 `ifndef TQ_LG
 `define TQ_LG 5
 `endif
@@ -714,7 +716,7 @@ module zeta_top #(
   wire [15:0] q_tri;
   wire        q_tex, q_tinton, q_otint, q_span, q_blend, q_add, q_wrap, q_join;
   wire [14:0] q_tint;
-  wire [9:0]  q_oid;
+  wire [11:0] q_oid;
   wire [4:0]  q_alpha, q_page;
   assign tq_in = {tx0, ty0, tx1, ty1, tx2, ty2, tc0,
                   tcxr, tcyr, tcxg, tcyg, tcxb, tcyb, tz0, tzx, tzy,
@@ -926,7 +928,9 @@ module zeta_top #(
   wire [13:0] dreq_cell;             // (the chain below, named so the
                                      // long list's cell joins it at ONE
                                      // width: the lint ratchet's catch)
-  wire [13:0] dreq_addr = (dsel == 6'd61) ? CLEAR_SET[13:0] :
+  wire [13:0] dreq_addr = (dsel == 6'd63) ? (EDGE_PAL[13:0] + 14'd1) :
+                          (dsel == 6'd62) ? EDGE_PAL[13:0] :
+                          (dsel == 6'd61) ? CLEAR_SET[13:0] :
                           (dsel == 6'd60) ? TEX_ANCHOR[13:0] :
                           (dsel >= 6'd56)
                             ? (FAR_ADDR[13:0] + {8'd0, dsel} - 14'd56) :
@@ -1111,6 +1115,7 @@ module zeta_top #(
     .t_alpha(q_alpha), .t_page(q_page),
     .fog_rgb({f_rgb[23:19], f_rgb[15:11], f_rgb[7:3]}),
     .edge_rgb({e_rgb[23:19], e_rgb[15:11], e_rgb[7:3]}),
+    .edge_pal({e_pal1, e_pal0[30:16], e_pal0[14:0]}),
     .fog_near(f_near[15:0]),
     .fog_shift((f_shift[31] || f_shift > 32'd16) ? 5'd0 : f_shift[4:0]),
     .tex_we(tex_we), .tex_a(tex_a), .tex_d(tex_d),
@@ -1379,6 +1384,8 @@ module zeta_top #(
           6'd58: d_fl <= dl_data;
           6'd59: d_fg <= dl_data;
           6'd60: d_anch <= (dl_data != 32'd0);   // ...and the crown at anchors
+          6'd62: e_pal0 <= dl_data[30:0];        // ...and the outline's other colours
+          6'd63: e_pal1 <= dl_data[14:0];        //    (the sweep's last two codes)
           6'd61: d_clear <= (dl_data[23:0] == 24'd0)   // ...and the clear's colour:
                    ? {CLEAR_RGB[23:19], CLEAR_RGB[15:11], CLEAR_RGB[7:3]}   // zero is
                    : {dl_data[23:19], dl_data[15:11], dl_data[7:3]};        // the constant
@@ -1390,7 +1397,7 @@ module zeta_top #(
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd61) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd63) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
       end

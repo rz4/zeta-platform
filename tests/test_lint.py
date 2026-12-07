@@ -63,7 +63,11 @@ SIL = ROOT / "silicon"
 # 116 before them and 116 after, counted by file and class. One did
 # appear on the way (the long list's cell as a new arm of dreq_addr) and
 # was removed by joining the chain at its own width.
-BASELINE = 116
+# 118 at build 110 (spec.EDGE_PAL), counted by file and class against the commit before: zgpu WIDTHTRUNC 8 -> 10,
+# the two indices into the outline-colour plane `icmem` (its write, its read) -- a 17-bit address into a
+# 10,304-deep array, exactly as `idmem`, `zmem` and `cmem` beside it each warn. Every other file and class is
+# what it was (the two new arms of the dreq_addr mux add none: 45 before and after).
+BASELINE = 118
 
 
 @pytest.mark.skipif(shutil.which("verilator") is None,

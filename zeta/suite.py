@@ -154,7 +154,8 @@ class Observed:
         self.vis_saw = 0          # and how often it was showing anything
         self._vis_prev = None
         self.edge_px = 0          # pixels the OUTLINE draws
-        self.edge_pure = True     # ...all of them in EDGE_RGB
+        self.edge_pure = True     # ...all of them in EDGE_RGB (or, build 110, the palette's)
+        self.edge_cols = set()    # ...and which of the four outline colours reached the glass
         self.edge_clean = True    # ...and none on an unflagged object
         self.grade_px = 0         # pixels the CURVE moves, and which
         self.grade_chans: set = set()   # channels it moved
@@ -471,9 +472,11 @@ class Observed:
                 drew = (plain != real).any(axis=2)
                 self.edge_px = max(self.edge_px, int(drew.sum()))
                 if drew.any():
-                    want = np.array(spec.display_rgb(
-                        spec.s32(d[spec.EDGE_RGB])), np.uint8)
-                    self.edge_pure &= bool((real[drew] == want).all())
+                    # (build 110: an outline is one of FOUR colours -- spec.EDGE_PAL -- and which were seen is kept)
+                    pal = [np.array(spec.edge_pal(d, k), np.uint8) for k in range(4)]
+                    is_k = [(real[drew] == c).all(axis=1) for c in pal]
+                    self.edge_pure &= bool(np.logical_or.reduce(is_k).all())
+                    self.edge_cols |= {k for k in range(4) if is_k[k].any()}
             if spec.light_tab(d) and any(f & spec.OBJ_LIT for f in self.flags):
                 from . import gpu as _gpu
                 here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
@@ -1169,6 +1172,13 @@ CLAIMS: list[Claim] = [
           "the rule leaking, which is the whole game -- or the run never "
           "saw one at all, which measures nothing",
           frames=60, pad=spec.PAD_RIGHT),
+    Claim("edgepal", "EDGE_PAL: an outline colour per object, through the clipper",
+          lambda o: o.edge_px > 300 and o.edge_pure and o.edge_cols == {0, 1, 2, 3},
+          "the four outlined cubes did not show four outline colours -- the "
+          "choice in the angles word's top bits never reached the identity "
+          "plane (one colour: the machine before build 110), or a line was "
+          "drawn in a colour no cell names",
+          frames=12),
     Claim("edged", "OBJ_EDGE: the silhouette, from the identity plane",
           lambda o: o.edge_px > 150 and o.edge_pure,
           "either the outline reached no pixel -- a flag set on an object "

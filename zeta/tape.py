@@ -81,7 +81,7 @@ PAD_MASK = 0xFFFF
 WORDS = 1 << 15
 #: builds whose MACHINE is this one's -- only the recorder differs -- so a
 #: tape they wrote replays here as exactly as one written today
-SAME_LAW = (107, 108)
+SAME_LAW = (107, 108, 109)     # (109: the same machine to every cart that left the angles word's top two bits nothing -- spec.EDGE_PAL)
 
 
 def cart_sum(cart: dict) -> int:

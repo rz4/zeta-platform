@@ -2281,3 +2281,57 @@ the clipper, with the device at 97%.
 beside the picture) is corner attributes for cart meshes; the face limit
 is already 4,096 for every mesh. Its larger purpose is stage 2, which
 waits on a decision of its own: PICK and VIS a frame older.
+
+## 44. An outline colour per object (2026-12-07)
+
+**Why.** The outline was one colour a frame (`EDGE_RGB`). TEAR NOT DEMON
+uses it as a signal -- a body that tells is yellow, one stung silver, one
+executed white, the one just chosen red -- and with one colour every body
+on the glass, and the player, changed together. The player: "the color
+outlines are not per enemy, its all synced and with the player too"; a
+cart-side stopgap (outline only the body the colour is about, for the
+frames it is coloured) took the black line off everyone else; "do the
+hardware change its an important effect".
+
+**The law** (`spec.EDGE_PAL`, build 110). An outlined object chooses one
+of four colours with the top two bits of its `angles` word, which neither
+machine read. 0 is `EDGE_RGB` as ever; 1, 2, 3 are 5:5:5 in two new cells
+(14081, 14082). An edge pixel takes THIS pixel's owner's colour if it
+asked for a line; else the left neighbour's, if the edge is against it
+and it asked; else the one above's. A cart that leaves the two bits
+nothing is outlined exactly as before (`tape.SAME_LAW` takes 109).
+
+The flags word had no bit left (tests/test_registry.py says so); the
+angles word's two were the only unlegislated bits an object had.
+
+**The silicon.** The choice rides the owner's word from the sequencer
+through the triangle queue (552 bits an entry, was 550) and is kept
+BESIDE the identity plane, not in it: `icmem`, 10,304 x 2 bits, stacked
+4,096 deep. The delayed row is twelve bits wide in the block it had. The
+flush picks among four 15-bit colours. The register sweep's last two
+codes (62, 63) read the two cells; `dsel` is full.
+
+**Counted in bits, not yet fitted:** 20,608 bits, three M10K as told --
+of the four the device had free (304 of 308 at section 41). ALMs: two
+12-bit registers widened, 46 flops of palette, a 4:1 mux fifteen wide on
+the way to the framebuffer; a guess, and the last three guesses here ran
+low by half. **The fit has not been run.**
+
+**Witnessed.** `carts/witness/edgepal.zol`: four outlined cubes, one in
+each colour, two overlapping, one across the glass's left edge (through
+the clipper), the angles word rewritten every frame. The suite's claim
+wants all four colours on the glass and no line in any other.
+
+| broken on purpose | caught by |
+|---|---|
+| the flush draws `edge_rgb` for every edge (the machine before) | cross, frame 0: 493 pixels |
+| the choice dropped in the model (`edge_cols` is one colour) | the suite's claim |
+| the left neighbour's colour taken without "the edge is against it" | **NOT CAUGHT**: it differs only at column 0, where the register holds the row before's last pixel; no cart here puts an un-outlined pixel there under an outlined one |
+
+**Crossed.** `edgepal` and `edged`, 12 frames each; the palace's film
+cart using it (TND_EDGEPAL=1), 420 frames; the palace's film cart not
+using it, 420 frames. The lint ratchet rose 116 -> 118, both the new
+plane's indices (accounted in tests/test_lint.py).
+
+**Not in the evidence.** The fit at four corners; glass; the whole suite
+under cross (only the carts named above were run); `zeta suite`.

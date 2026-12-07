@@ -103,6 +103,7 @@ def gen_params() -> str:
         f"PICK_ID = {spec.PICK_ID}, PICK_Z = {spec.PICK_Z};",
         f"localparam PICK_SH = {spec.PICK_SH};",
         f"localparam EDGE_RGB = {spec.EDGE_RGB};",
+        f"localparam EDGE_PAL = {spec.EDGE_PAL};",
         f"localparam TEX_STRIDE = {spec.TEX_STRIDE};",
         f"localparam VIS_BASE = {spec.VIS_BASE};",
         f"localparam AUD_BASE = {spec.AUD_BASE};",

@@ -80,7 +80,7 @@ module zseq (
     output reg         t_tex,       // the emitted item samples the page
     output reg  [14:0] t_tint,      // ...and modulates it by THIS, the
     output reg         t_tinton,    // face's own colour word, if OBJ_TINT
-    output reg  [9:0]  t_oid,        // {edged, index+1}: which object owns
+    output reg  [11:0] t_oid,        // {colour (spec.EDGE_PAL), edged, index+1}: which object owns
                                      // pixels this triangle commits, or
                                      // 0 for "nobody asked for an outline"
     output reg         t_otint,      // ...or by the OBJECT's, if OBJ_OTINT,
@@ -322,7 +322,8 @@ module zseq (
   // EVERY object is recorded; the flag says only whether a line is
   // DRAWN. It was 0 for un-outlined objects, which conflated "nobody
   // asked" with "nothing here" and made spec.VIS_BASE impossible.
-  wire [9:0] oidv = {oflags[7], o[8:0] + 9'd1};
+  reg  [1:0] osel;                  // the angles word's top two bits: which outline colour
+  wire [11:0] oidv = {oflags[7] ? osel : 2'd0, oflags[7], o[8:0] + 9'd1};
   wire       otintf = oflags[6];
   wire [14:0] otintv = oflags[31:17];   // 5:5:5, R 31:27 G 26:22 B 21:17
   wire       tintf = oflags[3] && !cartf;  // OBJ_TINT: ...and the face's colour
@@ -953,7 +954,7 @@ module zseq (
             tcxb <= 26'sd0; tcyb <= 26'sd0;
             tz0 <= 16'd0; tzx <= 26'sd0; tzy <= 26'sd0;
             t_tex <= 1'b0; t_tinton <= 1'b0; t_span <= 1'b0; t_wrap <= 1'b0; t_join <= 1'b0;
-            t_otint <= 1'b0; t_oid <= 10'd0;
+            t_otint <= 1'b0; t_oid <= 12'd0;
             t_blend <= 1'b0; t_alpha <= 5'd0; t_page <= 5'd0;
             t_add <= 1'b0;
           end
@@ -1018,6 +1019,7 @@ module zseq (
             oyaw <= rd_data[9:0];
             opit <= rd_data[19:10];
             orol <= rd_data[29:20];
+            osel <= rd_data[31:30];
           end
           default: oflags <= rd_data;
         endcase

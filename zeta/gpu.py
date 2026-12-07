@@ -543,7 +543,9 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             # with "nothing here" and made VIS_BASE impossible: an object
             # that wants to know how visible it is should not have to be
             # outlined to find out.
-            oid = (o + 1) | (spec.OWNER_EDGE if flags & spec.OBJ_EDGE else 0)
+            # (build 110: and WHICH outline colour it asked for -- spec.EDGE_PAL)
+            oid = (o + 1) | ((spec.OWNER_EDGE | ((ang >> spec.EDGE_SEL_SHIFT) & 3) << spec.OWNER_SEL_SHIFT)
+                             if flags & spec.OBJ_EDGE else 0)
             tnt = otnt or (tuple(((rgb >> k) & 0xFF) >> 3
                                  for k in (16, 8, 0))
                            if flags & spec.OBJ_TINT else None)
@@ -877,10 +879,23 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     if edg.any():
         # THE OWNERS MUST DIFFER **AND** ONE MUST HAVE ASKED. With every
         # object recorded, "the owners differ" alone outlines the world.
-        e = np.zeros((spec.H, spec.W), bool)
-        e[:, 1:] |= (own[:, 1:] != own[:, :-1]) & (edg[:, 1:] | edg[:, :-1])
-        e[1:, :] |= (own[1:, :] != own[:-1, :]) & (edg[1:, :] | edg[:-1, :])
-        fb[e] = spec.display_rgb(s32(dmem[spec.EDGE_RGB]))
+        el = np.zeros((spec.H, spec.W), bool)
+        eu = np.zeros((spec.H, spec.W), bool)
+        el[:, 1:] = (own[:, 1:] != own[:, :-1]) & (edg[:, 1:] | edg[:, :-1])
+        eu[1:, :] = (own[1:, :] != own[:-1, :]) & (edg[1:, :] | edg[:-1, :])
+        e = el | eu
+        # WHOSE COLOUR (spec.EDGE_PAL): this pixel's if its owner asked; else
+        # the left neighbour's, if the edge is against it and it asked; else
+        # the one above's.
+        sel = (idbuf >> spec.OWNER_SEL_SHIFT) & 3
+        sl = np.zeros_like(sel); sl[:, 1:] = sel[:, :-1]
+        su = np.zeros_like(sel); su[1:, :] = sel[:-1, :]
+        gl = np.zeros((spec.H, spec.W), bool); gl[:, 1:] = edg[:, :-1]
+        who = np.where(edg, sel, np.where(el & gl, sl, su))
+        for k in range(4):
+            m = e & (who == k)
+            if m.any():
+                fb[m] = spec.edge_pal(dmem, k)
     counts = np.bincount(own.reshape(-1), minlength=spec.OLX_MAX + 1)
     for k in range(spec.OL_MAX):
         dmem[spec.VIS_BASE + k] = int(min(counts[k + 1], spec.VIS_MAX))

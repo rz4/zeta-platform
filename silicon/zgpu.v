@@ -71,7 +71,8 @@ module zgpu (
     input  wire        t_tex,       // this triangle samples the page
     input  wire [14:0] t_tint,      // ...and is LIT by this, per face
     input  wire        t_tinton,
-    input  wire  [9:0] t_oid,       // {edged, index+1}: nine bits of owner
+    input  wire [11:0] t_oid,       // {colour, edged, index+1}: nine bits of owner
+    input  wire [44:0] edge_pal,    // spec.EDGE_PAL: outline colours 1, 2, 3 (5:5:5 each)
     input  wire  [8:0] vis_a,       // THE SENSOR's readout port
     output wire [16:0] vis_q,       // (spec.VIS_BASE)
     // THE GAZE (spec.GAZE_BASE): the watched pixels the law accepted,
@@ -602,6 +603,11 @@ module zgpu (
   // clock from anything urgent, so it is told to stack 1,024 deep: ten
   // bits across in one block, eleven of them.
   (* ramstyle = "M10K", max_depth = 1024 *) reg [9:0] idmem [0:(ZW + 2) * TH - 1];
+  // ...AND WHICH OUTLINE COLOUR ITS OWNER ASKED FOR (spec.EDGE_PAL, build
+  // 110): two bits a pixel, beside the plane and not in it -- the plane's
+  // blocks are ten across and full. COUNTED IN BITS: 10,304 x 2 = 20,608;
+  // stacked 4,096 deep that is three blocks of the four the device had left.
+  (* ramstyle = "M10K", max_depth = 4096 *) reg [1:0] icmem [0:(ZW + 2) * TH - 1];
   // ...and ONE ROW of it, delayed. The band is already walked pixel by
   // pixel on its way out (the previous band's flush rides the next
   // band's clear), and that walk is continuous in SCREEN order across
@@ -609,8 +615,8 @@ module zgpu (
   // up, band boundaries included, for no clocks and one memory.
   // (It was "one MLAB" and was eleven: 322 deep. One M10K, read before
   // it is written at the same address -- frontier 39.)
-  (* ramstyle = "M10K" *) reg [9:0] iprev [0:ZW + 1];
-  reg [9:0]  iq, iq_l, iq_u;        // this pixel, its left, its up
+  (* ramstyle = "M10K" *) reg [11:0] iprev [0:ZW + 1];
+  reg [11:0] iq, iq_l, iq_u;        // this pixel, its left, its up (11:10 the colour asked for)
   reg [8:0]  ip;                    // the delay line's pointer
   reg [8:0]  fcol, wcol;            // the column, walking and delayed
   reg        wrow0;                 // ...and whether this is screen row 0
@@ -654,7 +660,7 @@ module zgpu (
   reg        lod_dirty;   // this span still owes a level
   reg        ttinton;
   reg        totint;
-  reg [9:0]  toid;
+  reg [11:0] toid;
   // EIGHT PAGES + THEIR MIP CHAINS, 2,048 texels of stride each (1,360
   // used; a power-of-two stride makes the page index a concatenation
   // instead of a multiply, and this die has no multiplier to spare).
@@ -696,7 +702,7 @@ module zgpu (
   reg        s1_tinton;
   reg        s1_otint;
   reg        s1_sh;      // the plate's shadow bit, riding the z write
-  reg [9:0]  s1_oid, s2_oid;   // ...and the owner, riding beside it
+  reg [11:0] s1_oid, s2_oid;   // ...and the owner, riding beside it
   reg        s2_clr;
   reg        s1_blend;
   reg [4:0]  s1_alpha;
@@ -855,7 +861,7 @@ module zgpu (
     // where the room's sun falls does not change because an actor walked
     // in front of it.
     s1_sh  <= (st == S_CLR) && bpix && blit_word[15];
-    s1_oid <= (st == S_CLR || st == S_PUMP) ? 10'd0 : toid;
+    s1_oid <= (st == S_CLR || st == S_PUMP) ? 12'd0 : toid;
     s1_t   <= tcur;
     s1_tex <= (st == S_WALK) && ttex;
     s1_tinton <= (st == S_WALK) && ttinton;
@@ -914,7 +920,8 @@ module zgpu (
     if (s2_v) begin
       if (!s2_blend) begin
         zmem[s2_za]  <= s2_z;
-        idmem[s2_za] <= s2_clr ? 10'd0 : s2_oid;   // the clear owns nobody
+        idmem[s2_za] <= s2_clr ? 10'd0 : s2_oid[9:0];   // the clear owns nobody
+        icmem[s2_za] <= s2_clr ? 2'd0 : s2_oid[11:10];
       end
     end
     s3_v  <= s2_v;
@@ -948,7 +955,7 @@ module zgpu (
     // and nowhere between. The colour read above it is stateless and did
     // not care; this does.
     if (!stall && iadv) begin
-      iq   <= idmem[(st == S_FLUSH) ? fl : clr];
+      iq   <= {icmem[(st == S_FLUSH) ? fl : clr], idmem[(st == S_FLUSH) ? fl : clr]};
       iq_l <= iq;
       iq_u <= iprev[ip];
       iprev[ip] <= iq;
@@ -1188,11 +1195,19 @@ module zgpu (
   // meeting is an edge; an outlined object against the room is an edge;
   // the room against itself is not, because 0 equals 0.
   // THE OWNERS MUST DIFFER **AND** ONE MUST HAVE ASKED (bit 7).
-  wire edge_hit = ((wcol != 9'd0) && (iq[8:0] != iq_l[8:0])
-                                  && (iq[9] || iq_l[9]))
+  wire edge_l   = (wcol != 9'd0) && (iq[8:0] != iq_l[8:0]) && (iq[9] || iq_l[9]);
+  wire edge_hit = edge_l
                || (!wrow0        && (iq[8:0] != iq_u[8:0])
                                   && (iq[9] || iq_u[9]));
-  assign fb_wdata = edge_hit ? edge_rgb : cq;
+  // WHOSE COLOUR (spec.EDGE_PAL): this pixel's, if its owner asked for a
+  // line; else the left neighbour's, if the edge is against it and it
+  // asked; else the one above's.
+  wire [1:0]  edge_sel = iq[9] ? iq[11:10]
+                       : (edge_l && iq_l[9]) ? iq_l[11:10] : iq_u[11:10];
+  wire [14:0] edge_col = (edge_sel == 2'd0) ? edge_rgb
+                       : (edge_sel == 2'd1) ? edge_pal[14:0]
+                       : (edge_sel == 2'd2) ? edge_pal[29:15] : edge_pal[44:30];
+  assign fb_wdata = edge_hit ? edge_col : cq;
   assign zw_we    = s2_pass && !stall;
   assign zw_addr  = s1_a;
   assign zw_data  = s1_z;

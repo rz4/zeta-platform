@@ -838,6 +838,40 @@ EDGE_RGB = 12270                # the outline's colour, 0xRRGGBB. Only
                                 # cart that never sets the flag never
                                 # sees this cell.
 
+# ---- AN OUTLINE COLOUR PER OBJECT (build 110) ---------------------------
+# One colour for every outline on the glass meant a cart could say "this
+# body" only by taking the line off all the others. An outlined object now
+# CHOOSES one of four: the top two bits of its `angles` word (which neither
+# machine read: the three rotations are bits 29:0) are its EDGE_SEL.
+#
+#     0   EDGE_RGB, as ever -- every cart written before this, which left
+#         those bits nothing, is outlined exactly as it was
+#     1   EDGE_PAL    bits 14:0     the colours are 5:5:5, R 14:10,
+#     2   EDGE_PAL    bits 30:16    G 9:5, B 4:0 -- what the framebuffer
+#     3   EDGE_PAL+1  bits 14:0     holds, and the object tint's own form
+#
+# The choice rides the identity plane with the owner (two bits more a
+# pixel), and is read only for an object that set OBJ_EDGE.
+#
+# WHOSE COLOUR AN EDGE PIXEL TAKES. An edge is between two owners and at
+# most one colour can be drawn: THIS pixel's, if its owner asked for a
+# line; else the LEFT neighbour's, if the edge is against it and it asked;
+# else the one ABOVE's. (So an outlined body against the room is its own
+# colour on every side, and where two outlined bodies meet, the line
+# belongs to the one the pixel is on.)
+EDGE_PAL = 14081                # two words: colours 1 and 2; colour 3
+EDGE_PAL_WORDS = 2
+EDGE_SEL_SHIFT = 30             # in the object's angles word
+OWNER_SEL_SHIFT = 10            # in the identity plane, over OWNER_EDGE
+
+
+def edge_pal(dmem, sel: int) -> tuple[int, int, int]:
+    """The outline colour `sel` names, as it is shown (spec.EDGE_PAL)."""
+    if sel == 0:
+        return display_rgb(dmem[EDGE_RGB] & 0xFFFFFF)
+    w = (dmem[EDGE_PAL] >> (0 if sel == 1 else 16)) if sel < 3 else dmem[EDGE_PAL + 1]
+    return tuple((c << 3) | (c >> 2) for c in ((w >> 10) & 31, (w >> 5) & 31, w & 31))
+
 BG_SHADOW = 1 << 15             # ...that bit, in the plate word. Zero on
                                 # every plate baked before this, so a cart
                                 # that never bakes shadow reads 0 and is
@@ -1026,6 +1060,8 @@ OL_BASE = 14084                 # [n_objects, then OL_STRIDE words each]
 OL_STRIDE = 6                   # mesh_base x y z angles flags -- the
                                 # angles word packs THREE rotations:
                                 # bits 9:0 yaw, 19:10 pitch, 29:20 roll
+                                # (and, build 110, 31:30 EDGE_SEL: which
+                                # outline colour -- see EDGE_PAL)
                                 # (model -> world order: roll, then
                                 # pitch, then yaw). Carts that wrote a
                                 # plain yaw are exact by construction.
@@ -1790,9 +1826,13 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 109              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 110              # bumped per bitstream: word +7 of the
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
+                                # (110 = an outline colour per object:
+                                #  EDGE_PAL, the angles word's top two
+                                #  bits; a cart that leaves them nothing
+                                #  is 109's cart)
                                 # (109 = SD_GO carries the card's wait:
                                 #  a cart that names none is 108's cart)
                                 # (108 = the tape doubled, 128 KiB: the
