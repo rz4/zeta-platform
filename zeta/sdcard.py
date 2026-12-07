@@ -124,7 +124,7 @@ def tape(card: Path, out_dir: Path | None = None, cart=None) -> Path | None:
         return dst
     # which game was it? the card holds every game, and the sum names one
     game = None
-    for z in sorted((card / deploy.ASSETS).glob("*.zbin")):
+    for z in sorted((card / deploy.ASSETS).rglob("*.zbin")):      # (in its folders: the game, dev/, layers/, hardware/, shelf/)
         if zbin_sum(z) == head["cart_sum"]:
             game = z
     if game is None:

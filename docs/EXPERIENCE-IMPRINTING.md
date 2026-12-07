@@ -87,7 +87,8 @@ A knob is the player's way of saying which direction, and how far.
    it in words.
 5. One controlled variant. One factor where that is possible.
 6. Proof: the game's tests; the cross against the silicon; the frame
-   budget; every other layer byte-identical.
+   budget. (Until 2026-12-07 also: every other layer byte-identical. TND is
+   the palace alone now -- `games/tnd/LAYERS.md`.)
 7. A cart, and a new session on the same machine.
 8. The next tape against the baseline, with the same observer
    (`python3 -m zeta.experience compare A.json B.json`).

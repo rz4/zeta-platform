@@ -15,7 +15,7 @@ import bot  # noqa: E402
 from bot import A, L, U, ONE  # noqa: E402
 from zeta import gpu, spec  # noqa: E402
 
-CART = Path(sys.argv[1]) if len(sys.argv) > 1 else bot.ROOT / "build" / "layer12" / "tnd.zol"
+CART = Path(sys.argv[1]) if len(sys.argv) > 1 else bot.ROOT / "build" / "tnd-layers" / "l12.zol"
 
 
 def runner():

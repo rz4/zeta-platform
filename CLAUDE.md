@@ -31,10 +31,13 @@ for the loop you are about to touch before changing anything in it.
   the law does not legislate.
 - **The fit is real only at four corners**, on CI
   (`gh workflow run fit.yml --ref <branch>`). Estimate logic; count bits.
-- **TEAR NOT DEMON is built in layers** (`TND_LAYER=n`), each judged on
-  the Pocket. A change for one layer leaves every other layer and the
-  full cart (`games/tnd/tnd.zol`) byte-identical. `TND_LAYER` 9 is not
-  a layer: it is the default, the whole game.
+- **TEAR NOT DEMON is the palace** (`TND_LAYER=15`, the only layer
+  `games/tnd/gen_tnd.py` builds; `games/tnd/build_palace.sh` builds it
+  as it is on the card). Layers 0-14 and the old whole game are retired:
+  their last carts and hashes are in `games/tnd/LAYERS.md`, and
+  `games/tnd/tnd.zol` is kept as it was, not regenerated. The cart stamps
+  its generator's bytes; to show a change of source is not a change of
+  game, use `games/tnd/measure/same_palace.py`.
 
 ## When reading a player's session
 

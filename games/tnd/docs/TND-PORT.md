@@ -5861,3 +5861,19 @@ counts frames, not the card's completion. Not fixed.
 
 **Open, his to say.** The flip's kick; the run, the bounce, the tank walk and the shoulder as seen on the Pocket; the
 Tyrant's floor in phases on his health and the rival's own floors (answered 2026-12-07, not built); the club.
+
+## THE PALACE ALONE (2026-12-07) -- one home, and the layers retired
+
+The player: "can we do some clean up? where we are at right now is the most definitive version of TND". Asked what:
+"Pin this version, One home for TND, Retire old layers, Tidy the machine"; the enemy poses "In, switched on"; on a
+"New tnd/palace branch".
+
+- **Pinned**: the tag `tnd-palace-2026-12-07` (27e346b), the last commit whose generator builds every layer.
+- **One home**: the game's tools, tests, docs and experiment records are under `games/tnd/`; the kit that made his new
+  body is `games/tnd/body/` (its outputs stay in `build/him`).
+- **The layers retired**: `games/tnd/LAYERS.md` -- their last carts' hashes, what still reads them, and the proof
+  that the cut left the palace as it was. `gen_tnd.py` builds only the palace and says so of any other layer. Their
+  tests went with them; three of layer 14's hold in the palace and are in `test_tnd_style.py`, on the palace's cart.
+- **Seen, not hidden**: the cart's stamp is new with the generator's bytes, so the card's best-run film (already
+  mismatched: a new block under an old head) is not the next cart's; the title has no film until a run passes the
+  record. The record is kept.

@@ -5,7 +5,7 @@ import bot
 from zeta import gpu, spec
 ONE = 65536
 gpu.render = lambda *a, **k: np.zeros((spec.H, spec.W, 3), np.uint8)
-g = bot.Park(bot.ROOT / "build/layer13/tnd.zol")
+g = bot.Park(bot.ROOT / "build/tnd-layers/l13.zol")
 for _ in range(5): g.step(0)
 HX = g.cell("px") / ONE - 8.5; HZ = g.cell("pz") / ONE
 rows = g.rows()

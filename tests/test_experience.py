@@ -18,12 +18,11 @@ from zeta import tape as ztape
 
 ROOT = Path(__file__).resolve().parents[1]
 GEN = ROOT / "games" / "tnd" / "gen_tnd.py"
-LAB = ROOT / "build" / "layer10" / "tnd.zol"
+LAB = ROOT / "build" / "tnd-layers" / "l10.zol"      # (retired: games/tnd/LAYERS.md)
 AXES = ROOT / "games" / "tnd" / "axes.json"
 OBSERVER = ROOT / "games" / "tnd" / "observe.py"
 WITNESS = ROOT / "carts" / "witness" / "litclip.zol"
-lab = pytest.mark.skipif(not (ROOT / "build" / "tiers" / "clips_190.npz").is_file(),
-                         reason="the lab builds from the local tier files (build/tiers)")
+lab = pytest.mark.skipif(not LAB.is_file(), reason="the lab (layer 10) is retired; its last cart is not kept here")
 SEL, U, D, RT, X, Y, B = (spec.PAD_SELECT, spec.PAD_UP, spec.PAD_DOWN, spec.PAD_RIGHT, spec.PAD_X, spec.PAD_Y, spec.PAD_B)
 
 
@@ -36,11 +35,8 @@ def _tape(tmp_path, cart_path, pads, name="t.ztp"):
 
 @pytest.fixture(scope="module")
 def lab_cart():
-    if not LAB.is_file() or LAB.stat().st_mtime < GEN.stat().st_mtime:
-        env = dict(os.environ, TND_LAYER="10")
-        for k in ("TND_SONG", "TND_OUT", "TND_CROWD", "TND_CARTMESH", "TND_AT"):
-            env.pop(k, None)
-        subprocess.run([sys.executable, str(GEN)], check=True, env=env, cwd=ROOT, stdout=subprocess.DEVNULL)
+    if not LAB.is_file():
+        pytest.skip("the lab (layer 10) is retired and its last cart is not kept here (games/tnd/LAYERS.md)")
     return LAB
 
 

@@ -33,6 +33,8 @@ SKIP = {
     "orbit":   "takes argv",
     "pageprobe": "takes argv",
     "pick":    "takes argv",
+    "tnd":     "RETIRED: games/tnd/tnd.zol is the whole game's last cart (games/tnd/LAYERS.md); gen_tnd.py builds "
+               "the palace only, to build/",
 }
 
 # Generators that are EXPECTED TO DRIFT from their committed cart --
@@ -57,8 +59,6 @@ EXPECTED_DRIFT = {
 # not regenerated through gen_shelf AND gen_face ships a stale column.
 NEEDS_ASSET = {
     "face": ROOT / "assets" / "ps1low-poly-grey-alien.zip",
-    # TND's boxer, frozen from the archive by games/tnd/tools/tnd_extract.py
-    "tnd": ROOT / "assets" / "tnd" / "boxer.npz",
 }
 
 

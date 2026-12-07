@@ -210,7 +210,7 @@ def play(cart_path, stations=12, say=print, jitter=0, seed=0, max_frames=60 * 60
 
 
 def main():
-    cart = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].endswith(".zol") else str(ROOT / "build" / "layer12" / "tnd.zol")
+    cart = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].endswith(".zol") else str(ROOT / "build" / "tnd-layers" / "l12.zol")
     n = next((int(a) for a in sys.argv[1:] if a.isdigit()), 12)
     jit = next((int(a.split("=")[1]) for a in sys.argv[1:] if a.startswith("--jitter=")), 0)
     seed = next((int(a.split("=")[1]) for a in sys.argv[1:] if a.startswith("--seed=")), 0)

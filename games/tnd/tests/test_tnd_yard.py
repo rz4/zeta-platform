@@ -5,7 +5,9 @@ playground for the full moveset" -- and, of the design (a ring in the middle,
 a track round the walls, a range): "looks fine get to work".
 
 The lab's hall (64 by 32) with the park's ROWS in it, written once as a table:
-the room is data. A local build (TND_LAYER=13 -> build/layer13/tnd.zol).
+the room is data. Layer 13 is RETIRED (games/tnd/LAYERS.md): these read its last cart where it is kept
+(build/tnd-layers/l13.zol) and are skipped where it is not. The palace's tests (test_tnd_style.py) use this
+file's room and helpers.
 """
 import math
 import os
@@ -21,7 +23,7 @@ from zeta import gpu, spec
 
 ROOT = Path(__file__).resolve().parents[3]
 GEN = ROOT / "games" / "tnd" / "gen_tnd.py"
-CART = ROOT / "build" / "layer13" / "tnd.zol"
+CART = ROOT / "build" / "tnd-layers" / "l13.zol"
 sys.path.insert(0, str(ROOT / "experiments" / "park"))
 pytestmark = pytest.mark.skipif(not (ROOT / "build" / "tiers" / "clips_190.npz").is_file(),
                                 reason="the layer builds from the local tier files (build/tiers)")
@@ -32,11 +34,8 @@ START_V = -8.5                      # he begins this far south of the room's mid
 
 @pytest.fixture(scope="module")
 def cart():
-    if not CART.is_file() or CART.stat().st_mtime < GEN.stat().st_mtime:
-        env = dict(os.environ, TND_LAYER="13")
-        for k in ("TND_SONG", "TND_OUT", "TND_CROWD", "TND_CARTMESH", "TND_AT"):
-            env.pop(k, None)
-        subprocess.run([sys.executable, str(GEN)], check=True, env=env, cwd=ROOT, stdout=subprocess.DEVNULL)
+    if not CART.is_file():
+        pytest.skip("layer 13 is retired and its last cart is not kept here (games/tnd/LAYERS.md)")
     return CART
 
 

@@ -8,7 +8,8 @@ As they were used, not yet tidied: some hold a scratch path or expect to be run 
 - `reads.py CART.zol TAPE.ztp OUT.npy AFTER` -- which DMEM words a session ever reads (CPU and GPU).
 - `deadref.py`, `dnames.py` -- names no palace program holds; a build's names and addresses.
 - `freeze.py CART.zol SYMS.zol TAPE.ztp` -- how much of a fight the world's stop held, and each stop's length.
-- `same_layers.sh` -- every layer and the full cart against their kept bytes.
+- `same_palace.py REV [REF.zol]` -- does this generator still build the same palace as REV's? (The cart stamps its
+  generator's bytes, so the stamp is taken from REV's.) Layers 0-14 are retired: `games/tnd/LAYERS.md`.
 
 ## In the SDK since 2026-12-04 (`zeta/measure.py`; `tests/test_measure.py` on a cart that is not TND)
 
@@ -19,4 +20,4 @@ As they were used, not yet tidied: some hold a scratch path or expect to be run 
 - `zeta reads CART.zol TAPE.ztp [--after F]` -- `reads.py` with the names beside it: every name with a word the
   session never read. Candidates only (games/tnd/docs/TND-PORT.md, "L1 corrected").
 
-Still here, and the palace's own: `town*.py` (W0, W1), `freeze.py`, `deadref.py`, `same_layers.sh`, `same5.py`.
+Still here, and the palace's own: `town*.py` (W0, W1), `freeze.py`, `deadref.py`, `same_palace.py`, `same5.py`.
