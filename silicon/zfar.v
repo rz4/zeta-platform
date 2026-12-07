@@ -60,13 +60,27 @@ module zfar #(
     output reg  [31:0] rdata,
     output wire        ready,          // past the power-on sequence
     // the part's pins (the data bus as out / enable / in)
+    // (HELD AT THE PINS, build 111. Every register that drives the part or
+    // samples it was wherever the fitter put it: the fit report of builds
+    // 109 and 110 both say "Input Register no, Output Register no" on
+    // dram_*, and no timing constraint covers them. On build 110's fit the
+    // player saw the far memory's plates go wrong and the game freeze --
+    // SUPPOSED to be this, not shown. They stay in the I/O cells now, as
+    // cram_burst's r_data does -- frontier 44.)
+    (* altera_attribute = "-name FAST_OUTPUT_REGISTER ON" *)
     output reg  [12:0] sd_a,
+    (* altera_attribute = "-name FAST_OUTPUT_REGISTER ON" *)
     output reg  [1:0]  sd_ba,
+    (* altera_attribute = "-name FAST_OUTPUT_REGISTER ON" *)
     output reg  [15:0] sd_dq_o,
+    (* altera_attribute = "-name FAST_OUTPUT_ENABLE_REGISTER ON" *)
     output reg         sd_dq_oe,
     input  wire [15:0] sd_dq_i,
+    (* altera_attribute = "-name FAST_OUTPUT_REGISTER ON" *)
     output reg         sd_ras_n,
+    (* altera_attribute = "-name FAST_OUTPUT_REGISTER ON" *)
     output reg         sd_cas_n,
+    (* altera_attribute = "-name FAST_OUTPUT_REGISTER ON" *)
     output reg         sd_we_n
 );
   // {ras_n, cas_n, we_n}
@@ -96,6 +110,12 @@ module zfar #(
   reg [12:0] p_left;                   // words of a read run still to ask
   reg        t0v, t0h, q1v, q1h;       // a READ's half, on its way back: the
                                        // command at clock t, the data at t+2
+  // ...sampled AT THE PINS at t+2, every clock, by a register that does
+  // nothing else (so it can sit in the I/O cell), and taken into rdata a
+  // clock later: a word's ack is one clock later than it was.
+  (* dont_retime, altera_attribute = "-name FAST_INPUT_REGISTER ON" *)
+  reg [15:0] dq_in;
+  reg        r2v, r2h;
 
   wire [14:0] want_row = p_addr[23:9];
   wire [9:0]  want_col = {p_addr[8:0], 1'b0};
@@ -114,9 +134,11 @@ module zfar #(
     cmd(C_NOP);
     sd_dq_oe <= 1'b0;
     t0v <= 1'b0; q1v <= t0v; q1h <= t0h;
-    if (q1v) begin
-      if (!q1h) rdata[15:0] <= sd_dq_i;              // the low half lands
-      else begin rdata[31:16] <= sd_dq_i; ack <= 1'b1; end   // ...the high
+    dq_in <= sd_dq_i;
+    r2v <= q1v; r2h <= q1h;
+    if (r2v) begin
+      if (!r2h) rdata[15:0] <= dq_in;                // the low half lands
+      else begin rdata[31:16] <= dq_in; ack <= 1'b1; end   // ...the high
     end
     // a refresh falls due on a timer and is paid when the bus is free
     if (ref_t == REF_EVERY[8:0] - 9'd1) begin
@@ -131,7 +153,7 @@ module zfar #(
 
     if (!rst_n) begin
       st <= S_BOOT; cnt <= INIT_WAIT[15:0]; pend <= 1'b0; open <= 1'b0;
-      t0v <= 1'b0; q1v <= 1'b0; ack <= 1'b0;
+      t0v <= 1'b0; q1v <= 1'b0; r2v <= 1'b0; ack <= 1'b0;
       ref_t <= 9'd0; owed <= 4'd0; nref <= 4'd8;
       c_row <= 15'd0; c_col <= 10'd0;
       sd_a <= 13'd0; sd_ba <= 2'd0; sd_dq_o <= 16'd0;

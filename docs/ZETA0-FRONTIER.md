@@ -2317,6 +2317,12 @@ of the four the device had free (304 of 308 at section 41). ALMs: two
 the way to the framebuffer; a guess, and the last three guesses here ran
 low by half. **The fit has not been run.**
 
+**Fitted (2026-12-07, CI run 47815991049, commit 779c0c1, Quartus
+25.1std, 5CEBA4F23C8):** every corner met. ALMs used in final placement
+18,084 of 18,480 (98%). M10K 307 of 308: the new plane took three, as
+counted. Worst setup slack +0.677, worst hold +0.122, on the core's
+clock. One block and 396 ALMs are left.
+
 **Witnessed.** `carts/witness/edgepal.zol`: four outlined cubes, one in
 each colour, two overlapping, one across the glass's left edge (through
 the clipper), the angles word rewritten every frame. The suite's claim
@@ -2333,5 +2339,25 @@ cart using it (TND_EDGEPAL=1), 420 frames; the palace's film cart not
 using it, 420 frames. The lint ratchet rose 116 -> 118, both the new
 plane's indices (accounted in tests/test_lint.py).
 
-**Not in the evidence.** The fit at four corners; glass; the whole suite
-under cross (only the carts named above were run); `zeta suite`.
+`zeta suite --gate cross`, after the above was written: 58 subsystems,
+58 gate runs, pass.
+
+**Glass, 2026-12-07: NOT CLAIMED.** On the Pocket (this fit, the palace
+with TND_EDGEPAL=1, one session of 52,008 frames) the player said: the
+UI's textures went wrong partway through, and on leaving the game it
+froze. Observed: the model replays that tape with a clean UI and no
+fault; the card's music file again held 576 words of the film's head
+(the card-write fault of 2026-12-06, not this change). Supposed, not
+shown: the far memory misread on this fit -- the SDRAM pins' registers
+are not in the I/O cells in either fit (fit report: Input Register no,
+Output Register no), so their timing moves with every placement. The
+card went back to build 109. Until a 110 fit runs a session clean on the
+Pocket, this capability is witnessed, crossed and fitted, and not seen.
+
+**Build 111: the far memory's registers at the pins.** `silicon/zfar.v`:
+the address, bank, command, data-out and output-enable registers are
+told to sit in the I/O cells, and the data bus is sampled every clock by
+a register that does nothing else (in the I/O cell too), taken into
+`rdata` a clock later -- a read word's ack is one clock later than it
+was. No law changes. Crossed: the suite, 58 of 58; the palace's film
+cart, 420 frames. Whether it cures what the player saw is glass's to say.

@@ -15757,8 +15757,13 @@ if LAB:
                 h.load(YEX).load(EXK).load(ER_K).emit("eq", "and", f"jz {ep_}_r")
                 h.push(3).emit(f"jmp {ep_}")                                  # executed: white
                 h.mark(f"{ep_}_r")
-                h.push(0).load(EDP).emit("lt").load(LOCK).emit("and").load(TSEL).load(ER_K).emit("eq", "and")
-                h.push(2).emit("mul")                                         # just chosen: red; else the black
+                # (the player, 2026-12-07, on the Pocket: "the targeting highlight red does not stay": the body he has
+                #  chosen is red for as long as he holds the choice, not EDGE_RED frames of it. TND_EDGESTAY=0: as before)
+                if os.environ.get("TND_EDGESTAY") != "0":
+                    h.load(LOCK).load(TSEL).load(ER_K).emit("eq", "and")
+                else:
+                    h.push(0).load(EDP).emit("lt").load(LOCK).emit("and").load(TSEL).load(ER_K).emit("eq", "and")
+                h.push(2).emit("mul")                                         # chosen: red; else the black
                 h.mark(ep_)
                 h.emit(f"shl {spec.EDGE_SEL_SHIFT}", "or")
 
