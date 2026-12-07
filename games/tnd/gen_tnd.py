@@ -3924,6 +3924,15 @@ SURGE_AT, SURGE_T, SURGE_PACE = 300, 90, 2.0
 # player: "do all this"): THE JUDGMENT -- every JUDGE_EVERY-th floor of the palace (not the Crucible's) he and the
 # Tyrant stand alone. TND_JUDGE=0: as before.
 JUDGE_ON = PALACE and os.environ.get("TND_JUDGE") != "0"
+# G1 (the player, 2026-12-07, of what was left: "these too" -- enemies in his own pose grammar, docs/TND-STYLE.md 5:
+# "wind-up is the pickup ... contact is the downbeat ... enemies get the same grammar so their tells read as
+# pickups"): A BODY'S TELL HAS A POSE, AND ITS BLOW A HELD CONTACT. Telling, a body goes into its move's own wind-up
+# (two thirds of the way to the blow's first live frame, a pose two frames) and leans back from him; the blow starts
+# from there and it comes forward; at the blow's last live frame the pose HOLDS for EPOSE_HOLD frames more, and its
+# recovery is shown at twice the pace until it has caught up. Only what is drawn: every frame of the fight -- when a
+# blow can land, when it ends, what a counter takes -- is as it was. TND_EPOSE=0: as before.
+EPOSE = PALACE and os.environ.get("TND_EPOSE") != "0"
+EPOSE_HOLD, EPOSE_LEAN = 4, int(os.environ.get("TND_EPOSE_LEAN", "30"))
 JUDGE_EVERY = 5
 # C1 (the player, 2026-12-06: "all the cinematics need a good calibration ... it should feel seemless when transitioning
 # to pose, think about it as a matrix and the states of actions could be dpad input, shoulders pressed, and the action as
@@ -8056,9 +8065,40 @@ if L2:
             p.mark(f"{yp}_free")
             p.push(int(YACT)).load(YK).emit("add", "loadi").store(YTT)
             p.load(YTT).push(Y_BLOW).emit("eq", f"jz {yp}_nb")
-            p.load(YCBP).push(int(YSP)).load(YK).emit("add", "loadi").push(15).emit("and", "add", "loadi")
-            p.push(int(YTM)).load(YK).emit("add", "loadi", "add", "ret")
+            if EPOSE:
+                # G1: the blow's pose -- from its wind-up, held at its contact, its recovery caught up
+                EPM, EPT, EPK, EPU = (cart.var("epose_" + k_) for k_ in ("mv", "t", "peak", "u"))
+                EPW = cart.data(Table([int(r_[MR["start"]]) * 2 // 3 for r_ in _pm]), "epose_wind", borrow="auto")
+                p.push(int(YSP)).load(YK).emit("add", "loadi").push(15).emit("and").store(EPM)
+                p.push(int(YTM)).load(YK).emit("add", "loadi").store(EPT)
+                p.load(EPT)
+                row(PMT, EPM, "start")
+                p.emit("lt", f"jz {yp}_ea")
+                p.load(EPT).push(int(EPW)).load(EPM).emit("add", "loadi", "lt", f"jz {yp}_ek")   # (before its wind-up's pose: that)
+                p.push(int(EPW)).load(EPM).emit("add", "loadi").store(EPT)
+                p.emit(f"jmp {yp}_ek")
+                p.mark(f"{yp}_ea")
+                row(PMT, EPM, "endact")
+                p.push(1).emit("sub").store(EPK)                                             # (its last live frame)
+                p.load(EPT).load(EPK).emit("sub").push(1 + EPOSE_HOLD).emit("sub", "shl 1", "maxi 0").load(EPK).emit("add").store(EPU)
+                p.load(EPU).load(EPT).emit("lt", f"jz {yp}_ek")
+                p.load(EPU).store(EPT)
+                p.mark(f"{yp}_ek")
+                p.load(YCBP).load(EPM).emit("add", "loadi").load(EPT).emit("add", "ret")
+            else:
+                p.load(YCBP).push(int(YSP)).load(YK).emit("add", "loadi").push(15).emit("and", "add", "loadi")
+                p.push(int(YTM)).load(YK).emit("add", "loadi", "add", "ret")
             p.mark(f"{yp}_nb")
+            if EPOSE:
+                # G1: the tell's pose -- into the wind-up of the move it is about to throw, a pose two frames
+                p.load(YTT).push(Y_TELL).emit("eq", f"jz {yp}_nt")
+                p.push(int(YSP)).load(YK).emit("add", "loadi").push(15).emit("and").store(EPM)
+                p.push(int(YTM)).load(YK).emit("add", "loadi", "shr 1").store(EPT)
+                p.push(int(EPW)).load(EPM).emit("add", "loadi").load(EPT).emit("lt", f"jz {yp}_tk")
+                p.push(int(EPW)).load(EPM).emit("add", "loadi").store(EPT)
+                p.mark(f"{yp}_tk")
+                p.load(YCBP).load(EPM).emit("add", "loadi").load(EPT).emit("add", "ret")
+                p.mark(f"{yp}_nt")
             p.load(YTT).push(Y_DODGE).emit("eq", f"jz {yp}_no")
             cb(Y_DODGE_MV)
             p.push(int(YTM)).load(YK).emit("add", "loadi", "add", "ret")
@@ -15745,6 +15785,17 @@ if LAB:
         def ang_r(h):
             r_ld(h, "yaw")
             h.push(int(ETL)).load(ER_K).emit("add", "loadi")
+            if EPOSE:                                      # (G1: telling, it leans back from him; in the blow, forward again)
+                el_ = h.label("elean")
+                h.push(int(YACT)).load(ER_K).emit("add", "loadi", "dup").push(Y_TELL).emit("eq", f"jz {el_}_b")
+                h.emit("drop").push(int(YTM)).load(ER_K).emit("add", "loadi").push(3).emit("mul", f"mini {abs(EPOSE_LEAN)}", f"jmp {el_}")
+                h.mark(f"{el_}_b")
+                h.push(Y_BLOW).emit("eq", f"jz {el_}_0")
+                h.push(abs(EPOSE_LEAN)).push(int(YTM)).load(ER_K).emit("add", "loadi").push(8).emit("mul", "sub", "maxi 0", f"jmp {el_}")
+                h.mark(f"{el_}_0")
+                h.push(0)
+                h.mark(el_)
+                h.emit("add" if EPOSE_LEAN >= 0 else "sub")
             h.push(1023).emit("swap", "sub").push(1023).emit("and", "shl 10", "or")
             if EDGE_PALM:                                  # (E5: which outline colour is this body's, this frame)
                 ep_ = h.label("edgesel")

@@ -5817,3 +5817,47 @@ before. The descent loop (TND-DIRECTION 17) now gives the floors their shape; TH
   exception (the tenth is a judgment too); 61 tests, layers byte-identical, crossed 420 and 900; the carried film cut
   at 680 as before. Staged.
 - (The desk's temporary volume filled with tonight's scratch carts mid-check; cleared by his word, the checks rerun.)
+
+## THE DEFINITIVE PALACE (2026-12-07) -- what the days since F1 added, gathered
+
+The player, 2026-12-07: "where we are at right now is the most definitive version of TND". This entry gathers what was
+built after F1 and not written here at the time. Each has a switch (`=0`: as before) in `games/tnd/gen_tnd.py` beside
+a note that quotes what he asked. The cart is built by `games/tnd/build_palace.sh`.
+
+**His body (B, `TND_BODY`).** A new mesh and pose set, baked from the archive's full-resolution fighter by the kit in
+`games/tnd/body/` (was `build/him/kit`): heavier shoulders and arms, the tank top, the hair; then by his words 6%
+less volume and a tanner skin (180, 124, 84). The original `assets/tnd` is untouched. On it:
+- the run: the original legs, the trunk leant and twisted, sprinter's arms ("think like american football and track
+  and field"); two earlier looks turned down (experiments/tnd/REJECTED.md);
+- the idle: a groove on the beat; the boxer's footwork a kickboxer's bounce; the tank walk with the same groove;
+- the special in the boxer's flip: a drop kick (two versions turned down; his choice among three is open);
+- aiming: the trunk bladed so the left shoulder sits; a wider stance in the boxer's guard.
+
+**Time (T1-T3).** Slowed time with his own time: slowed, his run moves him on every frame at `TND_HISPACE` (0.8) of
+its pace; impact counted in real time.
+
+**The run's weight (R3, `TND_RUNW`).** A start that gathers and a stop that carries; the slide starts from top pace.
+
+**The beat (M5, `TND_BEAT`).** The record is 122 BPM and its sections start on bars: a bar is 118 frames. The
+footwork's poses are stepped from the bar's frame, not their own clock.
+
+**The lens (C1).** Place, yaw and pitch through one spring; a cut only at black.
+
+**Outlines (E1-E5).** Every body outlined black (E1); bodies meet him (E2, `TND_TOUCH`); the outline's colour tells
+the fight (E3); the colour only on the body it is about, cart-side, on build 109 (E4, `TND_EDGE1`); each body its own
+colour in the machine, build 110 and on (E5, `TND_EDGEPAL=1`, docs/ZETA0-FRONTIER.md 44), the chosen body red for as
+long as it is chosen (`TND_EDGESTAY`). E5 is NOT on the card: build 110's fit misbehaved on the Pocket and build 111
+is not yet seen.
+
+**The menu (M4, `TND_RESET`).** RESET RECORD, and a page that asks.
+
+**Enemies in his grammar (G1, `TND_EPOSE`).** A telling body goes into the wind-up of the move it will throw and
+leans back; the blow starts from there, holds four frames more at its last live frame, and its recovery is shown at
+twice the pace until caught up. Drawn only: the fight's frames are as they were (his tape replays to the same state
+with and without). On by his word, NOT YET JUDGED on the Pocket.
+
+**Known faults.** A card write can land in the wrong file (the film's head in the music file, twice): the console
+counts frames, not the card's completion. Not fixed.
+
+**Open, his to say.** The flip's kick; the run, the bounce, the tank walk and the shoulder as seen on the Pocket; the
+Tyrant's floor in phases on his health and the rival's own floors (answered 2026-12-07, not built); the club.

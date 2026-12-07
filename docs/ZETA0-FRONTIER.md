@@ -2361,3 +2361,15 @@ a register that does nothing else (in the I/O cell too), taken into
 `rdata` a clock later -- a read word's ack is one clock later than it
 was. No law changes. Crossed: the suite, 58 of 58; the palace's film
 cart, 420 frames. Whether it cures what the player saw is glass's to say.
+
+**Build 111, fitted twice, HALF DONE (2026-12-07).** Runs 47853670640 and
+47860061775: every corner met, 18,107 ALMs placed, 307 M10K. The output
+and enable registers are in the I/O cells (34 + 1, "Packed Register").
+The INPUT register is not, in either: the fit report still says "Input
+Register no" on dram_dq, with one combinational fan-out between the pin
+and `dq_in`; the attribute in zfar.v and the assignment on dram_dq[*] in
+ap_core.qsf were both without effect, and the report's Ignored
+Assignments panel lists cram_burst's own Fast Input Register lines too
+(so frontier 40's "it stays in the I/O cell now" should be checked
+against its fit). Not found: what the logic between pin and register is.
+Build 111 has not been on the Pocket; the card is on build 109.
