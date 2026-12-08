@@ -1826,9 +1826,13 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 111              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 113              # bumped per bitstream: word +7 of the
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
+                                # (113 = 111 and 112's card bridge: a
+                                #  command held until the last is done)
+                                # (112 = 109 and that card bridge: not
+                                #  this line, exp/card-hold)
                                 # (110 = an outline colour per object:
                                 #  EDGE_PAL, the angles word's top two
                                 #  bits; a cart that leaves them nothing

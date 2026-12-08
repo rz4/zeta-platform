@@ -158,6 +158,36 @@ module card_apf #(
   reg        ack_1, done_1, saw_ack;
   reg        wr_pulse;
   assign     ds_write = wr_pulse;
+  // ONE COMMAND AT A TIME (build 112; the player's card, 2026-12-06 and
+  // 2026-12-07: 576 words of the title film's head written INTO THE MUSIC
+  // FILE, twice, and once a core error screen at boot on every core until
+  // the card had been through the desktop). The console lands a request by
+  // frame count, not by the card's completion, so a new request could
+  // arrive while the last was still queued in the bridge -- and this side
+  // rewrote ds_id / ds_slotoffset / ds_length at once. core_bridge_cmd
+  // samples those when the HOST services the queued command, so a slow
+  // save went out with the NEXT request's slot, offset and length: the
+  // save buffer written into another file. Now a request that arrives
+  // while one is in flight is HELD here, with its own copy of its
+  // parameters, and goes out only when the OS has finished the last one;
+  // the parameters never move under a command. One is held; a request
+  // arriving while one is already held replaces it (the newest wins, as
+  // the console's own landing assumes) and is counted, never mixed. And
+  // nothing waits forever on the device: a command the OS has not finished
+  // in 2^28 bridge clocks (about 3.6 s) is given up, and counted.
+  reg        pend, p_save;
+  reg [15:0] p_slot;
+  reg [31:0] p_off;
+  reg [12:0] p_len;
+  reg [27:0] age;
+  reg [7:0]  n_held, n_lost, n_late;
+  wire       go_p   = pend && !inflight;                 // the held one, now
+  wire       go_q   = new_req && !inflight && !pend;     // a fresh one, now
+  wire       iss    = go_p || go_q;
+  wire       i_save = go_p ? p_save : q_save;
+  wire [15:0] i_slot = go_p ? p_slot : q_slot;
+  wire [31:0] i_off  = go_p ? p_off  : q_off;
+  wire [12:0] i_len  = go_p ? p_len  : q_len;
 
   always @(posedge bclk) begin
     if (!brst_n) begin
@@ -171,6 +201,9 @@ module card_apf #(
       diag0 <= 32'd0; diag1 <= 32'd0; diag2 <= 32'd0;
       ds_id <= 16'd0; ds_slotoffset <= 32'd0;
       ds_bridgeaddr <= 32'd0; ds_length <= 32'd0;
+      pend <= 1'b0; p_save <= 1'b0; p_slot <= 16'd0; p_off <= 32'd0;
+      p_len <= 13'd0; age <= 28'd0;
+      n_held <= 8'd0; n_lost <= 8'd0; n_late <= 8'd0;
     end else begin
       ds_read <= 1'b0;
       wr_pulse <= 1'b0;
@@ -200,19 +233,37 @@ module card_apf #(
       diag2 <= {first_ra, w0_l, n_rd, n_cap[7:0]};
       if (new_req) begin
         if (~&n_read) n_read <= n_read + 8'd1;
+        if (!go_q) begin                 // busy: hold it, with its own copy
+          if (pend && !go_p && ~&n_lost) n_lost <= n_lost + 8'd1;
+          if (~&n_held) n_held <= n_held + 8'd1;
+          p_save <= q_save; p_slot <= q_slot; p_off <= q_off; p_len <= q_len;
+        end
+      end
+      if (go_p && !new_req) pend <= 1'b0;   // the held one goes out...
+      if (new_req && !go_q) pend <= 1'b1;   // ...or another waits behind it
+      if (iss) begin
         saw_ack <= 1'b0;
         ra_seen <= 1'b0;               // per REQUEST, not per lifetime:
                                        // the first in-window read after
                                        // reset may be nobody's business                       // slot offsets and lengths
-        ds_id         <= q_slot;               // are BYTES on this side
-        ds_slotoffset <= {q_off[29:0], 2'b00};
+        ds_id         <= i_slot;               // are BYTES on this side
+        ds_slotoffset <= {i_off[29:0], 2'b00};
         ds_bridgeaddr <= {WINDOW, 28'd0};
-        ds_length     <= {17'd0, q_len, 2'b00};
-        ds_read       <= !q_save;      // read the card, or write it
-        wr_pulse      <= q_save;
-        is_save       <= q_save;
+        ds_length     <= {17'd0, i_len, 2'b00};
+        ds_read       <= !i_save;      // read the card, or write it
+        wr_pulse      <= i_save;
+        is_save       <= i_save;
         inflight      <= 1'b1;
         done_b        <= 1'b0;
+        age           <= 28'd0;
+      end else if (inflight) begin
+        age <= age + 28'd1;
+        if (&age) begin                // the OS never finished it: give up
+          inflight <= 1'b0;
+          saw_ack  <= 1'b0;
+          done_b   <= 1'b1;
+          if (~&n_late) n_late <= n_late + 8'd1;
+        end
       end
       // words only count while WE asked for them: a slot APF chooses to
       // preload cannot inject anything
