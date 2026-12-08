@@ -1790,7 +1790,7 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 109              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 112              # bumped per bitstream: word +7 of the
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
                                 # (109 = SD_GO carries the card's wait:
