@@ -308,30 +308,44 @@ def _s2_edge(out):
     return out
 
 
+# (the player, of the first bake in the old boxes: "it should match your propsal as close as possible" -- so the boxes
+#  are the sheet's: the rank block 136 x 46 (blade letters 22 x 27, the rule, the name tracked 2), FILL_N 5 for the
+#  CRAM; the count 47 x 23 (blade digits 17 x 21), and past 99 TWO plates -- the count of its tens, a digit further
+#  left, and a plate of its last digit; the feed's line 61 x 10 with no stance mark (the sheet has none: a third of
+#  the cells), a red point after the word; BEST and the best rank's letters for the title's foot)
+if HUDSTYLE:
+    BLOCK_W, BLOCK_H, FILL_N = 136, 46, 5
+    COUNT_W, COUNT_H = 47, 23
+    CELL_W, CELL_H = 61, 10
+UNIT_W = 19
+DIGIT_W, DIGIT_H, DIGIT_GAP = 17, 21, 2
+BEST_W, BEST_H = 84, 30
+
+
 def _s2_block(k, lvl):
     W, H = BLOCK_W, BLOCK_H
     out = np.zeros((H, W, 4), np.uint8)
-    lw, lh, top = 14, 17, 1
+    lw, lh, top = 22, 27, 1
     hot, dim = (_hs.RED, S2_DIM_RED) if k >= 4 else (_hs.BONE, S2_DIM_BONE)
     f = 1.0 if k == 6 else lvl / (FILL_N - 1)
     cut = top + lh - lh * f
-    x0 = W - 2 - _hs.blade_w(RANKS[k], lw)
-    _hs.blade(out, x0, top, RANKS[k], hot, lw, lh, col_fn=lambda y: hot if y >= cut else dim)
+    x0 = W - 3 - _hs.blade_w(RANKS[k], lw, 3)
+    _hs.blade(out, x0, top, RANKS[k], hot, lw, lh, gap=3, col_fn=lambda y: hot if y >= cut else dim)
     name = RANK_NAMES[k]
-    nx0 = W - 2 - _hs.thin_w(name, 1)
-    _hs.thin(out, nx0, 23, name, _hs.BONE, track=1)
-    _hs.rule(out, max(1, min(nx0, x0) - 8 - 2 * k), W - 2, 20, _hs.RED)
+    nx0 = W - 3 - _hs.thin_w(name, 2)
+    _hs.thin(out, nx0, 38, name, _hs.BONE, track=2)
+    _hs.rule(out, max(1, min(nx0, x0 - 40)), W - 3, 33, _hs.RED)
     return _s2_edge(out)
 
 
 def _s2_cell(kind, stance, ink):
     out = np.zeros((CELL_H, CELL_W, 4), np.uint8)
-    word, mark = WAY_WORDS[kind], FEED_MARK[stance]
+    word = WAY_WORDS[kind]
     col = (_hs.BONE, S2_SPENT, _hs.RED)[ink]
-    x1 = CELL_W - 1 - 5
-    _hs.thin(out, x1, 1, mark, _hs.RED if ink == 0 else col)
-    tr = 2 if _hs.thin_w(word, 2) <= x1 - 4 else 1
-    _hs.thin(out, x1 - 4 - _hs.thin_w(word, tr), 1, word, col, track=tr)
+    x1 = CELL_W - 2
+    out[5, x1 - 1:x1 + 1] = (_hs.RED if ink != 1 else S2_SPENT) + (255,)
+    tr = 2 if _hs.thin_w(word, 2) <= x1 - 6 else 1
+    _hs.thin(out, x1 - 5 - _hs.thin_w(word, tr), 1, word, col, track=tr)
     return _s2_edge(out)
 
 
@@ -340,10 +354,25 @@ def _s2_count(n, W):
     if n < 2:
         return out
     t = str(n)
-    x0 = W - 1 - _hs.blade_w(t, 8, 1)
-    _hs.blade(out, x0, 0, t, _hs.BONE, 8, 11, gap=1)
-    _hs.thin(out, x0 - 7, 3, "X", _hs.RED)
-    return out
+    x0 = W - 1 - _hs.blade_w(t, DIGIT_W, DIGIT_GAP)
+    _hs.blade(out, x0, 1, t, _hs.BONE, DIGIT_W, DIGIT_H, gap=DIGIT_GAP)
+    _hs.thin(out, x0 - 9, 15, "X", _hs.RED)
+    return _s2_edge(out)
+
+
+def _unit(d):
+    """the count's last digit alone (past 99 the count is two plates)"""
+    out = np.zeros((COUNT_H, UNIT_W, 4), np.uint8)
+    _hs.blade(out, 1, 1, str(d), _hs.BONE, DIGIT_W, DIGIT_H)
+    return _s2_edge(out)
+
+
+def _best(k):
+    """the title's foot: BEST, and the best rank's letters, small"""
+    out = np.zeros((BEST_H, BEST_W, 4), np.uint8)
+    _hs.thin(out, 1, 1, "BEST", _hs.ASH)
+    _hs.blade(out, 1, 11, RANKS[k], _hs.RED if k >= 4 else _hs.BONE, 13, 17)
+    return _s2_edge(out)
 
 
 def _block(k, lvl):
@@ -458,7 +487,7 @@ def _bcount(n):
 def bignums():
     """(words, jnum_at, count_at): jnum BN_LO..BN_JMAX (JN_W x JN_H each), then count BN_LO..BN_CMAX (BN_CW x COUNT_H)"""
     js = [_to_words(_jnum(n)) for n in range(BN_LO, BN_JMAX + 1)]
-    cs = [_to_words(_bcount(n)) for n in range(BN_LO, BN_CMAX + 1)]
+    cs = [] if HUDSTYLE else [_to_words(_bcount(n)) for n in range(BN_LO, BN_CMAX + 1)]   # (the style: two plates past 99)
     words = np.concatenate(js + cs).astype(np.int64)
     return words, 0, sum(len(w) for w in js)
 
@@ -570,6 +599,10 @@ def images():
         lg, lx, ly = _hs.logo(LOGO_PATH, *LOGO_SIZE)
         layout["logo_at"] = (LOGO_AT[0] + lx, LOGO_AT[1] + ly)
         add("logo", lg)
+        for d in range(10):
+            add(f"unit{d}", _unit(d))
+        for k in range(len(RANKS)):
+            add(f"best{k}", _best(k))
         add("menu_all", _mb_all())
         for k in range(len(MENU_ITEMS)):
             add(f"msel{k}", _mb_sel(k))
@@ -700,6 +733,9 @@ def _pause(sel):
 
 def cells():
     """the feed's lines: index (ink * 3 + stance) * CELL_N + kind"""
+    if HUDSTYLE:                                           # (no stance's mark: index ink * CELL_N + kind)
+        out = [_to_words(_cell(kind, 0, ink)) for ink in range(FEED_INKS) for kind in range(CELL_N)]
+        return np.concatenate(out).astype(np.int64), CELL_W, CELL_H
     out = [_to_words(_cell(kind, st, ink)) for ink in range(FEED_INKS) for st in range(3) for kind in range(CELL_N)]
     return np.concatenate(out).astype(np.int64), CELL_W, CELL_H
 

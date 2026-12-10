@@ -33,3 +33,20 @@ Built under the same switch, TND_HUDSTYLE=1:
   page, the palace begun, the pause -- all drawn as meant. hudstyle.zol: 32,299 program words.
 - Not built: the sheet's BEST line at the title's foot; the film dimmed behind the mark; FLOOR and health at the
   fight's top left (no plate free); the records' page has no mark over it (it uses all four plates).
+
+## "it should match your propsal as close as possible" (he stopped the first bake's crash check to say it)
+The first bake kept the old boxes (rank 17 tall, count 11). Reworked to the sheet's sizes:
+- The rank block 136 x 46: blade letters 22 x 27, the broken rule, the name tracked 2. FILL_N 5 (was 6), for the CRAM.
+- The count 47 x 23: blade digits 17 x 21, a thin red X. Past 99 it is TWO plates -- the count of its tens laid a
+  digit further left, and its last digit's own plate (ten of them) -- on the glass's first plate, which only the
+  Crucible's input column used; with that column shown the count stops at 99. The 200 big-count plates are not loaded.
+- The feed's line 61 x 10 (610 words: the leased buffer is 612), a red point after the word, NO stance mark (the
+  sheet has none): 66 cells where there were 198 -- 80,916 words back, which is what paid for the rest.
+- Places: the block from y 5, the stance dashes at 49 / 54, the count at 63, the feed at 91.
+- The title: BEST and the best rank's letters at its foot (the fourth plate); his film dimmer behind the mark (the
+  room's light at 14 of 31 under the film, with ROOMLIGHT).
+- Observed (reference machine): the title, the records, the pause, the fight at SSS x15 and at B x3, a count of 204
+  and of 7 drawn as meant. 32,330 program words; CRAM 11,504 words free; the boot 121 runs (was 83: ~38 frames longer).
+- STILL NOT the sheet: FLOOR and the health rule at the top left (his health is the compositor's bar there already,
+  which the reference renderer here does not draw, so it was not restyled blind; FLOOR's number has no plate that is
+  always free); the feed's older lines are not dimmer (its inks mean paid / spent / critical).

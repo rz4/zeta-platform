@@ -7901,7 +7901,10 @@ def yard_pay_emit(g_):
         g_.mark(f"{yp}_cs")
         g_.push(1)
         g_.mark(f"{yp}_ci")
-        g_.push(3).emit("mul").load(YRF).emit("add").push(_hp.CELL_N).emit("mul")
+        if _hp.HUDSTYLE:                       # (HUDSTYLE: the line has no stance's mark: ink * CELL_N + kind)
+            g_.push(_hp.CELL_N).emit("mul")
+        else:
+            g_.push(3).emit("mul").load(YRF).emit("add").push(_hp.CELL_N).emit("mul")
         g_.load(YWAY).emit("dup").push(0x1000).emit("and", f"jz {yp}_cf")
         g_.push(3).emit("and").push(16).emit("add", f"jmp {yp}_ck")                   # (a round: 16 + its kind)
         g_.mark(f"{yp}_cf")
@@ -15266,7 +15269,10 @@ if _PLATE_USE:
 if ROOMLIGHT:
     rl_ = p.label("roomlight")
     p.load(OLDF).emit(f"jz {rl_}_live")
-    p.set(RLW, 0).emit(f"jmp {rl_}")                                     # (his film: as it was)
+    if os.environ.get("TND_HUDSTYLE") == "1":                            # (HUDSTYLE: his film a memory, dimmer behind the mark)
+        p.set(RLG, 14).emit(f"jmp {rl_}_w")
+    else:
+        p.set(RLW, 0).emit(f"jmp {rl_}")                                 # (his film: as it was)
     p.mark(f"{rl_}_live")
     p.load(MUZT).emit(f"jz {rl_}_d")
     p.set(RLG, 31).emit(f"jmp {rl_}_w")                                  # (the shot: lit whole)
@@ -16973,12 +16979,12 @@ if not HUDPL:                                         # (P127: the rank is a pla
 # white-hot), and a short neon-yellow dash over the floor's critical one
 for i_ in range(3):
     p.push(int(PIP_RGB)).load(int(MRK) + i_).emit("add", "loadi").store(TX["rgb"])
-    for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 30 if HUDPL else 30), ("sc", 3)):
+    for k_, v_ in (("str", int(STR_PIP)), ("x", PIP_X[i_]), ("y", 49 if os.environ.get("TND_HUDSTYLE") == "1" else 30), ("sc", 3)):
         p.set(TX[k_], v_)
     p.emit(f"call {L_TEXT}")
 p.push(int(PIPX_T) - 1).load(CRITM).emit("add", "loadi").store(TX["x"])
 p.load(TX["x"]).push(2).emit("add").store(TX["x"])
-for k_, v_ in (("str", int(STR_PIP)), ("y", 35 if HUDPL else 26), ("sc", 2), ("rgb", 0xFFF6E2 if HUDPL else 0xF0F020)):
+for k_, v_ in (("str", int(STR_PIP)), ("y", (54 if os.environ.get("TND_HUDSTYLE") == "1" else 35) if HUDPL else 26), ("sc", 2), ("rgb", 0xFFF6E2 if HUDPL else 0xF0F020)):
     p.set(TX[k_], v_)
 p.emit(f"call {L_TEXT}")
 for sym_, x_, col_ in ([] if PALACE else WORDMARK):   # (P94: not in the palace: the words are rebuilt at every paid blow)
@@ -17127,15 +17133,17 @@ if HUDPL:
     _nw, _nh = _L["count0"][1], _L["count0"][2]
     HP_X = spec.W - 3
     RANK_XY, COUNT_XY, FEED_XY = (2 << 16) | (HP_X - _bw), (44 << 16) | (HP_X - _nw), (57 << 16) | (HP_X - HP_CW)
+    if _hp.HUDSTYLE:                           # (HUDSTYLE: the sheet's places -- the block from 5, the count at 63, the feed 91)
+        RANK_XY, COUNT_XY, FEED_XY = (5 << 16) | (HP_X - _bw), (63 << 16) | (HP_X - _nw), (91 << 16) | (HP_X - HP_CW)
     # (M2: the judgment's places -- the rank block in the middle, its labels under it, each number after its word)
     JD_AFTER = 30
     _jx = (spec.W - _hp.JD_W) // 2
-    JD_RANK_XY, JD_LAB_XY = (96 << 16) | ((spec.W - _bw) // 2), (134 << 16) | _jx
+    JD_RANK_XY, JD_LAB_XY = ((96 - (_bh - 31)) << 16) | ((spec.W - _bw) // 2), (134 << 16) | _jx
     JD_FLR_XY, JD_CMB_XY = (134 << 16) | (_jx + 57), (134 << 16) | (_jx + 167)
     MENU_XY = (206 << 16) | ((spec.W - _hp.MN_W) // 2)              # (M3: the menu, low on the film)
     SETUP_XY = (150 << 16) | ((spec.W - (_hp.SL_W + 4 + _hp.SV_W)) // 2)   # (C3: the setup, where the records are shown)
     # (the records under the film's TND, where the menu is: the rank block, RECORDS and its labels under it)
-    REC_RANK_XY, REC_LAB_XY = (146 << 16) | ((spec.W - _bw) // 2), (182 << 16) | _jx
+    REC_RANK_XY, REC_LAB_XY = ((146 - (_bh - 31)) << 16) | ((spec.W - _bw) // 2), (182 << 16) | _jx
     REC_FLR_XY, REC_CMB_XY = (195 << 16) | (_jx + 57), (195 << 16) | (_jx + 167)
     PB = spec.PLATE_BASE
     for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
@@ -17273,6 +17281,9 @@ if HUDPL:
         p.load(MSEL).push(_L["msel1"][0] - _L["msel0"][0]).emit("mul").push32(HP_FAR + _L["msel0"][0]).emit("add").store(PB + 9)
         p.load(MSEL).push(_hp.MB_PITCH).emit("mul").push(_hp.MB_Y).emit("add", "shl 16").push(_mbx).emit("or").store(PB + 10)
         p.push((_hp.MB_H << 16) | _hp.MS_W).store(PB + 11).set(PB + 12, 0)
+        p.set(PB, 4)                                                          # (and at its foot BEST, the best rank's letters)
+        p.load(int(PRC) + 3).emit("mini 6").push(_L["best1"][0] - _L["best0"][0]).emit("mul").push32(HP_FAR + _L["best0"][0]).emit("add").store(PB + 13)
+        p.push32((248 << 16) | 8).store(PB + 14).push((_hp.BEST_H << 16) | _hp.BEST_W).store(PB + 15).set(PB + 16, 0)
     else:
         p.set(PB, 1)
         p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
@@ -17327,7 +17338,23 @@ if HUDPL:
     p.addi(CPN, -1).push(0)
     p.mark(f"{hp_}_q")
     p.emit("drop").store(PB + 10)
-    if BIGNUM:
+    if _hp.HUDSTYLE:
+        # HUDSTYLE: past 99 the count is two plates -- the count of its tens a digit further left, and its last digit
+        # where the last digit stands (the first plate: the Crucible's input column has it when it is shown, and then
+        # the count stops at 99)
+        c2_ = p.label("count2")
+        p.push(99).load(SY["combo"]).emit("lt", f"jz {c2_}")
+        p.load(CINE).emit(f"jz {c2_}_go", f"jmp {c2_}")
+        p.mark(f"{c2_}_go")
+        p.load(SY["combo"]).emit("mini 299").push(205).emit("mul", "shr 11", "dup")           # ( t t ): t = n / 10
+        p.push(_nw * _nh).emit("mul").push32(HP_FAR + _L["count0"][0]).emit("add").store(PB + 9)
+        p.push(10).emit("mul").load(SY["combo"]).emit("mini 299", "swap", "sub")               # ( u )
+        p.push(_hp.UNIT_W * _nh).emit("mul").push32(HP_FAR + _L["unit0"][0]).emit("add").store(PB + 1)
+        p.load(PB + 10).push(_nw - _hp.UNIT_W).emit("add").store(PB + 2)
+        p.load(PB + 10).push(_hp.DIGIT_W + _hp.DIGIT_GAP).emit("sub").store(PB + 10)
+        p.push((_nh << 16) | _hp.UNIT_W).store(PB + 3)
+        p.mark(c2_)
+    elif BIGNUM:
         _bn_count(p, SY["combo"], PB + 9)
     p.load(CSW).load(CSR).emit("sub", f"mini {_hp.FEED_SHOW}", "dup").push(HP_CH).emit("mul", "shl 16").push(HP_CW).emit("or").store(PB + 15)
     p.load(CSW).emit("swap", "sub").push(_hp.COL_N - 1).emit("and").push(HP_CWH).emit("mul").push32(HP_COL).emit("add").store(PB + 13)
@@ -17403,7 +17430,7 @@ p.load(SY["pts"]).push(int(S_AT)).load(SY["rank"]).emit("add", "loadi", "sub")
 p.push(int(S_FAC)).load(SY["rank"]).emit("add", "loadi", "mulq")
 p.mark(f"{mh}_w")
 if HUDPL:                                             # (P128: the letter itself fills toward the next rank)
-    p.push(13).emit("mul", "shr 8", f"mini {_hp.FILL_N - 1}").store(HLV).emit(f"jmp {mh}")
+    p.push(round(13 * _hp.FILL_N / 6)).emit("mul", "shr 8", f"mini {_hp.FILL_N - 1}").store(HLV).emit(f"jmp {mh}")
 p.push(212).emit("add", "shl 10").push(212).emit("or").store(HB + 9)
 p.set(HB + 10, 44 | (49 << 10))
 p.push(14).emit("shl 24").push(int(S_RGBY if PALACE else S_RGB)).load(SY["rank"]).emit("add", "loadi", "or")
