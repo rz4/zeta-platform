@@ -552,25 +552,41 @@ def _reset_ask():
 LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art", "tnd-logo.png")
 LOGO_SIZE, LOGO_AT = (208, 130), (-4, 34)                  # (the mark's own 320 x 200 at 0.65; where its corner would be)
 MB_PITCH, MB_H, MB_Y, MB_W = 27, 15, 70, 136               # (the blocks: a pitch, a height, the first's top, the plates' width)
+# TND_LADDER=1 (the player, 2026-12-10: the full game in layers, "these layers are essentially how the game start menu
+# options will be" -- settings at the bottom, the tutorial, the crucible, the palace renamed THE FORGE, and the real game
+# on top; asked its names: "THE CITY on top"; the Forge's own menu: ENTER, RECORDS, REPLAY, RESET RECORD, and "the
+# records page is the judgement"): THE TITLE IS THE LADDER. Five blocks, what is not built yet shut (ash); the Forge
+# opens a menu of its own; the records are the judgment's page. FILL_N 3 for the CRAM.
+LADDER = HUDSTYLE and os.environ.get("TND_LADDER") == "1"
+MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS"), (0, 3, 4)
+FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), (2,)
+if LADDER:
+    MB_W, FILL_N = 128, 3
 MS_W = MB_W
 
 
-def _mb_all():
-    out = np.zeros((MB_PITCH * (len(MENU_ITEMS) - 1) + MB_H, MB_W, 4), np.uint8)
+def _mb_all(items=None, shut=()):
+    items = MENU_ITEMS if items is None else items
+    out = np.zeros((MB_PITCH * (len(items) - 1) + MB_H, MB_W, 4), np.uint8)
     out[:, 4] = _hs.BONE + (255,)
     out[::2, 4, 3] = 0                                     # (the rule down their left, dotted)
-    for i, word in enumerate(MENU_ITEMS):
+    for i, word in enumerate(items):
         w = _hs.thin_w(word) + 22
         y = i * MB_PITCH
-        _hs.block(out, MB_W - w, y, MB_W - 1, MB_H, word, 0)
-        out[y + MB_H // 2, 5:MB_W - w - 2] = _hs.BONE + (255,)
+        _hs.block(out, MB_W - w, y, MB_W - 1, MB_H, word, 2 if i in shut else 0)
+        out[y + MB_H // 2, 5:MB_W - w - 2] = (_hs.ASH if i in shut else _hs.BONE) + (255,)
     return out
 
 
-def _mb_sel(i):
+def _mb_sel(i, items=None, shut=()):
+    items = MENU_ITEMS if items is None else items
     out = np.zeros((MB_H, MS_W, 4), np.uint8)
-    word = MENU_ITEMS[i]
+    word = items[i]
     w = _hs.thin_w(word) + 22 + 10                         # (the chosen one steps out, toward the mark)
+    if i in shut:                                          # (shut: his star before it, and it stays ash)
+        _hs.block(out, MS_W - w, 0, MS_W - 1, MB_H, word, 2)
+        _hs.star(out, MS_W - w - 11, (MB_H - 7) // 2, _hs.ASH)
+        return out
     _hs.block(out, MS_W - w, 0, MS_W - 1, MB_H, word, 1)
     out[MB_H // 2, 5:MS_W - w - 13] = _hs.RED + (255,)
     return out
@@ -613,9 +629,9 @@ def _pz_sel(sel):
     return _s2_edge(out)
 
 
-def _jd_art(new):
+def _jd_art(new, head=None):
     out = np.zeros((JA_H, JA_W, 4), np.uint8)
-    _hs.thin(out, 1, 1, "THE PALACE / JUDGMENT", _hs.BONE)
+    _hs.thin(out, 1, 1, head or ("THE FORGE / JUDGMENT" if LADDER else "THE PALACE / JUDGMENT"), _hs.BONE)
     _hs.rule(out, 1, JA_W - 2, 12, _hs.RED, left_break=False)
     if new:
         _hs.star(out, 142, 44, _hs.RED)
@@ -654,13 +670,23 @@ def images():
             add(f"unit{d}", _unit(d))
         for k in range(len(RANKS)):
             add(f"best{k}", _best(k))
-        add("menu_all", _mb_all())
-        for k in range(len(MENU_ITEMS)):
-            add(f"msel{k}", _mb_sel(k))
+        if LADDER:
+            add("menu_all", _mb_all(MAIN_ITEMS, MAIN_SHUT))
+            for k in range(len(MAIN_ITEMS)):
+                add(f"msel{k}", _mb_sel(k, MAIN_ITEMS, MAIN_SHUT))
+            add("forge_all", _mb_all(FORGE_ITEMS, FORGE_SHUT))
+            for k in range(len(FORGE_ITEMS)):
+                add(f"fsel{k}", _mb_sel(k, FORGE_ITEMS, FORGE_SHUT))
+            add("rec_art", _jd_art(0, "THE FORGE / RECORDS"))
+        else:
+            add("menu_all", _mb_all())
+            for k in range(len(MENU_ITEMS)):
+                add(f"msel{k}", _mb_sel(k))
     else:
         for k in range(len(MENU_ITEMS)):                   # (M3: the menu, and the records' labels)
             add(f"menu{k}", _menu(k))
-    add("rec_labels", _rec_labels())
+    if not LADDER:
+        add("rec_labels", _rec_labels())
     if RESET_ON:
         add("reset_ask", _reset_ask())                     # (M4)
     add("setup_labels", _setup_labels())                   # (C3: the Crucible's setup)

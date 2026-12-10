@@ -1,0 +1,44 @@
+# TEAR NOT DEMON: the ladder (2026-12-10)
+
+**Said** (the player, after the logo's lettering, the pages and the death): "I think what we have to do is think about
+building TND the full game in layers. These layers are essentially how the game start menu options will be. At the
+bottom, we have settings. Records are part of the palace. So its settings, above that is the tutorial DMC 5 style where
+the player gets a list of moves, a description on what it is and how it works, and a small window of it used in
+realtime. After that is the crucible (training) which is essentially a blank room with the player and his choice of
+selected enemies and behaviors. After that is the palace -> which I think we should rename to the forge, here is where
+we try out different experiments in arena combat, as the levels move up in the forge, the arena changes (every 10 levels
+or so), we change the enemies etc. Then after the forge, is the real game, where we have a full world using the map
+generation scheme I was developing for Terminal Limit. The records can be played back and looked at a sub menu of the
+forge (palace option) and all menus follow the same theme as pause and judgment, easy to navigate."
+
+Of the world: "one continuous city, inthink we still need to explore how we wnat the city to work, but we can get there
+later we still have to work up the ladder". Asked the names: "THE CITY on top". The Forge's own menu: ENTER, RECORDS,
+REPLAY, RESET RECORD, and "the records page is the judgement".
+
+## The rungs, bottom to top
+
+| Rung | What he said it is | What exists (2026-12-10) |
+|---|---|---|
+| SETTINGS | the bottom | nothing; shut on the menu |
+| TUTORIAL | a list of moves, what each is and how it works, a small window of it in real time | nothing; shut |
+| THE CRUCIBLE | a blank room, his choice of enemies and behaviours | built (ASCENSION C1-C3): its setup page, its input column |
+| THE FORGE | the palace renamed: experiments in arena combat; the arena and the enemies change every ten levels or so; its records, played back, in its own menu | the palace as it is (one arena, the floors); RECORDS and RESET RECORD in its menu; REPLAY shut |
+| THE CITY | the real game: one continuous city, Terminal Limit's map generation | the generator ported (games/tnd/city.py) and a world over it prototyped (world.py, TND-WORLD.md); the palace's plaza is one node of it; shut |
+
+## Built: TND_LADDER=1 (default off; with TND_HUDSTYLE)
+- The title is the ladder: five slim blocks, the shut ones ash; it opens on THE FORGE. Up and Down stop at the ends;
+  A on a shut line does nothing.
+- THE FORGE opens its own menu (ENTER, RECORDS, REPLAY shut, RESET RECORD); B goes back up.
+- RECORDS is the judgment's page: on black, THE FORGE / RECORDS over the rule, the best rank's block, FLOOR and COMBO
+  as rows. The judgment's header reads THE FORGE / JUDGMENT.
+- Paid for with FILL_N 3 (the rank letter fills in three steps). ladder1.zol = definitive + ROOMLIGHT + HUDSTYLE +
+  DEATHANIM + LADDER: 32,631 program words (137 left), CRAM 5,684 left, above the mirror 3.
+- Observed on the reference machine (experiments/style-20261210/ladder_pic.py): every screen above; A, A from the
+  title begins a run on floor 1.
+
+## What stands in the way of the next rungs (observed)
+- The game's program page is full (137 words) and the title's menu lives IN it (the film behind it is the game
+  playing). SETTINGS and the TUTORIAL need a page of their own, as the pause has.
+- The CRAM is full (5,684 words): every plate added since the logo was paid for by a cut (the feed's stance mark, the
+  fill's steps 6 -> 3). Room has to be made before more art.
+- REPLAY: one film is kept (the best floor). Playing it back as a record is the title's film, asked for.

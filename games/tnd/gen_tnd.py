@@ -4223,6 +4223,12 @@ MSEL, MREC = _kept("menu_sel", 1), _kept("menu_records", 1)   # (M3: the line ch
 MRST = _kept("menu_reset_ask", 1)                  # (M4: the page that asks before the record is unmade)
 RESET_ON = os.environ.get("TND_RESET") != "0"
 MGO = _kept("menu_go", 1)                          # (P1: the menu took it: the run begins, no second press)
+LADDER = PALACE and os.environ.get("TND_LADDER") == "1" and os.environ.get("TND_HUDSTYLE") == "1"
+if LADDER:
+    MSUB = _kept("menu_forge", 1)                  # (LADDER: 1 in the Forge's own menu)
+    for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
+        if sym_ is MSEL:
+            t_._w[0] = 1
 TEXOK = _kept("seal_page_loaded", 1)               # (S1: 0 not yet, 1 this frame, 2 loaded)
 if RELOADBUF:
     # (K26's one cell, at the top of the display list's tail (Cart.tail_top), where it moves nothing: the pool under the
@@ -6050,10 +6056,42 @@ if FILM:
         p.mark(f"{mn_}_wn")
         p.store(CMASK)
         p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
-        p.set(YCRU, 1).set(MSET, 0).set(MSEL, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+        p.set(YCRU, 1).set(MSET, 0).set(MSEL, 2 if LADDER else 0).set(MGO, 1).emit(f"jmp {fh_}_go")
         p.mark(f"{mn_}_ms")
+        if LADDER:
+            # LADDER: the title is the ladder -- THE CITY (shut), THE FORGE, THE CRUCIBLE, TUTORIAL (shut), SETTINGS
+            # (shut); the Forge opens its own -- ENTER, RECORDS, REPLAY (shut), RESET RECORD; B goes back up. Up and
+            # Down stop at the ends. A on a shut line does nothing.
+            for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, -1)):
+                p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{b_}")
+                p.load(MSEL).push(d_).emit("add", "maxi 0", f"mini {len(_hp.MAIN_ITEMS) - 1}")
+                p.load(MSUB).emit(f"jz {mn_}_k{b_}")
+                p.emit(f"mini {len(_hp.FORGE_ITEMS) - 1}")
+                p.mark(f"{mn_}_k{b_}")
+                p.store(MSEL)
+                p.mark(f"{mn_}_t{b_}")
+            p.load(MSUB).emit(f"jz {mn_}_top")
+            p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_fa")
+            p.set(MSUB, 0).set(MSEL, 1).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_fa")
+            p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+            p.load(MSEL).emit(f"jz {mn_}_enter")
+            p.load(MSEL).push(1).emit("eq", f"jz {mn_}_f2")
+            p.set(MREC, 1).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_f2")
+            p.load(MSEL).push(3).emit("eq", f"jz {mn_}")
+            p.set(MRST, 1).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_enter")
+            p.set(MSUB, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+            p.mark(f"{mn_}_top")
+            p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+            p.load(MSEL).push(1).emit("eq", f"jz {mn_}_c")
+            p.set(MSUB, 1).set(MSEL, 0).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_c")
+            p.load(MSEL).push(2).emit("eq", f"jz {mn_}")
+            p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
         _nl = len(_hp.MENU_ITEMS)
-        for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, _nl - 1)):             # (the lines, round)
+        for b_, d_ in (() if LADDER else ((spec.PAD_DOWN, 1), (spec.PAD_UP, _nl - 1))):             # (the lines, round)
             p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{d_}")
             p.load(MSEL).push(d_).emit("add", "dup").push(_nl).emit("lt", f"jz {mn_}_w{d_}", f"jmp {mn_}_s{d_}")
             p.mark(f"{mn_}_w{d_}")
@@ -6061,18 +6099,19 @@ if FILM:
             p.mark(f"{mn_}_s{d_}")
             p.store(MSEL)
             p.mark(f"{mn_}_t{d_}")
-        p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
-        if RESET_ON:
-            p.load(MSEL).push(3).emit("eq", f"jz {mn_}_n3")
-            p.set(MRST, 1).emit(f"jmp {mn_}")
-            p.mark(f"{mn_}_n3")
-        p.load(MSEL).push(2).emit("eq", f"jz {mn_}_go")
-        p.set(MREC, 1).emit(f"jmp {mn_}")
-        p.mark(f"{mn_}_go")
-        p.load(MSEL).emit(f"jz {mn_}_pal")                                        # (C3: the Crucible's line opens its setup)
-        p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
-        p.mark(f"{mn_}_pal")
-        p.set(MGO, 1).emit(f"jmp {fh_}_go")
+        if not LADDER:
+            p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+            if RESET_ON:
+                p.load(MSEL).push(3).emit("eq", f"jz {mn_}_n3")
+                p.set(MRST, 1).emit(f"jmp {mn_}")
+                p.mark(f"{mn_}_n3")
+            p.load(MSEL).push(2).emit("eq", f"jz {mn_}_go")
+            p.set(MREC, 1).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_go")
+            p.load(MSEL).emit(f"jz {mn_}_pal")                                        # (C3: the Crucible's line opens its setup)
+            p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_pal")
+            p.set(MGO, 1).emit(f"jmp {fh_}_go")
         p.mark(mn_)
         # C3: THE VALUES' COLUMN: a line whose value has changed has its cell moved out (the cart's sheet -> the far
         # memory, as the feed's lines are), one a frame, when the movers are free -- so the column is laid before he
@@ -16879,7 +16918,10 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
     # HUDSTYLE: THE PAUSE AND THE JUDGMENT ARE PAGES ON BLACK (his rule: black is a seam or a menu): nothing of the
     # world is listed in their frames. (What the glass kept of the bodies is kept through a pause: GSTALE.)
     bk_ = p.label("blackpage")
-    p.load(PZF).emit(f"jz {bk_}_j")
+    p.load(PZF)
+    if LADDER:
+        p.load(MREC).emit("or")                             # (LADDER: the records' page is black, as the judgment's)
+    p.emit(f"jz {bk_}_j")
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
     p.mark(f"{bk_}_j")
@@ -17382,8 +17424,15 @@ if HUDPL:
     p.load(int(PRC) + 3).emit("mini 6").push(_hp.FILL_N).emit("mul").push(_hp.FILL_N - 1).emit("add").push(_bw * _bh).emit("mul")
     p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 1)
     p.push32(REC_RANK_XY).store(PB + 2).push((_bh << 16) | _bw).store(PB + 3).set(PB + 4, 0)
-    p.push32(HP_FAR + _L["rec_labels"][0]).store(PB + 5)
-    p.push32(REC_LAB_XY).store(PB + 6).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 7).set(PB + 8, 0)
+    if LADDER:                                              # (LADDER: "the records page is the judgement" -- its art, its places)
+        p.push32(HP_FAR + _L["rec_art"][0]).store(PB + 5)
+        p.push32((_hp.JA_AT[1] << 16) | _hp.JA_AT[0]).store(PB + 6).push((_hp.JA_H << 16) | _hp.JA_W).store(PB + 7).set(PB + 8, 0)
+        REC_RANK_XY = ((_hp.JA_AT[1] + 22) << 16) | _hp.JA_AT[0]
+        REC_FLR_XY, REC_CMB_XY = ((((_hp.JA_AT[1] + r_ - 3) << 16) | (_hp.JA_AT[0] + _hp.JA_NUM_X - _hp.JN_W)) for r_, _ in _hp.JA_ROWS)
+        p.push32(REC_RANK_XY).store(PB + 2)
+    else:
+        p.push32(HP_FAR + _L["rec_labels"][0]).store(PB + 5)
+        p.push32(REC_LAB_XY).store(PB + 6).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 7).set(PB + 8, 0)
     for o_, c_, xy_ in ((9, int(PRC) + 2, REC_FLR_XY), (13, int(PRC) + 5, REC_CMB_XY)):
         if BIGNUM:
             p.load(c_).emit(f"call {L_BNJ}").store(PB + o_)          # (TND_BIGNUM: past 99 its own plate)
@@ -17402,6 +17451,11 @@ if HUDPL:
         p.push32(HP_FAR + _L["menu_all"][0]).store(PB + 5)
         p.push32((_hp.MB_Y << 16) | _mbx).store(PB + 6).push((_L["menu_all"][2] << 16) | _hp.MB_W).store(PB + 7).set(PB + 8, 0)
         p.load(MSEL).push(_L["msel1"][0] - _L["msel0"][0]).emit("mul").push32(HP_FAR + _L["msel0"][0]).emit("add").store(PB + 9)
+        if LADDER:                                                            # (the Forge's own: its blocks, its chosen one)
+            p.load(MSUB).emit(f"jz {hp_}_lm")
+            p.push32(HP_FAR + _L["forge_all"][0]).store(PB + 5).push((_L["forge_all"][2] << 16) | _hp.MB_W).store(PB + 7)
+            p.load(PB + 9).push32(_L["fsel0"][0] - _L["msel0"][0]).emit("add").store(PB + 9)
+            p.mark(f"{hp_}_lm")
         p.load(MSEL).push(_hp.MB_PITCH).emit("mul").push(_hp.MB_Y).emit("add", "shl 16").push(_mbx).emit("or").store(PB + 10)
         p.push((_hp.MB_H << 16) | _hp.MS_W).store(PB + 11).set(PB + 12, 0)
         p.set(PB, 4)                                                          # (and at its foot BEST, the best rank's letters)
