@@ -2959,10 +2959,11 @@ RHIT_M = int(cart.data(tetra_mesh(0.12, (255, 36, 28) if not GRIT_ON else (84, 4
 GORE_M = int(cart.data(tetra_mesh(0.48, (176, 6, 10) if not GRIT_ON else (104, 4, 7)), "palace_gore"))
 # GORE2 (the player, 2026-12-10: "start gore", after the night's look at a rupture on the definitive: the pieces
 # near-black (82, 4, 7) small pyramids lost on the floor and the red walls; the stains (46, 2, 6) under the body he
-# stands behind, hidden by him): THE GORE READS. The piece is FLESH -- a long tetrahedron, one face his skin, the
-# cut wet crimson; the stain a lighter blood; a rupture's two stains thrown on the way its pieces fly (a trail to them). The same
+# stands behind, hidden by him): THE GORE READS. The piece is FLESH -- one face his skin, the cut wet
+# crimson; the stain a lighter blood; a rupture's two stains thrown on the way its pieces fly (a trail to them). The same
 # meshes' sizes (no CRAM). Not under his title film. TND_GORE2=1.
 GORE2 = PALACE and os.environ.get("TND_GORE2") == "1"
+GORE2_THROW = GORE2 and os.environ.get("TND_GORE2_THROW") != "0"      # (the stains thrown: TND_GORE2_THROW=0 keeps them where they fell)
 
 
 def chunk_mesh(ext, skin, cut):
@@ -2981,7 +2982,9 @@ def chunk_mesh(ext, skin, cut):
 
 
 if GORE2:
-    FRAG_M = int(cart.data(chunk_mesh((0.24, 0.12, 0.13), (170, 132, 108), (150, 10, 16)), "palace_chunk"))
+    # (the old piece's size: a longer one, 0.24 x 0.12 x 0.13, parted his tape 20261210-003303 at frame 8,542 -- the
+    #  glass sees the bodies by their pixels, and a piece before one hides other pixels of it: its shape is the fight's)
+    FRAG_M = int(cart.data(chunk_mesh((0.17, 0.17, 0.17), (170, 132, 108), (150, 10, 16)), "palace_chunk"))
 else:
     FRAG_M = int(cart.data(tetra_mesh(0.17, (150, 8, 12) if not GRIT_ON else (82, 4, 7)), "palace_chunk"))     # (V2: a body's ruptured piece)
 # P47 (the player: "are we able to do a laser sight? like a line to the target?"): THE LASER. The machine draws
@@ -5239,6 +5242,107 @@ RHC, RHT, RHG, RHN, RHK, RHX, RHD, YRF = (cart.var("yard_rhythm_" + k_) for k_ i
     "clock", "at", "gap", "n", "kind", "this", "this_gap", "factor"))
 IFR, IFE, IFY = cart.var("p_iframes"), cart.var("p_iframe_evf"), cart.var("p_iframe_py")
 I_FR = 14
+# DISMEMBER (the player, 2026-12-10, after GORE2: "dismemberment and sprays"): A RUPTURE THROWS THE BODY ITSELF. The
+# horde's body (build/tiers/clips_190, its guard's first pose) is seventeen shells; they are cut into seven parts --
+# head, right arm, left leg, left arm, right leg, chest, pelvis -- each a cart mesh of its own (CRAM), its torn end's
+# two faces blood. The 3 / 5 / 7 pieces of a rupture are the parts in that order (which part rides the piece's turn
+# word, bits 24 up); one at rest lies flat. Drawn in the pawns' skin. TND_DISMEMBER=1.
+# SPRAY (the same): THE GORE BURST IS A SPRAY. The big flat red tetrahedron a blow of 2 or more drew where it landed is
+# four baked stages of a dozen drops thrown on the way he faces, rising and falling, each stage two frames of the
+# spark's count (in the fight's time under SLOWFX), drawn twice a little apart. TND_SPRAY=1.
+# Both drawn only: but the bodies' minds read the glass (night-20261210.md) -- what they show moves when they come.
+DISMEMBER = PALACE and os.environ.get("TND_DISMEMBER") == "1"
+SPRAY = PALACE and os.environ.get("TND_SPRAY") == "1"
+_above_or_data = (lambda n_, w_: _above(n_, w_)) if (FILM and HQ_NP == 3) else (lambda n_, w_: cart.data(Table(w_), n_))
+
+
+def _cm_desc(name_, V_, F_, cols_):
+    """a cart mesh of its own: zeta coordinates, faces, a colour a face -> its descriptor's five words (streams in CRAM)"""
+    P_ = (np.round(np.asarray(V_) * ONE).astype(np.int64) + (1 << CM_SHIFT >> 1)) >> CM_SHIFT
+    assert np.abs(P_).max() < 32768, name_
+    c_ = np.asarray(cols_).astype(np.int64) >> 3
+    vs_ = cart.cram(Table(_halves16(P_.reshape(-1))), name_ + "_v")
+    fs_ = cart.cram(Table([a | b << 10 | c << 20 for a, b, c in F_]), name_ + "_f")
+    cs_ = cart.cram(Table(_halves16((c_[:, 0] << 10) | (c_[:, 1] << 5) | c_[:, 2])), name_ + "_c")
+    return [len(V_) | len(F_) << 16, int(vs_), int(fs_), int(cs_), CM_SHIFT]
+
+
+if DISMEMBER:
+    _pt = np.load(ROOT / "build" / "tiers" / "clips_190.npz")
+    _pV, _pS, _pF = np.asarray(_pt["V_guard2"][0], float), np.asarray(_pt["S_guard2"][0]), np.asarray(_pt["F"])
+    _par = list(range(len(_pV)))
+
+    def _pfind(a_):
+        while _par[a_] != a_:
+            _par[a_] = _par[_par[a_]]
+            a_ = _par[a_]
+        return a_
+    for f_ in _pF:
+        for i_ in f_[1:]:
+            _par[_pfind(int(i_))] = _pfind(int(f_[0]))
+    _proot = np.array([_pfind(i_) for i_ in range(len(_pV))])
+    _shells = sorted(set(_proot.tolist()))
+    _sc = {s_: _pV[_proot == s_].mean(0) for s_ in _shells}             # (archive: x ahead, y left, z up)
+    _top = max(_shells, key=lambda s_: _sc[s_][2])
+
+    def _part_of(s_):
+        x_, y_, z_ = _sc[s_]
+        if s_ == _top:
+            return 0
+        if z_ < 0.65:
+            return 2 if y_ > 0 else 4
+        if z_ < 0.9:
+            return 6
+        if abs(y_) > 0.13:
+            return 3 if y_ > 0 else 1
+        return 5
+    _pp = {s_: _part_of(s_) for s_ in _shells}
+    assert sorted(list(_pp.values()).count(k_) for k_ in range(7)) == [1, 2, 2, 3, 3, 3, 3], _pp
+    _chest = _pV[np.isin(_proot, [s_ for s_ in _shells if _pp[s_] == 5])].mean(0)
+    _head = _pV[np.isin(_proot, [s_ for s_ in _shells if _pp[s_] == 0])].mean(0)
+    PART_WORDS = []
+    for k_ in range(7):
+        vm_ = np.isin(_proot, [s_ for s_ in _shells if _pp[s_] == k_])
+        vid_ = np.nonzero(vm_)[0]
+        remap_ = {int(v_): i_ for i_, v_ in enumerate(vid_)}
+        fk_ = [f_ for f_ in range(len(_pF)) if vm_[_pF[f_][0]]]
+        V_ = to_zeta(_pV[vid_]); V_ = V_ - V_.mean(0)
+        tri_ = [tuple(remap_[int(i_)] for i_ in _pF[f_]) for f_ in fk_]
+        tri_ = [(a, c, b) if FLIP else (a, b, c) for a, b, c in tri_]
+        cols_ = [tuple(int(ch) for ch in _pS[f_]) for f_ in fk_]
+        at_ = _head if k_ == 5 else _chest                               # (the torn end: toward the chest; the chest's, the neck)
+        near_ = np.argsort([np.linalg.norm(_pV[_pF[f_]].mean(0) - at_) for f_ in fk_])[:2]
+        for n_ in near_:
+            cols_[n_] = (150, 10, 16)
+        PART_WORDS += _cm_desc(f"part{k_}", V_, tri_, cols_)
+    PART_D = int(_above_or_data("part_desc", PART_WORDS))
+if SPRAY:
+    _rs = np.random.default_rng(1210)
+    _drops = [(np.deg2rad(_rs.uniform(-38, 38)), np.deg2rad(_rs.uniform(-5, 45)), _rs.uniform(0.9, 1.9)) for _ in range(12)]
+    SPRAY_WORDS = []
+    for st_, (t_, ln_, col_) in enumerate(((0.16, 0.20, (214, 16, 26)), (0.38, 0.15, (196, 12, 22)),
+                                            (0.64, 0.10, (170, 10, 18)), (0.92, 0.07, (140, 8, 14)))):
+        V_, F_, C_ = [], [], []
+        for az_, el_, sp_ in _drops:
+            v_ = sp_ * np.array([np.sin(az_) * np.cos(el_), np.sin(el_), np.cos(az_) * np.cos(el_)])
+            v_ = v_ - np.array([0.0, 1.6 * t_, 0.0])                    # (its way at t: falling)
+            p_ = sp_ * t_ * np.array([np.sin(az_) * np.cos(el_), np.sin(el_), np.cos(az_) * np.cos(el_)]) \
+                - np.array([0.0, 0.8 * t_ * t_, 0.0])
+            d_ = v_ / np.linalg.norm(v_)
+            s1_ = np.cross(d_, [0.0, 1.0, 0.0]); s1_ = s1_ / (np.linalg.norm(s1_) + 1e-9)
+            s2_ = np.cross(d_, s1_)
+            w_ = 0.022
+            b_ = len(V_)
+            V_ += [p_ + d_ * ln_ * 0.5, p_ - d_ * ln_ * 0.5 + s1_ * w_, p_ - d_ * ln_ * 0.5 - s1_ * w_ * 0.5 + s2_ * w_,
+                   p_ - d_ * ln_ * 0.5 - s1_ * w_ * 0.5 - s2_ * w_]
+            Q_ = np.array(V_[b_:])
+            for a, b, c in ((0, 1, 2), (0, 2, 3), (0, 3, 1), (1, 3, 2)):
+                n_ = np.cross(Q_[b] - Q_[a], Q_[c] - Q_[a])
+                if np.dot(n_, Q_[[a, b, c]].mean(0) - Q_.mean(0)) < 0:
+                    b, c = c, b
+                F_.append((b_ + a, b_ + b, b_ + c)); C_.append(col_)
+        SPRAY_WORDS += _cm_desc(f"spray{st_}", np.array(V_), F_, C_)
+    SPRAY_D = int(_above_or_data("spray_desc", SPRAY_WORDS))
 # P100: THE FLOORS. Which floor; the white light's frames; who comes on a floor, in the order they are
 # added (the four of the horde, the common, the elite, his double); and every array a body has, to be
 # cleared when it is stood up
@@ -7903,7 +8007,7 @@ def yard_pay_emit(g_):
         g_.push(int(0.125 * ONE)).emit("mulq", f"maxi {-int(0.22 * ONE)}", f"mini {int(0.22 * ONE)}").store(dc_)
     g_.load(YAB).store(STB)                                               # (the wall's blow comes here too)
     g_.emit(f"call {L_STAIN}_w", f"call {L_STAIN}_w")                     # (B1: and two more stains of it)
-    if GORE2:                                                             # (GORE2: those two thrown on, 6 and 10 of
+    if GORE2_THROW:                                                       # (GORE2: those two thrown on, 6 and 10 of
         g2_ = p.label("gore2")                                            #  the pieces' own step: past the body)
         if FILM:
             g_.load(OLDF).push(0).emit("eq", f"jz {g2_}")
@@ -7927,7 +8031,10 @@ def yard_pay_emit(g_):
         if d_ is not None:
             g_.load(d_).emit("add")
         g_.load(FRQ).push(3 + k_).emit("add", "storei")
-    g_.load(FRI).push(137).emit("mul").load(FRQ).push(6).emit("add", "storei")
+    g_.load(FRI).push(137).emit("mul")
+    if DISMEMBER:                                                         # (DISMEMBER: which part, bits 24 up: the
+        g_.load(FRI).push(1).emit("sub", "shl 24", "add")                #  3/5/7 pieces are parts 0-2 / 0-4 / 0-6)
+    g_.load(FRQ).push(6).emit("add", "storei")
     g_.push(1).load(FRQ).push(7).emit("add", "storei")
     g_.addi(FRI, -1).load(FRI).emit(f"jz {yp}_rx", f"jmp {yp}_rl")
     g_.mark(f"{yp}_rx")
@@ -16560,12 +16667,19 @@ for k_ in (3, 5):
     p.load(FRQ).push(k_).emit("add", "loadi").push(int(0.45 * ONE)).emit("mulq").load(FRQ).push(k_).emit("add", "storei")
 p.load(FRQ).push(4).emit("add", "loadi").push(int(0.03 * ONE)).emit("lt", f"jz {fp_}_d")     # (nothing left: it lies)
 p.push(2).load(FRQ).push(7).emit("add", "storei")
+if DISMEMBER:                                  # (DISMEMBER: a part at rest lies flat -- its turn's low ten bits 768 + 341 a
+    p.load(FRQ).push(6).emit("add", "loadi", "dup", "shr 24").push(341).emit("mul").push(768).emit("add")   # part: pitch
+    p.push(1023).emit("and", "swap").push(-1024).emit("and", "or")                                   # 256 / 255 / 254, each
+    p.load(FRQ).push(6).emit("add", "storei")                                                         # its own way round)
 p.mark(f"{fp_}_d")
 p.load(NOBJ).push(OL_CAP - 3).emit("lt", f"jz {fp_}_n")
-p.object(NOBJ, FRAG_M, (f"load {int(FRQ)}", "loadi"), (f"load {int(FRQ)}", "push 1", "add", "loadi"),
+p.object(NOBJ, (f"load {int(FRQ)}", "push 6", "add", "loadi", "shr 24", "push 5", "mul", f"push {PART_D}", "add")
+         if DISMEMBER else FRAG_M,
+         (f"load {int(FRQ)}", "loadi"), (f"load {int(FRQ)}", "push 1", "add", "loadi"),
          (f"load {int(FRQ)}", "push 2", "add", "loadi"),
          (f"load {int(FRQ)}", "push 6", "add", "loadi", "dup", "push 1023", "and", "swap", "push 3", "mul",
-          "push 1023", "and", "shl 10", "or"), spec.OBJ_CULL)
+          "push 1023", "and", "shl 10", "or"),
+         (lambda g_: g_.push32(spec.OBJ_CULL | spec.OBJ_CART | PAWN_TINT)) if DISMEMBER else spec.OBJ_CULL)
 p.mark(f"{fp_}_n")
 p.addi(FRI, 1).load(FRI).push(FR_N).emit("lt", f"jz {fp_}_e", f"jmp {fp_}_l")
 p.mark(f"{fp_}_e")
@@ -16589,6 +16703,15 @@ else:
     p.load(int(SPK) + 3).emit(f"jz {sk_}")
     p.addi(int(SPK) + 3, -1)
 _SKC = int(SLOWFX_SPK) if SLOWFX else int(SPK) + 3
+if SPRAY:                                      # (SPRAY: the gore burst a spray -- its stage by the frames left, two of
+    p.load(SPKM).push(GORE_M).emit("eq", f"jz {sk_}_ns")                 #  each, thrown the way he faces, twice)
+    for turn in (0, 1):
+        p.object(NOBJ, (f"load {_SKC}", "shr 1", "mini 3", "push 3", "swap", "sub", "push 5", "mul", f"push {SPRAY_D}", "add"),
+                 (f"load {int(SPK)}",), (f"load {int(SPK) + 1}",), (f"load {int(SPK) + 2}",),
+                 (f"load {int(HEAD)}", f"push {(1024 - 44) if turn == 0 else 44}", "add", "push 1023", "and"),
+                 lambda g_: g_.push32(spec.OBJ_CART))
+    p.emit(f"jmp {sk_}")
+    p.mark(f"{sk_}_ns")
 for turn in (0, 1):
     p.object(NOBJ, (f"load {int(SPKM)}",) if L2 else SPARK_M, (f"load {int(SPK)}",), (f"load {int(SPK) + 1}",),
              (f"load {int(SPK) + 2}",),

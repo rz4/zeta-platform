@@ -9,7 +9,7 @@ cart, out = sys.argv[1], sys.argv[2]
 L, X = K.L, K.X
 K.SCEN["gore"] = dict(K.SCEN["reel"]); K.SCEN["gore"]["bodies"] = [(2, 0.0, -0.4, 1)]
 lab = K.Lab(cart); lab.load(lab.start("gore")); g = lab.g; S = g.syms
-offs = [0, 4, 10, 25, 60, 150]; ims = []; t0 = None
+offs = [int(o) for o in (sys.argv[3].split(",") if len(sys.argv) > 3 else "0,4,10,25,60,150".split(","))]; ims = []; t0 = None
 for f in range(400):
     d = g.m.vm.dmem; d[S["s_rank"]] = 6; d[S["p_hp"]] = 140
     g.step(L | X if f < 3 else L); d = g.m.vm.dmem
