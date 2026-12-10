@@ -123,3 +123,11 @@ keeps the pad as it was then; in play, each frame, what is still held of it is t
 it is let go (pad_spent, the last cell above the mirror). The pause's resume sets the buttons up, not 100 frames held.
 **After** (30-frame presses): 0 slowed frames and 0 frames held at every seam, the first frame back included; the
 controls unchanged (a real A held 30 frames slows 16; X punches). ladder5.zol: the game 31,640 words.
+
+## The red line (2026-12-10)
+**Said.** "the play shows a red bar in the middle screen fix that".
+**Observed** (games/tnd/measure/redbar.py, the compositor drawn): entry 0 a 2-pixel red rule across the middle
+(96..225, 124..125) on the title, in REPLAY, and into a run until his first blow -- P113's blood rule under the drawn TND,
+which HUDSTYLE removed while leaving the rule. Under HUDSTYLE it is not laid. Every entry invisible after it on every
+screen but SETTINGS' own page. ladder6.zol.
+**Chosen, for the tutorial:** scripted -- the game shows each move itself (asked: recorded clips or scripted presses).

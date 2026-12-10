@@ -18164,7 +18164,10 @@ if FILM:
     # P113: the blood rule under TND, in place of his gauge; the meter's bar off -- the floor's white light kept
     fo_ = p.label("filmco")
     p.load(FLM).push(3).emit("eq", f"jz {fo_}")
-    p.rect(0, 96, 124, 225, 125, 0xD63A36, 16)
+    if os.environ.get("TND_HUDSTYLE") == "1":                # (HUDSTYLE: his mark has its own rule -- the old one, under the
+        p.set(spec.CO_BASE + 1 + 2, 0)                       #  drawn TND that is gone, lay across the middle of the film, in
+    else:                                                    #  REPLAY, and into a run till his first blow: "the play shows a
+        p.rect(0, 96, 124, 225, 125, 0xD63A36, 16)           #  red bar in the middle screen fix that")
     p.load(BFD).emit(f"jz {fo_}_r")
     p.set(spec.CO_BASE + 1 + 2, 0)
     p.mark(f"{fo_}_r")
