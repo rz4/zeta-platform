@@ -350,6 +350,34 @@ def _jnum(n):
     return _set(cov, _grad(JN_H, WHITE_HOT, (214, 190, 160)), out=out)
 
 
+# ---- TND_BIGNUM (the swarm's loop-3; his combo reached 204, his card holds 339, he beat floor 100, and every number
+# plate clamped at 99): the judgment's numbers and the combo's count past 99, each value its OWN plate (the glass takes
+# four plates a frame, and every screen uses all four, so a number is never two plates). The judgment's 100..BN_JMAX,
+# the count's 100..BN_CMAX; the count's are wider than its 28 (three digits and the x need 34), drawn right-aligned
+# where the two-digit count stands. Not in images(): the cart moves them into the far memory after the boot, a cell's
+# run a frame when the movers are free, so the boot is not one frame longer. The maxima are the CRAM's: 100..499 of
+# both (305,600 words) does not fit the ~272k the kinetic cart leaves; floors to 499 and counts to 399 (268,200) do.
+BN_LO, BN_JMAX, BN_CMAX = 100, 299, 299          # (polish: 299 each, so the bridges fit beside them)
+BN_CW = 34
+
+
+def _bcount(n):
+    out = np.zeros((COUNT_H, BN_CW, 4), np.uint8)
+    cov, x0 = _text_cover(str(n), BN_CW, COUNT_H, 1.45, 1.9, right=1, gap=0.9, top=0.8)
+    xs = _cover(GLYPH["X"], BN_CW, COUNT_H, x0 - 6.2, 0.8, 1.05, 1.1, 1.3)
+    _set(xs, OLD_RED, out=out)
+    _set(cov, _grad(COUNT_H, WHITE_HOT, (214, 190, 160)), out=out)
+    return out
+
+
+def bignums():
+    """(words, jnum_at, count_at): jnum BN_LO..BN_JMAX (JN_W x JN_H each), then count BN_LO..BN_CMAX (BN_CW x COUNT_H)"""
+    js = [_to_words(_jnum(n)) for n in range(BN_LO, BN_JMAX + 1)]
+    cs = [_to_words(_bcount(n)) for n in range(BN_LO, BN_CMAX + 1)]
+    words = np.concatenate(js + cs).astype(np.int64)
+    return words, 0, sum(len(w) for w in js)
+
+
 # ---- ASCENSION M3: THE MENU over his title film, and the RECORDS (M1's) -- the same lettering ---------------------
 MENU_ITEMS = ("THE PALACE", "THE CRUCIBLE", "RECORDS")      # (ASCENSION C1: the Crucible between them)
 # M4 (the player, 2026-12-06: "i need a way to reset the record from the main menu"; asked how: a menu item, and a

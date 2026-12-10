@@ -192,6 +192,14 @@ d = _Bake(d, np.load(BODY_DIR / "strafebody.npz"))
 d = _Bake(d, np.load(BODY_DIR / "runlean.npz"))   # (R2: the run's gun leant down)
 if os.environ.get("TND_KIN_SWEEP") != "0":                       # (K2: the sweep's legs -- games/tnd/tools/tnd_kicks.py)
     d = _Bake(d, np.load(BODY_DIR / "kicks.npz"))
+# K26 (the swarm's poses-2, from his tape 20261209-153238 read pose by drawn pose: the dive's end into the handspring
+# popped 1.81 of his 1.39 height in one frame, 7.5 times a minute; the spring back into the dive 1.94; the stride into
+# the left leap or the dive 0.75-1.5): TWO IN-BETWEENS, BAKED ON THE RIG (games/tnd/tools/tnd_bridge.py: his skeleton,
+# his weights, every bone's turn slerped, its own file bridge.npz in the body folder -- his clips untouched), drawn for
+# the first two frames of the clip he enters. Draw only: POSE and UPOSE are never written. TND_BRIDGE=1.
+BRIDGE = PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_BRIDGE") == "1"
+if BRIDGE:
+    d = _Bake(d, np.load(BODY_DIR / "bridge.npz"))
 F, C = d["F"], d["C"]
 if os.environ.get("TND_LOOK") == "1":
     # L1, A MOCK-UP ONLY (the player, 2026-12-06, of his reference picture: "let me see how hed look"; "less polygknol
@@ -342,6 +350,8 @@ SEQS += ("ga_gun", "ga_gun_charged")                       # P93: the standing g
 SEQS += ("gs_stomp", "gs_stomp_r")                     # P98: the jab's and the cross's frames, on a body that is down
 SEQS += ("sg_fwd", "sg_back", "sg_left", "sg_right")   # S3: the boxer's steps with the gun, one body
 SEQS += ("gl_run",)                                    # R2: the run's one body with the gun, leant down
+if BRIDGE:      # (K26: whole bodies only, so last -- past the waists' table, and nothing before them is renumbered)
+    SEQS += ("br_ds", "br_sd", "br_rl", "br_rd")
 
 
 def to_zeta(V):
@@ -2553,6 +2563,79 @@ if "HAND_R" in d.files:                        # (B2: ...its grip down through t
     _hand = [np.asarray(h_, float) + np.array((0.0, 0.05, 0.0)) for h_ in _hand]
 HAND_T = cart.data(Table([int(round(float(c_) * ONE)) for h_ in _hand for c_ in h_]), "lab_hand")
 HAND_N, HAND_UP, HAND_OUT = len(_hand), int(round(float(_hand[4][1]) * ONE)), int(0.36 * ONE)
+# PHAND (polish, the player 2026-12-09: "fix the position of the gun while strafing in boxer, and the arms and gun look
+# off in running targeting, also when firing and sliding or tackling"): HIS HAND IN EVERY POSE. The gun was held in a
+# hand only for the gun's own clips and a few averaged poses (the strafe's hand was one mean over its four ways and its
+# steps; the slide, the tackle and the dive had none, so the round left from a standing man's hand half a unit ahead).
+# Now every pose of the bank has its hand -- the same twelve vertices -- one word a pose in the CRAM (right, up, ahead,
+# ten bits each at 1/128), and each frame the word of the pose drawn and the next are moved in when the mover is free.
+# With the gun out (drawn, or a round's flash), a pose with no hand of its own holds it in its own hand; the strafe's
+# and the arm's are read from it too. Not under his title film. TND_PHAND=1.
+PHAND = PALACE and os.environ.get("TND_PHAND") == "1"
+# ARMWHOLE (polish, the player 2026-12-09: "the arms on the side shots and front shot running look like they have holes
+# in the mesh. also the gun is oriented wrong the muzzle should face the target"; before: "when running gunning with
+# the arm out the gun can be held side ways gansta style"): K24's arm is drawn WHOLE -- its clip was baked as a whole
+# body, legs and all, and was laid over the stride's legs with the waist joined and bent between them (the holes). And
+# the arm's turn went into the gun's PITCH (the angles word: yaw, pitch, roll): its muzzle stood a quarter turn off.
+# Now: both halves the arm's own pose, no join, no bend; the gun turned by the arm's way and rolled a quarter turn,
+# held on its side. Draw only. TND_ARMWHOLE=1 (with TND_ARMGUN).
+ARMWHOLE = PALACE and os.environ.get("TND_ARMWHOLE") == "1" and os.environ.get("TND_ARMGUN") == "1"
+ARM_ROLL = int(os.environ.get("TND_ARM_ROLL", "256"))
+# LASERSTILL (polish, the player 2026-12-09: "the laser only really makes sense to be there in stationary shots"): the
+# laser is drawn only when he stands -- on the ground and slower than the run's standing pace. The round's own line is
+# traced at the shot as before. Draw only. TND_LASERSTILL=1.
+LASERSTILL = PALACE and os.environ.get("TND_LASERSTILL") == "1"
+# HIPFIRE (polish, the player 2026-12-09: "with jumping and flipping thinking of the gun shoot from the hip would make
+# things cleaner, the flip poses wont have to change much at all"): IN THE AIR THE GUN IS AT HIS HIP. A shot in the air
+# no longer puts him in the standing gun's pose (P125) nor the run's leap in the gun's arms (P66): the jump, the leap,
+# the flip play as they are, and the gun is drawn at his right hip -- that pose's own hip, a second word a pose in
+# PHAND's table -- level, at what he has locked, else his way. TND_HIPFIRE=1 (with TND_PHAND).
+HIPFIRE = PHAND and os.environ.get("TND_HIPFIRE") == "1"
+# RUNASTANK (the player, 2026-12-09: "what if we make the running have the same control for targeting and slow mo as the
+# tank and boxer"; asked: held button like the tank, R held locks and he keeps running, the double click removed, a new
+# switch): IN THE RUN, R TARGETS AND A HELD BUTTON SLOWS TIME. R held locks the nearest body (K9's lock, the d-pad still
+# steering); slowed time is any of the four held past the hold knob, as in the tank and the boxer; R's double click is
+# nothing. Not under his title film. TND_RUNASTANK=1 (with TND_RUNTGT).
+RUNASTANK = PALACE and os.environ.get("TND_RUNASTANK") == "1" and os.environ.get("TND_RUNTGT") == "1"
+# TANKHOLD (the player, 2026-12-09: "the shooting animation when running is better than when tank stationary, tank
+# stationary raises the gun too much and looks akward"; the run's he likes, his tape 20261209-232348 frames 4121-4178:
+# the hold at the chest; the tank's lock-out, frames 5-12 of the gun's clip, has his hand at 1.40 -- his head's height --
+# where the ready frame 4 has it at 1.17): IN THE TANK THE SHOT IS HELD AT THE READY. The lock-out frames of the gun's
+# two clips are drawn as their ready frame (the gun's kick still rides it up). Not under his title film. TND_TANKHOLD=1.
+TANKHOLD = PALACE and os.environ.get("TND_TANKHOLD") == "1"
+HIP_OUT = (0.07, 0.0, 0.12)                       # (beside the thigh and a little ahead: right, up, ahead)
+_HIPF = HIPFIRE
+if PHAND:
+    if _HIPF:                                     # (HIPFIRE: his right hip, the twelve vertices about it at rest)
+        _Z0 = to_zeta(d["V_idle"][0]); _h0 = _Z0[:, 1].min() + 0.52 * (_Z0[:, 1].max() - _Z0[:, 1].min())
+        _hx = _Z0[np.abs(_Z0[:, 1] - _h0) < 0.06, 0].max()
+        _hipid = np.argsort(np.linalg.norm(_Z0 - np.array([_hx, _h0, 0.0]), axis=1))[:12]
+    _phw = []
+    # (the player, 2026-12-09: "when running shooting with his left hand out the gun is in his right": the left arm's
+    #  clip holds the gun in its LEFT hand -- the twelve vertices farthest to his left through that clip)
+    import collections as _co
+    _lc = _co.Counter()
+    for V_ in d["V_run_gun_l"]:
+        _lc.update(np.argsort(to_zeta(V_)[:, 0])[:12].tolist())
+    _hidl = np.array([i_ for i_, _ in _lc.most_common(12)])
+    for s_ in SEQS:
+        _h_ids = _hidl if s_ == "run_gun_l" else _hid
+        for V_ in d["V_" + CLIP_OF.get(s_, s_)]:
+            h_ = to_zeta(V_)[_h_ids].mean(0) + (np.array((0.0, 0.05, 0.0)) if "HAND_R" in d.files else 0.0)
+            q_ = [int(round(float(c_) * 128)) for c_ in h_]
+            assert all(-512 <= c_ < 512 for c_ in q_), ("a hand out of reach", s_, h_)
+            _phw.append(sum((c_ & 1023) << (10 * k_) for k_, c_ in enumerate(q_)))
+            if _HIPF:
+                h_ = to_zeta(V_)[_hipid].mean(0)
+                q_ = [int(round(float(c_) * 128)) for c_ in h_]
+                assert all(-512 <= c_ < 512 for c_ in q_), ("a hip out of reach", s_, h_)
+                _phw.append(sum((c_ & 1023) << (10 * k_) for k_, c_ in enumerate(q_)))
+    PH_K = 2 if _HIPF else 1                       # (words a pose: the hand, and the hip)
+    assert len(_phw) == len(slot) * PH_K
+    PHT = cart.cram(Table(_phw + _phw[-PH_K:]), "pose_hand")
+    PH_W, PH_P, PH3, PH_F = cart.var("pose_hand_w", 2 * PH_K), cart.var("pose_hand_p"), cart.var("pose_hand_xyz", 3), cart.var("pose_hand_f")
+    if _HIPF:
+        PH_HIP = cart.var("pose_hand_hip")
 if os.environ.get("TND_BODY"):
     # (the player, 2026-12-06: "the gun is missing when hold aiming": the held ready's hand is 0.357 ahead on the
     #  slimmer body -- it was 0.37 -- and the piece is drawn only past HAND_OUT, 0.36. A margin, not a coincidence.)
@@ -3581,6 +3664,14 @@ JUDGE_EVERY = 5
 # door, a retry: past SEAM_CUT in a frame). TND_SEAM=0: as before.
 SEAM_ON = PALACE and os.environ.get("TND_SEAM") != "0"
 SEAM_W, SEAM_CUT, SEAM_W_LOCK = 0.3, 2.0, 0.6
+# K26 (the swarm's cameras-2; his tapes 20261209-153238 / -150330: the glass's yaw acceleration is 0.2 deg/f^2 the frame
+# before a lock, 2.2-2.3 on the lock's first frame and 1.5-1.7 on its second, and lock edges are 71-77 of the 90-93 jolts
+# over 3 deg/f^2): THE LOCK'S SPRING EASES IN. In the run the spring no longer jumps from SEAM_W to SEAM_W_LOCK in one
+# frame: its w goes there over LR_IN frames once locked (and back over LR_OUT once not), k = w^2 and c = 2w, so it is
+# critically damped on every frame of the way. At either end it is exactly the old spring; the boxer's and the tank's
+# locks keep the old switch. TND_LOCKRAMP=1.
+LOCKRAMP = SEAM_ON and os.environ.get("TND_LOCKRAMP") == "1"
+LR_IN, LR_OUT = 6, 6
 # G2, G3 (the player, 2026-12-06): DOWN, HE IS STILL -- the pad does not move him off the floor -- and UP, he has the
 # hold knob's frames and UP_SPARE more untouchable, to reach slowed time. TND_DOWN=0: as before.
 DOWN_STILL = PALACE and os.environ.get("TND_DOWN") != "0"
@@ -3598,6 +3689,12 @@ HIS_TIME = PALACE and os.environ.get("TND_HISTIME") != "0"
 # (the player, later that day: "you can drop the speed slightly in the running slow mo": a held frame moves him HIS_PACE of
 #  a frame's run -- 0.8: slowed, he covers 87% of his real-time ground, where it was all of it. TND_HISPACE=1: as before)
 HIS_PACE = int(float(os.environ.get("TND_HISPACE", "0.8")) * ONE)
+# TND_HELDPOSE (polish, poses-1; his tape 20261209-153238: of 9,511 slowed ground-stride frames that moved him, the
+# pose changed on 31%, held three frames at a time while HIS TIME glides him at 60 Hz -- the legs stepped at 20 Hz):
+# HIS STRIDE IN HIS TIME. A held frame that moved him by HIS TIME (his own pace, on his feet, in the stride, no move,
+# no landing, no leap) takes the stride's frame from the stride's clock, as a fight frame does (POSE and RPH; the upper
+# half is derived from POSE after frozen, as on any frame). Draw only. Not under his title film. TND_HELDPOSE=1.
+HELDPOSE = PALACE and os.environ.get("TND_HELDPOSE") == "1"
 # K11 (the player, 2026-12-09: "lets say there are two enemies. in running on no slowmo, targeted slowmo and free slowmo,
 # I should have a fun an easy time running figure 8s around them and the going for one in specific"; measured in the lab
 # on the prowler's cart: Up+Left held at pace circles 2.5 units across in real time and 6.6 in either slowed time -- T3
@@ -3681,6 +3778,78 @@ WALLREACH = PALACE and PARK and os.environ.get("TND_WALLREACH") == "1"
 WALL_REACH, WALL_REACH_V = int(0.6 * ONE), int(0.01 * ONE)
 if WALLREACH:
     WR_P, WR_O = cart.var("wallreach_p", 2), cart.var("wallreach_o", 2)
+# feel-1 (the swarm's audit of his tapes: the floor ends on the Tyrant's going, and a rupture takes him at once -- the
+# white light came a median 10 frames after the blow and washed his pieces away; a Tyrant that lies out left him 136-295
+# frames in an emptied room): THE LAST BLOW. The Tyrant gone -- in pieces, or OUT where he lies -- the world slows
+# (F[slow], the street's last body's own path) and the lens pushes in (F[shake], PUSHIN) for LB_N of the fight's
+# frames (45 of the glass at one in three), and then the white light; a Tyrant still lying then is finished by hand
+# (st 0, OUT 0, as his count's end does), so the floor stands him again and climbs once. The Crucible's floor ends as
+# before (all he chose in pieces or counted out), after the same beat. Never under his title film. TND_LASTBLOW=1.
+LASTBLOW = PALACE and os.environ.get("TND_LASTBLOW") == "1"
+LB_N = 15                                          # (the fight's frames: 45 of the glass at F[slow]'s one in three)
+if LASTBLOW:
+    LB_T = cart.var("lastblow_t")                  # (0: no beat; else the fight frames it has left)
+# K26 (the swarm's fluidity-3, his tapes t233628 / t150330 / t153238: 125 / 80 / 166 B presses in the run fell into the
+# cylinder's 24-frame reload and were thrown away): A SHOT PRESSED INTO THE RELOAD IS KEPT. In the run, a release while
+# the gun reloads sets one pending shot; the first fight frame the cylinder is full, still in the run, nothing else
+# buffered, it is chosen as if pressed then. A stance change, a death or a terminator's reload forgets it. Not under
+# his title film. TND_RELOADBUF=1.
+RELOADBUF = PALACE and os.environ.get("TND_RELOADBUF") == "1"
+# K26 (the swarm's feel-2: of 27 rank climbs on his t233628, 25 came in its first 5 minutes, and then the stinger and the
+# rank's stamp say nothing for the rest of the run; 31% of his kills land within 90 frames of the one before): THE CHAIN
+# IS HEARD. A kill -- a body ruptured that was not already OUT, or a body's first frame OUT -- within KC_WIN glass frames
+# of the last is the chain's next: from its second, the rank's stinger plays the row min(n-2, 5) (higher each kill) and
+# the rank's letter is stamped. A rank climbed on the same frame wins (it is heard after). The stinger's notes are capped
+# at a row's 5 (at SSS it read one word past the table). Not under his title film. TND_CHAINSTING=1.
+CHAINSTING = PALACE and os.environ.get("TND_CHAINSTING") == "1"
+KC_WIN = 90
+if CHAINSTING:
+    KC_N, KC_AT = (cart.var("chainsting_" + k_) for k_ in ("n", "at"))
+    KC_SGR = cart.var("sg_gr")                     # (the stinger's row, declared here so the fight can name it)
+    L_KC = p.label("chainsting")
+# K26 (the swarm's polish, fluidity-2a: "ROLLFLOW"): THE LANDING ROLL STEERS. Out of a flip or a dive in the run he
+# lands into P50's roll -- sixteen frames that kept the way he came down with, the pad turning nothing: with Left or
+# Right held (45-47% of his roll frames on tapes t150330/t153238) his heading went 1 a frame against 8.6 off the roll.
+# Now the run's turn (P69's park_turn) is paid in the roll at ROLL_TURN_K of its rate, held frames too (PARK_TOK), and
+# the roll's way (evx/evz) is turned by the yaw it produced -- its pace, and the Down brake (P63), as they were; no turn,
+# the roll exactly as before. The roll does not dive out (ROLLDIVE: his call). Not under his title film. Built on
+# ROOM2's one copy of the turn (no room for the roll's clause in each of six). TND_ROLLFLOW=1.
+ROLLFLOW = PALACE and PARK and os.environ.get("TND_ROLLFLOW") == "1"
+ROLL_TURN_K = int(0.75 * ONE)
+if ROLLFLOW:
+    assert os.environ.get("TND_ROOM2") == "1", "TND_ROLLFLOW is built on TND_ROOM2's one turn routine"
+    RF_ON, RF_IN, RF_Y0, RF_D, RF_C, RF_S, RF_X = (cart.var("rollflow_" + k_) for k_ in (
+        "on", "in", "y0", "d", "cos", "sin", "x"))
+# K26 (the polish swarm, 2026-12-09, meshes-3): A FINISHED BODY LEAVES THE FLOOR. It lay OUT_FOR frames dark and then was
+# gone in one frame (19 of 66 seen so on t153238, a median 273 pixels). Over the last SINK_T of those frames (its record's
+# own t, fight time) it is DRAWN lower by SINK_V a frame, 0.65 in all, and the ground's depth takes it. Draw only: EY and
+# the fight are untouched (SINKO its own cell, not YBR or LS*). TND_SINK=1.
+SINK = PALACE and os.environ.get("TND_SINK") == "1"
+SINK_T, SINK_V = 36, int(0.018 * ONE)
+if SINK:
+    assert BODY_ROWS, "TND_SINK draws in the rows path"
+    SINKO = cart.var("sink_o")
+# K27 (the polish swarm, meshes-5): THE NEAR MESH HELD. A body his silhouette touched (V1 PERC's PNEAR) keeps its whole
+# mesh LODH_N drawn frames after the last touch (LODH, its own cells: YLH is the jump's apex), still behind the store's
+# vertex and face checks; and the Tyrant's near/far lines are TY_FAR_OUT / TY_FAR_IN, wider than the others'. Draw
+# only. TND_LODHOLD=1.
+LODHOLD = PALACE and os.environ.get("TND_LODHOLD") == "1"
+LODH_N, TY_FAR_OUT, TY_FAR_IN = 30, 3.6, 2.4
+if LODHOLD:
+    assert PERC_ON, "TND_LODHOLD holds V1 PERC's upgrade"
+    LODH = cart.var("lod_hold", len(ENEMY))
+# K26 (the swarm's audit of his tape 20261209-153238: 663 of 909 flashes came in slowed time, the flash lasting a median
+# 7 drawn frames there as in running time while the stun it marks lasted 132): THE HIT'S MARK LASTS IN THE FIGHT'S TIME.
+# A body's flash and the impact spark are drawn from their own counts (SLOWFX_FL, SLOWFX_SPK), loaded whenever the
+# fight's own count (fl, the spark's frames) is written, and counted down only on frames the fight runs (f_skip 0):
+# running, frame for frame as before; slowed, as many of the fight's frames as the blow's -- about three times the
+# drawn frames at the slow knob's third. Draw-only: fl and the spark's frames count as before (signature.py's
+# contact, the push-in's way). TND_SLOWFX=1.
+SLOWFX = PALACE and os.environ.get("TND_SLOWFX") == "1"
+if SLOWFX:
+    assert BODY_ROWS, "TND_SLOWFX is built on the body rows (TND_ROWS=0 has no drawn flash of its own)"
+    SLOWFX_FL, SLOWFX_FLP = cart.var("slowfx_fl", len(ENEMY)), cart.var("slowfx_flp", len(ENEMY))
+    SLOWFX_SPK, SLOWFX_SPKP = cart.var("slowfx_spk"), cart.var("slowfx_spkp")
 if WALLJ:
     WC_T = cart.var("walljump_lens_t")
     WT_Y0, WT_D, WT_C, WT_S, WT_X = (cart.var("walljump_turn_" + k_) for k_ in ("y0", "d", "cos", "sin", "x"))
@@ -3717,6 +3886,7 @@ if EDGE_ONE:
 # he leans through a crowd rather than passing through it or being walled -- and the first frame they touch is heard, a
 # soft thud. Not while he is down, nor in a frozen frame. TND_TOUCH=0: as before.
 TOUCH_ON = PALACE and os.environ.get("TND_TOUCH") != "0"
+BIGNUM = False                                     # (TND_BIGNUM: set with the HUD's plates, below)
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
 
@@ -3866,6 +4036,55 @@ if FILM:
         ICH, ICW, ICS, ICI, ICT = (cart.var("hud_in_" + k_) for k_ in ("h", "w", "s", "i", "t"))
         HLV, RSH, RLAST, CPN, CLAST = (cart.var("hud_" + k_) for k_ in ("fill", "shake", "rank_was", "punch", "combo_was"))
         print("hud plates:", len(_hw), "words,", HP_RUNS, "runs at boot;", len(_cw), "words of the string's cells")
+    # TND_BIGNUM (the swarm's loop-3): THE NUMBERS PAST 99 -- the judgment's, the pause's, the records' and the combo's
+    # count, each value past 99 its own plate (the glass's four plates a screen are all taken): the judgment's numbers
+    # to hud_plates.BN_JMAX, the count to BN_CMAX. They wait in the CRAM and go to the far memory after the boot, one of
+    # the feed's cell runs a frame when both movers are free (BNL runs left, above the mirror so the title's state does
+    # not put it back); until the last has gone, the numbers stop at 99 as they did. The boot is not a frame longer,
+    # and no cell of the game's is read or written.
+    BIGNUM = PALACE and HUDPL and os.environ.get("TND_BIGNUM") == "1"
+    if BIGNUM:
+        _bnw, BN_JAT, BN_CAT = _hp.bignums()
+        BN_RUNS = -(-len(_bnw) // HP_CWH)
+        BN_CRAM = cart.cram(Table([int(w_) for w_ in _bnw] + [0] * (BN_RUNS * HP_CWH - len(_bnw))), "palace_hud_bignum")
+        BN_FAR = HP_SCOL + 8 * HP_CWH                            # (after the setup's seven value cells)
+        assert BN_FAR + BN_RUNS * HP_CWH <= BF_FAR, "the big numbers run into the best film's far memory"
+        BNL = _above("hud_bignum_left", [BN_RUNS])
+        print(f"bignum: {len(_bnw)} words, {BN_RUNS} runs of {HP_CWH}, far [{BN_FAR:#x}, {BN_FAR + BN_RUNS * HP_CWH:#x})"
+              f" under BF_FAR {BF_FAR:#x}")
+
+        _BN_N = [0]                                          # (the pause's program and the frame's: labels apart)
+
+        def _bn_jaddr(g_, jnum0_, ret_=False):
+            """(v -- a) TND_BIGNUM: the far address of the judgment number's plate for v (JN_W x JN_H): 0..99's at
+            jnum0_ as before, past 99 its own once the big numbers are all out. ret_: as a subroutine's body"""
+            _BN_N[0] += 1
+            t_ = g_.label(f"bignum{_BN_N[0]}_")
+            sz_ = _hp.JN_W * _hp.JN_H
+            g_.load(BNL).emit(f"jz {t_}_b")
+            g_.mark(f"{t_}_s")
+            g_.emit("mini 99").push(sz_).emit("mul").push32(jnum0_).emit("add", "ret" if ret_ else f"jmp {t_}")
+            g_.mark(f"{t_}_b")
+            g_.emit("dup").push(100).emit("lt", f"jz {t_}_l", f"jmp {t_}_s")
+            g_.mark(f"{t_}_l")
+            g_.emit(f"mini {_hp.BN_JMAX}").push(sz_).emit("mul").push32(BN_FAR + BN_JAT - _hp.BN_LO * sz_).emit("add")
+            if ret_:
+                g_.emit("ret")
+            g_.mark(t_)
+
+        def _bn_count(g_, cell_, at_):
+            """( -- ) TND_BIGNUM: the combo count's plate laid at at_ (at_ + 1, + 2 its place and size) made the
+            value's own when cell_ is past 99 and the big numbers are all out: BN_CW wide, its right edge where it was"""
+            t_ = g_.label("bignum_count")
+            sz_ = _hp.BN_CW * _hp.COUNT_H
+            g_.load(BNL).emit(f"jz {t_}_up", f"jmp {t_}")
+            g_.mark(f"{t_}_up")
+            g_.push(99).load(cell_).emit("lt", f"jz {t_}")
+            g_.load(cell_).emit(f"mini {_hp.BN_CMAX}").push(sz_).emit("mul")
+            g_.push32(BN_FAR + BN_CAT - _hp.BN_LO * sz_).emit("add").store(at_)
+            g_.load(at_ + 1).push(_hp.BN_CW - _hp.COUNT_W).emit("sub").store(at_ + 1)
+            g_.push((_hp.COUNT_H << 16) | _hp.BN_CW).store(at_ + 2)
+            g_.mark(t_)
     STR_START = cart.data(Table(glyphs("START")), "str_start", borrow="auto")
 
 
@@ -3914,6 +4133,12 @@ MRST = _kept("menu_reset_ask", 1)                  # (M4: the page that asks bef
 RESET_ON = os.environ.get("TND_RESET") != "0"
 MGO = _kept("menu_go", 1)                          # (P1: the menu took it: the run begins, no second press)
 TEXOK = _kept("seal_page_loaded", 1)               # (S1: 0 not yet, 1 this frame, 2 loaded)
+if RELOADBUF:
+    # (K26's one cell, at the top of the display list's tail (Cart.tail_top), where it moves nothing: the pool under the
+    #  mirror is full -- a cell there moved every later one by a word and pushed the last, orient_keep1, out of the
+    #  film's state -- and one above the mirror moved the menu's and the Crucible's cells. Outside the film's state, so
+    #  every image laid in forgets it, below.)
+    RB_PEND = cart.tail_top(Table([0]), "reloadbuf_pend")
 PZF = cart.var("paused")                           # (P1: this frame is the pause's)
 # ASCENSION C1 (games/tnd/docs/TND-ASCENSION.md 7.3, THE CRUCIBLE -- its first form): a floor of his choosing, again and
 # again, and he cannot die there. YCRU: this run is the Crucible's; CRUF: its floor (Left and Right on the menu's
@@ -4256,13 +4481,31 @@ def aim_floor_y(g):
     g.load(YAD).push(1).emit("eq").load(LNDY).emit("mul").push(int(0.05 * ONE)).emit("add")
 
 
-def park_turn(also_head):
+ROOM2 = PALACE and os.environ.get("TND_ROOM2") == "1"
+_PT = {}
+def park_turn(also_head, _pt_body=False):
     """P69 (the player: "make the running left right thurning while running smoother, use the laser in the gun for
     reference"): the park's run turned a notch (the runturn knob: 13, 4.6 degrees) on every frame the pad was held,
     all at once -- and SLOWED, on every third frame only, where the fight's time runs: his heading, the laser on it
     and the lens after it went round in 4.6-degree steps twenty times a second. Its turn is a RATE now, in 256ths of
     a notch: it comes to the knob's by half of what is left a frame and goes by three quarters when the pad is let
     go; and it is paid EVERY frame -- slowed, the slow knob's share of it, the fraction carried."""
+    if ROOM2 and not _pt_body:
+        # ROOM2 (polish, 2026-12-09): THE TURN IS ONE ROUTINE. It was written out at each of its five places, the same
+        # but for the body brought to the heading before and after; now each place calls it. Same stores, same order.
+        if also_head:
+            p.load(YAW).store(HEAD)
+        if "L" not in _PT:
+            _PT["L"] = p.label("pkturnsub")
+            p.emit(f"jmp {_PT['L']}_over")
+            p.mark(_PT["L"])
+            park_turn(False, _pt_body=True)
+            p.emit("ret")
+            p.mark(f"{_PT['L']}_over")
+        p.emit(f"call {_PT['L']}")
+        if also_head:
+            p.load(YAW).store(F["cgr"])
+        return
     tl = p.label("pkturn")
     if also_head:                              # (a held frame: his body comes to his heading a frame behind it, as
         p.load(YAW).store(HEAD)                # the fight's own frames have it)
@@ -4284,6 +4527,22 @@ def park_turn(also_head):
         p.load(F["sty"]).push(1).emit("eq", f"jz {tl}_sx")
         p.load(W["dg"]).push(FLIP_TURN_K).emit("mulq").store(W["dg"])
         p.mark(f"{tl}_sx")
+    if ROLLFLOW:                               # (K26: in the run's landing roll, ROLL_TURN_K of the rate -- its
+        p.set(RF_IN, 0)                        # tick's own turn (RF_ON), or a held frame of it)
+        p.load(RF_ON).emit(f"jz {tl}_rh", f"jmp {tl}_rk")
+        p.mark(f"{tl}_rh")
+        if FILM:
+            p.load(OLDF).emit(f"jz {tl}_rf", f"jmp {tl}_rx")
+            p.mark(f"{tl}_rf")
+        p.load(F["py"]).emit(f"jz {tl}_rg", f"jmp {tl}_rx")
+        p.mark(f"{tl}_rg")
+        p.load(F["evf"]).emit(f"jz {tl}_rx")
+        p.load(F["evk"]).push(ROLL_K).emit("eq", f"jz {tl}_rx")
+        p.load(F["sty"]).push(1).emit("eq", f"jz {tl}_rx")
+        p.mark(f"{tl}_rk")
+        p.set(RF_IN, 1)
+        p.load(W["dg"]).push(ROLL_TURN_K).emit("mulq").store(W["dg"])
+        p.mark(f"{tl}_rx")
     p.load(W["dg"]).emit(f"jz {tl}_rel")
     p.load(W["dg"]).load(PARK_TR).emit("sub", "dup", "abs").push(16).emit("lt", f"jz {tl}_big")
     p.emit("drop").load(W["dg"]).store(PARK_TR).emit(f"jmp {tl}_adv")
@@ -4298,6 +4557,9 @@ def park_turn(also_head):
     p.load(PARK_TR)
     p.load(SLOWON).emit(f"jz {tl}_full")
     if HISTURN:                                # (K11: in the run, slowed, his turn is at his pace)
+        if ROLLFLOW:                           # (K26: ...but the roll goes in the world's time: so does its turn)
+            p.load(RF_IN).emit(f"jz {tl}_ri", f"jmp {tl}_world")
+            p.mark(f"{tl}_ri")
         if FILM:
             p.load(OLDF).emit(f"jz {tl}_nf", f"jmp {tl}_world")
             p.mark(f"{tl}_nf")
@@ -5693,6 +5955,8 @@ if FILM:
     p.load(FIMG).push(2 * spec.DMA_MAX).emit("add").store(spec.DMA_SRC)
     p.set(spec.DMA_DST, FILM_LO + 2 * spec.DMA_MAX).set(spec.DMA_LEN, FILM_N - 2 * spec.DMA_MAX).set(spec.DMA_GO, 1)
     p.set(FOFS, HP_RUNS if HUDPL else 0).set(FLM, 0).set(OLDF, 0)   # (P128: the frames the HUD took to load are not the game's)
+    if RELOADBUF:
+        p.set(RB_PEND, 0)                         # (K26: a run, or the title's film, starts with no shot pressed into a reload)
     p.load(FIMG).push(int(FILM_IMG)).emit("eq", f"jz {L_HALT}")                 # (the boot image: the title is next)
     p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP).set(OLDF, 1)
     if BEST:
@@ -5989,6 +6253,8 @@ if RUNTGT:
     p.load(RT_PR).emit(f"jz {rt_}_dn", f"jmp {rt_}")      # (still held)
     p.mark(f"{rt_}_dn")
     p.set(RT_DBL, 0)
+    if RUNASTANK:                                  # (RUNASTANK: no double click, but under his title film)
+        p.load(OLDF).emit(f"jz {rt_}_1")
     p.load(RT_DT)
     knob(p, "dclick").emit("lt", f"jz {rt_}_1")
     p.set(RT_DBL, 1)
@@ -6222,6 +6488,8 @@ knob(p, "hold").load(GT["shoot"]).emit("lt", "or")
 knob(p, "hold").load(AHOLD).emit("lt", "or").store(SLOWON)
 sw_ = p.label("pkslow")
 p.load(FRUN).emit(f"jz {sw_}")
+if RUNASTANK:                                      # (RUNASTANK: in the run too, the four held slow time; R does not)
+    p.load(OLDF).emit(f"jz {sw_}")
 p.load(PARK_RH).store(SLOWON)
 p.mark(sw_)
 # P82 (the player: "it should always return to the neutral position after slow mo is exited, i think that
@@ -6461,6 +6729,23 @@ if HIS_TIME:
     keep_in_arena(PX, PZ, AR["ox"], AR["oz"])
     p.load(F["spd"]).push(int(RUN_STRIDE * ONE)).emit("mulq").push(HIS_PACE).emit("mulq").load(F["ph"]).emit("add").store(F["ph"])
     p.mark(ht_)
+if HELDPOSE:
+    # TND_HELDPOSE (above, at HELDPOSE): the stride's frame by his own clock on a held frame
+    assert NPOSE["run"] == 16
+    hp_ = p.label("heldpose")
+    if FILM:
+        p.load(OLDF).emit(f"jz {hp_}_nf", f"jmp {hp_}")
+        p.mark(f"{hp_}_nf")
+    p.load(SLOWON).emit(f"jz {hp_}")
+    p.load(F["sty"]).push(1).emit("eq").load(ANIM).push(5).emit("eq", "and")            # in the stride, on his feet...
+    p.load(F["py"])
+    for c_ in (F["evf"], F["hs"], YMT, RLND, YAIR):                                    # ...no move, no stop, no landing
+        p.load(c_).emit("or")
+    p.push(0).emit("eq", "and")
+    p.push(base["run"] - 1).load(POSE).emit("lt", "and").load(POSE).push(base["run"] + 16).emit("lt", "and", f"jz {hp_}")
+    p.load(F["ph"]).emit("shr 16").push(15).emit("and", "dup").store(RPH)              # (RPH as the pose block: no base)
+    p.push(base["run"]).emit("add").store(POSE)
+    p.mark(hp_)
 if TIME_IMPACT:
     # T2 (the player: "the running gun should be faster in slow mo, i think the impact is slowing things down"; then
     # "how are these systems layered?"): IMPACT IS COUNTED IN THE GLASS'S TIME. The hitstop counted down only on the
@@ -7472,6 +7757,8 @@ def yard_pay_emit(g_):
     g_.push(2).load(YSEV).emit("lt", f"jz {yp}_rx")
     g_.load(YAB).push(5).emit("add", "loadi", f"jz {yp}_rx")
     g_.push(0).load(YAB).push(5).emit("add", "storei")                   # (gone, as P100's out is at its end)
+    if CHAINSTING and g_ is p:                                            # (K26: a kill, if it was not OUT already;
+        g_.emit(f"call {L_KC}_r")                                         #  the game's program only -- the routine is its)
     g_.push(0).push(int(YOUT)).load(YK).emit("add", "storei")
     for c_, pc_, dc_ in ((0, PX, FDX), (1, PZ, FDZ)):                    # (thrown on from him: an eighth of the
         g_.load(YAB).push(c_).emit("add", "loadi").load(pc_).emit("sub")  #  way between, no more than 0.22)
@@ -7533,11 +7820,30 @@ p.push(int(YRK)).load(YK).emit("add", "storei", "ret")
 # it was finished where it already lay, the world stops for it as for any last blow and it lies the count
 # from now); its fall done, one last spasm; and after OUT_FOR frames it is at its mark, standing, whole.
 OUT_FOR = DOWN_FOR - 24
+if CHAINSTING:
+    # K26: ( -- ) A KILL ON THE CHAIN (_r: if YK's body was not OUT already). Its own cells only: the yard's scratch is live
+    p.mark(f"{L_KC}_r")
+    p.push(int(YOUT)).load(YK).emit("add", "loadi", f"jz {L_KC}", "ret")
+    p.mark(L_KC)
+    if FILM:
+        p.load(OLDF).load(FLM).emit("or", f"jz {L_KC}_g", "ret")
+        p.mark(f"{L_KC}_g")
+    frame_of(p).emit("dup").load(KC_AT).emit("sub", "dup").push(KC_WIN + 1).emit("lt")   # (0 <= frame - last <= KC_WIN)
+    p.emit("swap").push(-1).emit("swap", "lt", "and")
+    p.load(KC_N).emit("mul").push(1).emit("add").store(KC_N).store(KC_AT)
+    p.push(1).load(KC_N).emit("lt", f"jz {L_KC}_x")
+    p.load(KC_N).push(2).emit("sub", "mini 5").store(KC_SGR).set(SG_T["gt"], 0)
+    if HUDPL:
+        p.set(RSH, 12)
+    p.mark(f"{L_KC}_x")
+    p.emit("ret")
 p.mark(L_YLIFE)
 p.load(YAB).push(6).emit("add", "loadi").push(1).emit("lt", f"jz {ys_}_lr")
 p.push(int(YOUT)).load(YK).emit("add", "loadi", f"jz {ys_}_lo", f"jmp {ys_}_ld")
 p.mark(f"{ys_}_lo")
 p.push32(OUT_TINT).push(int(YOUT)).load(YK).emit("add", "storei")
+if CHAINSTING:                                             # (K26: its first frame OUT is a kill)
+    p.emit(f"call {L_KC}")
 p.push(NPOSE["down"] + 2).load(YAB).push(12).emit("add", "loadi", "lt", f"jz {ys_}_ld")       # (it lay already)
 p.push(0).load(YAB).push(12).emit("add", "storei")
 p.push(-NPOSE["down"]).push(int(YF0)).load(YK).emit("add", "storei")
@@ -7731,13 +8037,30 @@ if FILM:                                                         # (the start sc
     p.mark(f"{pf_}_n")
     p.addi(YBJ, 1).load(YBJ).push(len(ENEMY)).emit("lt", f"jz {pf_}_go", f"jmp {pf_}_q")
     p.mark(f"{pf_}_ty")
+lb_go_ = f"{pf_}_lbg" if LASTBLOW else f"{pf_}_go"              # (feel-1: the floor's end waits for the beat)
 p.load(YCRU).emit(f"jz {pf_}_tyr")                               # (C3: the Crucible's floor ends when ALL
 for e_ in ENEMY:                                                 #  he chose are gone: there may be no Tyrant)
     p.load(e_["st"]).emit(f"jz {pf_}_g{e_['k']}", f"jmp {pf_}")
     p.mark(f"{pf_}_g{e_['k']}")
-p.emit(f"jmp {pf_}_go")
+p.emit(f"jmp {lb_go_}")
 p.mark(f"{pf_}_tyr")
-p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")       # (the Tyrant is still on the board)
+if LASTBLOW:                                                     # (feel-1: gone is in pieces, or OUT where he lies)
+    p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_lbg")
+    p.load(int(YOUT) + ENEMY[-1]["k"]).emit(f"jz {pf_}")
+    # THE BEAT: its first frame slows the world and pushes the lens in; it counts down the fight's frames; at its end
+    # the Tyrant still lying is finished (as L_YLIFE's count's end: st 0, OUT 0), and the floor is over
+    p.mark(f"{pf_}_lbg")
+    p.load(LB_T).emit(f"jz {pf_}_lbs")
+    p.load(LB_T).push(1).emit("sub", "dup").store(LB_T).emit(f"jz {pf_}_lbx", f"jmp {pf_}")
+    p.mark(f"{pf_}_lbs")
+    p.set(LB_T, LB_N)
+    p.load(F["slow"]).emit("maxi 15").store(F["slow"])
+    p.load(F["shake"]).emit("maxi 16").store(F["shake"])
+    p.emit(f"jmp {pf_}")
+    p.mark(f"{pf_}_lbx")
+    p.set(ENEMY[-1]["st"], 0).set(int(YOUT) + ENEMY[-1]["k"], 0)
+else:
+    p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")   # (the Tyrant is still on the board)
 p.mark(f"{pf_}_go")
 p.load(YFLR).store(CRUT)                                         # (C1: the floor it was: 0, a run's first)
 if BEST:
@@ -8254,6 +8577,24 @@ p.load(F["buf"]).emit(f"jz {L['nobuf']}_x", f"jmp {L['nobuf']}")   # P18: a blow
 p.mark(f"{L['nobuf']}_x")                         # expired unthrown takes the string
 p.set(F["c3"], 0)                                 # with it (or it would be skipped)
 p.mark(L["nobuf"])
+if RELOADBUF:
+    # K26: the shot pressed into the reload leaves on the first fight frame the cylinder is full (as GEST's release)
+    rb_ = p.label("reloadbuf")
+    p.load(RB_PEND).emit(f"jz {rb_}")
+    if FILM:
+        p.load(OLDF).emit(f"jz {rb_}_nf")
+        p.set(RB_PEND, 0).emit(f"jmp {rb_}")
+        p.mark(f"{rb_}_nf")
+    p.load(F["sty"]).push(1).emit("eq", f"jz {rb_}_x")
+    p.load(RLD).emit(f"jz {rb_}_r", f"jmp {rb_}")
+    p.mark(f"{rb_}_r")
+    p.load(F["buf"]).emit(f"jz {rb_}_go", f"jmp {rb_}")
+    p.mark(f"{rb_}_go")
+    choose(MOVE["gun"])
+    p.addi(F["sec"], 1)
+    p.mark(f"{rb_}_x")
+    p.set(RB_PEND, 0)
+    p.mark(rb_)
 p.emit(f"call {GEST}", f"jmp {GEST}_end")
 p.mark(GEST)
 for b, bit in BTN:
@@ -8283,7 +8624,15 @@ for b, bit in BTN:
         ns = p.label("g_ns")          # charged shot past CHARGE frames held
         p.load(GC[b]).emit(f"jz {ns}_c", f"jmp {ns}")
         p.mark(f"{ns}_c")
-        p.load(RLD).emit(f"jz {ns}_m", f"jmp {ns}")
+        if RELOADBUF:                 # (K26: in the run, a release into the reload is kept for when it is full)
+            p.load(RLD).emit(f"jz {ns}_m")
+            if FILM:
+                p.load(OLDF).emit(f"jz {ns}_rf", f"jmp {ns}")
+                p.mark(f"{ns}_rf")
+            p.load(F["sty"]).push(1).emit("eq", f"jz {ns}")
+            p.set(RB_PEND, 1).emit(f"jmp {ns}")
+        else:
+            p.load(RLD).emit(f"jz {ns}_m", f"jmp {ns}")
         p.mark(f"{ns}_m")
         p.push(CHARGE - 1).load(GT[b]).emit("lt", f"jz {ns}_p")
         choose(MOVE["gun_charged"])
@@ -8959,6 +9308,8 @@ p.mark(f"{stn}_l")
 p.emit("dup").load(F["sty"]).emit("eq", f"jz {stn}_ch")
 p.emit("drop", f"jmp {stn}")
 p.mark(f"{stn}_ch")                              # a new stance
+if RELOADBUF:
+    p.set(RB_PEND, 0)                            # (K26: a new stance forgets a shot pressed into the reload)
 p.load(F["sty"]).push(1).emit("and", f"jz {stn}_nr")    # P18: out of a locked one
 p.emit("dup").push(1).emit("and", f"jz {stn}_r", f"jmp {stn}_nr")   # (1, 3) into a free
 p.mark(f"{stn}_r")                               # one (0, 2): he faces where the
@@ -9381,6 +9732,8 @@ p.set(F["mv"], MOVE["rear_uppercut"])
 p.mark(f"{ct_}_z")
 p.set(F["c3"], 0)
 p.set(SHOTS, 0).set(RLD, 0)                   # (P34: a terminator loads the gun)
+if RELOADBUF:
+    p.set(RB_PEND, 0)                         # (K26: and forgets a shot pressed into the reload)
 p.mark(ct_)
 gp_ = p.label("gunpre")                       # P34: a shot starts as far in as the
 p.push(MOVE["gun"] - 1).load(F["mv"]).emit("lt", f"jz {gp_}")   # gun is drawn (to the
@@ -9546,6 +9899,30 @@ p.emit("load 1").push(spec.PAD_DOWN).emit("and", f"jz {rb_}")
 for c_ in (F["evx"], F["evz"], F["spd"]):
     p.load(c_).push(PARK_ROLL_BRAKE).emit("mulq").store(c_)
 p.mark(rb_)
+if ROLLFLOW:                                        # (K26: the landing roll steers; its way turns with him)
+    rf_ = p.label("rollflow")
+    if FILM:
+        p.load(OLDF).emit(f"jz {rf_}_nf", f"jmp {rf_}")
+        p.mark(f"{rf_}_nf")
+    p.load(F["evk"]).push(ROLL_K).emit("eq", f"jz {rf_}")
+    p.load(F["sty"]).push(1).emit("eq", f"jz {rf_}")
+    p.load(F["py"]).emit(f"jz {rf_}_go", f"jmp {rf_}")
+    p.mark(f"{rf_}_go")
+    p.set(RF_ON, 1)
+    park_turn(False)
+    p.set(RF_ON, 0)
+    p.set(PARK_TOK, 1)
+    p.load(YAW).push(1023).emit("and", "dup").store(YAW)
+    p.store(F["cgr"])
+    p.load(YAW).load(RF_Y0).emit("sub").push(1023).emit("and", "dup").store(RF_D)   # (since its way was last set:
+    p.load(YAW).store(RF_Y0)                                                         # held frames' turns too)
+    p.emit(f"jz {rf_}")                            # (no turn: the roll's way untouched)
+    sin_of(p, 256, cell=RF_D); p.store(RF_C)
+    sin_of(p, 0, cell=RF_D); p.store(RF_S)
+    p.load(F["evx"]).load(RF_C).emit("mulq").load(F["evz"]).load(RF_S).emit("mulq", "sub").store(RF_X)
+    p.load(F["evz"]).load(RF_C).emit("mulq").load(F["evx"]).load(RF_S).emit("mulq", "add").store(F["evz"])
+    p.load(RF_X).store(F["evx"])
+    p.mark(rf_)
 pf_ = p.label("pkflipthrow")
 p.load(PARK_FLP).emit(f"jz {pf_}_wt" if WALLJ else f"jz {pf_}")
 p.load(F["py"]).emit(f"jz {pf_}")
@@ -10288,6 +10665,8 @@ p.load(F["sty"]).push(1).emit("eq", f"jz {rl}")
 p.load(RFLIP).emit(f"jz {rl}_ab")
 p.push(ROLL_SPD).load(F["spd"]).emit("lt", f"jz {rl}_ab")
 p.set(F["evk"], ROLL_K).set(F["evt"], ROLL_F).set(F["evf"], ROLL_F)
+if ROLLFLOW:                                          # (K26: the heading the roll's way is taken at)
+    p.load(YAW).store(RF_Y0)
 # P68: out of the DIVE the roll is taken up a quarter of the way round -- he comes down flat, head first,
 # and that is where the roll's turn is a quarter in: its absorb (upright, in the knees) is not his
 p.load(PARK_DV).emit(f"jz {rl}_dv")
@@ -10903,6 +11282,8 @@ p.load(F["py"]).emit(f"jz {aq_}")
 p.load(GT["shoot"]).emit(f"jz {aq_}")
 p.load(LNDON).emit(f"jz {aq_}")
 p.set(YAIR, 1)
+if HIPFIRE:                                       # (HIPFIRE: under his title film as it was; else his air pose plays on)
+    p.load(OLDF).emit(f"jz {aq_}")
 p.load(YAD).push(1).emit("eq", f"jz {aq_}_h")
 p.load(YADH).store(HEAD)
 p.mark(f"{aq_}_h")
@@ -11064,7 +11445,14 @@ p.load(SSTR).emit(f"jz {sp_}")
 # (S3: the ONE BODY baked for it -- the step's legs, bone for bone, with both hands on the gun, locked out: S1 set
 #  the shot's own frame on the step's hips, two halves of two poses, and he saw "extra elbows")
 # (S4: at the height of the draw the shot's frame is at -- the gun's own clip's rise, hold and fall, as P91's)
-p.push(int(GB_ST)).load(AF).emit("mini 17", "add", "loadi").push(GB_N - SG_N).emit("sub", "maxi 0").emit("dup").store(SGS).push(16).emit("mul")
+p.push(int(GB_ST)).load(AF).emit("mini 17", "add", "loadi").push(GB_N - SG_N).emit("sub", "maxi 0")
+if TANKHOLD:                                       # (TANKHOLD: the boxer's shot two heights below the lock-out -- his
+    sh_ = p.label("strafehold")                    #  hand 1.08, not 1.24 and the kick over it: level with the tank's)
+    p.load(OLDF).emit(f"jz {sh_}_c", f"jmp {sh_}")
+    p.mark(f"{sh_}_c")
+    p.emit(f"mini {SG_N - 3}")
+    p.mark(sh_)
+p.emit("dup").store(SGS).push(16).emit("mul")
 p.load(F["ph"]).emit("shr 16").push(15).emit("and", "add")
 for k, seq in enumerate(("sg_fwd", "sg_back", "sg_left", "sg_right")):
     nk = p.label("skp")
@@ -11079,6 +11467,8 @@ p.emit(f"jmp {L['frozen']}")
 DEATH_BEAT = 46                                     # tear.py
 p.mark(L["dead"])
 p.addi(F["dead"], 1)
+if RELOADBUF:
+    p.set(RB_PEND, 0)                               # (K26: down, a shot pressed into the reload is forgotten)
 # M1: THE RUN'S END, on its first frame down: the record takes what this run did, and it is owed to the card
 re_ = p.label("runend")
 p.load(F["dead"]).push(2).emit("eq", f"jz {re_}")                       # (the blow set 1; its first pass here, 2)
@@ -11124,6 +11514,8 @@ RETRY_CELLS = ((PX, START_X), (PZ, START_Z), (YAW, START_YAW), (CY, START_YAW),
              (SY["pts"], 0), (SY["combo"], 0), (SY["idle"], 0), (int(S_SHOWN), 255),
              *((int(S_REC) + i, 255) for i in range(5)),
              *((imp(i, "st"), 0) for i in range(N_IMP)))       # (P20b: no swarm)
+if LASTBLOW:                                     # (feel-1: a beat he died in, or left by the pause, is over)
+    RETRY_CELLS += ((LB_T, 0),)
 for c, v in RETRY_CELLS:
     p.set(c, v)
 p.set(WHOP, -1)
@@ -11141,6 +11533,22 @@ p.set(F["wave"], -1)
 p.load(PX).store(AR["ox"]).load(PZ).store(AR["oz"])
 p.load(PX).store(PRVX).load(PZ).store(PRVZ)
 
+L_BRDESC = p.label("brdesc") if BRIDGE else None
+
+
+def desc4():
+    """the pose on the stack drawn by both halves: its four offsets in the bank (K26: one routine, for the room)"""
+    if BRIDGE:
+        p.emit(f"call {L_BRDESC}")
+        return
+    p.push(SPAN).emit("mul").push(int(BANK)).emit("add")
+    for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
+        p.emit("dup").store(cell_)
+        if step_:
+            p.push(step_).emit("add")
+    p.emit("drop")
+
+
 p.mark(L["frozen"])
 # ---- one mover request: the whole posed body ----------------------------------
 tp = p.label("tacklepose")
@@ -11150,14 +11558,22 @@ p.emit("drop").push(NPOSE["slide"] - 1)
 p.mark(f"{tp}_c")
 p.push(base["slide"]).emit("add").store(POSE)
 p.mark(tp)
+if TANKHOLD:                                       # (TANKHOLD: the tank's lock-out drawn at the ready)
+    th_ = p.label("tankhold")
+    p.load(OLDF).emit(f"jz {th_}_nf", f"jmp {th_}")
+    p.mark(f"{th_}_nf")
+    p.load(F["sty"]).push(1).emit("eq", f"jz {th_}_t", f"jmp {th_}")   # (the tank and the boxer: the player, "same thing for
+    p.mark(f"{th_}_t")                                                  #  tank charged shot and the boxer shot and charged shot")
+    # (the plain clip's lock-out, frames 5-12 -- his hand 1.33-1.35 -- at its ready frame 4, 1.17; the charged clip's,
+    #  frames 8-22 -- 1.21-1.35 -- at its frame 7, 1.13)
+    for k_, (from_, to_, at_) in enumerate(((5, 12, 4), (NPOSE["gun"] + 8, NPOSE["gun"] + 22, NPOSE["gun"] + 7))):
+        p.load(POSE).push(base["gun"] + from_ - 1).emit("sub", "dup").push(0).emit("swap", "lt").emit("swap").push(to_ - from_ + 2).emit("lt", "and", f"jz {th_}_{k_}")
+        p.push(base["gun"] + at_).store(POSE)
+        p.mark(f"{th_}_{k_}")
+    p.mark(th_)
 p.load(POSE).store(UPOSE)
 p.load(POSE)
-p.push(SPAN).emit("mul").push(int(BANK)).emit("add")
-for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
-    p.emit("dup").store(cell_)
-    if step_:
-        p.push(step_).emit("add")
-p.emit("drop")
+desc4()
 # P43 (the player, of the lab): "The gun needs to be always held in
 # ready position if the gun button is held." His body is two halves
 # with a pose each: while the gun is up (B down, or just let go) and
@@ -11166,6 +11582,11 @@ p.emit("drop")
 # doing: standing, walking, the boxer's steps, the run, the air.
 # (The locked run has its own one-handed poses and keeps them.)
 gr = p.label("gunready")
+if HIPFIRE:                                       # (HIPFIRE: aloft, not the gun's ready over his legs)
+    p.load(OLDF).emit(f"jz {gr}_hf", f"jmp {gr}_hg")
+    p.mark(f"{gr}_hf")
+    p.load(F["py"]).emit(f"jz {gr}_hg", f"jmp {gr}")
+    p.mark(f"{gr}_hg")
 p.load(LJMP).emit(f"jz {gr}_dv", f"jmp {gr}")
 p.mark(f"{gr}_dv")
 p.load(DRAW).emit(f"jz {gr}")
@@ -11219,6 +11640,11 @@ if ARMGUN:
     p.mark(f"{ag_}_fk")
     p.mark(ag_)
 ru = p.label("pkupper")
+if HIPFIRE:                                       # (HIPFIRE: aloft, his legs' pose whole; the gun at his hip)
+    p.load(OLDF).emit(f"jz {ru}_hf", f"jmp {ru}_hg")
+    p.mark(f"{ru}_hf")
+    p.load(F["py"]).emit(f"jz {ru}_hg", f"jmp {ru}")
+    p.mark(f"{ru}_hg")
 p.load(LJMP).emit(f"jz {ru}_dv", f"jmp {ru}")
 p.mark(f"{ru}_dv")
 p.load(F["sty"]).push(1).emit("eq").load(ANIM).push(5).emit("eq", "and", f"jz {ru}")
@@ -11235,6 +11661,10 @@ if ARMGUN:                                         # (K24: the arm's own clip, a
 p.load(LS0).store(UPOSE)
 p.load(LS0)
 p.push(SPAN).emit("mul").push(int(BANK)).emit("add", "dup").store(UPPER + 1).push(CM_LEN[0]).emit("add").store(UPPER + 3)
+if ARMWHOLE:                                       # (ARMWHOLE: the arm's clip is a whole body: its legs too)
+    p.load(AG_ON).emit(f"jz {ru}")
+    p.load(LS0)
+    desc4()
 p.mark(ru)
 # P91 (the player: "make sure it all looks like a single mesh ... the running legs should be the same, and the
 # gun holding from when strationary torso"): where his upper half has just been made the gun's over the
@@ -11244,6 +11674,12 @@ p.mark(ru)
 ob = p.label("onebody")
 p.load(YGB).store(LS1)                                         # (one body last frame?)
 p.set(YGB, 0)
+if HIPFIRE:                                       # (HIPFIRE: aloft, no one body's hold, nor its two frames after)
+    p.load(OLDF).emit(f"jz {ob}_hf", f"jmp {ob}_hg")
+    p.mark(f"{ob}_hf")
+    p.load(F["py"]).emit(f"jz {ob}_hg")
+    p.set(YGA, 0).emit(f"jmp {ob}")
+    p.mark(f"{ob}_hg")
 p.load(UPOSE).load(POSE).emit("eq", f"jz {ob}_d", f"jmp {ob}_aw")
 p.mark(f"{ob}_d")
 p.load(UPOSE).push(base["gun"]).emit("sub").store(LS0)
@@ -11275,12 +11711,8 @@ for k_, (legs_, gb_) in enumerate(GB_FAM):
 p.emit(f"jmp {ob}")
 p.mark(f"{ob}_set")
 p.set(YGB, 1)
-p.load(UPOSE).push(SPAN).emit("mul").push(int(BANK)).emit("add")
-for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
-    p.emit("dup").store(cell_)
-    if step_:
-        p.push(step_).emit("add")
-p.emit("drop")
+p.load(UPOSE)
+desc4()
 p.mark(ob)
 # P93 (the same asking: "make sure it all looks like a single mesh"): the gun's own clip is a whole body, and
 # to put the round on a head or a leg his upper half was TURNED AT THE WAIST -- on a fifth of the tank's frames
@@ -11302,15 +11734,20 @@ p.load(LS1).push(15).emit("and")                                                
 p.load(YAJ).push(1).emit("sub").push(16).emit("mul", "add")                                      # (locked out, leant)
 p.push(base["gl_run"]).emit("add").store(UPOSE)
 p.load(YAJ).push(683).emit("mul", "shr 4").store(YAI)
-p.load(UPOSE).push(SPAN).emit("mul").push(int(BANK)).emit("add")
-for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
-    p.emit("dup").store(cell_)
-    if step_:
-        p.push(step_).emit("add")
-p.emit("drop", f"jmp {aa}")
+p.load(UPOSE)
+desc4()
+p.emit(f"jmp {aa}")
 p.mark(f"{aa}_g")
 p.load(UPOSE).load(POSE).emit("eq", f"jz {aa}")                     # (a whole pose)
 p.load(WBEND).push(3).emit("mul").push(64).emit("add", "shr 7", "maxi -3", "mini 3").store(LS0)
+if TANKHOLD:                                                       # (TANKHOLD: the tank's and the boxer's aimed shot does
+    tl_ = p.label("tanklean")                                      #  not lean up: no lean, the gun's own clip, at the ready)
+    p.load(OLDF).emit(f"jz {tl_}_nf", f"jmp {tl_}")
+    p.mark(f"{tl_}_nf")
+    p.load(F["sty"]).push(1).emit("eq", f"jz {tl_}_t", f"jmp {tl_}")
+    p.mark(f"{tl_}_t")
+    p.load(LS0).emit("maxi 0").store(LS0)
+    p.mark(tl_)
 p.load(LS0).emit(f"jz {aa}")
 p.push(0).load(LS0).emit("lt", f"jz {aa}_neg")                      # (0 < it: down)
 p.load(LS0).push(2).emit("add", f"jmp {aa}_j")
@@ -11333,13 +11770,46 @@ p.emit(f"jmp {aa}")
 p.mark(f"{aa}_set")
 p.load(LS0).store(YAJ)
 p.load(LS0).push(683).emit("mul", "shr 4").store(YAI)               # (fifteen degrees: 42.67 of 1,024)
-p.load(UPOSE).push(SPAN).emit("mul").push(int(BANK)).emit("add")
-for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
-    p.emit("dup").store(cell_)
-    if step_:
-        p.push(step_).emit("add")
-p.emit("drop")
+p.load(UPOSE)
+desc4()
 p.mark(aa)
+if BRIDGE:
+    # K26: THE BRIDGE. Here every overlay has had its say: UPOSE == POSE means both halves are POSE's own, as the
+    # frozen block wrote them. A pose he enters from one a bridge was baked for (the clip changed on a tick) arms
+    # two frames of it; while armed, a whole body draws the bridge's pose instead (an overlay's frame cancels it).
+    # Every frame, tick or held. POSE and UPOSE are only read.
+    # (its three cells at the top of the display list's leased tail: placed there, they move no other cell -- a tape's
+    #  film and saves meet the same addresses as on the cart without the switch)
+    BRG_LAST, BRG_T, BRG_P = (cart.tail_top(Table([0]), "bridge_" + k_) for k_ in ("last", "t", "end"))
+    assert NPOSE["br_ds"] == 2 and NPOSE["br_sd"] == 2 * NPOSE["mv_spring"]
+    assert NPOSE["br_rl"] == NPOSE["br_rd"] == 2 * NPOSE["run"] == 32
+    br_ = p.label("bridge")
+    _brs = ((base["acro_long"] + 12, base["mv_spring"], NPOSE["mv_spring"], "br_sd"),   # (to, from, how many, bridges)
+            (base["mv_spring"], base["acro_long"] + 12, 1, "br_ds"),
+            (base["acro_leap_l"], base["run"], 16, "br_rl"),
+            (base["acro_long"] + 1, base["run"], 16, "br_rd"))
+    for k_, (to_, lo_, n_, br_s) in enumerate(_brs):
+        p.mark(f"{br_}_e{k_}")
+        p.load(POSE).push(to_).emit(f"jne {br_}_e{k_ + 1}" if k_ < 3 else f"jne {br_}_d")
+        p.push(base[br_s] + 2).load(BRG_LAST).push(lo_).emit("sub").push(n_)
+        if k_ < 3:
+            p.emit(f"jmp {br_}_tl")
+    p.mark(f"{br_}_tl")                                  # (bridges+2, from-lo, n): 0 <= from-lo < n?
+    p.emit("over", "swap", f"jnlt {br_}_f")
+    p.push(-1).emit("over", f"jnlt {br_}_f")
+    p.emit("shl 1", "add").store(BRG_P).set(BRG_T, 2).emit(f"jmp {br_}_d")
+    p.mark(f"{br_}_f")
+    p.emit("drop", "drop")
+    p.mark(f"{br_}_d")
+    p.load(POSE).store(BRG_LAST)
+    p.load(BRG_T).emit(f"jz {br_}")
+    p.load(UPOSE).load(POSE).emit(f"jne {br_}_x")
+    p.load(BRG_P).load(BRG_T).emit("sub")
+    desc4()
+    p.load(BRG_T).push(1).emit("sub").store(BRG_T).emit(f"jmp {br_}")
+    p.mark(f"{br_}_x")
+    p.set(BRG_T, 0)
+    p.mark(br_)
 rv_ = p.label("rival")
 p.addi(RIV_T, 1).load(RIV_T).push(2 * NPOSE["idle"]).emit("lt", f"jz {rv_}_w", f"jmp {rv_}")
 p.mark(f"{rv_}_w")
@@ -11583,6 +12053,10 @@ p.mark(ar)
 # P85, P86: THE TWO WAISTS -- the legs' and the chest's own: how far up, how far ahead, how turned
 jn = p.label("join")
 p.set(YJU, 0).set(YJF, 0).set(YJP, 0)
+if ARMWHOLE:                                             # (ARMWHOLE: the arm whole: nothing to join, nothing bent)
+    p.load(AG_ON).emit(f"jz {jn}_aw")
+    p.set(WBD, 0).emit(f"jmp {jn}")
+    p.mark(f"{jn}_aw")
 p.load(YGB).load(YAJ).emit("or", f"jz {jn}_2", f"jmp {jn}")   # (P91, P93: one body: nothing to join)
 p.mark(f"{jn}_2")
 p.load(POSE).load(UPOSE).emit("eq", f"jz {jn}_d", f"jmp {jn}")
@@ -11646,8 +12120,24 @@ p.load(POSE).push(base["gun"]).emit("sub").store(LS0)
 p.mark(ah_)
 # (P91: or the one body's, by its draw -- its four entries stand after the gun's own, and ONLY the one body
 # reads them: the stride's first poses are numbered just past the gun's clips)
+if PHAND:                                          # (PHAND: under his title film, as it was)
+    p.load(OLDF).emit(f"jz {ab}_pf")
+    p.set(LS1, 0).emit(f"jmp {ab}_pg")
+    p.mark(f"{ab}_pf")
+    p.set(LS1, 1)
+    p.mark(f"{ab}_pg")
+    if HIPFIRE:
+        p.set(PH_HIP, 0)
+        p.load(LS1).emit(f"jz {ab}_hn")
+        p.load(F["py"]).emit(f"jz {ab}_hn")
+        p.load(DRAW).load(MUZT).emit("or", f"jz {ab}_hn")
+        p.set(PH_HIP, 1).set(PH_F, 0).emit(f"jmp {ab}_px")
+        p.mark(f"{ab}_hn")
 if ARMGUN:                                         # (K24: the arm's hand, out to his side or ahead)
     p.load(AG_ON).emit(f"jz {ab}_na")
+    if PHAND:
+        p.set(PH_F, 2).load(LS1).emit(f"jz {ab}_pz", f"jmp {ab}_px")      # (PHAND: the arm's own pose's hand)
+        p.mark(f"{ab}_pz")
     p.load(POSE).push(base["run"]).emit("sub", "dup").push(0).emit("lt", "push 1", "xor", "swap").push(16).emit("lt", "and")
     p.load(POSE).push(base["run"]).emit("sub", "mul")                                       # (the stride's frame, else 0)
     p.load(AG_ON).push(1).emit("sub").push(16).emit("mul", "add").push(RG_HAND0).emit("add")
@@ -11660,14 +12150,49 @@ p.mark(f"{ab}_nl")
 p.load(YGS).push(HAND_GUNS).emit("add").store(LS0).emit(f"jmp {ab}_ok")
 p.mark(f"{ab}_ob")
 p.load(SSTR).emit(f"jz {ab}_ns")
+if PHAND:                                          # (PHAND: the strafe's own step's hand, not their mean)
+    p.set(PH_F, 1).load(LS1).emit(f"jz {ab}_sm", f"jmp {ab}_px")
+    p.mark(f"{ab}_sm")
 p.load(SGS).push(SG_HAND0).emit("add").store(LS0).emit(f"jmp {ab}_ok")
 p.mark(f"{ab}_ns")
-p.push(-1).load(LS0).emit("lt").load(LS0).push(HAND_GUNS).emit("lt", "and", f"jz {ab}_h")
+if PHAND:
+    p.push(-1).load(LS0).emit("lt").load(LS0).push(HAND_GUNS).emit("lt", "and", f"jz {ab}_pn", f"jmp {ab}_ok")
+    p.mark(f"{ab}_pn")                             # (no hand of its own: the gun out, its pose's own hand)
+    p.load(LS1).emit(f"jz {ab}_h")
+    p.load(DRAW).load(MUZT).emit("or", f"jz {ab}_h")
+    p.set(PH_F, 0)
+    p.mark(f"{ab}_px")
+    # the word of UPOSE: moved in last frame for PH_P and PH_P + 1; if neither is it (the mover was busy), the
+    # hand as it was before (the strafe's mean, the arm's table, or none)
+    p.load(UPOSE).load(PH_P).emit("sub", "dup").push(-1).emit("swap", "lt").emit("swap").push(2).emit("lt", "and", f"jz {ab}_pb")
+    p.load(UPOSE).load(PH_P).emit("sub")
+    if PH_K == 2:
+        p.emit("shl 1").load(PH_HIP).emit("add")
+    p.push(int(PH_W)).emit("add", "loadi").store(LS2)
+    for k_ in range(3):
+        p.load(LS2)
+        if k_:
+            p.emit(f"shr {10 * k_}")
+        p.push(1023).emit("and").push(512).emit("xor").push(512).emit("sub", "shl 9")
+        p.store(int(PH3) + k_)
+    if PH_K == 2:                                  # (the hip: the gun beside the thigh, a little ahead)
+        for k_, o_ in enumerate(HIP_OUT):
+            if o_:
+                p.load(int(PH3) + k_).load(PH_HIP).push(int(o_ * ONE)).emit("mul", "add").store(int(PH3) + k_)
+    p.push(int(PH3)).store(LS0).emit(f"jmp {ab}_in")
+    p.mark(f"{ab}_pb")                             # (the old hands)
+    p.load(PH_F).emit(f"jz {ab}_h")
+    p.load(PH_F).push(1).emit("eq", f"jz {ab}_pz" if ARMGUN else f"jz {ab}_h")
+    p.emit(f"jmp {ab}_sm")
+else:
+    p.push(-1).load(LS0).emit("lt").load(LS0).push(HAND_GUNS).emit("lt", "and", f"jz {ab}_h")
 p.mark(f"{ab}_ok")
 p.load(LS0).push(3).emit("mul").push(int(HAND_T)).emit("add").store(LS0)
 p.push(HAND_OUT).load(LS0).push(2).emit("add", "loadi", "lt", f"jz {ab}_h")
 if ARMGUN:
     p.mark(f"{ab}_ag")
+if PHAND:
+    p.mark(f"{ab}_in")
 p.set(HNDON, 1)
 p.load(LS0).push(1).emit("add", "loadi").push(WAIST).emit("sub").store(LS1)       # how far above his waist
 p.load(LS0).push(2).emit("add", "loadi").store(LS2)                               # how far ahead
@@ -12177,10 +12702,23 @@ p.mark(f"{th_}_s")
 p.push(1023).emit("and").store(W["oy"])
 p.mark(th_)
 p.load(YAW).store(W["oy"])
+# RUNASTANK (the player, 2026-12-09, on its first tape: "when targeting the camera has to be so i can see both the player
+# and target"): R locks in the run without slowing time now, and the lenses that frame him and the body he locked were
+# all asked "slowed?" (K10, K15, the run's eye). They are asked LENSLOW: slowed, or locked in the run.
+_LS = SLOWON
+if RUNASTANK:
+    LENSLOW = cart.var("lens_slow")
+    _LS = LENSLOW
+    ls_ = p.label("lensslow")
+    p.load(SLOWON).store(LENSLOW)
+    p.load(OLDF).emit(f"jz {ls_}_nf", f"jmp {ls_}")
+    p.mark(f"{ls_}_nf")
+    p.load(F["sty"]).push(1).emit("eq").load(LOCK).emit("and").load(LENSLOW).emit("or").store(LENSLOW)
+    p.mark(ls_)
 if PROWLCAM:                                       # (K15: locked, slowed, in the run: the line to the body)
     p.set(RE_PR, 0)
     po_ = p.label("prowlyaw")
-    p.load(SLOWON).emit(f"jz {po_}")
+    p.load(_LS).emit(f"jz {po_}")
     p.load(LOCK).emit(f"jz {po_}")
     p.load(F["sty"]).push(1).emit("eq", f"jz {po_}")
     p.set(RE_PR, 1)
@@ -12327,7 +12865,7 @@ p.mark(as_)
 # the fcam knob's distance, over his right shoulder -- and, below, it
 # LOOKS at the place a blow's reach ahead of his body.
 fo_ = p.label("focuscam")
-p.load(SLOWON).emit("dup").store(W["k"])
+p.load(_LS).emit("dup").store(W["k"])
 p.emit(f"jz {fo_}")
 knob(p, "fcam").store(W["dmg"]).push(int(FOCUS_SH * ONE)).store(W["stop"])
 if PROWLCAM:                                       # (K10: locked in the run -- only K9 locks there -- it stands out)
@@ -13038,7 +13576,7 @@ if RUNEYES:
     if FILM:
         p.load(OLDF).emit(f"jz {re_}_nf", f"jmp {re_}_off")
         p.mark(f"{re_}_nf")
-    p.load(SLOWON).emit(f"jz {re_}_off")
+    p.load(_LS).emit(f"jz {re_}_off")
     p.load(PARK_RH).emit(f"jz {re_}_off")
     p.load(F["sty"]).push(1).emit("eq", f"jz {re_}_off")
 if RUNTGT:
@@ -13209,6 +13747,9 @@ if SEAM_ON:
         p.load(SM_T[i_]).store(SM_O[i_]).set(SM_V[i_], 0)
     for i_, reg_ in enumerate((spec.CAM_YAW, spec.CAM_PITCH)):
         p.load(reg_).emit("shl 16").store(SM_A[i_]).set(SM_AV[i_], 0)
+    if LOCKRAMP:
+        SM_LW = cart.var("seam_lw")                      # K26: the lock spring's weight, 0..ONE (a cut: where it is)
+        p.load(LOCK).emit("shl 16").store(SM_LW)
     p.set(SM_LIVE, 1).emit(f"jmp {sm_}_out")
     p.mark(f"{sm_}_run")
 
@@ -13217,7 +13758,35 @@ if SEAM_ON:
     #  never taken. So LOCKED the spring is stiff (SEAM_W_LOCK: there in four frames): the framing is the lock's own.)
     SMK, SMC = cart.var("seam_k"), cart.var("seam_c")
     p.push(SK_).store(SMK).push(SC_).store(SMC)
+    if LOCKRAMP:
+        # K26: in the run, the weight steps toward LOCK each frame (up in LR_IN frames, down in LR_OUT) and the spring's
+        # w follows it; at 0 or ONE it is the old soft or stiff spring exactly. Out of the run: the old switch, and the
+        # weight kept where LOCK is (so a change of style into the run starts from the spring it had).
+        LR_UP, LR_DN = -(-ONE // LR_IN), -(-ONE // LR_OUT)
+        lr_ = p.label("lockramp")
+        p.load(F["sty"]).push(1).emit("eq", f"jz {lr_}_nr")
+        p.load(LOCK).emit(f"jz {lr_}_dn")
+        p.push(ONE - LR_UP).load(SM_LW).emit("lt", f"jz {lr_}_up")
+        p.push(ONE).store(SM_LW).emit(f"jmp {lr_}_w")
+        p.mark(f"{lr_}_up")
+        p.load(SM_LW).push(LR_UP).emit("add").store(SM_LW).emit(f"jmp {lr_}_w")
+        p.mark(f"{lr_}_dn")
+        p.load(SM_LW).push(LR_DN).emit("lt", f"jz {lr_}_dd")
+        p.set(SM_LW, 0).emit(f"jmp {lr_}_w")
+        p.mark(f"{lr_}_dd")
+        p.load(SM_LW).push(LR_DN).emit("sub").store(SM_LW)
+        p.mark(f"{lr_}_w")
+        p.load(SM_LW).emit(f"jz {sm_}_soft")                          # 0: the soft spring (as set)
+        p.load(SM_LW).push(ONE).emit("eq", f"jz {lr_}_mid")
+        p.emit(f"jmp {sm_}_stiff")                                    # ONE: the stiff one
+        p.mark(f"{lr_}_mid")                                         # between: w = W0 + (W1 - W0) lw, k = w^2, c = 2w
+        p.push(int((SEAM_W_LOCK - SEAM_W) * ONE)).load(SM_LW).emit("mulq").push(int(SEAM_W * ONE)).emit("add")
+        p.emit("dup", "dup", "mulq").store(SMK).emit("shl 1").store(SMC).emit(f"jmp {sm_}_soft")
+        p.mark(f"{lr_}_nr")
+        p.load(LOCK).emit("shl 16").store(SM_LW)
     p.load(LOCK).emit(f"jz {sm_}_soft")
+    if LOCKRAMP:
+        p.mark(f"{sm_}_stiff")
     p.push(int(SEAM_W_LOCK * SEAM_W_LOCK * ONE)).store(SMK).push(int(2 * SEAM_W_LOCK * ONE)).store(SMC)
     p.mark(f"{sm_}_soft")
 
@@ -14284,7 +14853,12 @@ if PZ_NEW:
     pz.push32(HP_FAR + _PL["jd_labels0"][0]).store(_PB + 5)
     pz.push32(PZ_LAB_XY).store(_PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(_PB + 7).set(_PB + 8, 0)
     for o_, c_, dx_ in ((9, YFLR, 57), (13, YMCB, 167)):
-        pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
+        if BIGNUM:
+            pz.load(c_)
+            _bn_jaddr(pz, HP_FAR + _PL["jnum0"][0])
+            pz.store(_PB + o_)
+        else:
+            pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
         pz.push32(PZ_LAB_XY + dx_).store(_PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
 else:
     pz.set(spec.CO_BASE, 1)
@@ -14439,7 +15013,30 @@ TOWN_AT = []
 if TOWN_CART:
     TWN, TWR = cart.var("town_near"), cart.var("town_rest")
     p.set(TWN, 0).set(TWR, 0)
+# ROOM1 (polish, 2026-12-09: the game's program was 65 words short of the polish items): THE TOWN'S PIECES BY ONE
+# ROUTINE. Each piece was its own 30-odd words, the same but for its place and its bit; now each is its three numbers
+# and a call, and the routine does what each did, in the same order of what it leaves in memory. TND_ROOM1=1.
+ROOM1 = PALACE and os.environ.get("TND_ROOM1") == "1" and TOWN_CART and TOWN_FOG
+if ROOM1:
+    L_TSUB = p.label("townsub")
+    p.emit(f"jmp {L_TSUB}_over")
+    p.mark(L_TSUB)                                           # ( bit tz tx -- ): stored in the order each piece stored them
+    p.store(VIS["cx"]).store(VIS["cz"])                      # (the seal folds every store, in order)
+    p.push(int(round((PIECE_CY - 2.15) * ONE))).store(VIS["cy"]).push(int(round(PIECE_R * ONE))).store(VIS["r"])
+    p.emit(f"call {L_VIS}", f"jz {L_TSUB}_no")
+    p.load(VIS["zc"]).load(TWF).emit("lt", f"jz {L_TSUB}_no")
+    p.load(VIS["zc"]).push(int(TOWN_NEAR * ONE)).emit("lt", f"jz {L_TSUB}_far")
+    p.load(TWN).emit("or").store(TWN).emit("ret")
+    p.mark(f"{L_TSUB}_far")
+    p.load(TWR).emit("or").store(TWR).emit("ret")
+    p.mark(f"{L_TSUB}_no")
+    p.emit("drop", "ret")
+    p.mark(f"{L_TSUB}_over")
 for (tx_, tz_), m_, yaw_, *fl_ in LAB_TILES:     # P42: the hall, a tile at a time, where it can be seen
+    if ROOM1:
+        p.push32(1 << len(TOWN_AT)).push32(tz_).push32(tx_).emit(f"call {L_TSUB}")
+        TOWN_AT.append((tx_, tz_, m_, yaw_, fl_[0]))
+        continue
     lt_ = p.label("labtile")
     p.push32(tx_).store(VIS["cx"]).push32(tz_).store(VIS["cz"])
     p.push(int(round((PIECE_CY - 2.15) * ONE))).store(VIS["cy"]).push(int(round(PIECE_R * ONE))).store(VIS["r"])
@@ -14743,7 +15340,27 @@ if LAB and "player" not in OMIT:
     go = p.label("gun")
     p.load(HNDON).emit(f"jz {go}")
     # (P86: the gun lies along his AIM -- his chest's lean over his legs is not his aim)
-    p.object(NOBJ, GUN_M, (f"load {int(HNDW)}",), (f"load {int(HNDW) + 1}",), (f"load {int(HNDW) + 2}",),
+    if ARMWHOLE:                                  # (ARMWHOLE: yaw his and the arm's way; pitch the bend; rolled on its side)
+        GYW, GPT = cart.var("gun_yaw"), cart.var("gun_pitch")
+        p.load(HEAD).load(AG_OFF).emit("add").store(GYW)
+        p.load(WBD)
+        if YARD:
+            p.load(YJP).emit("sub").load(YGK).emit("sub").load(YAI).emit("add")
+        p.store(GPT)
+        if HIPFIRE:                               # (HIPFIRE: at the hip, level, at what he has locked)
+            gh_ = p.label("gunhip")
+            p.load(PH_HIP).emit(f"jz {gh_}")
+            p.set(GPT, 0)
+            p.load(LOCK).emit(f"jz {gh_}")
+            p.load(LBRG).store(GYW)
+            p.mark(gh_)
+        p.object(NOBJ, GUN_M, (f"load {int(HNDW)}",), (f"load {int(HNDW) + 1}",), (f"load {int(HNDW) + 2}",),
+                 (f"load {int(GYW)}", "push 1023", "and", f"load {int(GPT)}")
+                 + ("push 1023", "and", "shl 10", "or", f"load {int(AG_ON)}", "push 0", "eq", "push 1", "xor",
+                    f"push {ARM_ROLL}", "mul", f"load {int(AG_ON)}", "push 2", "eq", "push -2", "mul", "push 1", "add", "mul",
+                    "push 1023", "and", "shl 20", "or"), spec.OBJ_CULL)        # (the left arm's gun rolled the other way)
+    else:
+     p.object(NOBJ, GUN_M, (f"load {int(HNDW)}",), (f"load {int(HNDW) + 1}",), (f"load {int(HNDW) + 2}",),
              (f"load {int(HEAD)}", f"load {int(WBD)}") + ((f"load {int(YJP)}", "sub", f"load {int(YGK)}", "sub", f"load {int(YAI)}", "add") if YARD else ())
              + ((f"load {int(AG_OFF)}", "add") if ARMGUN else ()) + ("push 1023", "and", "shl 10", "or"), spec.OBJ_CULL)
     p.load(MUZT).emit(f"jz {go}")
@@ -14784,6 +15401,8 @@ if BODY_ROWS:
     _X = (f"load {int(ER_R)}", "loadi")
     _Z = (f"load {int(ER_R)}", "push 1", "add", "loadi")
     _Y = (f"push {int(EY)}", f"load {int(ER_K)}", "add", "loadi")
+    if SINK:                                   # (K26: OUT, its last SINK_T frames drawn SINKO lower -- set in listed_r)
+        _Y = _Y + (f"load {int(SINKO)}", "sub")
     _M = (f"load {int(ER_D)}", "loadi")
     _MF = (f"load {int(ER_D)}", "push 1", "add", "loadi")
 
@@ -14838,7 +15457,10 @@ if BODY_ROWS:
         h.mark(f"{tf}_y0")
         h.emit("drop")
         h.mark(f"{tf}_y")
-        r_ld(h, "fl").emit(f"jz {tf}")
+        if SLOWFX:
+            h.push(int(SLOWFX_FL)).load(ER_K).emit("add", "loadi", f"jz {tf}")
+        else:
+            r_ld(h, "fl").emit(f"jz {tf}")
         h.emit("drop").push32(FLASH | spec.OBJ_CART)
         h.mark(tf)
         h.load(LOCK).load(TSEL).load(ER_K).emit("eq", "and")
@@ -14860,6 +15482,14 @@ if BODY_ROWS:
         p.push(1).push(int(YSEEN)).load(ER_K).emit("add", "storei")
 
     def listed_r():
+        if SINK:                               # (K26: SINKO = OUT ? clamp(t - (OUT_FOR - SINK_T), 0, SINK_T) * SINK_V : 0)
+            sk_ = p.label("sink")
+            p.push(int(YOUT)).load(ER_K).emit("add", "loadi", f"jz {sk_}_0")
+            r_ld(p, "t").push(OUT_FOR - SINK_T).emit("sub", "maxi 0", f"mini {SINK_T}").push(SINK_V).emit("mul", f"jmp {sk_}")
+            p.mark(f"{sk_}_0")
+            p.push(0)
+            p.mark(sk_)
+            p.store(SINKO)
         dld(p, 1).emit(f"jz {de_}_nf", f"jmp {de_}_hf")
         p.mark(f"{de_}_nf")
         if PERC_ON:
@@ -14877,7 +15507,8 @@ if BODY_ROWS:
         p.object(NOBJ, _MF, _X, _Y, _Z, ang_r, flags_r)
         p.load(YCF)
         dld(p, 3).emit("add").store(YCF)
-        p.push(int(Y_FAR_IN ** 2 * ONE)).load(YD2).emit("lt", f"jz {de_}_l0", f"jmp {de_}_n")
+        far_line(Y_FAR_IN, TY_FAR_IN)
+        p.load(YD2).emit("lt", f"jz {de_}_l0", f"jmp {de_}_n")
         p.mark(f"{de_}_l0")
         p.push(0).push(int(YFAR)).load(ER_K).emit("add", "storei", f"jmp {de_}_n")
         p.mark(f"{de_}_ln")
@@ -14886,8 +15517,16 @@ if BODY_ROWS:
         p.object(NOBJ, _M, _X, _Y, _Z, ang_r, flags_r)
         p.load(YCF)
         dld(p, 2).emit("add").store(YCF)
-        p.push(int(Y_FAR_OUT ** 2 * ONE)).load(YD2).emit("lt", f"jz {de_}_n")
+        far_line(Y_FAR_OUT, TY_FAR_OUT)
+        p.load(YD2).emit("lt", f"jz {de_}_n")
         p.push(1).push(int(YFAR)).load(ER_K).emit("add", "storei")
+
+    def far_line(d_, ty_):
+        # ( -- d^2 ) the near/far line; K27: the Tyrant's own, wider (as the body ER_K, by arithmetic: no labels)
+        p.push(int(d_ ** 2 * ONE))
+        if LODHOLD:
+            p.load(ER_K).push(ENEMY[-1]["k"]).emit("eq")
+            p.push(int(ty_ ** 2 * ONE) - int(d_ ** 2 * ONE)).emit("mul", "add")
     p.set(ER_I, 0)
     p.mark(f"{de_}_l")
     p.push(int(ROW_ORD)).load(ER_I).emit("add", "loadi").store(ER_K)
@@ -14900,11 +15539,20 @@ if BODY_ROWS:
     p.push(0).push(int(YSEEN)).load(ER_K).emit("add", "storei")
     if PERC_ON:                                # (V1: not listed, no answer)
         p.push(0).push(int(PIDX)).load(ER_K).emit("add", "storei")
+    if SLOWFX:                                 # (K26: the drawn flash -- loaded when fl was written, counted in fight time;
+        slfx_ = p.label("slowfx")              #  every body, standing or gone, so a flash runs out and is not carried on)
+        r_ld(p, "fl").push(int(SLOWFX_FLP)).load(ER_K).emit("add", "loadi", "sub", f"jz {slfx_}_k")
+        r_ld(p, "fl").push(int(SLOWFX_FL)).load(ER_K).emit("add", "storei")
+        p.mark(f"{slfx_}_k")
+        p.push(int(SLOWFX_FL)).load(ER_K).emit("add", "dup", "loadi").load(F["skip"]).push(0).emit(
+            "eq", "sub", "maxi 0", "swap", "storei")
     r_ld(p, "st").emit(f"jz {de_}_n")
     r_ld(p, "fl").emit(f"jz {de_}_f")
     r_ld(p, "fl").push(1).emit("sub")
     r_st(p, "fl")
     p.mark(f"{de_}_f")
+    if SLOWFX:
+        r_ld(p, "fl").push(int(SLOWFX_FLP)).load(ER_K).emit("add", "storei")
     for o_, cam_ in ((0, spec.CAM_X), (1, spec.CAM_Z)):
         r_ld(p, "pos", o_).load(cam_).emit("sub", "dup", "mulq")
     p.emit("add").push(int(1.3 ** 2 * ONE)).emit("swap", "lt", f"jz {de_}_n")
@@ -14946,7 +15594,15 @@ if BODY_ROWS:
         p.mark(f"{pu_}_cd")
         p.set(ER_K, 0)
         p.mark(f"{pu_}_l")
-        p.push(int(PNEAR)).load(ER_K).emit("add", "loadi", f"jz {pu_}_n")
+        if LODHOLD:
+            # (K27: LODH = his silhouette touched it last frame ? LODH_N : LODH - 1, not below 0, by the drawn frame
+            # -- (LODH-1 | 0 or LODH_N) then mini LODH_N, PNEAR being 0 or 1; while it is not 0, the upgrade's way,
+            # behind the same vertex and face checks)
+            p.push(int(LODH)).load(ER_K).emit("add", "loadi").push(1).emit("sub", "maxi 0")
+            p.push(int(PNEAR)).load(ER_K).emit("add", "loadi").push(LODH_N).emit("mul", "or", f"mini {LODH_N}", "dup")
+            p.push(int(LODH)).load(ER_K).emit("add", "storei", f"jz {pu_}_n")
+        else:
+            p.push(int(PNEAR)).load(ER_K).emit("add", "loadi", f"jz {pu_}_n")
         p.push(int(PIDX)).load(ER_K).emit("add", "loadi", "dup", f"jz {pu_}_nd")
         p.push(1).emit("sub").push(spec.OL_STRIDE).emit("mul").push(_OL1).emit("add").store(PSA)
         p.push(int(ROW_DRAW)).load(ER_K).push(5).emit("mul", "add").store(ER_D)
@@ -15474,6 +16130,10 @@ aim_floor_y(p)                    #  the yellow target": it ends ON the mark -- 
 p.store(W["oy"])
 p.mark(f"{sg_}_ad")
 p.load(GT["shoot"]).emit(f"jz {sg_}")
+if LASERSTILL:                                    # (LASERSTILL: no laser in the air or on the move)
+    p.load(F["py"]).emit(f"jz {sg_}_st", f"jmp {sg_}")
+    p.mark(f"{sg_}_st")
+    p.load(F["spd"]).emit("abs").push(RUN_STAND).emit("lt", f"jz {sg_}")
 # P90 (the player: "flip shooting making sure to follow the target with laser"): in a flip his upper half is
 # the flip's and his hand is not "out" -- and the laser went off for the whole of it. With the gun's button
 # held it stays, from his hand's height
@@ -15734,14 +16394,30 @@ p.addi(FRI, 1).load(FRI).push(FR_N).emit("lt", f"jz {fp_}_e", f"jmp {fp_}_l")
 p.mark(f"{fp_}_e")
 # P15: the spark, last in the list, while its frames last
 sk_ = p.label("spark")
-p.load(int(SPK) + 3).emit(f"jz {sk_}")
-p.addi(int(SPK) + 3, -1)
+if SLOWFX:                                     # (K26: the spark's frames count as before -- the push-in reads them --
+    p.load(int(SPK) + 3).load(SLOWFX_SPKP).emit("eq", f"jz {sk_}_r", f"jmp {sk_}_k")   # and the drawn spark is loaded
+    p.mark(f"{sk_}_r")                                                                 # when they were written,
+    p.load(int(SPK) + 3).store(SLOWFX_SPK)                                             # counted in fight time)
+    p.mark(f"{sk_}_k")
+    p.load(int(SPK) + 3).emit(f"jz {sk_}_f")
+    p.addi(int(SPK) + 3, -1)
+    p.mark(f"{sk_}_f")
+    p.load(int(SPK) + 3).store(SLOWFX_SPKP)
+    p.load(SLOWFX_SPK).emit(f"jz {sk_}")
+    p.load(F["skip"]).emit(f"jz {sk_}_c", f"jmp {sk_}_h")
+    p.mark(f"{sk_}_c")
+    p.addi(SLOWFX_SPK, -1)
+    p.mark(f"{sk_}_h")
+else:
+    p.load(int(SPK) + 3).emit(f"jz {sk_}")
+    p.addi(int(SPK) + 3, -1)
+_SKC = int(SLOWFX_SPK) if SLOWFX else int(SPK) + 3
 for turn in (0, 1):
     p.object(NOBJ, (f"load {int(SPKM)}",) if L2 else SPARK_M, (f"load {int(SPK)}",), (f"load {int(SPK) + 1}",),
              (f"load {int(SPK) + 2}",),
-             (f"load {int(SPK) + 3}", f"push {150 + 21 * turn}", "mul",
+             (f"load {_SKC}", f"push {150 + 21 * turn}", "mul",
               f"push {turn * 300}", "add", "push 1023", "and",
-              f"load {int(SPK) + 3}", f"push {97 + 60 * turn}", "mul", "push 1023", "and",
+              f"load {_SKC}", f"push {97 + 60 * turn}", "mul", "push 1023", "and",
               "shl 10", "or"),
              0)
 p.mark(sk_)
@@ -16129,6 +16805,8 @@ if HUDPL:
                    (14, FEED_XY), (16, 0)):                 # (H1: the first plate, the heart monitor's, is nothing)
         cart.boot(PB + k_, v_)                         # (what never changes is laid once, at boot)
     hp_ = p.label("hudplates")
+    if BIGNUM:
+        L_BNJ = p.label("bignum_j")
     # THE FEED: a combo begun again begins it again; a queued line is moved out, one copy a frame
     p.load(SY["combo"]).emit(f"jz {hp_}_c0")
     p.load(CSW).load(CSH).emit("eq", f"jz {hp_}_cw", f"jmp {hp_}_cn")
@@ -16180,6 +16858,30 @@ if HUDPL:
     p.mark(f"{ic_}_x")
     p.addi(ICW, 1)
     p.mark(ic_)
+    if BIGNUM:
+        # TND_BIGNUM: a run of the big numbers out to the far memory when nothing above took a mover this frame
+        bn_ = p.label("bignum_load")
+        p.load(BNL).emit(f"jz {bn_}")
+        p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {bn_}_g", f"jmp {bn_}")
+        p.mark(f"{bn_}_g")
+        p.addi(BNL, -1)
+        p.load(BNL).push(HP_CWH).emit("mul", "dup").push32(int(BN_CRAM)).emit("add").store(spec.DMA_SRC)
+        p.push32(BN_FAR).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, HP_CWH).set(spec.DMA_GO, 1)
+        p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, HP_CWH).set(spec.FAR_GO, spec.FAR_STORE)
+        p.mark(bn_)
+    if PHAND:
+        # PHAND: the hands of the pose drawn and the next, moved in after the program halts (next frame's to read),
+        # when nothing above took the mover
+        ph_ = p.label("posehand")
+        p.load(spec.DMA_GO).emit(f"jz {ph_}_g", f"jmp {ph_}")
+        p.mark(f"{ph_}_g")
+        p.load(UPOSE).emit("dup").store(PH_P)
+        if PH_K == 2:
+            p.emit("shl 1")
+        p.push32(int(PHT)).emit("add").store(spec.DMA_SRC)
+        p.set(spec.DMA_DST, int(PH_W)).set(spec.DMA_LEN, 2 * PH_K).set(spec.DMA_GO, 1)
+        p.mark(ph_)
     # THE STAMP: a rank risen shakes its letter sixteen frames; THE PUNCH: a count changed, six
     p.load(RLAST).load(SY["rank"]).emit("dup").store(RLAST).emit("lt", f"jz {hp_}_r0")
     p.set(RSH, 16)
@@ -16215,7 +16917,10 @@ if HUDPL:
     p.push32(HP_FAR + _L["rec_labels"][0]).store(PB + 5)
     p.push32(REC_LAB_XY).store(PB + 6).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 7).set(PB + 8, 0)
     for o_, c_, xy_ in ((9, int(PRC) + 2, REC_FLR_XY), (13, int(PRC) + 5, REC_CMB_XY)):
-        p.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + o_)
+        if BIGNUM:
+            p.load(c_).emit(f"call {L_BNJ}").store(PB + o_)          # (TND_BIGNUM: past 99 its own plate)
+        else:
+            p.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + o_)
         p.push32(xy_).store(PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + o_ + 2).set(PB + o_ + 3, 0)
     p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_mn")
@@ -16246,9 +16951,15 @@ if HUDPL:
     p.load(PNEW).push(_L["jd_labels1"][0] - _L["jd_labels0"][0]).emit("mul").push32(HP_FAR + _L["jd_labels0"][0]).emit("add").store(PB + 5)
     p.push32(JD_LAB_XY).store(PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(PB + 7).set(PB + 8, 0)
     for o_, c_, xy_ in ((9, YFLR, JD_FLR_XY), (13, YMCB, JD_CMB_XY)):
-        p.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + o_)
+        if BIGNUM:
+            p.load(c_).emit(f"call {L_BNJ}").store(PB + o_)          # (TND_BIGNUM: past 99 its own plate)
+        else:
+            p.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + o_)
         p.push32(xy_).store(PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + o_ + 2).set(PB + o_ + 3, 0)
     p.emit(f"jmp {hp_}")
+    if BIGNUM:
+        p.mark(L_BNJ)                                       # (TND_BIGNUM: the records' and the judgment's, one body)
+        _bn_jaddr(p, HP_FAR + _L["jnum0"][0], ret_=True)
     p.mark(f"{hp_}_on")
     for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
                    (14, FEED_XY), (16, 0)):                # (M2: the judgment lays its own: these laid again, alive)
@@ -16266,6 +16977,8 @@ if HUDPL:
     p.addi(CPN, -1).push(0)
     p.mark(f"{hp_}_q")
     p.emit("drop").store(PB + 10)
+    if BIGNUM:
+        _bn_count(p, SY["combo"], PB + 9)
     p.load(CSW).load(CSR).emit("sub", f"mini {_hp.FEED_SHOW}", "dup").push(HP_CH).emit("mul", "shl 16").push(HP_CW).emit("or").store(PB + 15)
     p.load(CSW).emit("swap", "sub").push(_hp.COL_N - 1).emit("and").push(HP_CWH).emit("mul").push32(HP_COL).emit("add").store(PB + 13)
     p.load(CINE).emit(f"jz {hp_}")
@@ -17108,7 +17821,7 @@ SND_BOOM = cart.data(Table(seq([hz(16 - k) for k in range(9)],
                                (15, 15, 13, 11, 9, 7, 5, 3, 0))), "snd_boom", borrow="auto")
 if TOUCH_ON:                                        # (E2: a body met -- a soft thud, below the step's pitch, quieter)
     SND_BUMP = cart.data(Table(seq([hz(7)] * 9, (8, 7, 5, 3, 2, 1, 1, 0, 0))), "snd_bump")
-SG = {k: cart.var("sg_" + k) for k in ("gr", "last", "d", "t", "n")}
+SG = {k: KC_SGR if CHAINSTING and k == "gr" else cart.var("sg_" + k) for k in ("gr", "last", "d", "t", "n")}
 SG.update(SG_T)                                     # (their time cells: declared with F)
 # a player's descriptor: its time cell, its table, its length, its voice
 PLAYD = {name: cart.data(Table([int(SG[tc]), int(tab), 9, spec.AU_BASE + 2 * ch,
@@ -17208,7 +17921,10 @@ for name in ("whiff", "step", "gun"):
     p.push(int(PLAYD[name])).store(SG["d"]).emit(f"call {L_PLAY}")
 # the stinger: note k = t / 3 of (3 + rank/2), a fifth above at half level
 sg = p.label("sting")
-p.load(SG["gr"]).emit("shr 1").push(3).emit("add").store(SG["n"])     # notes
+p.load(SG["gr"]).emit("shr 1").push(3).emit("add")
+if CHAINSTING:                                      # (K26: a row holds 5 -- at SSS it read STING[35], past the table)
+    p.emit("mini 5")
+p.store(SG["n"])     # notes
 p.load(SG["gt"]).load(SG["n"]).push(3).emit("mul", "lt", f"jz {sg}_q")
 p.load(SG["gt"]).push(86).emit("mul", "shr 8").store(SG["t"])       # t / 3
 p.push(int(STING)).load(SG["gr"]).push(5).emit("mul", "add").load(SG["t"]).emit("add", "loadi")
@@ -18901,6 +19617,14 @@ p.mark(f"{L_HITR}_s")
 p.load(LS1).emit("storei", "ret")
 # P46: QDIV -- DVR over DVD (above zero) -> DVQ, Q16.16 and signed, for
 # quotients under four: the machine has no divide, and a slope is one
+if BRIDGE:                       # (K26: the four offsets of the pose on the stack, for both halves)
+    p.mark(L_BRDESC)
+    p.push(SPAN).emit("mul").push(int(BANK)).emit("add")
+    for cell_, step_ in ((UPPER + 1, CM_LEN[0]), (UPPER + 3, CM_LEN[1]), (LOWER + 1, CM_LEN[2]), (LOWER + 3, 0)):
+        p.emit("dup").store(cell_)
+        if step_:
+            p.push(step_).emit("add")
+    p.emit("drop", "ret")
 p.mark(L_QDIV)
 p.set(DVI, 0)
 p.load(DVR).push(0).emit("lt", f"jz {L_QDIV}_p")
