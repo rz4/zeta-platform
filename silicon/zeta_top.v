@@ -447,6 +447,9 @@ module zeta_top #(
   wire        lt_on = (d_ltab[31:14] == 18'd0) && (d_ltab[13:0] != 14'd0)
                    && (d_ltab[13:0] <= LIGHT_TAB_LIM[13:0]);
   wire        ortho = !d_ortho[31] && (d_ortho[30:0] >= ZNEAR[30:0]);
+  // spec.VIEW_TAG: the same word, its top bit set and tagged, a shrink asked
+  wire        view_on = (d_ortho[31:24] == VIEW_TAG[7:0])
+                     && (d_ortho[23:22] == 2'd0) && (d_ortho[21:20] != 2'd0);
   wire        ol_long = (d_olx[31:14] == 18'd0) && (d_olx[13:0] != 14'd0)
                      && (d_olx[13:0] <= OLX_LIM[13:0]);
   wire [13:0] ol_base = ol_long ? d_olx[13:0] : OL_BASE[13:0];
@@ -1067,6 +1070,8 @@ module zeta_top #(
     .rd_cart(seq_cart), .rd_obj(seq_obj), .cm_ok(cm_ok), .rd_dmem(dl_data),
     .ol_base(ol_base), .ol_long(ol_long),
     .ortho_z(d_ortho[30:0]), .ortho(ortho),
+    .view_on(view_on), .view_s(view_on ? d_ortho[21:20] : 2'd0),
+    .view_cx(d_ortho[9:0]), .view_cy(d_ortho[19:10]),
     .lt_base(d_ltab[13:0]), .lt_on(lt_on),
     .lod_flat((f_lod[31] || f_lod > 32'hFFFF) ? 16'd0 : f_lod[15:0]),
     .tri_rdy(tq_rdy), .tri_go(tri_go), .seq_item(seq_item), .seq_skip(seq_skip),

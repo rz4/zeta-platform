@@ -201,6 +201,10 @@ class Observed:
         self.ortho_px = 0               # spec.CAM_ORTHO: pixels that move
         self.ortho_dropped = 0          # as perspective; faces not drawn
         self.ortho_hid = 0              # at the lens; depth still depth
+        self.view_px = 0                # spec.VIEW: pixels that move with it
+        self.view_s: set = set()        # read as none; the shrinks seen;
+        self.view_clipped = 0           # triangles the clipper made under one
+        self.view_plain = 0             # frames with none, among them
         self.ev_pitch = 0               # events that set a page voice's step,
         self.ev_top_run = 0             # and frames running with one of them
         self.ev_top_runs = 0            # on sample 0
@@ -496,6 +500,24 @@ class Observed:
                 for w in range(spec.LIGHT_TAB_WORDS):
                     for k in range(4):
                         self.lamp_levels.add((d[t + w] >> (8 * k)) & 0xFF)
+            if (d[spec.CAM_ORTHO] >> 24) == spec.VIEW_TAG:
+                from . import gpu as _gpu
+                s_ = spec.view(d)[2]
+                self.view_s.add(s_)
+                if s_:
+                    _gpu.LAST["view_clipped"] = 0
+                    here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                    self.view_clipped = max(self.view_clipped,
+                                            _gpu.LAST["view_clipped"])
+                    spec.VIEW_ON = False        # the word read as ever
+                    try:
+                        off = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                    finally:
+                        spec.VIEW_ON = True
+                    self.view_px = max(self.view_px,
+                                       int((off != here).any(axis=2).sum()))
+                else:
+                    self.view_plain += 1
             if spec.ortho_depth(d):
                 from . import gpu as _gpu
                 d0 = list(d)
@@ -1043,6 +1065,19 @@ CLAIMS: list[Claim] = [
           "read as perspective the picture barely moves, or the traveller "
           "is never hidden by a cube in front of it, or no face ever "
           "reaches the lens to be declined",
+          frames=90),
+    # THE PICTURE, SMALLER, WHERE THE CART SAYS. Read as ever (the word's
+    # top bit only "perspective"), most of the glass moves; every shrink
+    # is asked for, and none; and the clipper cuts under a view -- its
+    # planes are the whole picture's, and what they make must be put
+    # where the view says.
+    Claim("view", "spec.VIEW: the same picture at 1/2, 1/4, 1/8 about a "
+          "centre the cart names",
+          lambda o: o.view_px > 20000 and o.view_s == {0, 1, 2, 3}
+          and o.view_clipped > 0 and o.view_plain > 0,
+          "the picture does not move when the word is read as ever, or a "
+          "shrink (or none) was never asked for, or nothing went through "
+          "the clipper while a view was on",
           frames=90),
     # PITCH MOVED INSIDE A FRAME. Nothing in the law to switch off: an
     # event is an event. The claim is the list's SHAPE -- events that set

@@ -78,7 +78,7 @@ def gen_params() -> str:
         f"localparam OLX_PTR = {spec.OLX_PTR}, OLX_MAX = {spec.OLX_MAX}, "
         f"VISX_BASE = {spec.VISX_BASE}, "
         f"OLX_LIM = {spec.DMEM_WORDS - 1 - spec.OLX_MAX * spec.OL_STRIDE};",
-        f"localparam CAM_ORTHO = {spec.CAM_ORTHO};",
+        f"localparam CAM_ORTHO = {spec.CAM_ORTHO}, VIEW_TAG = {spec.VIEW_TAG};",
         f"localparam FOV_WIN = {spec.FOV_WIN}, PERC_BASE = {spec.PERC_BASE};",
         f"localparam FAR_ADDR = {spec.FAR_ADDR}, FAR_GO = {spec.FAR_GO}, "
         f"FAR_MAX = {spec.FAR_MAX};",
