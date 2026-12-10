@@ -200,6 +200,12 @@ if os.environ.get("TND_KIN_SWEEP") != "0":                       # (K2: the swee
 BRIDGE = PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_BRIDGE") == "1"
 if BRIDGE:
     d = _Bake(d, np.load(BODY_DIR / "bridge.npz"))
+# ARMPOSE (2026-12-10, the look items overnight): the run's one-arm shot re-made on his rig -- his stride's trunk and legs,
+# the shooting arm's turn from P36's clip (games/tnd/tools/tnd_armpose.py: armpose.npz in the body folder, the same clip
+# names, baked in over P36's). TND_ARMPOSE=1.
+ARMPOSE = PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_ARMPOSE") == "1"
+if ARMPOSE:
+    d = _Bake(np.load(BODY_DIR / "armpose.npz"), d)
 F, C = d["F"], d["C"]
 if os.environ.get("TND_LOOK") == "1":
     # L1, A MOCK-UP ONLY (the player, 2026-12-06, of his reference picture: "let me see how hed look"; "less polygknol
