@@ -71,3 +71,25 @@ A, B or Start, or the film's end, and the Forge's menu is back. Observed (games/
 chosen; the film from its top at SSS x5, then x30 400 frames on; B, and the Forge's menu. One cell above the mirror
 (2 left). ladder3.zol: 32,365 program words.
 - The reset page (LADDER): THE FORGE / RESET RECORD over the rule, what it does, A YES and B NO as blocks, on black.
+
+## SETTINGS, the bottom rung (TND_SETTINGS=1)
+**Said.** Offered music, room light and slow-time light: "yes for settings, but also it makes sense to have some dev
+options there too for us as needed". (Of the tutorial: "everything from movement and attacks and enemies". Of the Forge's
+arenas: "just this next" -- read as: settings first.)
+**Built.** SETTINGS on the ladder opens its page, on black: MUSIC, ROOM LIGHT, SLOW LIGHT (eight cells each, filled to
+the value by the compositor), DEV OPTIONS >. Up and Down a line, Left and Right its value; A on DEV OPTIONS opens
+SETTINGS / DEV: INPUTS (the Crucible's input column in the Forge's runs), NO DAMAGE (a blow lands and takes nothing);
+A, Left or Right flips one. B goes back.
+- One word holds them (bits: MUSIC 0-3, ROOM 4-7, SLOW 8-11, INPUTS 12, NO DAMAGE 13), above the mirror (one cell
+  left): the session's, not the card's -- the record's eight words are full, and a new record version would wipe his
+  records. Defaults are the game as it was: MUSIC 8 of 8 (the song's level x 8/8), ROOM 4 (the room at 12 + 2 x 4 =
+  20 of 31), SLOW 2 (2 x 2 = 4 more in slowed time).
+- Observed (games/tnd/measure/settings_pic.py, the compositor drawn -- gpu.compose, which my renders had left out):
+  the pages, MUSIC to 5, ROOM to 6, both dev options on, back, ENTER: the input column on and the room at 24.
+**ROOM5** (TND_ROOM5=1), paid for it: the gun down's search for the nearest body that lies, a piece a body, now a
+routine -- 383 words. Settings cost ~400.
+**The ROOM4 proof, observed:** two carts from one source on his session in lockstep -- every store equal to frame 17,302,
+where the record's write puts the cart's identity (the stamp, the program's length, a word of them) in three cells.
+lockstep.py now re-joins there and stops on any other difference; ROOM4 + ROOM5 together are being run that way.
+ladder4.zol (definitive + ROOMLIGHT + HUDSTYLE + DEATHANIM + LADDER + ROOM4 + ROOM5 + HUDPACK + REPLAY + SETTINGS):
+32,351 program words (417 left).

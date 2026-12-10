@@ -2640,6 +2640,10 @@ ROOM3 = PALACE and os.environ.get("TND_ROOM3") == "1"
 # once a body, seven times each; now a body is its index on the stack and a call, and the routines store what each body's
 # piece stored, in the same order (the seal folds every store). No cell of their own. TND_ROOM4=1.
 ROOM4 = PALACE and os.environ.get("TND_ROOM4") == "1"
+# ROOM5 (the same day, for SETTINGS: the page had 3 words): THE GUN DOWN'S SEARCH BY A ROUTINE. The nearest body that lies
+# in his sight was a piece a body; now a body is its index and a call, its record through YREC, the same stores in the
+# same order. TND_ROOM5=1.
+ROOM5 = PALACE and os.environ.get("TND_ROOM5") == "1"
 # APEXLAND (the swarm's poses-5, absorb part; the player 2026-12-10: "everything through feel"): A LANDING WEIGHS WHAT
 # HE FELL. The run's absorb was the same eight poses whatever the fall (his tape 20261209-153238: apexes 0.40 / 1.31 /
 # 2.46 / 4.57 at p10 / p50 / p90 / max). Under APEX_HOP a quick dip (four, from the absorb's middle); over APEX_DROP the
@@ -4271,6 +4275,16 @@ if LADDER:
 REPLAY = LADDER and os.environ.get("TND_REPLAY") == "1"
 if REPLAY:
     MRPL = _kept("menu_replay", 1)
+# SETTINGS (the player: "yes for settings, but also it makes sense to have some dev options there too for us as needed";
+# offered: music, room light, slow-time light): THE BOTTOM RUNG. One word holds them all -- MUSIC 0-8 (bits 0-3; 8 the
+# song as it was), ROOM LIGHT 0-8 (4-7; the room's standing light 12 + 2 x it, 4 as it was), SLOW LIGHT 0-8 (8-11;
+# 2 x it more in slowed time, 2 as it was), and the dev options INPUTS (12: the Crucible's input column in the Forge's
+# runs) and NO DAMAGE (13). Its pages are the setup's (MSET 2 settings, 3 dev). Kept above the mirror: the session's, not
+# the card's (the record's eight words are full). TND_SETTINGS=1.
+SETTINGS = LADDER and os.environ.get("TND_SETTINGS") == "1"
+ST_DEF = 8 | (4 << 4) | (2 << 8)
+if SETTINGS:
+    SETW = int(_above("settings", [ST_DEF]))
     for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
         if sym_ is MSEL:
             t_._w[0] = 1
@@ -6106,6 +6120,49 @@ if FILM:
         p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
         p.set(MREC, 0).emit(f"jmp {mn_}")
         p.mark(f"{mn_}_m")
+        if SETTINGS:
+            # SETTINGS: its two pages (MSET 2, 3) -- Up and Down a line; Left and Right its value (0-8; a dev option
+            # 0-1); A on DEV OPTIONS the dev page, on a dev option its flip; B back (the dev page to the settings')
+            sg_ = f"{mn_}_st"
+            p.push(1).load(MSET).emit("lt", f"jz {sg_}_no")
+            p.load(LS2).push(spec.PAD_B).emit("and", f"jz {sg_}_nb")
+            p.load(MSET).push(3).emit("eq", f"jz {sg_}_b2")
+            p.set(MSET, 2).set(SROW, 3).emit(f"jmp {mn_}")
+            p.mark(f"{sg_}_b2")
+            p.set(MSET, 0).emit(f"jmp {mn_}")
+            p.mark(f"{sg_}_nb")
+            for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, -1)):
+                p.load(LS2).push(b_).emit("and", f"jz {sg_}_r{b_}")
+                p.load(SROW).push(d_).emit("add", "maxi 0").load(MSET).push(3).emit("eq", f"jz {sg_}_m{b_}")
+                p.emit("mini 1", f"jmp {sg_}_k{b_}")                              # (the dev page: two lines)
+                p.mark(f"{sg_}_m{b_}")
+                p.emit("mini 3")                                                  # (the settings': four)
+                p.mark(f"{sg_}_k{b_}")
+                p.store(SROW)
+                p.mark(f"{sg_}_r{b_}")
+            p.load(MSET).push(3).emit("eq", f"jz {sg_}_s")
+            p.load(LS2).push(SA_ | spec.PAD_LEFT | spec.PAD_RIGHT).emit("and", f"jz {mn_}")      # (dev: any of them flips it)
+            p.push(1 << 12).load(SROW).emit(f"jz {sg_}_d0")                     # (the line's bit: 12, or 13)
+            p.emit("dup", "add")
+            p.mark(f"{sg_}_d0")
+            p.load(SETW).emit("xor").store(SETW).emit(f"jmp {mn_}")
+            p.mark(f"{sg_}_s")
+            p.load(SROW).push(3).emit("eq", f"jz {sg_}_v")
+            p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+            p.set(MSET, 3).set(SROW, 0).emit(f"jmp {mn_}")
+            p.mark(f"{sg_}_v")
+            # (Left and Right as one step, -1 / +1: the line's nibble by its constant shift -- three cases, not six)
+            p.load(LS2).push(spec.PAD_RIGHT).emit("and").push(0).emit("eq", "push 1", "xor")
+            p.load(LS2).push(spec.PAD_LEFT).emit("and").push(0).emit("eq", "push 1", "xor", "sub", "dup", f"jz {sg_}_x")   # ( d )
+            for r_ in range(3):                                                                         # ( d )
+                p.load(SROW).push(r_).emit("eq", f"jz {sg_}_n{r_}")
+                p.load(SETW).emit(f"shr {4 * r_}").push(15).emit("and", "swap", "over", "add", "maxi 0", "mini 8")   # ( v v' )
+                p.emit("swap", "sub", f"shl {4 * r_}").load(SETW).emit("add").store(SETW).emit(f"jmp {mn_}")
+                p.mark(f"{sg_}_n{r_}")
+            p.mark(f"{sg_}_x")
+            p.emit("drop")
+            p.emit(f"jmp {mn_}")
+            p.mark(f"{sg_}_no")
         # C3: THE SETUP, open
         p.load(MSET).emit(f"jz {mn_}_ms")
         p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_sb")
@@ -6174,14 +6231,22 @@ if FILM:
             p.load(MSEL).push(3).emit("eq", f"jz {mn_}")
             p.set(MRST, 1).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_enter")
+            if SETTINGS:                                           # (INPUTS: the Crucible's column in the Forge's run)
+                p.load(SETW).emit("shr 12").push(1).emit("and").store(CINE)
             p.set(MSUB, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
             p.mark(f"{mn_}_top")
             p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
             p.load(MSEL).push(1).emit("eq", f"jz {mn_}_c")
             p.set(MSUB, 1).set(MSEL, 0).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_c")
-            p.load(MSEL).push(2).emit("eq", f"jz {mn_}")
+            p.load(MSEL).push(2).emit("eq", f"jz {mn_}_cs")
             p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_cs")
+            if SETTINGS:
+                p.load(MSEL).push(4).emit("eq", f"jz {mn_}")
+                p.set(MSET, 2).set(SROW, 0).emit(f"jmp {mn_}")
+            else:
+                p.emit(f"jmp {mn_}")
         _nl = len(_hp.MENU_ITEMS)
         for b_, d_ in (() if LADDER else ((spec.PAD_DOWN, 1), (spec.PAD_UP, _nl - 1))):             # (the lines, round)
             p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{d_}")
@@ -7762,6 +7827,8 @@ def yard_ai_emit():
     p.push(int(YDM)).load(YMV).emit("add", "loadi")
     tp(4)
     p.emit("mulq").store(W["dmg"])
+    if SETTINGS:                                           # (SETTINGS: NO DAMAGE, the dev's -- the blow lands, takes nothing)
+        p.load(SETW).emit("shr 13").push(1).emit("and").push(0).emit("eq").load(W["dmg"]).emit("mul").store(W["dmg"])
     p.load(PHP).load(W["dmg"]).emit("sub").store(PHP)
     # (P94: and it costs him the meter, as a demon's does: 45% kept, the combo and the last five gone)
     p.load(SY["pts"]).push(int(round(0.45 * ONE))).emit("mulq").store(SY["pts"])
@@ -15565,7 +15632,11 @@ if ROOMLIGHT:
     p.mark(f"{rl_}_d")
     # (and back, a level a frame, to where the room stands: RL_DIM -- in slowed time RL_SLOW more, his word on the
     #  Pocket: "on the slow mo can we make it just slighlty less dark")
-    p.load(SLOWON).push(0).emit("eq", "push 1", "xor").push(RL_SLOW).emit("mul").push(RL_DIM).emit("add")
+    if SETTINGS:                                                         # (SETTINGS: ROOM LIGHT and SLOW LIGHT)
+        p.load(SLOWON).push(0).emit("eq", "push 1", "xor").load(SETW).emit("shr 7").push(30).emit("and", "mul")
+        p.load(SETW).emit("shr 3").push(30).emit("and").push(12).emit("add", "add")
+    else:
+        p.load(SLOWON).push(0).emit("eq", "push 1", "xor").push(RL_SLOW).emit("mul").push(RL_DIM).emit("add")
     p.load(RLG).emit("sub", "maxi -1", "mini 1").load(RLG).emit("add").store(RLG)
     p.mark(f"{rl_}_w")
     if DEATHANIM:
@@ -16666,8 +16737,38 @@ sin_of(p, cell=YAW)
 p.emit("dup").push(0).emit("swap", "sub").store(W["bx"])                        # fx = -sin
 sin_of(p, 256, cell=YAW)
 p.store(W["bz"]).emit("drop")                                                    # fz = cos
+if ROOM5:
+    assert REC_OFF["pos"] == 0 and REC_OFF["st"] == 5 and REC_OFF["hp"] == 6 and all(e_["k"] == i_ for i_, e_ in enumerate(ENEMY))
+    R5 = f"{gt_}_r5"
+    p.emit(f"jmp {R5}_over")
+    p.mark(R5)                                                                   # ( t -- )
+    p.emit("dup").push(int(YREC)).emit("add", "loadi")                           # ( t r )
+    p.emit("dup").push(5).emit("add", "loadi").push(2).emit("eq", f"jz {R5}_x")
+    p.push(0).emit("over").push(6).emit("add", "loadi", "lt", f"jz {R5}_x")
+    p.emit("over").push(int(YSEEN)).emit("add", "loadi", f"jz {R5}_x")
+    p.emit("dup", "loadi").load(PX).emit("sub").store(W["x"])
+    p.emit("dup").push(1).emit("add", "loadi").load(PZ).emit("sub").store(W["z"])
+    p.load(W["x"]).load(W["bx"]).emit("mulq").load(W["z"]).load(W["bz"]).emit("mulq", "add", "dup").store(W["dc"])
+    p.push(0).emit("swap", "lt", f"jz {R5}_x")
+    p.load(W["x"]).load(W["bz"]).emit("mulq").load(W["z"]).load(W["bx"]).emit("mulq", "sub", "dup", "mulq")
+    p.load(W["dc"]).emit("dup", "mulq").push32(GD_TAN2).emit("mulq", "lt", f"jz {R5}_x")
+    p.load(W["x"]).emit("dup", "mulq").load(W["z"]).emit("dup", "mulq", "add", "dup")
+    p.load(W["d2"]).emit("lt", f"jz {R5}_f")                                    # ( t r d )
+    p.store(W["d2"])
+    p.emit("over").store(W["k"])
+    p.emit("dup", "loadi").store(EXX)
+    p.emit("dup").push(1).emit("add", "loadi").store(EXZ)
+    p.load(W["x"]).store(W["qx"]).load(W["z"]).store(W["qz"]).emit(f"jmp {R5}_x")
+    p.mark(f"{R5}_f")
+    p.emit("drop")
+    p.mark(f"{R5}_x")
+    p.emit("drop", "drop", "ret")
+    p.mark(f"{R5}_over")
 for e_ in ENEMY:
     n_ = f"{gt_}_{e_['k']}"
+    if ROOM5:
+        p.push(e_["k"]).emit(f"call {R5}")
+        continue
     p.load(e_["st"]).push(2).emit("eq", f"jz {n_}")                             # down
     p.push(0).load(e_["hp"]).emit("lt", f"jz {n_}")                             # ...not out
     p.load(int(YSEEN) + e_["k"]).emit(f"jz {n_}")                               # ...in his sight
@@ -17072,6 +17173,8 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
         p.load(MREC).emit("or")                             # (LADDER: the records' page is black, as the judgment's)
         if RESET_ON:
             p.load(MRST).emit("or")                         # (and the page that asks)
+        if SETTINGS:
+            p.push(1).load(MSET).emit("lt", "or")           # (and the settings' pages)
     p.emit(f"jz {bk_}_j")
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
@@ -17624,6 +17727,21 @@ if HUDPL:
         p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
         p.push32(MENU_XY).store(PB + 2).push((_hp.MN_H << 16) | _hp.MN_W).store(PB + 3).set(PB + 4, 0)
     p.load(MSET).emit(f"jz {hp_}")
+    if SETTINGS:                                                          # (SETTINGS: its page and his star at the line)
+        p.push(1).load(MSET).emit("lt", f"jz {hp_}_cr")
+        p.set(PB, 2)
+        p.load(MSET).push(2).emit("eq", f"jz {hp_}_dv")
+        p.push32(HP_FAR + _L["st_page"][0]).emit(f"jmp {hp_}_sp")
+        p.mark(f"{hp_}_dv")
+        p.push32(HP_FAR + _L["dv_page"][0])
+        p.mark(f"{hp_}_sp")
+        p.store(PB + 1)
+        p.push32((_hp.ST_AT[1] << 16) | _hp.ST_AT[0]).store(PB + 2).push32((_hp.ST_H << 16) | _hp.ST_W).store(PB + 3).set(PB + 4, 0)
+        p.push32(HP_FAR + _L["st_mark"][0]).store(PB + 5)
+        p.load(SROW).push(_hp.ST_PITCH).emit("mul").push(_hp.ST_ROW0 - 1).emit("add", "shl 16").push(_hp.ST_AT[0]).emit("or").store(PB + 6)
+        p.push((9 << 16) | 9).store(PB + 7).set(PB + 8, 0)
+        p.emit(f"jmp {hp_}")
+        p.mark(f"{hp_}_cr")
     # C3: the setup's page -- its lines' names, the values' column after them, the floor's number on the first line,
     # the mark before his line
     p.set(PB, 4)
@@ -17929,6 +18047,29 @@ if FILM:
     p.rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, _boot_alpha)
     p.addi(BFD, -1)
     p.mark(fo_)
+if SETTINGS:
+    # SETTINGS: the tracks filled to the values (the compositor's four entries: the settings' page has nothing else of them)
+    sf_ = p.label("settingsfill")
+    p.push(1).load(MSET).emit("lt").load(FLM).emit("and", f"jz {sf_}")
+    p.set(spec.CO_BASE, 4)
+    _HB = spec.CO_BASE + 1
+    for r_ in range(3):
+        _y = _hp.ST_ROW0 + r_ * _hp.ST_PITCH
+        p.load(MSET).push(3).emit("eq").load(SETW)
+        if r_ < 2:
+            p.emit(f"shr {12 + r_}")
+        p.push(1).emit("and", "mul")                                           # (the dev page: its bits)
+        p.load(MSET).push(2).emit("eq").load(SETW)
+        if r_:
+            p.emit(f"shr {4 * r_}")
+        p.push(15).emit("and", "mul", "add")                                   # ( v )
+        p.emit("dup").push(12).emit("mul").push(_hp.ST_TRK - 3 + 1).emit("add", "shl 10").push(_hp.ST_TRK + 1).emit("or").store(_HB + 3 * r_)
+        p.push(_y | ((_y + 6) << 10)).store(_HB + 3 * r_ + 1)
+        if r_ == 2:                                                            # (the dev page has two lines)
+            p.load(MSET).push(2).emit("eq", "mul")
+        p.emit("mini 1", "shl 28").push32(0xFF352D).emit("or").store(_HB + 3 * r_ + 2)
+    p.set(_HB + 11, 0)
+    p.mark(sf_)
 # ---- the music's frame (stems as one loop over a table: IMEM is 4,096) ----------
 p = Tee(p_main, q, pz)               # the music and the sounds: in all three
 p.mark(L_MUSIC)
@@ -18691,6 +18832,8 @@ if SONG:
         # at the frame's last) and the rest to the cart's five; without it, all of it to the seven on the cart's page.
         hv_ = p.label("hqv")
         p.load(SM["bus"]).push(int(ZSLV)).load(SM["cur"]).emit("add", "loadi", "mul").push(373).emit("mul", "shr 16").store(ZSP)
+        if SETTINGS:                                                                       # (SETTINGS: MUSIC, eighths)
+            p.load(ZSP).load(SETW).push(15).emit("and", "mul", "shr 3").store(ZSP)
 
         def _voices(chs_, lvl_cell_, recip_, page_, held_):
             p.load(lvl_cell_).push(recip_).emit("mul", "shr 16").store(SM["t"])                  # each one's share

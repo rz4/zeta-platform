@@ -572,7 +572,15 @@ MB_PITCH, MB_H, MB_Y, MB_W = 27, 15, 70, 136               # (the blocks: a pitc
 # records page is the judgement"): THE TITLE IS THE LADDER. Five blocks, what is not built yet shut (ash); the Forge
 # opens a menu of its own; the records are the judgment's page. FILL_N 3 for the CRAM.
 LADDER = HUDSTYLE and os.environ.get("TND_LADDER") == "1"
-MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS"), (0, 3, 4)
+SETTINGS = os.environ.get("TND_SETTINGS") == "1"
+MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS"), ((0, 3) if SETTINGS else (0, 3, 4))
+# SETTINGS' pages (the player: "yes for settings, but also it makes sense to have some dev options there too for us as
+# needed"): on black -- the header over the rule, a line a setting, a track of eight cells after each (the compositor
+# fills it to the value), the cursor his star
+ST_AT, ST_ROW0, ST_PITCH, ST_TRK = (16, 16), 40, 22, 172
+ST_LINES = ("MUSIC", "ROOM LIGHT", "SLOW LIGHT", "DEV OPTIONS")
+DV_LINES = ("INPUTS", "NO DAMAGE")
+ST_W, ST_H = 288, 132
 FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), ((2,) if os.environ.get("TND_REPLAY") != "1" else ())
 if LADDER:
     MB_W, FILL_N = 128, 3
@@ -656,6 +664,29 @@ def _jd_art(new, head=None):
     return _s2_edge(out)
 
 
+def _st_page(head, lines, tracks):
+    out = np.zeros((ST_H, ST_W, 4), np.uint8)
+    _hs.thin(out, 0, 0, head, _hs.BONE)
+    _hs.rule(out, 0, ST_W - 2, 11, _hs.RED, left_break=False)
+    for i, word in enumerate(lines):
+        y = ST_ROW0 - ST_AT[1] + i * ST_PITCH
+        _hs.thin(out, 14, y, word, _hs.BONE)
+        if tracks[i]:
+            for c in range(tracks[i]):
+                x0 = ST_TRK - ST_AT[0] + c * 12
+                out[y - 1, x0:x0 + 10] = _hs.ASH + (255,); out[y + 7, x0:x0 + 10] = _hs.ASH + (255,)
+                out[y - 1:y + 8, x0] = _hs.ASH + (255,); out[y - 1:y + 8, x0 + 9] = _hs.ASH + (255,)
+        else:
+            _hs.thin(out, ST_TRK - ST_AT[0], y, ">", _hs.RED)
+    return _s2_edge(out)
+
+
+def _st_mark():
+    out = np.zeros((9, 9, 4), np.uint8)
+    _hs.star(out, 1, 1, _hs.BONE)
+    return out
+
+
 def images():
     parts, layout, at = [], {}, 0
 
@@ -694,6 +725,10 @@ def images():
             for k in range(len(FORGE_ITEMS)):
                 add(f"fsel{k}", _mb_sel(k, FORGE_ITEMS, FORGE_SHUT))
             add("rec_art", _jd_art(0, "THE FORGE / RECORDS"))
+            if SETTINGS:
+                add("st_page", _st_page("SETTINGS", ST_LINES, (8, 8, 8, 0)))
+                add("dv_page", _st_page("SETTINGS / DEV", DV_LINES, (1, 1)))
+                add("st_mark", _st_mark())
         else:
             add("menu_all", _mb_all())
             for k in range(len(MENU_ITEMS)):
