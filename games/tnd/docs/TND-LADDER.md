@@ -63,3 +63,10 @@ REPLAY, RESET RECORD, and "the records page is the judgement".
   menu, then ENTER).
 - A note: carts with the ladder or the longer boot cannot replay tapes recorded on earlier carts -- his presses land
   on other screens. The first session on such a cart is the next reference tape.
+
+## REPLAY (TND_REPLAY=1)
+His words: "The records can be played back and looked at a sub menu of the forge". The Forge's REPLAY takes his best
+floor's film from its top and shows it as it was played: the fight's HUD over it, the room at its own light, no menu.
+A, B or Start, or the film's end, and the Forge's menu is back. Observed (games/tnd/measure/replay_pic.py): REPLAY
+chosen; the film from its top at SSS x5, then x30 400 frames on; B, and the Forge's menu. One cell above the mirror
+(2 left). ladder3.zol: 32,365 program words.

@@ -4265,6 +4265,12 @@ MGO = _kept("menu_go", 1)                          # (P1: the menu took it: the 
 LADDER = PALACE and os.environ.get("TND_LADDER") == "1" and os.environ.get("TND_HUDSTYLE") == "1"
 if LADDER:
     MSUB = _kept("menu_forge", 1)                  # (LADDER: 1 in the Forge's own menu)
+# REPLAY (the player: "The records can be played back and looked at a sub menu of the forge"): THE RECORD PLAYED BACK.
+# The Forge's REPLAY takes his best floor's film from its top and shows it as it was played -- the fight's HUD over it,
+# the room at its light, no menu; A, B or Start, or the film's end, and the Forge's menu is back. TND_REPLAY=1.
+REPLAY = LADDER and os.environ.get("TND_REPLAY") == "1"
+if REPLAY:
+    MRPL = _kept("menu_replay", 1)
     for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
         if sym_ is MSEL:
             t_._w[0] = 1
@@ -6147,6 +6153,11 @@ if FILM:
                 p.mark(f"{mn_}_k{b_}")
                 p.store(MSEL)
                 p.mark(f"{mn_}_t{b_}")
+            if REPLAY:
+                p.load(MRPL).emit(f"jz {mn_}_np")
+                p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
+                p.set(MRPL, 0).emit(f"jmp {mn_}")
+                p.mark(f"{mn_}_np")
             p.load(MSUB).emit(f"jz {mn_}_top")
             p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_fa")
             p.set(MSUB, 0).set(MSEL, 1).emit(f"jmp {mn_}")
@@ -6156,6 +6167,10 @@ if FILM:
             p.load(MSEL).push(1).emit("eq", f"jz {mn_}_f2")
             p.set(MREC, 1).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_f2")
+            if REPLAY:                                             # (REPLAY: his film from its top, as its end does)
+                p.load(MSEL).push(2).emit("eq", f"jz {mn_}_f3")
+                p.set(MRPL, 1).set(FLM, 1).push(int(FILM_IMG)).store(FIMG).emit(f"jmp {mn_}")
+                p.mark(f"{mn_}_f3")
             p.load(MSEL).push(3).emit("eq", f"jz {mn_}")
             p.set(MRST, 1).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_enter")
@@ -6235,6 +6250,8 @@ if FILM:
         p.addi(FT, 1).load(FT).load(FLEN).emit("eq", f"jz {fh_}")
     else:
         p.addi(FT, 1).load(FT).push(FILM_FRAMES).emit("eq", f"jz {fh_}")
+    if REPLAY:
+        p.set(MRPL, 0)                                                          # (REPLAY: and the record is over)
     p.set(FLM, 1).push(int(FILM_IMG)).store(FIMG).emit(f"jmp {fh_}")           # (its end: from the top, next frame)
     p.mark(f"{fh_}_go")
     p.set(FLM, 4).push(int(BOOT_IMG)).store(FIMG)
@@ -15534,6 +15551,10 @@ if _PLATE_USE:
 if ROOMLIGHT:
     rl_ = p.label("roomlight")
     p.load(OLDF).emit(f"jz {rl_}_live")
+    if os.environ.get("TND_REPLAY") == "1" and os.environ.get("TND_LADDER") == "1":
+        p.load(MRPL).emit(f"jz {rl_}_dim")
+        p.set(RLW, 0).emit(f"jmp {rl_}")                                 # (REPLAY: the record at its own light)
+        p.mark(f"{rl_}_dim")
     if os.environ.get("TND_HUDSTYLE") == "1":                            # (HUDSTYLE: his film a memory, dimmer behind the mark)
         p.set(RLG, 14).emit(f"jmp {rl_}_w")
     else:
@@ -17530,6 +17551,10 @@ if HUDPL:
     p.store(CLAST).set(CPN, 6)
     p.mark(f"{hp_}_p0")
     p.set(PB, 0)
+    if REPLAY:                                                                  # (REPLAY: the fight's HUD over his film)
+        p.load(MRPL).emit(f"jz {hp_}_nr")
+        p.load(F["dead"]).emit(f"jz {hp_}_on")
+        p.mark(f"{hp_}_nr")
     p.load(FLM).load(F["dead"]).emit("or", f"jz {hp_}_on", f"jmp {hp_}_dd")    # (down, or under the start's film: none)
     # ASCENSION M2: THE JUDGMENT -- down (not under the film), past the fall's first half second: the run's best rank
     # (its block, whole), FLOOR and COMBO with the run's numbers, NEW BEST when it went past the record (M1)

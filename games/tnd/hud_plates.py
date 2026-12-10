@@ -559,7 +559,7 @@ MB_PITCH, MB_H, MB_Y, MB_W = 27, 15, 70, 136               # (the blocks: a pitc
 # opens a menu of its own; the records are the judgment's page. FILL_N 3 for the CRAM.
 LADDER = HUDSTYLE and os.environ.get("TND_LADDER") == "1"
 MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS"), (0, 3, 4)
-FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), (2,)
+FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), ((2,) if os.environ.get("TND_REPLAY") != "1" else ())
 if LADDER:
     MB_W, FILL_N = 128, 3
 if HUDSTYLE and os.environ.get("TND_HUDPACK") == "1":     # (HUDPACK: the plates packed, the CRAM back -- the letter's six steps again)
