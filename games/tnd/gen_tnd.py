@@ -5269,15 +5269,17 @@ def _cm_desc(name_, V_, F_, cols_):
 
 # ROOMLIGHT (the player, 2026-12-10, of the proposals after the gore: "do the light table in gameplay". The machine's
 # light table lights only lit meshes and lit plates; the palace's bodies and town are cart meshes, drawn flat. What a
-# cart mesh takes is its OBJECT'S TINT, one word): THE ROOM'S LIGHT ANSWERS THE FIGHT. One light word a frame on every
-# piece of the town, the plaza's floor and the ground: at S, SS, SSS the room falls darker (RL_STEP of 31 a rank),
-# eased; while a blow's spark lasts it is lit whole -- his hits light the room; a rupture floods it crimson for RL_RUPT
-# frames, falling back. The bodies, the seal and the sky keep their own light. Not under his title film.
-# TND_ROOMLIGHT=1.
+# cart mesh takes is its OBJECT'S TINT, one word. A first cart darkened the room by his rank, lit it on every blow and
+# flooded it crimson on a rupture; on the Pocket: "i like it but just when the gun fires. also could you smooth or
+# blend the light effects with the fog and all that"; asked which stays: "Gun flash only, nothing else"): THE GUN
+# LIGHTS THE ROOM. The room stands at RL_DIM of 31 the whole fight; a shot (the muzzle's own frames) lights it whole,
+# and it falls back a level a frame. One light word a frame on every piece of the town and the plaza's floor, and
+# THE FOG'S COLOUR BY THE SAME LEVEL -- the haze, the far walls and the sky (which is the fog's) move with the floor.
+# The bodies and the seal keep their own light. Not under his title film. TND_ROOMLIGHT=1.
 ROOMLIGHT = PALACE and os.environ.get("TND_ROOMLIGHT") == "1"
-RL_STEP, RL_RUPT = int(os.environ.get("TND_RL_STEP", "4")), 14
+RL_DIM = int(os.environ.get("TND_RL_DIM", "20"))
 if ROOMLIGHT:
-    RLG, RLT, RLW = (int(_above_or_data("roomlight_" + k_, [v_])) for k_, v_ in (("g", 31), ("t", 0), ("w", 0)))
+    RLG, RLW = (int(_above_or_data("roomlight_" + k_, [v_])) for k_, v_ in (("g", RL_DIM), ("w", 0)))
 if DISMEMBER:
     _pt = np.load(ROOT / "build" / "tiers" / "clips_190.npz")
     _pV, _pS, _pF = np.asarray(_pt["V_guard2"][0], float), np.asarray(_pt["S_guard2"][0]), np.asarray(_pt["F"])
@@ -8029,8 +8031,6 @@ def yard_pay_emit(g_):
                 g_.load(STQ).push(k_).emit("add", "storei")
         g_.mark(g2_)
     g_.load(YSND).push(2).emit("or").store(YSND)                          # (B2: and it is heard to tear)
-    if ROOMLIGHT:
-        g_.set(RLT, RL_RUPT)                                              # (ROOMLIGHT: and the room floods)
     g_.load(YSEV).emit("shl 1").push(3).emit("sub").store(FRI)            # (3, 5, 7)
     g_.mark(f"{yp}_rl")
     g_.load(FRH).push(FR_W).emit("mul").push(int(FRP_)).emit("add").store(FRQ)
@@ -15265,21 +15265,24 @@ if _PLATE_USE:
     p.mark(f"{_tp}_live")
 if ROOMLIGHT:
     rl_ = p.label("roomlight")
-    p.load(SY["rank"]).push(3).emit("sub", "maxi 0").push(RL_STEP).emit("mul").push(31).emit("swap", "sub")   # (the rank's dark)
-    p.load(int(SPK) + 3).emit(f"jz {rl_}_h")
-    p.emit("drop").push(31)                                              # (a blow's spark: lit whole)
-    p.mark(f"{rl_}_h")
-    p.load(RLG).emit("sub", "maxi -1", "mini 6").load(RLG).emit("add").store(RLG)    # (eased: down 1 a frame, up 6)
-    p.load(RLT).emit(f"jz {rl_}_t")
-    p.addi(RLT, -1)
-    p.mark(f"{rl_}_t")
-    p.load(RLG).load(RLT).push(2).emit("mul", "sub", "maxi 2")           # (green and blue: the flood takes them)
-    p.emit("dup").push(32).emit("mul", "add", "shl 17")
-    p.load(RLG).emit("shl 27", "or").push(spec.OBJ_OTINT).emit("or")
-    p.load(OLDF).emit(f"jz {rl_}_f")
-    p.emit("drop").push(0)                                               # (his film: as it was)
-    p.mark(f"{rl_}_f")
-    p.store(RLW)
+    p.load(OLDF).emit(f"jz {rl_}_live")
+    p.set(RLW, 0).emit(f"jmp {rl_}")                                     # (his film: as it was)
+    p.mark(f"{rl_}_live")
+    p.load(MUZT).emit(f"jz {rl_}_d")
+    p.set(RLG, 31).emit(f"jmp {rl_}_w")                                  # (the shot: lit whole)
+    p.mark(f"{rl_}_d")
+    p.load(RLG).push(1).emit("sub", f"maxi {RL_DIM}").store(RLG)         # (and back, a level a frame)
+    p.mark(f"{rl_}_w")
+    p.load(RLG).push32((1 << 27) | (1 << 22) | (1 << 17)).emit("mul").push(spec.OBJ_OTINT).emit("or").store(RLW)
+    _fog = PAL_FOG if PAL_NEON else 0x6A2420                             # (the fog by the same level: ch * (g + 1) / 32)
+    p.push(0)
+    for sh_ in (16, 8, 0):
+        p.load(RLG).push(1).emit("add").push((_fog >> sh_) & 255).emit("mul", "shr 5")
+        if sh_:
+            p.emit(f"shl {sh_}")
+        p.emit("or")
+    p.store(spec.FOG_RGB)
+    p.mark(rl_)
 _RLF = (lambda fl_: (f"load {RLW}", f"push {fl_}", "or")) if ROOMLIGHT else (lambda fl_: fl_)
 p.set(YCF, 0)
 pf_ = p.label("pfloor")
