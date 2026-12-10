@@ -2630,6 +2630,15 @@ HITSTAMP = PALACE and os.environ.get("TND_HITSTAMP") == "1"
 # ON THE GLASS. The fight moves them one frame in the slow knob's; on the frames it holds, each is drawn on along the
 # way it went last (pos + (pos - old) x phase / slow), so a body flying from a blow glides rather than steps. Draw only:
 # the fight's positions are not touched. TND_WORLDSMOOTH=1.
+# SEAMACC (the player 2026-12-10, "everything through feel": the boxer's and the tank's lens, measured on his 28-minute
+# tape 20261210-003303 -- 66-85 jolts over 1.5 deg/f^2 a minute in every stance, most at a lock's edge (570 boxer, 337
+# run, 183 tank), the run 35 a minute over 3, run -> tank one in ten at 8.3): THE LENS'S SPRING DOES NOT KICK. The
+# seamless lens's spring (C1) was critically damped, so a wanted angle that jumps gave the first frame a kick of K x
+# the gap (at the lock's stiffness, 3.6 deg/f^2 for 10 degrees). Its change of speed is held to SEAM_ACC of the turn's
+# 1,024 a frame per frame (yaw and pitch), so it comes round as fast in the end, and starts and stops without a jolt.
+# Draw only (the lens). Not under his title film (the spring is not). TND_SEAMACC=1.
+SEAMACC = PALACE and os.environ.get("TND_SEAMACC") == "1"
+SEAM_ACC = int(os.environ.get("TND_SEAM_ACC", "4"))
 WORLDSMOOTH = PALACE and os.environ.get("TND_WORLDSMOOTH") == "1"
 if WORLDSMOOTH:
     WS_X, WS_Z = cart.var("world_smooth_x"), cart.var("world_smooth_z")
@@ -13908,9 +13917,11 @@ if SEAM_ON:
     p.push(int(SEAM_W_LOCK * SEAM_W_LOCK * ONE)).store(SMK).push(int(2 * SEAM_W_LOCK * ONE)).store(SMC)
     p.mark(f"{sm_}_soft")
 
-    def _spring(have, vel, err):
+    def _spring(have, vel, err, acc=False):
         err()                                                      # ( want - have )
         p.load(SMK).emit("mulq").load(vel).load(SMC).emit("mulq", "sub")
+        if acc:                                                    # (SEAMACC: the change of speed held, angles x 65,536)
+            p.emit("shr 8", f"maxi {-(SEAM_ACC << 8)}", f"mini {SEAM_ACC << 8}", "shl 8")
         p.load(vel).emit("add", "dup").store(vel)
         p.load(have).emit("add")
 
@@ -13960,7 +13971,7 @@ if SEAM_ON:
     for i_, reg_ in enumerate((spec.CAM_YAW, spec.CAM_PITCH)):
         _spring(SM_A[i_], SM_AV[i_], lambda i_=i_, reg_=reg_: (
             p.load(reg_).emit("shl 16").load(SM_A[i_]).emit("sub").push32(AHALF).emit("add").push32(AMOD).emit("and")
-            .push32(AHALF).emit("sub")))
+            .push32(AHALF).emit("sub")), acc=SEAMACC)
         p.push32(AMOD).emit("and").store(SM_A[i_])
     p.mark(f"{sm_}_out")
     p.load(PX).store(SM_PX).load(PZ).store(SM_PZ)
