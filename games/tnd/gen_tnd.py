@@ -15374,8 +15374,9 @@ for k_, (u0_, u1_, v0_, v1_, top_, how_) in enumerate(PLATS):
              0, spec.OBJ_CULL)
 # (P42: the lab has its own floor, and a ceiling. P103: the palace has both -- the town's ground to the haze, and its
 # own floor under a lens that looks down)
-p.object(NOBJ, GROUND_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),
-         (f"load {spec.CAM_YAW}",), spec.OBJ_CULL | (spec.OBJ_LIT if BASE else 0))
+p.object(NOBJ, GROUND_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),       # (ROOMLIGHT: the ground too -- on the
+         (f"load {spec.CAM_YAW}",),                                                  #  Pocket it stood unshaded at the glass's
+         _RLF(spec.OBJ_CULL) if ROOMLIGHT else spec.OBJ_CULL | (spec.OBJ_LIT if BASE else 0))   # foot, by him)
 p.object(NOBJ, SKY_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),
          (f"load {spec.CAM_YAW}",), spec.OBJ_CULL)
 def if_visible(cx, cy, cz, r, body):
