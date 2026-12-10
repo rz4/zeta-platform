@@ -107,3 +107,18 @@ turn it a step (to its own limits), B back to the pause. Observed (games/tnd/mea
 10 -> 12 steps (1.0 -> 1.2); back; resumed.
 - A tuned knob is the session's (power-off forgets it), and a tape played with a tuned knob replays only with the same.
 - tune1.zol: the game 31,619 words (1,149 left), the pause 9,624.
+
+## No bleed from the menus into play (TND_NOBLEED=1)
+**Said.** "also make sure that menu button inlut does not bleed into game play".
+**Observed first** (games/tnd/measure/bleed.py; presses held as a thumb holds them; his jump, move, shots, slowed frames,
+frames a button counted as held):
+- No seam fired a move or a shot: a fresh press needs the button up the frame before, and the menus' button was down.
+- But a held button COUNTS: held 30 frames through ENTER the A slowed time 9 frames; through RESUME or RETRY, 16; the
+  Crucible's start, 13 -- the same as a real 30-frame hold in play (the control: 16).
+- And every resume slowed time for its first frame back, whatever was pressed: the pause marked every button held 100
+  frames ("spent"), and for a frame the fight read that as a long hold.
+**Built.** Every menu's way into play (ENTER, the Crucible's start, the pause's RESUME and RETRY, A on the judgment)
+keeps the pad as it was then; in play, each frame, what is still held of it is taken off the pad the fight reads, until
+it is let go (pad_spent, the last cell above the mirror). The pause's resume sets the buttons up, not 100 frames held.
+**After** (30-frame presses): 0 slowed frames and 0 frames held at every seam, the first frame back included; the
+controls unchanged (a real A held 30 frames slows 16; X punches). ladder5.zol: the game 31,640 words.

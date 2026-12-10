@@ -4286,6 +4286,16 @@ SETTINGS = LADDER and os.environ.get("TND_SETTINGS") == "1"
 ST_DEF = 8 | (4 << 4) | (2 << 8)
 if SETTINGS:
     SETW = int(_above("settings", [ST_DEF]))
+# NOBLEED (the player: "also make sure that menu button inlut does not bleed into game play"): WHAT A MENU'S PRESS LEAVES
+# DOWN IS SPENT. Measured first (games/tnd/measure/bleed.py, presses held 12 frames as a thumb holds them): no seam fired a
+# move or a shot -- a fresh press needs the button up the frame before -- but a held button COUNTS as held: A held through
+# RESUME or RETRY reached 11 of the 14 frames that slow time; a longer thumb would have slowed it. Now every menu's way
+# into play (ENTER, the Crucible's start, the pause's RESUME and RETRY, A on the judgment) keeps the pad as it was then
+# (SPENT), and in play each frame what is still held of it is taken off the pad the fight reads, till it is let go.
+# TND_NOBLEED=1.
+NOBLEED = LADDER and os.environ.get("TND_NOBLEED") == "1"
+if NOBLEED:
+    SPENT = int(_above("pad_spent", [0]))
     for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
         if sym_ is MSEL:
             t_._w[0] = 1
@@ -6209,6 +6219,8 @@ if FILM:
         p.mark(f"{mn_}_wn")
         p.store(CMASK)
         p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
+        if NOBLEED:
+            p.emit("load 1").store(SPENT)
         p.set(YCRU, 1).set(MSET, 0).set(MSEL, 2 if LADDER else 0).set(MGO, 1).emit(f"jmp {fh_}_go")
         p.mark(f"{mn_}_ms")
         if LADDER:
@@ -6246,6 +6258,8 @@ if FILM:
             p.mark(f"{mn_}_enter")
             if SETTINGS:                                           # (INPUTS: the Crucible's column in the Forge's run)
                 p.load(SETW).emit("shr 12").push(1).emit("and").store(CINE)
+            if NOBLEED:
+                p.emit("load 1").store(SPENT)
             p.set(MSUB, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
             p.mark(f"{mn_}_top")
             p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
@@ -6386,6 +6400,14 @@ if FILM:
     p.mark(f"{fh_}_bn")
     p.load(spec.REG_FRAME).push(1 - int(_film["frame0"])).emit("add").store(FOFS).emit(f"jmp {L_HALT}")
     p.mark(fh_)
+    if NOBLEED:                                                                 # (NOBLEED: in play, the spent pad off)
+        nb_ = p.label("nobleed")
+        p.load(FLM).emit(f"jz {nb_}_go", f"jmp {nb_}")
+        p.mark(f"{nb_}_go")
+        p.load(SPENT).emit(f"jz {nb_}")
+        p.emit("load 1").load(SPENT).emit("and").store(SPENT)                  # (still held of it)
+        p.load(SPENT).push(-1).emit("xor").emit("load 1").emit("and").store(spec.REG_PAD)
+        p.mark(nb_)
     if BEST:
         bt_ = p.label("besttake")
         _BHOLD = L_HALT if os.environ.get("TND_BEST_HOLD") == "halt" else L_MUSIC
@@ -12040,6 +12062,8 @@ else:
 p.push(DEATH_LEN + 16 if DEATHANIM else DEATH_BEAT).load(F["dead"]).emit("lt")
 fresh(spec.PAD_A)
 p.emit("and", f"jz {L['frozen']}")
+if NOBLEED:
+    p.emit("load 1").store(SPENT)
 # RETRY: a fresh run -- full health, the start, a new wave (tear.py _retry)
 RETRY_CELLS = ((PX, START_X), (PZ, START_Z), (YAW, START_YAW), (CY, START_YAW),
              (WOKE, 0), (ANIM, 0), (AF, 0),
@@ -15445,7 +15469,12 @@ pz.mark(f"{pc_}_res")
 if FILM:
     pz.set(BKO, OUT_BLACK)                       # (D1: the street comes back out of black)
 for b, _ in BTN:                                 # resuming: every button spent
-    pz.set(GT[b], 100).set(GC[b], 1)
+    if NOBLEED:                                  # (NOBLEED: up -- what is still held is off the pad till let go; the old
+        pz.set(GT[b], 0).set(GC[b], 0)           #  100 frames held slowed time for the first frame back, every resume)
+    else:
+        pz.set(GT[b], 100).set(GC[b], 1)
+if NOBLEED:
+    pz.emit("load 1").store(SPENT)
 pz.set(spec.DMA_SRC, int(END_MAIN)).set(spec.DMA_DST, END_LO)
 pz.set(spec.DMA_LEN, B_END).set(spec.DMA_GO, 1)
 pz.set(spec.OVL_SRC, int(MAIN_PROG)).set(spec.OVL_DST, 0)
