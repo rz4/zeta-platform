@@ -398,8 +398,22 @@ JD_W, JD_H = 200, 26
 JN_W, JN_H = 30, 13
 
 
+def _s2_right(out, text, x_end, y, col, track=2, k=1):
+    _hs.thin(out, x_end - _hs.thin_w(text, track) * k + 1, y, text, col, track=track, k=k)
+
+
+def _s2_centre(out, text, y, col, track=2, k=1):
+    _hs.thin(out, (out.shape[1] - _hs.thin_w(text, track) * k) // 2, y, text, col, track=track, k=k)
+
+
 def _jd_labels(new):
     out = np.zeros((JD_H, JD_W, 4), np.uint8)
+    if HUDSTYLE:
+        _s2_right(out, "FLOOR", 54, 3, _hs.ASH); _s2_right(out, "COMBO", 164, 3, _hs.ASH)
+        if new:
+            _s2_centre(out, "NEW BEST", 17, _hs.RED)
+            _hs.star(out, (JD_W - _hs.thin_w("NEW BEST")) // 2 - 12, 17, _hs.RED)
+        return _s2_edge(out)
     for word, right in (("FLOOR", JD_W - 54), ("COMBO", JD_W - 164)):
         cov, _ = _text_cover(word, JD_W, JD_H, 0.95, 1.4, right=right, gap=0.9, top=2.0)
         _set(cov, _grad(JD_H, (214, 190, 160), (150, 32, 36)), out=out)
@@ -411,6 +425,10 @@ def _jd_labels(new):
 
 def _jnum(n):
     out = np.zeros((JN_H, JN_W, 4), np.uint8)
+    if HUDSTYLE:
+        t = str(n)
+        _hs.blade(out, JN_W - 1 - _hs.blade_w(t, 8, 1), 1, t, _hs.BONE, 8, 11, gap=1)
+        return out
     cov, _ = _text_cover(str(n), JN_W, JN_H, 1.45, 1.9, right=1, gap=0.9, top=1.2)
     return _set(cov, _grad(JN_H, WHITE_HOT, (214, 190, 160)), out=out)
 
@@ -472,6 +490,11 @@ def _menu(sel):
 
 def _rec_labels():
     out = np.zeros((RC_H, RC_W, 4), np.uint8)
+    if HUDSTYLE:
+        _s2_centre(out, "RECORDS", 2, _hs.BONE, track=3)
+        _hs.rule(out, (RC_W - 90) // 2, (RC_W + 90) // 2, 11, _hs.RED)
+        _s2_right(out, "FLOOR", 54, 16, _hs.ASH); _s2_right(out, "COMBO", 164, 16, _hs.ASH)
+        return _s2_edge(out)
     cov, _ = _text_cover("RECORDS", RC_W, RC_H, 1.0, 1.5, right=(RC_W - 60) // 2, gap=1.0, top=1.0)
     _set(cov, _grad(RC_H, WHITE_HOT, (255, 90, 70)), out=out)
     for word, right in (("FLOOR", RC_W - 54), ("COMBO", RC_W - 164)):
@@ -483,11 +506,44 @@ def _rec_labels():
 def _reset_ask():
     """the page that asks before the record is unmade"""
     out = np.zeros((RC_H, RC_W, 4), np.uint8)
+    if HUDSTYLE:
+        _s2_centre(out, "RESET THE RECORD", 2, _hs.RED)
+        _s2_right(out, "A  YES", 64 + _hs.thin_w("A  YES"), 16, _hs.BONE); _s2_right(out, "B  NO", 160 + _hs.thin_w("B  NO"), 16, _hs.BONE)
+        return _s2_edge(out)
     cov, _ = _text_cover("RESET THE RECORD", RC_W, RC_H, 1.0, 1.5, right=(RC_W - 132) // 2, gap=1.0, top=1.0)   # (the font has no question mark)
     _set(cov, _grad(RC_H, WHITE_HOT, (255, 90, 70)), out=out)
     for word, right in (("A  YES", RC_W - 64), ("B  NO", RC_W - 160)):
         cov, _ = _text_cover(word, RC_W, RC_H, 0.95, 1.4, right=right, gap=0.9, top=15.0)
         _set(cov, _grad(RC_H, (214, 190, 160), (150, 32, 36)), out=out)
+    return out
+
+
+# ---- TND_HUDSTYLE: THE TITLE (his "menu b": the logo on the left, slim blocks down the right, one an option) -- three
+# plates over his film: his mark; every option's block, unchosen; and the chosen one's block, laid over its own -------
+LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art", "tnd-logo.png")
+LOGO_SIZE, LOGO_AT = (208, 130), (-4, 34)                  # (the mark's own 320 x 200 at 0.65; where its corner would be)
+MB_PITCH, MB_H, MB_Y, MB_W = 27, 15, 70, 136               # (the blocks: a pitch, a height, the first's top, the plates' width)
+MS_W = MB_W
+
+
+def _mb_all():
+    out = np.zeros((MB_PITCH * (len(MENU_ITEMS) - 1) + MB_H, MB_W, 4), np.uint8)
+    out[:, 4] = _hs.BONE + (255,)
+    out[::2, 4, 3] = 0                                     # (the rule down their left, dotted)
+    for i, word in enumerate(MENU_ITEMS):
+        w = _hs.thin_w(word) + 22
+        y = i * MB_PITCH
+        _hs.block(out, MB_W - w, y, MB_W - 1, MB_H, word, 0)
+        out[y + MB_H // 2, 5:MB_W - w - 2] = _hs.BONE + (255,)
+    return out
+
+
+def _mb_sel(i):
+    out = np.zeros((MB_H, MS_W, 4), np.uint8)
+    word = MENU_ITEMS[i]
+    w = _hs.thin_w(word) + 22 + 10                         # (the chosen one steps out, toward the mark)
+    _hs.block(out, MS_W - w, 0, MS_W - 1, MB_H, word, 1)
+    out[MB_H // 2, 5:MS_W - w - 13] = _hs.RED + (255,)
     return out
 
 
@@ -510,8 +566,16 @@ def images():
         add(f"jd_labels{k}", _jd_labels(k))
     for n in range(100):
         add(f"jnum{n}", _jnum(n))
-    for k in range(len(MENU_ITEMS)):                       # (M3: the menu, and the records' labels)
-        add(f"menu{k}", _menu(k))
+    if HUDSTYLE:
+        lg, lx, ly = _hs.logo(LOGO_PATH, *LOGO_SIZE)
+        layout["logo_at"] = (LOGO_AT[0] + lx, LOGO_AT[1] + ly)
+        add("logo", lg)
+        add("menu_all", _mb_all())
+        for k in range(len(MENU_ITEMS)):
+            add(f"msel{k}", _mb_sel(k))
+    else:
+        for k in range(len(MENU_ITEMS)):                   # (M3: the menu, and the records' labels)
+            add(f"menu{k}", _menu(k))
     add("rec_labels", _rec_labels())
     if RESET_ON:
         add("reset_ask", _reset_ask())                     # (M4)
@@ -534,6 +598,9 @@ IN_SHOW = 8                                                # the column shows th
 
 def _input(k):
     out = np.zeros((IN_H, IN_W, 4), np.uint8)
+    if HUDSTYLE:
+        _hs.thin(out, 2, 1, INPUT_WORDS[k], _hs.BONE if k >= 4 else _hs.ASH, track=1)
+        return _s2_edge(out)
     text = INPUT_WORDS[k]
     adv = 4 * 0.95 + 1.4 * 0.9 + 0.9
     cov, _ = _text_cover(text, IN_W, IN_H, 0.95, 1.4, right=IN_W - 2 - len(text) * adv, gap=0.9, top=0.8)
@@ -566,6 +633,10 @@ def _left(text, W, H, top, pad=2):
 
 def _setup_labels():
     out = np.zeros((SL_H, SL_W, 4), np.uint8)
+    if HUDSTYLE:
+        for i, word in enumerate(SETUP_LINES):
+            _hs.thin(out, 2, 2 + SL_ROW * i, word, _hs.ASH, track=1)
+        return _s2_edge(out)
     for i, word in enumerate(SETUP_LINES):
         _set(_left(word, SL_W, SL_H, 2.0 + SL_ROW * i), _grad(SL_H, (190, 176, 170), (120, 104, 106)), out=out)
     return out
@@ -573,11 +644,17 @@ def _setup_labels():
 
 def _setup_value(k):
     out = np.zeros((SV_H, SV_W, 4), np.uint8)
+    if HUDSTYLE:
+        _hs.thin(out, 2, 2, SETUP_VALUES[k], _hs.BONE, track=1)
+        return _s2_edge(out)
     return _set(_left(SETUP_VALUES[k], SV_W, SV_H, 2.0), _grad(SV_H, WHITE_HOT, (255, 120, 90)), out=out)
 
 
 def _setup_mark():
     out = np.zeros((SM_H, SM_W, 4), np.uint8)
+    if HUDSTYLE:
+        _hs.thin(out, 1, 2, ">", _hs.RED)
+        return out
     return _set(_left(">", SM_W, SM_H, 2.0, pad=1), _grad(SM_H, WHITE_HOT, (255, 60, 50)), out=out)
 
 
@@ -589,6 +666,13 @@ PZ_W, PZ_H = 124, 70
 
 def _pause(sel):
     out = np.zeros((PZ_H, PZ_W, 4), np.uint8)
+    if HUDSTYLE:
+        _s2_centre(out, "PAUSED", 1, _hs.BONE, track=3, k=2)
+        _hs.rule(out, 8, PZ_W - 9, 19, _hs.RED)
+        for i, word in enumerate(PAUSE_ITEMS):
+            w = _hs.thin_w(word) + 22
+            _hs.block(out, (PZ_W - w) // 2 + 6, 25 + 15 * i, (PZ_W + w) // 2 + 5, 13, word, 1 if i == sel else 0)
+        return _s2_edge(out)
     u = 1.9
     adv = 4 * u + 2.6 * 0.9 + 1.2
     cov, x0 = _text_cover("PAUSED", PZ_W, PZ_H, u, 2.6, right=(PZ_W - 6 * adv) / 2, gap=1.2, top=1.0)

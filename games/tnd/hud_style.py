@@ -48,16 +48,56 @@ def thin_w(s, track=2):
     return len(s) * (5 + track) - track
 
 
-def thin(out, x, y, s, col, track=2):
-    """the thin capitals into an RGBA array (alpha 255 where inked), top-left at (x, y)"""
+def thin(out, x, y, s, col, track=2, k=1):
+    """the thin capitals into an RGBA array (alpha 255 where inked), top-left at (x, y); k pixels a cell"""
     H, W = out.shape[:2]
     for ch in s:
         b = bits(ch)
         for j, i in zip(*np.nonzero(b)):
-            if 0 <= y + j < H and 0 <= x + i < W:
-                out[y + j, x + i] = tuple(col) + (255,)
-        x += 5 + track
+            y0, x0 = y + j * k, x + i * k
+            out[max(0, y0):max(0, min(H, y0 + k)), max(0, x0):max(0, min(W, x0 + k))] = tuple(col) + (255,)
+        x += (5 + track) * k
     return x
+
+
+STAR = ("...#...", "...#...", "..###..", "#######", "..###..", "...#...", "...#...")
+
+
+def star(out, x, y, col):
+    for j, r in enumerate(STAR):
+        for i, c in enumerate(r):
+            if c == "#" and 0 <= y + j < out.shape[0] and 0 <= x + i < out.shape[1]:
+                out[y + j, x + i] = tuple(col) + (255,)
+
+
+def block(out, x0, y, x1, h, text, state, track=2):
+    """a slim block (his: "slim blocks towards the right side ... with each option"): its leading edge slanted; state 1
+    chosen (red, the words in ink, the star before it), 0 an option (dark, a bone line round it), 2 shut (ash)"""
+    c = {1: RED, 0: BONE, 2: ASH}[state]
+    for j in range(h):
+        xa = x0 + (h - 1 - j) * 5 // max(1, h - 1)
+        out[y + j, xa:x1 + 1] = (RED if state == 1 else INK) + (255,)
+        if state != 1:
+            out[y + j, xa] = c + (255,)
+            if j in (0, h - 1):
+                out[y + j, xa:x1 + 1] = c + (255,)
+    thin(out, x0 + 10, y + (h - 7) // 2, text, INK if state == 1 else c, track=track)
+    if state == 1:
+        star(out, x0 - 11, y + (h - 7) // 2, BONE)
+
+
+def logo(path, w, h, edge=(16, 6, 8)):
+    """his mark at w x h: what is more than 43% there, its own colour; a dark pixel round it; cut to what is drawn"""
+    im = Image.open(path).convert("RGBA").resize((w, h), Image.LANCZOS)
+    a = np.array(im)
+    on = a[..., 3] >= 110
+    out = np.zeros_like(a)
+    out[on] = a[on]; out[on, 3] = 255
+    n = np.zeros_like(on)
+    n[1:] |= on[:-1]; n[:-1] |= on[1:]; n[:, 1:] |= on[:, :-1]; n[:, :-1] |= on[:, 1:]
+    out[n & ~on] = tuple(edge) + (255,)
+    ys, xs = np.nonzero(out[..., 3] > 0)
+    return out[ys.min():ys.max() + 1, xs.min():xs.max() + 1], int(xs.min()), int(ys.min())
 
 
 f180 = lambda pts: [(24 - x, 30 - y) for x, y in pts]

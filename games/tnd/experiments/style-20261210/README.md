@@ -18,3 +18,18 @@ plates a frame and the fight uses all four. Not yet: the judgment, the pause, th
 the Crucible's lettering. hudstyle.zol = definitive + ROOMLIGHT + HUDSTYLE, 32,313 program words.
 
 The sheets' scripts are here (they read frames from a session's scratch folder; sheet.py, chosen.py, blade.py).
+
+## The rest (said: "get the rest done then ill plug")
+Built under the same switch, TND_HUDSTYLE=1:
+- THE TITLE, his "menu b": his mark a plate (games/tnd/art/tnd-logo.png at 0.65, what is more than 43% there, a dark
+  pixel round it: 197 x 120) on the left over his film; the options' slim blocks down the right (one plate, 136 x 96,
+  a dotted rule down their left); the chosen one's block (red, stepped out, the star) a plate of its own laid over
+  its line. Three of the glass's four plates. The drawn TND is gone. CRAM: the four old menu images were 34,800
+  words; the blocks' five are 21,200; the mark 23,640. All plates 336,744 words (were 326,688).
+- The pause (PAUSED at twice the thin capitals, the broken rule, three blocks), the judgment's and the records'
+  labels and numbers, RESET THE RECORD, the Crucible's setup and its input column: the thin capitals and blade digits,
+  each in the box it had.
+- Observed on the reference machine (title_pic.py, booted with his card's film): the title, Down twice, the records'
+  page, the palace begun, the pause -- all drawn as meant. hudstyle.zol: 32,299 program words.
+- Not built: the sheet's BEST line at the title's foot; the film dimmed behind the mark; FLOOR and health at the
+  fight's top left (no plate free); the records' page has no mark over it (it uses all four plates).

@@ -16881,6 +16881,8 @@ if FILM:
            (WORDMARK[2][0], 190, 52, 12, 0xD8CFC1), (STR_START, 131, 200, 3, 0xD8CFC1)]
     if PALACE and HUDPL:                                                        # (M3: the menu says it -- no START)
         _fw = _fw[:3]
+        if _hp.HUDSTYLE:                                                        # (HUDSTYLE: his mark is a plate: no drawn TND)
+            _fw = []
     for k_, (str_, x_, y_, sc_, rgb_) in enumerate(_fw):
         if k_ == 3:                                                             # (START on the beat: 32 lit, 32 not)
             p.load(FT).push(32).emit("and", f"jz {hk}_fl", f"jmp {hk}_fs")
@@ -17259,9 +17261,22 @@ if HUDPL:
         p.push32(xy_).store(PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + o_ + 2).set(PB + o_ + 3, 0)
     p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_mn")
-    p.set(PB, 1)
-    p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
-    p.push32(MENU_XY).store(PB + 2).push((_hp.MN_H << 16) | _hp.MN_W).store(PB + 3).set(PB + 4, 0)
+    if _hp.HUDSTYLE:
+        # HUDSTYLE (his "menu b"): his mark on the left; every option's block down the right; the chosen one's laid over it
+        _lgx, _lgy = _L["logo_at"]
+        _mbx = spec.W - _hp.MB_W
+        p.set(PB, 3)
+        p.push32(HP_FAR + _L["logo"][0]).store(PB + 1)
+        p.push32((_lgy << 16) | _lgx).store(PB + 2).push((_L["logo"][2] << 16) | _L["logo"][1]).store(PB + 3).set(PB + 4, 0)
+        p.push32(HP_FAR + _L["menu_all"][0]).store(PB + 5)
+        p.push32((_hp.MB_Y << 16) | _mbx).store(PB + 6).push((_L["menu_all"][2] << 16) | _hp.MB_W).store(PB + 7).set(PB + 8, 0)
+        p.load(MSEL).push(_L["msel1"][0] - _L["msel0"][0]).emit("mul").push32(HP_FAR + _L["msel0"][0]).emit("add").store(PB + 9)
+        p.load(MSEL).push(_hp.MB_PITCH).emit("mul").push(_hp.MB_Y).emit("add", "shl 16").push(_mbx).emit("or").store(PB + 10)
+        p.push((_hp.MB_H << 16) | _hp.MS_W).store(PB + 11).set(PB + 12, 0)
+    else:
+        p.set(PB, 1)
+        p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
+        p.push32(MENU_XY).store(PB + 2).push((_hp.MN_H << 16) | _hp.MN_W).store(PB + 3).set(PB + 4, 0)
     p.load(MSET).emit(f"jz {hp_}")
     # C3: the setup's page -- its lines' names, the values' column after them, the floor's number on the first line,
     # the mark before his line
