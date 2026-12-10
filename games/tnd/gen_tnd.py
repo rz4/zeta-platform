@@ -14812,11 +14812,24 @@ if TUTORIAL:
     tl_ = p.label("tutlens")
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tl_}")
     # (on the middle of him and the pawn -- his blows carry him -- off to the side, the pair in the window's middle)
-    # (on HIM: a body that stands walks back to its own mark, so the pair's middle wandered off with the pawn)
-    _tc = [float(v_) for v_ in os.environ.get("TND_TUTCAM", "0.0,1.4,6.5,512,8").split(",")]
-    p.load(PX).push32(int(_tc[0] * ONE) & 0xFFFFFFFF).emit("add").store(spec.CAM_X)
-    p.load(PZ).push32(int(_tc[2] * ONE) & 0xFFFFFFFF).emit("add").store(spec.CAM_Z)
-    p.push32(int(_tc[1] * ONE)).store(spec.CAM_Y).set(spec.CAM_YAW, int(_tc[3]) & 1023).set(spec.CAM_PITCH, int(_tc[4]))
+    # (the player: "why not use the camera from actual gameplay?" ... "we can render into a smaller window?" -- the
+    #  machine's projection has one centre and one focal length, so: THE GAMEPLAY LENS, PULLED BACK AND TURNED -- its
+    #  place moved out from him along its own line by TUT_PULL (the picture about 1/TUT_PULL the size), its yaw turned
+    #  by TUT_TURN so he stands in the window's middle, not the glass's. TRIED, TND_TUTLENS=pull: at twice the distance he
+    #  is small and low and the pawn hides behind him -- the picture is not the play's picture made smaller. Left as a
+    #  try; the answer is the machine's: a view of its own, exp/viewport.)
+    if os.environ.get("TND_TUTLENS") != "pull":       # (the side-on lens, as on the card; "pull": the try below)
+        _tc = [float(v_) for v_ in os.environ.get("TND_TUTCAM", "0.0,1.4,6.5,512,8").split(",")]
+        p.load(PX).push32(int(_tc[0] * ONE) & 0xFFFFFFFF).emit("add").store(spec.CAM_X)
+        p.load(PZ).push32(int(_tc[2] * ONE) & 0xFFFFFFFF).emit("add").store(spec.CAM_Z)
+        p.push32(int(_tc[1] * ONE)).store(spec.CAM_Y).set(spec.CAM_YAW, int(_tc[3]) & 1023).set(spec.CAM_PITCH, int(_tc[4]))
+    else:
+        _pull = float(os.environ.get("TND_TUTPULL", "2.0")); _turn = int(os.environ.get("TND_TUTTURN", "36"))
+        for cam_, at_ in ((spec.CAM_X, PX), (spec.CAM_Z, PZ)):
+            p.load(cam_).load(at_).emit("sub").push(int(_pull * 256)).emit("mul", "shr 8").load(at_).emit("add").store(cam_)
+        p.load(spec.CAM_Y).push(int(_pull * 256)).emit("mul", "shr 8").store(spec.CAM_Y)
+        p.load(spec.CAM_YAW).push(_turn & 1023).emit("add").push(1023).emit("and").store(spec.CAM_YAW)
+        p.load(spec.CAM_PITCH).push(int(os.environ.get("TND_TUTTILT", "24"))).emit("add").store(spec.CAM_PITCH)   # (he stood low: tipped down)
     p.mark(tl_)
 if DEATHANIM:
     # DEATHANIM: the lens comes in low -- a stand of its own (the execution's cells: it is over), begun where the lens is
