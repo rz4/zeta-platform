@@ -5267,6 +5267,17 @@ def _cm_desc(name_, V_, F_, cols_):
     return [len(V_) | len(F_) << 16, int(vs_), int(fs_), int(cs_), CM_SHIFT]
 
 
+# ROOMLIGHT (the player, 2026-12-10, of the proposals after the gore: "do the light table in gameplay". The machine's
+# light table lights only lit meshes and lit plates; the palace's bodies and town are cart meshes, drawn flat. What a
+# cart mesh takes is its OBJECT'S TINT, one word): THE ROOM'S LIGHT ANSWERS THE FIGHT. One light word a frame on every
+# piece of the town, the plaza's floor and the ground: at S, SS, SSS the room falls darker (RL_STEP of 31 a rank),
+# eased; while a blow's spark lasts it is lit whole -- his hits light the room; a rupture floods it crimson for RL_RUPT
+# frames, falling back. The bodies, the seal and the sky keep their own light. Not under his title film.
+# TND_ROOMLIGHT=1.
+ROOMLIGHT = PALACE and os.environ.get("TND_ROOMLIGHT") == "1"
+RL_STEP, RL_RUPT = int(os.environ.get("TND_RL_STEP", "4")), 14
+if ROOMLIGHT:
+    RLG, RLT, RLW = (int(_above_or_data("roomlight_" + k_, [v_])) for k_, v_ in (("g", 31), ("t", 0), ("w", 0)))
 if DISMEMBER:
     _pt = np.load(ROOT / "build" / "tiers" / "clips_190.npz")
     _pV, _pS, _pF = np.asarray(_pt["V_guard2"][0], float), np.asarray(_pt["S_guard2"][0]), np.asarray(_pt["F"])
@@ -8018,6 +8029,8 @@ def yard_pay_emit(g_):
                 g_.load(STQ).push(k_).emit("add", "storei")
         g_.mark(g2_)
     g_.load(YSND).push(2).emit("or").store(YSND)                          # (B2: and it is heard to tear)
+    if ROOMLIGHT:
+        g_.set(RLT, RL_RUPT)                                              # (ROOMLIGHT: and the room floods)
     g_.load(YSEV).emit("shl 1").push(3).emit("sub").store(FRI)            # (3, 5, 7)
     g_.mark(f"{yp}_rl")
     g_.load(FRH).push(FR_W).emit("mul").push(int(FRP_)).emit("add").store(FRQ)
@@ -15250,6 +15263,24 @@ if _PLATE_USE:
     _tp = p.label("underplate")                  # (the plate IS the room: nothing of it is listed)
     p.load(YPL).emit(f"jz {_tp}_live", f"jmp {_tp}")
     p.mark(f"{_tp}_live")
+if ROOMLIGHT:
+    rl_ = p.label("roomlight")
+    p.load(SY["rank"]).push(3).emit("sub", "maxi 0").push(RL_STEP).emit("mul").push(31).emit("swap", "sub")   # (the rank's dark)
+    p.load(int(SPK) + 3).emit(f"jz {rl_}_h")
+    p.emit("drop").push(31)                                              # (a blow's spark: lit whole)
+    p.mark(f"{rl_}_h")
+    p.load(RLG).emit("sub", "maxi -1", "mini 6").load(RLG).emit("add").store(RLG)    # (eased: down 1 a frame, up 6)
+    p.load(RLT).emit(f"jz {rl_}_t")
+    p.addi(RLT, -1)
+    p.mark(f"{rl_}_t")
+    p.load(RLG).load(RLT).push(2).emit("mul", "sub", "maxi 2")           # (green and blue: the flood takes them)
+    p.emit("dup").push(32).emit("mul", "add", "shl 17")
+    p.load(RLG).emit("shl 27", "or").push(spec.OBJ_OTINT).emit("or")
+    p.load(OLDF).emit(f"jz {rl_}_f")
+    p.emit("drop").push(0)                                               # (his film: as it was)
+    p.mark(f"{rl_}_f")
+    p.store(RLW)
+_RLF = (lambda fl_: (f"load {RLW}", f"push {fl_}", "or")) if ROOMLIGHT else (lambda fl_: fl_)
 p.set(YCF, 0)
 pf_ = p.label("pfloor")
 p.push(int(PAL_FT)).store(YBJ)
@@ -15257,7 +15288,7 @@ p.mark(pf_)
 p.load(YBJ).emit("loadi").store(VIS["cx"]).load(YBJ).push(1).emit("add", "loadi").store(VIS["cz"])
 p.push(int(round((PIECE_CY - 2.15) * ONE))).store(VIS["cy"]).push(int(round(PIECE_R * ONE))).store(VIS["r"])
 p.emit(f"call {L_VIS}", f"jz {pf_}_n")
-p.object(NOBJ, PAL_FM, (f"load {int(VIS['cx'])}",), 0, (f"load {int(VIS['cz'])}",), 0, spec.OBJ_CULL)
+p.object(NOBJ, PAL_FM, (f"load {int(VIS['cx'])}",), 0, (f"load {int(VIS['cz'])}",), 0, _RLF(spec.OBJ_CULL))
 p.mark(f"{pf_}_n")
 p.load(YBJ).push(2).emit("add", "dup").store(YBJ).push(int(PAL_FT) + 18).emit("lt", f"jz {pf_}_e", f"jmp {pf_}")
 p.mark(f"{pf_}_e")
@@ -16102,10 +16133,10 @@ if PALACE and TOWN_CART:
         p.load(TWC).load(TWD).emit("shr 16", "add").push(spec.CM_FMAX + 1).emit("lt", f"jz {tw_}_p")
         p.load(TWV).load(TWD).push(0xFFFF).emit("and", "add").store(TWV)
         p.load(TWC).load(TWD).emit("shr 16", "add").store(TWC)
-        p.object(NOBJ, _row(2), _row(0), 0, _row(1), _row(4), spec.OBJ_CULL | spec.OBJ_CART)
+        p.object(NOBJ, _row(2), _row(0), 0, _row(1), _row(4), _RLF(spec.OBJ_CULL | spec.OBJ_CART))
         p.emit(f"jmp {tw_}_n")
         p.mark(f"{tw_}_p")
-        p.object(NOBJ, _row(3), _row(0), 0, _row(1), _row(4), spec.OBJ_CULL)
+        p.object(NOBJ, _row(3), _row(0), 0, _row(1), _row(4), _RLF(spec.OBJ_CULL))
         p.mark(f"{tw_}_n")
         p.load(c_).emit("shr 1").store(c_)
         p.load(TWP).push(5).emit("add").store(TWP)
