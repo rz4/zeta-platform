@@ -314,7 +314,7 @@ def _s2_edge(out):
 #  left, and a plate of its last digit; the feed's line 61 x 10 with no stance mark (the sheet has none: a third of
 #  the cells), a red point after the word; BEST and the best rank's letters for the title's foot)
 if HUDSTYLE:
-    BLOCK_W, BLOCK_H, FILL_N = 136, 46, 5
+    BLOCK_W, BLOCK_H, FILL_N = 136, 46, 4
     COUNT_W, COUNT_H = 47, 23
     CELL_W, CELL_H = 61, 10
 UNIT_W = 19
@@ -576,6 +576,54 @@ def _mb_sel(i):
     return out
 
 
+# ---- TND_HUDSTYLE: THE PAUSE AND THE JUDGMENT AS PAGES (the player: "i wanted the pause menu and judgment like to have
+# on your proposed. not just changes to the already score and oause menus") -- on black (nothing of the world is listed):
+# the pause -- his mark small, PAUSED over the broken rule, FLOOR and COMBO as a table's rows, and the three blocks on
+# the right; the judgment -- THE PALACE / JUDGMENT over the rule, the rank's block under it, NEW BEST beside, FLOOR and
+# COMBO as rows. Four plates each: the art, the blocks or the rank, two numbers. -------------------------------------
+PA_W, PA_H, PA_AT = 132, 134, (8, 8)                       # (the pause's art, and where)
+PA_ROWS = ((106, "FLOOR"), (122, "COMBO"))
+PS_W, PS_H, PS_AT, PS_PITCH = 96, 69, (224, 100), 27       # (its blocks)
+JA_W, JA_H, JA_AT = 208, 112, (12, 12)                     # (the judgment's art)
+JA_ROWS = ((84, "FLOOR"), (100, "COMBO"))
+JA_NUM_X = 190                                             # (a row's number ends here, in the art)
+
+
+def _rows(out, rows, x1):
+    for y, word in rows:
+        _hs.thin(out, 1, y, word, _hs.ASH)
+        out[y + 10, 1:x1 + 1:2] = _hs.ASH + (255,)
+
+
+def _pz_art():
+    out = np.zeros((PA_H, PA_W, 4), np.uint8)
+    lg, _, _ = _hs.logo(LOGO_PATH, 112, 70)
+    out[0:lg.shape[0], 0:lg.shape[1]] = lg
+    _hs.thin(out, 1, 84, "PAUSED", _hs.BONE, track=3)
+    _hs.rule(out, 1, PA_W - 2, 96, _hs.RED, left_break=False)
+    _rows(out, PA_ROWS, PA_W - 6)
+    return _s2_edge(out)
+
+
+def _pz_sel(sel):
+    out = np.zeros((PS_H, PS_W, 4), np.uint8)
+    for i, word in enumerate(PAUSE_ITEMS):
+        w = _hs.thin_w(word) + 22 + (10 if i == sel else 0)
+        _hs.block(out, PS_W - w, i * PS_PITCH, PS_W - 1, 15, word, 1 if i == sel else 0)
+    return _s2_edge(out)
+
+
+def _jd_art(new):
+    out = np.zeros((JA_H, JA_W, 4), np.uint8)
+    _hs.thin(out, 1, 1, "THE PALACE / JUDGMENT", _hs.BONE)
+    _hs.rule(out, 1, JA_W - 2, 12, _hs.RED, left_break=False)
+    if new:
+        _hs.star(out, 142, 44, _hs.RED)
+        _hs.thin(out, 154, 44, "NEW BEST", _hs.RED)
+    _rows(out, JA_ROWS, JA_NUM_X)
+    return _s2_edge(out)
+
+
 def images():
     parts, layout, at = [], {}, 0
 
@@ -592,7 +640,7 @@ def images():
     for n in range(100):
         add(f"count{n}", _count(n))
     for k in range(2):                                     # (M2: the judgment)
-        add(f"jd_labels{k}", _jd_labels(k))
+        add(f"jd_labels{k}", _jd_art(k) if HUDSTYLE else _jd_labels(k))
     for n in range(100):
         add(f"jnum{n}", _jnum(n))
     if HUDSTYLE:
@@ -616,8 +664,10 @@ def images():
     for k in range(len(SETUP_VALUES)):
         add(f"sv{k}", _setup_value(k))
     add("setup_mark", _setup_mark())
+    if HUDSTYLE:
+        add("pz_art", _pz_art())
     for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
-        add(f"pause{k}", _pause(k))
+        add(f"pause{k}", _pz_sel(k) if HUDSTYLE else _pause(k))
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 

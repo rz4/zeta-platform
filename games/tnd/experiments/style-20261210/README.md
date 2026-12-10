@@ -50,3 +50,21 @@ The first bake kept the old boxes (rank 17 tall, count 11). Reworked to the shee
 - STILL NOT the sheet: FLOOR and the health rule at the top left (his health is the compositor's bar there already,
   which the reference renderer here does not draw, so it was not restyled blind; FLOOR's number has no plate that is
   always free); the feed's older lines are not dimmer (its inks mean paid / spent / critical).
+
+## The pause and the judgment as pages (2026-12-10)
+**Said** (at a plug; hudstyle.zol went on the card as it was, by his answer "put was ready on the card and then start
+work on pause and judgment"): "i wanted the pause menu and judgment like to have on your proposed. not just changes to
+the already score and oause menus".
+**Built.** Both are pages ON BLACK: in their frames nothing of the world is listed (ol_none after the list is counted;
+what the glass kept of the bodies is kept through a pause, GSTALE), and the death's dim is off once the judgment is up.
+- The pause: his mark small (112 x 70) at the top left, PAUSED over the broken rule, FLOOR and COMBO as a table's rows
+  with their numbers at the rows' ends; RESUME / RETRY / LEAVE as slim blocks on the right, the chosen one's variant.
+- The judgment: THE PALACE / JUDGMENT over the rule; the rank's block under it; NEW BEST with the star beside it when
+  the run passed the record; FLOOR and COMBO as rows.
+- FILL_N 4 (was 5) for the CRAM: 7,408 words left. 32,358 program words. hudstyle2.zol.
+- A fault of mine found on the reference machine: the pause's art did not draw -- its size word (134 rows << 16) went
+  through `push`, whose immediate is 24 bits signed. push32.
+**Observed** (pages_pic.py): the pause, RETRY chosen, the fight resumed; the judgment, and the run begun again by A.
+**NOT built, of the sheet:** on the pause, RANK (four plates: art, blocks, two numbers); on the judgment, TIME,
+EXECUTIONS and the STANCE split (the game does not keep them, and there is no plate for their numbers), and the
+AGAIN / RETURN blocks (the judgment has no menu of its own: A begins again, as before).

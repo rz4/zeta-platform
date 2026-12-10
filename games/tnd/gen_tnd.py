@@ -15126,29 +15126,49 @@ if FILM:
 if PZ_NEW:
     # P1: the dim is four rectangles ABOUT the pause's box (the compositor lies over the plates: one over all would
     # dim the lettering too); the lettering is the HUD's plates' (the shared frame lays them: PZF)
-    pz.set(PZF, 1).set(spec.CO_BASE, 4)
+    pz.set(PZF, 1).set(spec.CO_BASE, 0 if _hp.HUDSTYLE else 4)
     _bx0, _by0, _bx1, _by1 = PZ_BOX
     for k_, (x0_, y0_, x1_, y1_) in enumerate(((0, 0, spec.W - 1, _by0 - 1), (0, _by1 + 1, spec.W - 1, spec.H - 1),
                                                (0, _by0, _bx0 - 1, _by1), (_bx1 + 1, _by0, spec.W - 1, _by1))):
+        if _hp.HUDSTYLE:                                   # (HUDSTYLE: the pause is a page on black: nothing dimmed, nothing listed)
+            break
         pz.rect(k_, x0_, y0_, x1_, y1_, 0x050408, 11)
     # THE PAUSE'S PLATES (laid here: the pause's frame does not come to the HUD's own) -- PAUSED and its three lines,
     # the chosen one lit; under them the run so far in the judgment's words, FLOOR and COMBO
     _PB, _PL = spec.PLATE_BASE, HP_LAY
     PZ_XY = (PZ_BOX[1] + 6 << 16) | ((spec.W - _hp.PZ_W) // 2)
     PZ_LAB_XY = (PZ_BOX[1] + 82 << 16) | ((spec.W - _hp.JD_W) // 2)
-    pz.set(_PB, 4)
-    pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 1)
-    pz.push32(PZ_XY).store(_PB + 2).push((_hp.PZ_H << 16) | _hp.PZ_W).store(_PB + 3).set(_PB + 4, 0)
-    pz.push32(HP_FAR + _PL["jd_labels0"][0]).store(_PB + 5)
-    pz.push32(PZ_LAB_XY).store(_PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(_PB + 7).set(_PB + 8, 0)
-    for o_, c_, dx_ in ((9, YFLR, 57), (13, YMCB, 167)):
-        if BIGNUM:
-            pz.load(c_)
-            _bn_jaddr(pz, HP_FAR + _PL["jnum0"][0])
-            pz.store(_PB + o_)
-        else:
-            pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
-        pz.push32(PZ_LAB_XY + dx_).store(_PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
+    if _hp.HUDSTYLE:
+        # HUDSTYLE: the art (his mark, PAUSED, the rows' names); the blocks, the chosen one's variant; the two numbers
+        _pax, _pay = _hp.PA_AT
+        pz.set(_PB, 4)
+        pz.push32(HP_FAR + _PL["pz_art"][0]).store(_PB + 1)
+        pz.push32((_pay << 16) | _pax).store(_PB + 2).push32((_hp.PA_H << 16) | _hp.PA_W).store(_PB + 3).set(_PB + 4, 0)   # (push32: 134 rows sets bit 23)
+        pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 5)
+        pz.push32((_hp.PS_AT[1] << 16) | _hp.PS_AT[0]).store(_PB + 6).push((_hp.PS_H << 16) | _hp.PS_W).store(_PB + 7).set(_PB + 8, 0)
+        for o_, c_, (ry_, _) in ((9, YFLR, _hp.PA_ROWS[0]), (13, YMCB, _hp.PA_ROWS[1])):
+            if BIGNUM:
+                pz.load(c_)
+                _bn_jaddr(pz, HP_FAR + _PL["jnum0"][0])
+                pz.store(_PB + o_)
+            else:
+                pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
+            pz.push32(((_pay + ry_ - 3) << 16) | (_pax + _hp.PA_W - 6 - _hp.JN_W)).store(_PB + o_ + 1)
+            pz.push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
+    else:
+        pz.set(_PB, 4)
+        pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 1)
+        pz.push32(PZ_XY).store(_PB + 2).push((_hp.PZ_H << 16) | _hp.PZ_W).store(_PB + 3).set(_PB + 4, 0)
+        pz.push32(HP_FAR + _PL["jd_labels0"][0]).store(_PB + 5)
+        pz.push32(PZ_LAB_XY).store(_PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(_PB + 7).set(_PB + 8, 0)
+        for o_, c_, dx_ in ((9, YFLR, 57), (13, YMCB, 167)):
+            if BIGNUM:
+                pz.load(c_)
+                _bn_jaddr(pz, HP_FAR + _PL["jnum0"][0])
+                pz.store(_PB + o_)
+            else:
+                pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
+            pz.push32(PZ_LAB_XY + dx_).store(_PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
 else:
     pz.set(spec.CO_BASE, 1)
     pz.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x050408, 9)
@@ -16763,6 +16783,17 @@ for turn in (0, 1):
              0)
 p.mark(sk_)
 ol_count(p)
+if PALACE and HUDPL and _hp.HUDSTYLE:
+    # HUDSTYLE: THE PAUSE AND THE JUDGMENT ARE PAGES ON BLACK (his rule: black is a seam or a menu): nothing of the
+    # world is listed in their frames. (What the glass kept of the bodies is kept through a pause: GSTALE.)
+    bk_ = p.label("blackpage")
+    p.load(PZF).emit(f"jz {bk_}_j")
+    p.set(GSTALE, 1)
+    ol_none(p).emit(f"jmp {bk_}")
+    p.mark(f"{bk_}_j")
+    p.push(30).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {bk_}")
+    ol_none(p)
+    p.mark(bk_)
 
 p = p_main                           # (the intro has no style, no HUD)
 # ---- the style meter's frame: bleed, rank, best ------------------------------
@@ -17305,12 +17336,19 @@ if HUDPL:
     p.emit(f"jmp {hp_}")
     p.mark(f"{hp_}_jd")
     p.push(JD_AFTER).load(F["dead"]).emit("lt", f"jz {hp_}")
+    if _hp.HUDSTYLE:                                        # (HUDSTYLE: the judgment a page -- the art, the rank under its rule,
+        _jax, _jay = _hp.JA_AT                              #  the rows' numbers)
+        JD_RANK_XY, JD_LAB_XY = ((_jay + 22) << 16) | _jax, (_jay << 16) | _jax
+        JD_FLR_XY, JD_CMB_XY = ((((_jay + r_ - 3) << 16) | (_jax + _hp.JA_NUM_X - _hp.JN_W)) for r_, _ in _hp.JA_ROWS)
+        _jlw, _jlh = _hp.JA_W, _hp.JA_H
+    else:
+        _jlw, _jlh = _hp.JD_W, _hp.JD_H
     p.set(PB, 4)
     p.load(YBRK).push(_hp.FILL_N).emit("mul").push(_hp.FILL_N - 1).emit("add").push(_bw * _bh).emit("mul")
     p.push32(HP_FAR + _L["rank0_0"][0]).emit("add").store(PB + 1)
     p.push32(JD_RANK_XY).store(PB + 2).push((_bh << 16) | _bw).store(PB + 3).set(PB + 4, 0)
     p.load(PNEW).push(_L["jd_labels1"][0] - _L["jd_labels0"][0]).emit("mul").push32(HP_FAR + _L["jd_labels0"][0]).emit("add").store(PB + 5)
-    p.push32(JD_LAB_XY).store(PB + 6).push((_hp.JD_H << 16) | _hp.JD_W).store(PB + 7).set(PB + 8, 0)
+    p.push32(JD_LAB_XY).store(PB + 6).push((_jlh << 16) | _jlw).store(PB + 7).set(PB + 8, 0)
     for o_, c_, xy_ in ((9, YFLR, JD_FLR_XY), (13, YMCB, JD_CMB_XY)):
         if BIGNUM:
             p.load(c_).emit(f"call {L_BNJ}").store(PB + o_)          # (TND_BIGNUM: past 99 its own plate)
@@ -17452,6 +17490,9 @@ p.mark(f"{dk}_m")
 p.emit("swap", "drop")
 p.mark(f"{dk}_k")
 p.emit("shl 24").push32(0x000000).emit("or").store(HB + 8)
+if PALACE and HUDPL and _hp.HUDSTYLE:                  # (HUDSTYLE: the judgment's page is black of itself: no dim over its plates)
+    p.push(30).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {dk}")
+    p.push(0).store(HB + 8)
 p.mark(dk)
 # P18: THE HORDE'S BAR, top left under the gauge: two pixels a demon left
 # in the district (to 150). On the darken rectangle -- alive and unstruck
