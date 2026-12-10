@@ -41,3 +41,23 @@ set_input_delay -clock cram0_clk -max 9.0 [get_ports {cram0_dq[*]}]
 set_input_delay -clock cram0_clk -min 2.0 [get_ports {cram0_dq[*]}]
 set_input_delay -clock cram1_clk -max 9.0 [get_ports {cram1_dq[*]}]
 set_input_delay -clock cram1_clk -min 2.0 [get_ports {cram1_dq[*]}]
+
+
+# -- the FAR memory (SDRAM): constrained, build 114 ----------------------------
+# Builds 109-113 said nothing here: the analyser checked no path to or from
+# dram_*, and every fit put the clock's inverter and the registers where it
+# liked (silicon/zfar.v, "ON THE FALLING EDGE"). The chip's clock is the core
+# clock inverted, out of a DDIO register at the pin (core_top.v, u_dram_clk).
+# The part (AS4C32M16SB-7 class, CAS latency 2): commands and write data must
+# be steady 1.5 ns before its edge and 0.8 ns after; read data is valid 6.0 ns
+# after its edge at most, and held 2.5 ns after the next at least. 0.5 ns of
+# board allowed each way. zfar samples the read on outclk_4 (general[4]),
+# outclk_0 at 180 degrees -- related to the core clock, so it is in no
+# asynchronous group above and the hop from dq_in to rdata is analysed.
+create_generated_clock -name dram_clk -invert \
+ -source [get_pins {ic|mp1|mf_pllbase_inst|altera_pll_i|general[0].gpll~PLL_OUTPUT_COUNTER|divclk}] \
+ [get_ports {dram_clk}]
+set_output_delay -clock dram_clk -max 2.0 [get_ports {dram_a[*] dram_ba[*] dram_ras_n dram_cas_n dram_we_n dram_dq[*]}]
+set_output_delay -clock dram_clk -min -0.8 [get_ports {dram_a[*] dram_ba[*] dram_ras_n dram_cas_n dram_we_n dram_dq[*]}]
+set_input_delay -clock dram_clk -max 6.5 [get_ports {dram_dq[*]}]
+set_input_delay -clock dram_clk -min 2.5 [get_ports {dram_dq[*]}]

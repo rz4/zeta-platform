@@ -2361,3 +2361,156 @@ a register that does nothing else (in the I/O cell too), taken into
 `rdata` a clock later -- a read word's ack is one clock later than it
 was. No law changes. Crossed: the suite, 58 of 58; the palace's film
 cart, 420 frames. Whether it cures what the player saw is glass's to say.
+
+## 45. Three times the tape (2026-12-09)
+
+**Observed.** His two sessions of 2026-12-08 (`build/tapes/20261208-225445.ztp`,
+`20261208-233628.ztp`) both stopped at 16,381 runs -- ZTP1's 128 KiB full
+-- at 33.4 and 26.9 minutes, and he played on past it. In those 32,762
+runs: no frame with company; 93% of runs changed exactly one button of
+pad 1 (15,349 and 15,268); 92-95% were 15 frames or shorter; none longer
+than 2,047. Every run paid a 32-bit word and a 32-bit seal. He said yes
+to a recorder that holds longer sessions.
+
+**ZTP2** (`zeta/tape.py`, `pocket/zeta_tape.v`, build 115). The same
+header under 'ZTP2' (word 3: SEALED | 8 << 16), then 16-bit halves --
+the SRAM's own width. A run that flips one button of pad 1 from the last
+run's, nobody else speaking, is ONE half: `1 | bit << 11 | frames`
+(to 2,047). Any other run is `0 | more << 14 | frames` (to 16,383), pad 1,
+and pads 2-4 when `more`. The form is chosen when the run begins; a run
+held to its limit goes on as a new run. Runs 0, 8, 16, ... carry the seal
+(two halves), rewritten each frame it is held. A zero half ends the tape.
+Whole at every instant as before: the zero after, then the body, then
+the run's first half last.
+
+**Measured on his two tapes** (re-encoded; `encode` round-trips both,
+seals included):
+
+| encoding | halves for 225445 (33.4 min) | holds | 233628 (26.9 min) | holds |
+|---|---:|---:|---:|---:|
+| ZTP1, a seal a run | 65,524 | 33 min | 65,524 | 27 min |
+| ZTP2, a seal a run | 50,176 | 44 min | 50,256 | 35 min |
+| ZTP2, a seal every 4th | 25,606 | 86 min | 25,686 | 69 min |
+| **ZTP2, a seal every 8th** | **21,510** | **102 min** | **21,590** | **82 min** |
+| ZTP2, a seal every 16th | 19,462 | 113 min | 19,542 | 90 min |
+
+Eight was chosen: about three times the play, and a parting still named
+to within eight runs (under a second of his fighting). Going further buys
+little; the seals were the bulk, the half-word runs the rest.
+
+**Supposed, not shown.** That later sessions look like these two (one
+pad, mostly single-button changes). A session of two-button chords costs
+2 halves a run plus seals: 29,122 runs, 1.78x ZTP1, at worst for one
+pad (`test_a_tape_of_whole_runs_fills_and_stops_whole`).
+
+(The recorder's header comment cites "frontiers 41, 46" for this
+section; it is 45. Left as fitted: the bitstream's source stamp is by
+bytes.)
+
+**Proof is coarser.** `head['seals']` keeps its shape, (frame, seal),
+one an eighth run. `tape.sealed` and the seal walkers need no change.
+ZTP0 and ZTP1 tapes still decode and replay; 114 joins `SAME_LAW`.
+ZTP2's magic has its low bit clear already, so the glass's "low bit comes
+back clear" (section 41's tapes) cannot touch it.
+
+| broken on purpose | caught by the tape tests |
+|---|---|
+| silicon: the flipped bit's index, two bits exchanged | 1 fails |
+| silicon: the seal on runs 1, 9, ... not 0, 8, ... | 1 fails |
+| silicon: a new run's halves written in the wrong order | 1 fails |
+| silicon: a held run's seal not refreshed | 1 fails |
+| reference: the seal on the wrong runs | 1 fails (the halves pinned by hand) |
+| reference: the bit field moved | 1 fails (the halves pinned by hand) |
+
+**Crossed.** `zeta suite --gate cross`: 58 subsystems, 58 gate runs,
+pass. Tape, seal, experience, deploy, measure, witness and resume tests:
+86 passed.
+
+**Fitted** (local, `infra/fit_ci.py carts/system/face.zol`): FIT PASS.
+ALMs needed 18,030 / 18,480 (final placement 18,124); M10K 307 / 308.
+The recorder fell from 248 ALMs (build 114's fit) to 204.5; the rest
+moved with the placement (+104 ALMs device-wide). Worst setup / hold:
+slow 85C +0.925 / +0.287, slow 0C +1.006 / +0.282, fast 85C +5.153 /
++0.130, fast 0C +5.476 / +0.116. Packaged in `build/fit-115`.
+Not yet seen on glass.
+
+## 46. A view: the picture, smaller, where the cart says (2026-12-10)
+
+**Why.** TEAR NOT DEMON's tutorial shows a move in a window beside its
+name. The player: "why not use the camera from actual gameplay?", then
+"we can render into a smaller window?", then "run the zeta hypothesis".
+The projection had one centre and one focal length, constants in both
+machines; a cart could only move its camera, which is another picture
+(tried in the game: at twice the distance he is small and low and the
+body in front of him hides behind him).
+
+**What was wasted.** `CAM_ORTHO`'s word reaches the vertex walk whole
+(`d_ortho`, 32 flops since section 21's camera), and the law read a value
+with its top bit set as "the perspective camera, as ever": 31 bits
+carried every frame and meaning nothing.
+
+**The law** (`spec.VIEW_TAG`, `spec.view`). In that word: bits 31:24 the
+tag 0xD6, 23:22 zero, 21:20 a SHRINK s of 1..3, 19:10 and 9:0 a centre in
+pixels. Then `sx = (cx << SUB) + tdiv(x * (FOCAL << SUB), z << s)` and y
+alike. Anything else in the word is as it was: no cart in the tree means
+something new.
+
+- **The divisor is shifted, not the dividend**: the same quotient to the
+  unit, and one shift of a number the divider already loads.
+- **A shrink, never a move alone, because of the clipper.** Its five
+  planes are constants with the screen's centre and the focal length in
+  them (section 10; no multiplier is free). They pass
+  `-(G+CX) <= x*F/z < G-CX`; at s >= 1 that is at most 17,656 subpixels,
+  and any centre on a 1,023-pixel square adds at most 16,368: inside the
+  rasteriser's 32,768 with the planes untouched. At s = 0 a moved centre
+  would not be. So the planes do not move and a view is always smaller.
+- Depth, w, the camera and the light are the whole picture's. The view
+  does not cut to a window: the cart covers what it does not want seen.
+  Not with the orthographic camera (that word is this word).
+
+**The silicon.** `zeta_top.v` judges the word (an 8-bit compare, two
+2-bit tests); `zseq.v` takes `dvs_xy` -- the divisor of the x and y
+divides shifted by s -- at the two loads the orthographic depth already
+muxed, and the centre in place of the two constants at `S_SX` / `S_SY`.
+The crown's w divide keeps the vertex's own depth.
+
+**Counted** (methods law 2): storage, ZERO bits -- no register, no
+memory, no slot in the register sweep (full since section 44): the word
+was already latched. Logic, AN ESTIMATE: a 34-bit four-way shift on the
+divisor, two 10-bit two-way muxes on the centre, the compare -- of the
+order of 100 ALMs; wide muxes are where these guesses run low, and the
+device was at 97%. **Not fitted.** Timing: the shift sits before the
+divider's `dvs` register, not in its loop.
+
+**Witnessed.** `carts/witness/view.zol` (`gen_view.py`): the ortho
+scene under the perspective camera, the shrink cycling 0 (none), 1, 2,
+3, the centre walking, the traveller through the near plane and the
+ground past the guard with a view on. Its claim: 65,486 pixels move when
+the word is read as ever; all four shrinks seen; 11 triangles made by
+the clipper under a view; 26 frames with none. **Its mutation
+(`spec.VIEW_ON = False`) fails the witness.** 59 of 59 carts witness
+their own claims.
+
+**Crossed.** `view.zol`: 90 frames, law and simulated silicon bit-equal,
+first time. Two silicon mutants (the shift left out; the centre's y left
+out) both caught, at frame 21 -- the first with a view. `ortho.zol`
+still bit-equal.
+
+**Not done.** The four-corner fit (CI: needs the branch pushed). A core
+for the Pocket (build 116: the card's 115 does not have it, and a cart
+that asks for a view on 115 gets the whole picture). The whole suite's
+cross on this tree is running at this writing.
+
+**What became possible** (the loop's step 5): a move shown in its window
+by the play's own lens; a second view of the same frame is NOT (one view
+a frame); a map or a mirror would want the picture drawn twice, which is
+a different generation.
+
+**Build 116** (this tree, `exp/view-116`): build 115's source -- till now
+uncommitted in the `zeta-114` worktree, builds 114 and 115 -- with the
+view on it. The view was first written on a tree without builds 112-115
+(`exp/viewport`); a fit of that would have been of a core the card does
+not run. Here: `view.zol` crossed 90 frames bit-equal; tape, ortho and
+map tests 38 passed; `tape.SAME_LAW` gains 115 (a cart that asks for no
+view is 115's cart). The fit: CI, four corners, dispatched on this
+branch.

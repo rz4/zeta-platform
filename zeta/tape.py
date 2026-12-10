@@ -56,6 +56,32 @@ TWO FORMS, one content.
          by a tool that had no machine) runs are as above and the tape
          proves nothing either way.
 
+  ZTP2   HALF-WORDS, AND A SEAL EVERY EIGHTH RUN (build 115). His
+         sessions of 2026-12-08 filled ZTP1's 128 KiB at 16,381 runs,
+         27 and 33 minutes in, and he played on. Of those 32,762 runs
+         93% changed ONE button and none had company, and every run
+         carried a 32-bit seal. ZTP2 is the same header under 'ZTP2'
+         (word 3: SEALED | the seal period << 16), then a stream of
+         16-bit halves -- what the SRAM holds anyway, word w being
+         halves 2w (low) and 2w + 1 -- in which a run is
+
+             1 | bit (4) | frames (11)     pad 1 = the last run's pad 1
+                                           with that one button flipped,
+                                           pads 2-4 nobody; 1..2,047
+             0 | more | frames (14)        1..16,383, then pad 1, and
+                                           when `more` pads 2, 3 and 4
+
+         -- the first form whenever it can be (the "last run" before the
+         first is all zeros), chosen as the run BEGINS, and a run held
+         past its form's limit goes on as a new run of the same pads
+         (so the second form). Every SEAL_EVERY-th run, counting from
+         the first, carries two more halves: its seal, low then high,
+         as its last frame began -- rewritten as it is held, as in ZTP1.
+         A zero half where a run would start ends the tape. Proof is
+         coarser -- a parting is named to within eight runs, under a
+         second of his play -- and the tape holds about three times as much
+         of it (frontier 45).
+
 `encode` is the reference recorder: the silicon's image must equal it,
 word for word, for the same pads.
 """
@@ -67,8 +93,14 @@ from pathlib import Path
 from . import spec
 
 MAGIC0 = 0x5A545030             # 'ZTP0': one pad, runs to 65,535
-MAGIC = 0x5A545031              # 'ZTP1': four pads -- what is written now
-MAGICS = (MAGIC0, MAGIC)
+MAGIC = 0x5A545031              # 'ZTP1': four pads, a seal a run (builds 106-114)
+MAGIC2 = 0x5A545032             # 'ZTP2': halves, a seal an eighth run -- what is written now
+MAGICS = (MAGIC0, MAGIC, MAGIC2)
+SEAL_EVERY = 8                  # ZTP2: runs 0, 8, 16, ... carry the seal
+FLIP = 1 << 15                  # ZTP2: a run that flipped one button
+FLIP_MAX = 0x7FF
+WHOLE_MAX = 0x3FFF
+MORE2 = 1 << 14
 HEADER_WORDS = 4
 RUN_MAX0 = 0xFFFF
 RUN_MAX = 0x7FFF
@@ -76,12 +108,12 @@ MORE = 1 << 31
 SEALED = 1                      # header word 3, bit 0: a seal a run
 PAD_MASK = 0xFFFF
 #: the recorder's tape: 128 KiB of the Pocket's 256 KiB SRAM
-#: (pocket/zeta_tape.v LOG_WORDS) -- up to 32,763 runs (16,381 sealed ones,
-#: about 8,190 more than build 107's 64 KiB, which his longest sessions filled)
+#: (pocket/zeta_tape.v LOG_WORDS) -- 16,381 ZTP1 runs, about 27-33 minutes
+#: of his play; as ZTP2 (build 115) 65,527 halves, about 50,000 of his runs
 WORDS = 1 << 15
 #: builds whose MACHINE is this one's -- only the recorder differs -- so a
 #: tape they wrote replays here as exactly as one written today
-SAME_LAW = (107, 108, 109, 110, 111, 112)     # (109, 112: the same machine to every cart that left the angles word's top two bits nothing -- spec.EDGE_PAL; 111: the pins' registers; 112: 109's line with the card bridge)
+SAME_LAW = (107, 108, 109, 110, 111, 112, 113, 114, 115)     # (115: 114 and the ZTP2 recorder -- recorder only; 113: 111 + 112; 114 samples the far memory's read on the falling edge and drives its clock from the pin -- timing only; 109, 112: the same machine to every cart that left the angles word's top two bits nothing -- spec.EDGE_PAL; 111: the pins' registers; 112: 109's line with the card bridge)
 
 
 def cart_sum(cart: dict) -> int:
@@ -120,24 +152,73 @@ def runs(pads, run_max: int = RUN_MAX) -> list[tuple[int, int]]:
     return [(n, p[0]) for n, p in runs4([four(p)[0] for p in pads], run_max)]
 
 
+def runs2(pads) -> list[tuple[int, tuple, bool]]:
+    """Frames as ZTP2's runs: (count, four pad words, flipped). A run's
+    form is chosen as it begins -- one button flipped from the last run's
+    pad 1 and nobody else, or not -- and caps its length."""
+    out: list[list] = []
+    last = 0
+    for p in pads:
+        p = four(p)
+        if out and out[-1][1] == p and out[-1][0] < (FLIP_MAX if out[-1][2] else WHOLE_MAX):
+            out[-1][0] += 1
+            continue
+        if out:
+            last = out[-1][1][0]
+        x = p[0] ^ last
+        out.append([1, p, not any(p[1:]) and x != 0 and x & (x - 1) == 0])
+    return [(n, p, fl) for n, p, fl in out]
+
+
+def _encode2(pads, seals) -> list[int]:
+    """ZTP2's halves after the header."""
+    halves: list[int] = []
+    f, prev = 0, 0
+    for r, (n, p, flip) in enumerate(runs2(pads)):
+        f += n
+        if flip:
+            bit = (p[0] ^ prev).bit_length() - 1
+            halves.append(FLIP | bit << 11 | n)
+        elif any(p[1:]):
+            halves += [MORE2 | n, p[0], p[1], p[2], p[3]]
+        else:
+            halves += [n, p[0]]
+        prev = p[0]
+        if seals is not None and r % SEAL_EVERY == 0:
+            s = seals[f - 1] & 0xFFFFFFFF
+            halves += [s & 0xFFFF, s >> 16]
+    return halves
+
+
 def encode(pads, cart_sum_: int = 0, build: int | None = None,
-           form: int = 1, seals=None) -> bytes:
-    """The image the recorder holds after these pads: ZTP1, or with
-    `form` 0 the ZTP0 a recorder before four pads held (one pad only).
+           form: int = 2, seals=None) -> bytes:
+    """The image the recorder holds after these pads: ZTP2; with `form`
+    1 the ZTP1 builds 106-114 wrote, with 0 the ZTP0 a recorder before
+    four pads held (one pad only).
     A frame is a pad word or up to four of them. `seals`, one a frame --
     the machine's seal as that frame BEGAN -- makes it the sealed tape
     the recorder writes; without them the runs carry none."""
     pads = list(pads)
     head = [spec.LOADER_BUILD if build is None else build,
             cart_sum_ & 0xFFFFFFFF, SEALED if (form and seals is not None) else 0]
+    if seals is not None and len(seals) != len(pads):
+        raise ValueError("a seal a frame, or none")
+    if form == 2:
+        if seals is not None:
+            head[2] |= SEAL_EVERY << 16
+        halves = _encode2(pads, seals)
+        if HEADER_WORDS * 2 + len(halves) > 2 * WORDS - 1:      # (and the zero that ends it)
+            raise ValueError(f"{len(halves)} halves of runs do not fit the "
+                             f"recorder's {2 * (WORDS - HEADER_WORDS) - 1}")
+        if len(halves) & 1:
+            halves.append(0)                # the end, filling the last word
+        return struct.pack(f"<{HEADER_WORDS}I{len(halves)}H", MAGIC2, *head, *halves)
     if form == 0:
         if any(four(p)[1:] != (0, 0, 0) for p in pads):
             raise ValueError("ZTP0 holds one pad")
         words = [MAGIC0] + head
         words += [(n << 16) | p for n, p in runs(pads, RUN_MAX0)]
     else:
-        if seals is not None and len(seals) != len(pads):
-            raise ValueError("a seal a frame, or none")
         words = [MAGIC] + head
         f = 0
         for n, (a, b, c, d) in runs4(pads):
@@ -191,8 +272,10 @@ def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
         raise ValueError("too short to be a tape")
     words = struct.unpack(f"<{n}I", blob[:4 * n])
     if words[0] not in MAGICS:
-        raise ValueError(f"not a ZTP0 or ZTP1 tape (magic {words[0]:#010x})")
+        raise ValueError(f"not a ZTP0, ZTP1 or ZTP2 tape (magic {words[0]:#010x})")
     form = MAGICS.index(words[0])
+    if form == 2:
+        return _decode2(blob, words)
     sealed_ = bool(form and words[3] & SEALED)
     pads: list[tuple] = []
     seals: list[tuple[int, int]] = []
@@ -217,6 +300,45 @@ def decode4(blob: bytes) -> tuple[dict, list[tuple]]:
         count += 1
     return {"build": words[1], "cart_sum": words[2], "runs": count,
             "form": form, "seals": seals, "used": i}, pads      # used: the image's words, header and runs
+
+
+def _decode2(blob: bytes, words) -> tuple[dict, list[tuple]]:
+    """ZTP2: the halves after the header, as encode() lays them."""
+    nh = len(blob) // 2
+    h = struct.unpack(f"<{nh}H", blob[:2 * nh])
+    sealed_ = bool(words[3] & SEALED)
+    every = max(1, words[3] >> 16)
+    pads: list[tuple] = []
+    seals: list[tuple[int, int]] = []
+    count, i, prev = 0, 2 * HEADER_WORDS, 0
+    while i < nh:
+        w = h[i]
+        if w == 0:
+            break
+        seal = sealed_ and count % every == 0
+        if w & FLIP:
+            frames, size = w & FLIP_MAX, 1
+        else:
+            frames, size = w & WHOLE_MAX, (5 if w & MORE2 else 2)
+        if frames == 0:                     # no run is of no frames
+            break
+        if i + size + 2 * seal > nh:        # cut inside a run: it is not one
+            break
+        if w & FLIP:
+            p = (prev ^ (1 << ((w >> 11) & 15)), 0, 0, 0)
+        elif w & MORE2:
+            p = tuple(h[i + 1:i + 5])
+        else:
+            p = (h[i + 1], 0, 0, 0)
+        pads += [p] * frames
+        i += size
+        if seal:
+            seals.append((len(pads) - 1, h[i] | h[i + 1] << 16))
+            i += 2
+        prev = p[0]
+        count += 1
+    return {"build": words[1], "cart_sum": words[2], "runs": count,
+            "form": 2, "seals": seals, "used": (i + 1) // 2}, pads
 
 
 def decode(blob: bytes) -> tuple[dict, list[int]]:

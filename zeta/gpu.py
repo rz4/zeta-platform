@@ -362,7 +362,7 @@ def _cart_mesh(dmem, cram, mb, used):
 
 
 def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
-           cx, cy, cz, cyaw, cpit, crol, zo=0):
+           cx, cy, cz, cyaw, cpit, crol, zo=0, vw=None):
     """The per-vertex transform chain for one object: model rotations,
     placement, the camera, projection and the guard band -- exactly the
     walk the scalar loop performed, returned as (pts, vws)."""
@@ -381,10 +381,10 @@ def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
     vzs = np.where(near, 1, vz)                # placeholder; masked out
     if zo:                                     # spec.CAM_ORTHO: one depth
         vzs = np.full_like(vz, zo)             # divides every vertex
-    sx = (spec.W // 2 << spec.SUB) + \
-        _tdivv(vx * (spec.FOCAL << spec.SUB), vzs)
-    sy = (spec.H // 2 << spec.SUB) - \
-        _tdivv(vy * (spec.FOCAL << spec.SUB), vzs)
+    vcx, vcy, vs = vw or (spec.W // 2 << spec.SUB, spec.H // 2 << spec.SUB, 0)
+    vzd = vzs << vs if vs else vzs             # spec.VIEW: the divisor shifted
+    sx = vcx + _tdivv(vx * (spec.FOCAL << spec.SUB), vzd)
+    sy = vcy - _tdivv(vy * (spec.FOCAL << spec.SUB), vzd)
     g = spec.GUARD << spec.SUB
     z16 = np.minimum(vz >> spec.ZSHIFT, spec.ZFAR)
     w = np.maximum(spec.PERSP_NUM // vzs, 1)
@@ -393,19 +393,20 @@ def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
     return [None if b else tuple(r) for b, r in zip(bad.tolist(), cols)], vws
 
 
-def _project(v):
+def _project(v, vw=None):
     """View space to the rasteriser's four numbers, exactly as the vertex
     walk does it. Written out again rather than shared, because the fast
     path's arithmetic is load-bearing for every cart ever shipped and is
     not going to be refactored on the way past."""
     vx, vy, vz = v[0], v[1], v[2]
-    return ((spec.W // 2 << spec.SUB) + tdiv(vx * (spec.FOCAL << spec.SUB), vz),
-            (spec.H // 2 << spec.SUB) - tdiv(vy * (spec.FOCAL << spec.SUB), vz),
+    vcx, vcy, vs = vw or (spec.W // 2 << spec.SUB, spec.H // 2 << spec.SUB, 0)
+    return (vcx + tdiv(vx * (spec.FOCAL << spec.SUB), vz << vs),
+            vcy - tdiv(vy * (spec.FOCAL << spec.SUB), vz << vs),
             min(vz >> spec.ZSHIFT, spec.ZFAR),
             max(tdiv(spec.PERSP_NUM, vz), 1))
 
 
-def _clipped(vws, a, b, c, vattr, rgb=0):
+def _clipped(vws, a, b, c, vattr, rgb=0, vw=None):
     """The slow path: a face the rasteriser could not address. Cut it
     against the five planes, fan the survivor, and project the pieces.
 
@@ -415,7 +416,7 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
                       (*vws[c], vattr(c, rgb))))
     if len(poly) < 3:
         return []
-    return [(_project(p), _project(q), _project(r), p[3], q[3], r[3])
+    return [(_project(p, vw), _project(q, vw), _project(r, vw), p[3], q[3], r[3])
             for p, q, r in clip.fan(poly)]
 
 
@@ -423,13 +424,14 @@ def _clipped(vws, a, b, c, vattr, rgb=0):
 # suite's witnesses to read (faces spec.CAM_ORTHO declined to draw).
 LAST = {"ortho_dropped": 0, "span_hidden_level": 0, "plate_px": 0,
         "anchor_px": 0, "anchor_spans": 0, "anchor_n": 0,
-        "cm_faces": 0, "cm_refused": 0}
+        "cm_faces": 0, "cm_refused": 0, "view_clipped": 0}
 
 
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
           lod_flat=0, idbuf=None, cram=None) -> None:
     ol, n = spec.object_list(dmem)
     zo = spec.ortho_depth(dmem)
+    vw = spec.view(dmem)                       # spec.VIEW: its centre, its shrink
     cx, cy, cz = (s32(dmem[c]) for c in (spec.CAM_X, spec.CAM_Y, spec.CAM_Z))
     cyaw = dmem[spec.CAM_YAW] & 1023
     cpit = dmem[spec.CAM_PITCH] & 1023
@@ -471,7 +473,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         # it a bank and not a yaw -- with the gates holding it to the
         # scalar arithmetic bit for bit
         pts, vws = _verts(V, nv, yaw, pit, rol, ox, oy, oz,
-                          cx, cy, cz, cyaw, cpit, crol, zo)
+                          cx, cy, cz, cyaw, cpit, crol, zo, vw)
         cbase = mb + 2 + nv * 3
         fbase = cbase + vcw
 
@@ -573,7 +575,9 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                 LAST["ortho_dropped"] += 1
                 tris = []
             else:
-                tris = _clipped(vws, a, b, c, vattr, rgb)
+                tris = _clipped(vws, a, b, c, vattr, rgb, vw)
+                if vw[2]:                       # (spec.VIEW: cut, under a view)
+                    LAST["view_clipped"] += len(tris)
             hit = False
             for ((x0, y0, za, wa), (x1, y1, zb, wb), (x2, y2, zc, wg),
                  at0, at1, at2) in tris:
@@ -841,6 +845,7 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     LAST["span_hidden_level"] = 0
     LAST["anchor_px"] = LAST["anchor_spans"] = LAST["anchor_n"] = 0
     LAST["cm_faces"] = LAST["cm_refused"] = 0
+    LAST["view_clipped"] = 0
     # the pick register: watch one pixel through the whole paint
     px, py = s32(dmem[spec.PICK_X]), s32(dmem[spec.PICK_Y])
     in_rng = 0 <= px < spec.W and 0 <= py < spec.H

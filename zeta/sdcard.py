@@ -109,7 +109,7 @@ def tape(card: Path, out_dir: Path | None = None, cart=None) -> Path | None:
     after = saves_home(card, out_dir, stamp)
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / f"{stamp}.ztp"
-    head4, _ = ztape.decode4(blob)                   # (a sealed run is two words, a four-pad run three)
+    head4, _ = ztape.decode4(blob)                   # (used: whole words, header and runs, in any form)
     used = 4 * (head4["used"] + 1)
     dst.write_bytes(blob[:used])                     # the session, not the blank after it
     secs = len(pads) / 60

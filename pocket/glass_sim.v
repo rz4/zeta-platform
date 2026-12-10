@@ -75,7 +75,7 @@ module glass_sim (
   zeta_glass u_glass (
     .dram_a(fr_a), .dram_ba(fr_ba), .dram_dq_o(fr_do), .dram_dq_oe(fr_oe),
     .dram_dq_i(fr_di), .dram_ras_n(fr_ras), .dram_cas_n(fr_cas),
-    .dram_we_n(fr_we),
+    .dram_we_n(fr_we), .far_clk_rd(~clk),
     .clk(clk), .rst_n(rst_n), .core_en(core_en), .ce_in(1'b0), .pad(pad), .pad_x(48'd0),
     .boot_we(boot_we), .boot_kind(boot_kind),
     .boot_addr(boot_addr), .boot_data(boot_data), .boot_done(boot_done),

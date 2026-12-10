@@ -545,6 +545,67 @@ def ortho_depth(dmem) -> int:
     return z if ZNEAR <= z < (1 << 31) else 0
 
 
+# ---- THE VIEW (spec.VIEW_TAG): the picture, smaller, where the cart says ---
+# The projection had one centre and one focal length: sx = W/2 + x*FOCAL/z.
+# A cart that wanted its world in a WINDOW -- a move shown beside its
+# name, a second view, a picture in a picture -- could only move the
+# camera, which is another picture, not the same one smaller.
+#
+# CAM_ORTHO's word already reaches the vertex walk whole, and the law
+# above says a value with its top bit set is the perspective camera "as
+# ever": thirty-one bits the machine carries and does not read. So:
+#
+#   bits 31:24   VIEW_TAG (0xD6). Anything else: no view, as ever.
+#   bits 23:22   zero. Anything else: no view (kept for later).
+#   bits 21:20   the SHRINK s, 1..3: the picture at 1/2, 1/4, 1/8.
+#                Zero: no view.
+#   bits 19:10   the centre's y, in pixels
+#   bits  9:0    the centre's x, in pixels
+#
+#       sx = (cx << SUB) + tdiv(x * (FOCAL << SUB), z << s)
+#       sy = (cy << SUB) - tdiv(y * (FOCAL << SUB), z << s)
+#
+# THE DIVISOR IS SHIFTED, NOT THE DIVIDEND: the same quotient, to the
+# unit (x*2^k / (z*2^s) is x*2^(k-s) / z), and it is one shift of a
+# number the divider is already loading.
+#
+# WHY A SHRINK AND NEVER A MOVE ALONE. The clipper's five planes are
+# CONSTANTS (zeta/clip.py: the guard band written in view space, the
+# screen's centre and the focal length baked in), which is what keeps
+# them multiplier-free. They pass every vertex with
+# -(G+CX) <= x*F/z < G-CX. At s >= 1 that is at most 17,656 subpixels
+# either way, and a centre anywhere on a 1,023-pixel square adds at most
+# 16,368: inside the rasteriser's 32,768 with the planes exactly as they
+# are. At s = 0 a moved centre would put clipped vertices outside it. So
+# the planes do not move, a view is always smaller, and what the planes
+# cut is still far off the glass (the guard at half size is a thousand
+# pixels out).
+#
+# What does not change: depth (a pixel stores the vertex's own), w (so
+# textures and the crown are as in the whole picture), the camera, the
+# light. The view does not CUT the picture to a window: what the cart
+# does not want seen, it covers (a plate), as it always could.
+# Not with the orthographic camera: that word is this word.
+VIEW_TAG = 0xD6
+VIEW_ON = True                   # the suite's switch
+
+
+def view(dmem) -> tuple[int, int, int]:
+    """(centre x, centre y) in subpixels and the shrink, this frame. The
+    one definition of the rule; no view is (W/2, H/2, 0)."""
+    w = dmem[CAM_ORTHO] & WORD_MASK
+    s = (w >> 20) & 3
+    if VIEW_ON and (w >> 24) == VIEW_TAG and s and not (w >> 22) & 3:
+        return (w & 1023) << SUB, ((w >> 10) & 1023) << SUB, s
+    return (W // 2) << SUB, (H // 2) << SUB, 0
+
+
+def view_word(cx: int, cy: int, s: int) -> int:
+    """The word that asks for the picture at 1/2^s about pixel (cx, cy)."""
+    assert 1 <= s <= 3 and 0 <= cx < 1024 and 0 <= cy < 1024
+    return (VIEW_TAG << 24) | (s << 20) | (cy << 10) | cx
+
+
 # ---- THE GAZE (spec.GAZE_BASE): eight pixels, answered at the flush -----
 # The pick register watches ONE pixel and hears every depth commit to it,
 # which is why there is one: an ear a pixel. But the flush already walks
@@ -1826,9 +1887,19 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 113              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 116              # bumped per bitstream: word +7 of the
+                                # (116 = a view: spec.VIEW_TAG in CAM_ORTHO's
+                                #  unread space; a cart that asks for none
+                                #  is 115's cart, and tape.SAME_LAW says so)
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
+                                # (115 = 114 and the ZTP2 recorder: halves,
+                                #  one for a run that flips one button, and
+                                #  a seal every eighth run -- about three
+                                #  times the play in the same 128 KiB)
+                                # (114 = 113, the far memory's read taken
+                                #  on the falling edge and its clock from
+                                #  the pin's DDIO; constrained at last)
                                 # (113 = 111 and 112's card bridge: a
                                 #  command held until the last is done)
                                 # (112 = 109 and that card bridge: not

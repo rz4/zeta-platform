@@ -56,6 +56,15 @@ module zseq (
     // is projected at, and whether there is one. Judged by zeta_top.
     input  wire [30:0] ortho_z,
     input  wire        ortho,
+    // THE VIEW (spec.VIEW_TAG): the picture at 1/2^view_s about the pixel
+    // (view_cx, view_cy), and whether there is one. Judged by zeta_top
+    // from the same word; view_s is zero when there is none. The DIVISOR
+    // of the x and y divides is shifted (the same quotient as a shorter
+    // focal length); the crown's w divide keeps the vertex's own depth.
+    input  wire        view_on,
+    input  wire [1:0]  view_s,
+    input  wire [9:0]  view_cx,
+    input  wire [9:0]  view_cy,
     // THE LIGHT TABLE (spec.LIGHT_TAB): where it is, and whether there is
     // one. Judged by zeta_top.
     input  wire [13:0] lt_base,
@@ -528,6 +537,12 @@ module zseq (
   wire [31:0] nabx = vx[31] ? -vx : vx;
   wire [31:0] naby = vy[31] ? -vy : vy;
   reg signed [17:0] sxr;
+  // the x and y divides' divisor: the frame's one depth (ortho), or the
+  // vertex's own, shifted by the view's shrink (zero: as ever)
+  wire [35:0] dvs_xy = ortho ? {5'd0, ortho_z}
+                             : ({5'd0, vz[30:0]} << view_s);
+  wire signed [17:0] view_x0 = view_on ? {4'd0, view_cx, 4'd0} : 18'sd2560;
+  wire signed [17:0] view_y0 = view_on ? {4'd0, view_cy, 4'd0} : 18'sd2304;
   reg signed [15:0] sx16;
   reg [15:0] vz16;
   wire signed [17:0] qsgn = sgn ? -{1'd0, q[16:0]} : {1'd0, q[16:0]};
@@ -1240,6 +1255,7 @@ module zseq (
           rem <= {10'd0, nabx[31:5]}; // dividend (|vx|<<12) bits [43:17]
           low <= {nabx[4:0], 12'd0, 8'd0};   // dividend bits [16:0], high
           sgn <= vx[31];
+          dvs <= dvs_xy;              // spec.VIEW: x's divisor, shifted
           st <= S_PCX;
         end else begin
           rem <= remB[36:0];
@@ -1265,7 +1281,7 @@ module zseq (
         k <= k - 1'b1;
       end
       S_SX: begin
-        sxr = 18'sd2560 + qsgn;               // (W/2) << SUB
+        sxr = view_x0 + qsgn;                 // (W/2) << SUB, or the view's
         if (sxr < -18'sd32768 || sxr > 18'sd32767)
           begin vinv_near <= 1'b0; st <= S_VINV; end
         else begin
@@ -1274,7 +1290,7 @@ module zseq (
           // third divide, and the first cut of spec.CAM_ORTHO changed only
           // the load above: x came out flat and y in perspective, 46,306
           // pixels of the witness's first frame.
-          dvs <= {5'd0, ortho ? ortho_z : vz[30:0]};
+          dvs <= dvs_xy;
           rem <= {10'd0, naby[31:5]};
           low <= {naby[4:0], 12'd0, 8'd0};
           sgn <= vy[31];
@@ -1296,7 +1312,7 @@ module zseq (
         k <= k - 1'b1;
       end
       S_SY: begin
-        sxr = 18'sd2304 - qsgn;               // (H/2) << SUB
+        sxr = view_y0 - qsgn;                 // (H/2) << SUB, or the view's
         if (sxr < -18'sd32768 || sxr > 18'sd32767)
           begin vinv_near <= 1'b0; st <= S_VINV; end
         else begin

@@ -24,9 +24,13 @@ def test_a_tape_is_its_pads_and_nothing_else():
     pads = _session()
     head, back = tape.decode(tape.encode(pads, cart_sum_=0x1234))
     assert back == pads
+    halves = len(tape._encode2(pads, None))
     assert head == {"build": spec.LOADER_BUILD, "cart_sum": 0x1234,
-                    "runs": len(tape.runs(pads)), "form": 1, "seals": [],
-                    "used": tape.HEADER_WORDS + len(tape.runs(pads))}
+                    "runs": len(tape.runs(pads)), "form": 2, "seals": [],
+                    "used": tape.HEADER_WORDS + (halves + 1) // 2}
+    head1, back1 = tape.decode(tape.encode(pads, cart_sum_=0x1234, form=1))
+    assert back1 == pads and head1["form"] == 1
+    assert head1["used"] == tape.HEADER_WORDS + len(tape.runs(pads))
     assert head["runs"] < 20, "a tape of runs should be far shorter than its frames"
 
 
@@ -35,10 +39,19 @@ def test_the_recorders_memory_ends_the_tape():
     rewritten in place every frame -- so a tape cut ANYWHERE after a whole
     run is a whole tape, and trailing zeros are just the end."""
     pads = _session()
-    blob = tape.encode(pads)
-    assert tape.decode(blob + bytes(4096))[1] == pads
-    cut = blob[:4 * (tape.HEADER_WORDS + 5)]             # five runs in
+    for form in (1, 2):
+        blob = tape.encode(pads, form=form)
+        assert tape.decode(blob + bytes(4096))[1] == pads
+    cut = tape.encode(pads, form=1)[:4 * (tape.HEADER_WORDS + 5)]   # five runs in
     assert tape.decode(cut)[1] == [p for n, p in tape.runs(pads)[:5] for _ in range(n)]
+    # ZTP2 cut at every half: always a whole number of its runs
+    blob = tape.encode(pads, seals=list(range(len(pads))))
+    ends = [0]
+    for n, _, _ in tape.runs2(pads):
+        ends.append(ends[-1] + n)
+    for k in range(2 * tape.HEADER_WORDS, len(blob) // 2 + 1):
+        got = tape.decode(blob[:2 * k])[1]
+        assert len(got) in ends and got == pads[:len(got)], k
 
 
 def test_a_long_hold_is_more_than_one_run():
@@ -46,6 +59,12 @@ def test_a_long_hold_is_more_than_one_run():
     pads = [spec.PAD_UP] * (tape.RUN_MAX + 10)
     r = tape.runs(pads)
     assert r == [(tape.RUN_MAX, spec.PAD_UP), (10, spec.PAD_UP)]
+    assert tape.decode(tape.encode(pads, form=1))[1] == pads
+    # ZTP2: a flip holds 2,047 frames, then the same pad goes on whole
+    pads = [spec.PAD_UP] * (tape.FLIP_MAX + tape.WHOLE_MAX + 10)
+    assert tape.runs2(pads) == [(tape.FLIP_MAX, (spec.PAD_UP, 0, 0, 0), True),
+                                (tape.WHOLE_MAX, (spec.PAD_UP, 0, 0, 0), False),
+                                (10, (spec.PAD_UP, 0, 0, 0), False)]
     assert tape.decode(tape.encode(pads))[1] == pads
 
 
@@ -115,6 +134,23 @@ def _cart_script(cart) -> str:
     return "\n".join(out) + "\n"
 
 
+def _halves(words) -> list[int]:
+    return [h for w in words for h in (w & 0xFFFF, w >> 16)]
+
+
+def _is_reference(words, pads, seals, cart_sum_=0):
+    """The silicon's words ARE encode()'s image up to the half that ends
+    the tape, and that half is zero -- in a memory that powered up dirty
+    (the half after it, in the same word, may be anything)."""
+    end = 2 * tape.HEADER_WORDS + len(tape._encode2(pads, seals))
+    want = _halves(struct.unpack(f"<{(end + 1) // 2}I",
+                                 tape.encode(pads, cart_sum_, seals=seals)[:4 * ((end + 1) // 2)]))
+    got = _halves(words)
+    assert len(got) > end, "read too little"
+    assert got[:end] == want[:end]
+    assert got[end] == 0, "the tape does not end where the session did"
+
+
 @needs_verilator
 def test_the_recorder_writes_the_reference_tape():
     """The silicon's image IS encode()'s, word for word: the header (with
@@ -126,8 +162,7 @@ def test_the_recorder_writes_the_reference_tape():
     want = tape.encode(pads, tape.cart_sum(cart), seals=[0] * len(pads))
     n = len(want) // 4 + 1
     words, stats = _record(script + f"D {n}\nQ\n")
-    assert struct.pack(f"<{n - 1}I", *words[:-1]) == want
-    assert words[-1] >> 16 == 0, "the tape does not end where the session did"
+    _is_reference(words, pads, [0] * len(pads), tape.cart_sum(cart))
     head, back = tape.decode(struct.pack(f"<{n}I", *words))
     assert back == pads and tape.check(head, cart) is None
     # the SRAM is unmeasured on glass: the recorder must stay slow with it
@@ -141,7 +176,7 @@ def test_the_tape_is_whole_at_every_instant():
     pads = [0, 0, 16, 16, 0, 64, 64, 64, 80, 0, 0, 1, 1, 1, 1, 0]
     script, upto = "R\n", []
     for i, p in enumerate(pads):
-        n = tape.HEADER_WORDS + 2 * len(tape.runs(pads[:i + 1])) + 1   # (a run and its seal)
+        n = len(tape.encode(pads[:i + 1], seals=[0] * (i + 1))) // 4 + 1
         script += f"P {p:x}\nD {n}\n"
         upto.append(n)
     words, _ = _record(script)
@@ -163,18 +198,46 @@ def test_a_frame_pressed_against_the_last_is_not_lost():
     assert tape.decode(struct.pack("<11I", *words))[1] == pads
 
 
+def _fits(pads, seals=True) -> int:
+    """How many of these frames a full ZTP2 tape holds (they all differ)."""
+    lo, hi = 0, len(pads)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        try:
+            tape.encode(pads[:mid], seals=[0] * mid if seals else None)
+            lo = mid
+        except ValueError:
+            hi = mid - 1
+    return lo
+
+
 @needs_verilator
-def test_the_recorder_holds_twice_what_build_107s_did():
-    """TND ASCENSION 10.4: his longest sessions filled build 107's 64 KiB
-    (8,189 sealed runs). Every frame a new run, past where the old tape
-    ended and on to where this one does: the image is the session's first
-    16,381 runs and nothing after them, still whole, still ended."""
-    runs = (tape.WORDS - tape.HEADER_WORDS - 1) // 2          # sealed: two words a run
-    assert runs == 16381 and runs > 2 * 8189
-    pads = [1 + (i & 1) for i in range(runs + 40)]
+def test_the_recorder_holds_three_times_what_build_114s_did():
+    """His sessions of 2026-12-08 both filled ZTP1 at 16,381 runs, 93% of
+    them one button flipped. A new run every frame, each one button
+    flipped, past where ZTP1 ended and on to where ZTP2 does: the image is
+    the session's first runs and nothing after them, still whole, still
+    ended -- and at least twice as many as before."""
+    pads = [i & 1 for i in range(1, 52000)]
+    runs = _fits(pads)
+    assert runs > 3 * 16381, runs
     script = "R\n" + "".join(f"P {p:x} 60\n" for p in pads) + f"D {tape.WORDS}\n"
     words, _ = _record(script)
     assert len(words) == tape.WORDS
+    head, back = tape.decode(struct.pack(f"<{tape.WORDS}I", *words))
+    assert back == pads[:runs], (len(back), runs)
+    assert len(head["seals"]) == -(-runs // tape.SEAL_EVERY)
+
+
+@needs_verilator
+def test_a_tape_of_whole_runs_fills_and_stops_whole():
+    """The worst case: every run two buttons from the last (a whole run,
+    two halves and a seal an eighth): it still ends whole at the top."""
+    pads = [(3, 12)[i & 1] for i in range(30000)]
+    runs = _fits(pads)
+    assert 16381 < runs < 30000
+    script = "R\n" + "".join(f"P {p:x} 60\n" for p in pads) + f"D {tape.WORDS}\n"
+    words, _ = _record(script)
     head, back = tape.decode(struct.pack(f"<{tape.WORDS}I", *words))
     assert back == pads[:runs], (len(back), runs)
 
@@ -203,15 +266,40 @@ def _quartet():
 
 def test_four_pads_cost_nothing_until_someone_joins():
     alone = _session()
-    assert len(tape.encode(alone)) == len(tape.encode(alone, form=0))
+    assert len(tape.encode(alone, form=1)) == len(tape.encode(alone, form=0))
     q = _quartet()
     head, back = tape.decode4(tape.encode(q))
+    assert back == q and head["form"] == 2
+    head, back = tape.decode4(tape.encode(q, form=1))
     assert back == q and head["form"] == 1
     assert tape.decode(tape.encode(q))[1] == [p[0] for p in q]
-    words = struct.unpack(f"<{len(tape.encode(q)) // 4}I", tape.encode(q))
+    words = struct.unpack(f"<{len(tape.encode(q, form=1)) // 4}I", tape.encode(q, form=1))
     lone = [w for w in words[tape.HEADER_WORDS:] if not w & tape.MORE]
     assert words[tape.HEADER_WORDS] == (3 << 16) | 1        # one word, as ever
     assert len(lone) > 2
+
+
+def test_ztp2_is_these_halves():
+    """ZTP2 pinned by hand (frontier 45), so that neither encode() nor the
+    recorder that is checked against it can drift together: a whole run
+    with its seal, flips of bits 4, 6, 4, a two-button change, company,
+    and the ninth run sealed again."""
+    q = [(0, 0, 0, 0)] * 2 + [(16, 0, 0, 0)] * 3 + [(80, 0, 0, 0)] + [(64, 0, 0, 0)] * 2
+    q += [(3, 0, 0, 0)] + [(3, 2, 0, 0)] * 2
+    q += [(p, 0, 0, 0) for p in (2, 0, 1, 0, 8, 0, 1)]
+    blob = tape.encode(q, 0xABCD, build=115, seals=[0x1000 + i for i in range(len(q))])
+    assert list(struct.unpack(f"<{len(blob) // 2}H", blob)) == [
+        0x5032, 0x5A54, 115, 0, 0xABCD, 0, 1, 8,       # 'ZTP2', build, sum, sealed every 8
+        0x0002, 0x0000, 0x1001, 0x0000,                # whole: 2 frames of nobody; seal (frame 1)
+        0xA003, 0xB001, 0xA002,                        # flip bit 4 x3, bit 6 x1, bit 4 x2
+        0x0001, 0x0003,                                # whole: 3 (two buttons at once)
+        0x4002, 0x0003, 0x0002, 0x0000, 0x0000,        # company: pad 2 holds 2
+        0x8001, 0x8801,                                # flip bit 0, bit 1
+        0x8001, 0x100D, 0x0000,                        # the ninth run: flip bit 0, sealed (frame 13)
+        0x8001, 0x9801, 0x9801, 0x8001,
+        0x0000]                                        # the end
+    head, back = tape.decode4(blob)
+    assert back == q and head["seals"] == [(1, 0x1001), (13, 0x100D)] and head["runs"] == 13
 
 
 def test_the_old_tape_is_still_read():
@@ -227,9 +315,10 @@ def test_the_old_tape_is_still_read():
 
 def test_a_tape_cut_inside_a_run_ends_before_it():
     q = [(1, 0, 0, 0)] * 2 + [(1, 2, 3, 4)] * 3
-    blob = tape.encode(q)
-    assert tape.decode4(blob[:-4])[1] == q[:2]
-    assert tape.decode4(blob[:-8])[1] == q[:2]
+    for form in (1, 2):
+        blob = tape.encode(q, form=form)
+        assert tape.decode4(blob[:-4])[1] == q[:2]
+        assert tape.decode4(blob[:-8])[1] == q[:2]
 
 
 def test_the_text_tape_carries_four(tmp_path):
@@ -259,31 +348,35 @@ def test_a_tape_of_four_replays_the_session():
     assert list(solo.vm.dmem) != list(live.vm.dmem)
 
 
-def test_a_sealed_tape_names_where_a_session_parted():
-    """A seal a run: the same cart and pads reach every one. One bit of
-    one pad at one frame, on any pad, and the first run to end after it
-    says so -- with every run before it still proven."""
+@pytest.mark.parametrize("form", [1, 2])
+def test_a_sealed_tape_names_where_a_session_parted(form):
+    """A seal a run (ZTP1) or an eighth run (ZTP2): the same cart and pads
+    reach every one. One bit of one pad at one frame, on any pad, and the
+    first sealed run to end after it says so -- with every run before it
+    still proven."""
     from zeta import cabinet
     cart = cabinet.load_cart(carts.path("quartet"))
-    pads = [cabinet.wiggle(f, 4) for f in range(40)]
+    pads = [cabinet.wiggle(f, 4) for f in range(40)] + [(f & 3, 0, 0, 0) for f in range(60)]
     live = tape.replay(cart, pads)
-    blob = tape.encode(pads, tape.cart_sum(cart), seals=live.frame_seals)
+    blob = tape.encode(pads, tape.cart_sum(cart), seals=live.frame_seals, form=form)
     head, back = tape.decode4(blob)
-    assert back == pads and len(head["seals"]) == head["runs"] > 10
+    every = 1 if form == 1 else tape.SEAL_EVERY
+    assert back == pads and len(head["seals"]) == -(-head["runs"] // every) > 10
     assert all(live.frame_seals[f] == s for f, s in head["seals"])
     assert tape.sealed(head, tape.replay(cart, back)) is None
     for k in range(4):
         other = [list(p) for p in back]
-        other[17][k] ^= 0x40                       # a button nothing reads
+        other[17 if form == 1 else 47][k] ^= 0x40   # a button nothing reads
         why = tape.sealed(head, tape.replay(cart, other))
         ends = [f for f, _ in head["seals"]]
-        first_after = min(f for f in ends if f > 17)
-        last_before = max([f for f in ends if f <= 17], default=-1)
+        at = 17 if form == 1 else 47
+        first_after = min(f for f in ends if f > at)
+        last_before = max([f for f in ends if f <= at], default=-1)
         assert why and f"up to frame {last_before + 1} " in why \
             and f"by frame {first_after + 1}:" in why, (k, why)
     assert tape.sealed(head, tape.replay(cabinet.load_cart(carts.path("sealed")), back))
     # a tape that kept no seals says nothing, and costs what it did
-    bare = tape.encode(pads)
+    bare = tape.encode(pads, form=form)
     assert tape.decode(bare)[0]["seals"] == [] and len(bare) < len(blob)
     assert tape.sealed(tape.decode(bare)[0], live) is None
     assert tape.sealed(tape.decode(tape.encode([1, 2], form=0))[0], live) is None
@@ -302,21 +395,23 @@ def test_the_recorder_writes_four_pads_as_the_reference_does():
     want = tape.encode(q, seals=[0] * len(q))
     n = len(want) // 4 + 1
     words, stats = _record("R\n" + _xscript(q) + f"D {n}\nQ\n")
-    assert struct.pack(f"<{n - 1}I", *words[:-1]) == want
-    assert words[-1] >> 16 == 0
+    _is_reference(words, q, [0] * len(q))
     assert stats["min_pulse"] >= 2 and stats["min_hold"] >= 1, stats
 
 
 @needs_verilator
-def test_the_recorder_seals_every_run():
-    """Each run's last word is the seal handed over with its LATEST
+def test_the_recorder_seals_every_eighth_run():
+    """Runs 0, 8, 16 ... end with the seal handed over with their LATEST
     frame's pads -- whether that frame began the run or lengthened it --
-    and the tape is whole, and ends in a zero, after every frame. After
-    the collection has begun nothing moves."""
+    and the tape is encode()'s, and ends in a zero, after every frame:
+    flips, whole runs, company, sealed and not. After the collection has
+    begun nothing moves."""
     q = [(1, 0, 0, 0), (1, 0, 0, 0), (2, 3, 0, 0), (2, 3, 0, 0), (2, 3, 0, 0),
          (0, 0, 0, 0), (0, 0, 5, 0)]
-    seals = [0x11111111, 0xA2222222, 0x33333333, 0xC4444444, 0x55555555,
-             0x66666666, 0xE7777777]
+    q += [(p, 0, 0, 0) for p in (0, 4, 4, 6, 7, 0x8007, 0x8007, 0x8006, 0x10, 0x10, 0x10,
+                                 0x30, 0x30, 0x20, 0, 0, 1, 3)]
+    q += [(1, 0, 0, 2), (1, 0, 0, 2), (0, 0, 0, 0)]
+    seals = [(0x9E3779B9 * (i + 1)) & 0xFFFFFFFF for i in range(len(q))]
     script, upto = "R\n", []
     for i, (p, s) in enumerate(zip(q, seals)):
         n = len(tape.encode(q[:i + 1], seals=seals[:i + 1])) // 4 + 1
@@ -329,12 +424,13 @@ def test_the_recorder_seals_every_run():
         chunk = words[at:at + n]
         at += n
         j = min(i, len(q) - 1)
-        want = tape.encode(q[:j + 1], seals=seals[:j + 1])
-        assert struct.pack(f"<{n - 1}I", *chunk[:-1]) == want, f"after frame {i}"
-        assert chunk[-1] == 0, f"after frame {i} the tape does not end"
+        _is_reference(chunk, q[:j + 1], seals[:j + 1])
     head, back = tape.decode4(struct.pack(f"<{upto[-1]}I", *words[-upto[-1]:]))
-    assert back == q and [s for _, s in head["seals"]] == \
-        [seals[1], seals[4], seals[5], seals[6]]
+    rs = tape.runs2(q)
+    assert back == q and len(rs) > 2 * tape.SEAL_EVERY
+    assert any(fl for _, _, fl in rs) and any(not fl for _, _, fl in rs)
+    ends = [sum(n for n, _, _ in rs[:r + 1]) - 1 for r in range(0, len(rs), tape.SEAL_EVERY)]
+    assert head["seals"] == [(f, seals[f]) for f in ends]
 
 
 @needs_verilator
@@ -353,8 +449,8 @@ def test_the_tape_of_four_is_whole_at_every_instant():
         assert tape.decode4(struct.pack(f"<{n}I", *chunk))[1] == q[:i + 1], \
             f"after frame {i} the tape read {chunk}"
         # the zero that ends it, in a memory that powered up dirty: a run
-        # of three words has its zero three words on, not one
-        assert chunk[-1] == 0, f"after frame {i} the tape does not end"
+        # of five halves has its zero five halves on, not one
+        _is_reference(chunk, q[:i + 1], [0] * (i + 1))
 
 
 def test_the_tape_comes_home_from_the_card(tmp_path, capsys):
@@ -525,7 +621,7 @@ def test_a_sealed_tape_whose_magic_lost_its_low_bit_is_read_as_what_it_is():
     'ZTP1'. from_card puts both right; a true ZTP0 (word 3 clear) passes untouched."""
     import struct
     pads = _session()
-    img = tape.encode(pads, cart_sum_=7, seals=list(range(len(pads))))
+    img = tape.encode(pads, cart_sum_=7, seals=list(range(len(pads))), form=1)
     img += bytes(4 * tape.WORDS - len(img))
     bad = struct.pack("<I", tape.MAGIC0) + img[4:]
     card = bad[4:] + bad[:4]                                   # rotated a word: the magic is the file's last

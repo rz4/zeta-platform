@@ -518,6 +518,7 @@ core_bridge_cmd icb (
 // floating pixel clock -- horizontal lines and rainbow noise. Never again.)
 
 wire clk_zeta, clk_dot, clk_dot_90;
+wire clk_far_rd;                    // clk_zeta at 180 degrees: zfar's read sample (build 114)
 wire pll_core_locked;
 wire reset_n_zeta;
 wire pll_core_locked_s;              // the bridge's boot/setup status above
@@ -533,6 +534,7 @@ mf_pllbase mp1 (
     .outclk_1 ( clk_dot ),
     .outclk_2 ( clk_dot_90 ),
     .outclk_3 ( clk_audio ),
+    .outclk_4 ( clk_far_rd ),
     .locked   ( pll_core_locked )
 );
 
@@ -645,6 +647,7 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     .dram_a(dram_a), .dram_ba(dram_ba), .dram_dq_o(zdram_dq_o),
     .dram_dq_oe(zdram_dq_oe), .dram_dq_i(dram_dq),
     .dram_ras_n(dram_ras_n), .dram_cas_n(dram_cas_n), .dram_we_n(dram_we_n),
+    .far_clk_rd(clk_far_rd),
     // the machine wakes with the PLL; the CONSOLE waits for a complete
     // cart. Split so CRAM and its boot path are alive while the segment
     // is still arriving -- build 29 held them in reset and the segment
@@ -768,7 +771,21 @@ assign audio_dac  = aud_sh[16];
 // part's timing has not been measured on a Pocket.]
 assign dram_dq = zdram_dq_oe ? zdram_dq_o : {16{1'bZ}};
 assign dram_dqm = 2'b00;
-assign dram_clk = ~clk_zeta;
+// THE FAR MEMORY'S CLOCK, build 114: our clock inverted, launched from
+// the pin's own DDIO register (high half 0, low half 1), so it leaves the
+// chip with the same I/O-cell delay as the commands and data beside it.
+// Builds 109-113 said `assign dram_clk = ~clk_zeta;` -- an inverter in a
+// logic cell wherever the fitter put it, so the clock's delay, and with
+// it where the chip's read data fell against zfar's sample, changed with
+// every fit (silicon/zfar.v, "ON THE FALLING EDGE").
+altddio_out #(
+    .extend_oe_disable("OFF"), .intended_device_family("Cyclone V"),
+    .invert_output("OFF"), .lpm_hint("UNUSED"), .lpm_type("altddio_out"),
+    .oe_reg("UNREGISTERED"), .power_up_high("OFF"), .width(1)
+) u_dram_clk (
+    .datain_h(1'b0), .datain_l(1'b1), .outclock(clk_zeta), .dataout(dram_clk),
+    .aclr(1'b0), .aset(1'b0), .oe(1'b1), .outclocken(1'b1),
+    .sclr(1'b0), .sset(1'b0));
 assign dram_cke = 1'b1;
 
 assign user1 = 1'b0;
