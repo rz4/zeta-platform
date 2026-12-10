@@ -3,13 +3,20 @@
 #   games/tnd/build_palace.sh [out.zol]            the cart for build 109 (outline colours cart-side)
 #   TND_EDGEPAL=1 games/tnd/build_palace.sh [out]  ...for build 110 and on (a colour per body, in the machine)
 #   TND_TRY="TND_RUNCARRY=1" games/tnd/build_palace.sh build/dev/x.zol   a CANDIDATE: the switches named, and no others
+#   TND_TRY=none games/tnd/build_palace.sh [out]   the palace before the definitive loop (no switches, his first body)
+# With no TND_TRY it is THE DEFINITIVE PALACE (2026-12-10): games/tnd/definitive.txt's switches on build/him/body-k.
 # Every other TND_* switch is cleared first, so what is built does not depend on the shell it is built from.
 set -e
 cd "$(dirname "$0")/../.."
-OUT="${1:-build/layer15-retina/tnd-time.zol}"
-BODY="${TND_BODY:-$PWD/build/him/body}"
+OUT="${1:-build/dev/tnd-definitive.zol}"
 PAL="${TND_EDGEPAL:-}"
-TRY="${TND_TRY:-}"
+if [ -z "${TND_TRY+x}" ]; then
+    TRY="$(grep -v '^#' games/tnd/definitive.txt | tr '\n' ' ')"; BODY="${TND_BODY:-$PWD/build/him/body-k}"
+elif [ "$TND_TRY" = "none" ]; then
+    TRY=""; BODY="${TND_BODY:-$PWD/build/him/body}"
+else
+    TRY="$TND_TRY"; BODY="${TND_BODY:-$PWD/build/him/body}"
+fi
 for v in $(env | sed -n 's/^\(TND_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 [ -d "$BODY" ] || { echo "his body is not baked at $BODY (games/tnd/body/make.sh)"; exit 1; }
 mkdir -p "$(dirname "$OUT")"
