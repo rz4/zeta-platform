@@ -58,3 +58,8 @@ TND_LASERSTILL=1
 TND_HIPFIRE=1
 TND_RUNASTANK=1
 TND_TANKHOLD=1
+# 2026-12-10, on gore3 ("this is fun"; "first current fun becomes definite"): the gore, and the room it stands in
+TND_ROOM3=1
+TND_GORE2=1
+TND_DISMEMBER=1
+TND_SPRAY=1
