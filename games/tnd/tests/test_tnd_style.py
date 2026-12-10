@@ -186,6 +186,9 @@ def _into_the_game(g):
             g.step(0)
         for p_ in [spec.PAD_START] * 6 + [0] * 4:
             g.step(p_)
+        if "menu_forge" in g.syms and g.cell("film_state"):   # (TND_LADDER: Start opened THE FORGE's menu; again is ENTER)
+            for p_ in [spec.PAD_START] * 6 + [0] * 4:
+                g.step(p_)
         assert not g.cell("film_state") and g.cell("mode") == 1
 
 

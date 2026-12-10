@@ -2635,6 +2635,11 @@ TANKHOLD = PALACE and os.environ.get("TND_TANKHOLD") == "1"
 # and a call, its record found through YREC, and the routines store what each piece stored, in the same order (the seal
 # folds every store). No cell of their own: the index rides the stack. TND_ROOM3=1.
 ROOM3 = PALACE and os.environ.get("TND_ROOM3") == "1"
+# ROOM4 (2026-12-10, room for the ladder: the game's page had 137 words): THE GLASS'S TWO PASSES BY ROUTINES. What the
+# last paint showed of each body (seen, and where on the glass) and which bodies his silhouette touched were written out
+# once a body, seven times each; now a body is its index on the stack and a call, and the routines store what each body's
+# piece stored, in the same order (the seal folds every store). No cell of their own. TND_ROOM4=1.
+ROOM4 = PALACE and os.environ.get("TND_ROOM4") == "1"
 # APEXLAND (the swarm's poses-5, absorb part; the player 2026-12-10: "everything through feel"): A LANDING WEIGHS WHAT
 # HE FELL. The run's absorb was the same eight poses whatever the fall (his tape 20261209-153238: apexes 0.40 / 1.31 /
 # 2.46 / 4.57 at p10 / p50 / p90 / max). Under APEX_HOP a quick dip (four, from the absorb's middle); over APEX_DROP the
@@ -4097,9 +4102,43 @@ if FILM:
         import hud_plates as _hp
         _hw, HP_LAY = _hp.images()
         HP_RUNS = -(-len(_hw) // spec.DMA_MAX)
-        HP_CRAM = cart.cram(Table([int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))), "palace_hud_img")
+        # HUDPACK (2026-12-10, room for the ladder's art: the CRAM had 5,684 words): THE PLATES PACKED. Their words are
+        # mostly runs -- the clear, and an ink's few colours in thick strokes -- so each of the HP_RUNS runs of 4,096 is
+        # kept as runs (a word with its top bit set: a count in 30..16 and the word repeated in 15..0; else the word
+        # itself), each run of words led by the length of the next; at the boot the game's program lays each out again
+        # into the film's state region and moves it to the far memory, a run a frame, as the plain words were moved.
+        # The far memory holds what it held. The Crucible's value cells, read from the CRAM, keep a plain copy.
+        # TND_HUDPACK=1.
+        HUDPACK = os.environ.get("TND_HUDPACK") == "1"
+        _hpad = [int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))
+        if HUDPACK:
+            _chunks = []
+            for c_ in range(HP_RUNS):
+                ch_, out_, i_ = _hpad[c_ * spec.DMA_MAX:(c_ + 1) * spec.DMA_MAX], [], 0
+                while i_ < len(ch_):
+                    j_ = i_
+                    while j_ < len(ch_) and ch_[j_] == ch_[i_] and j_ - i_ < 32767:
+                        j_ += 1
+                    if j_ - i_ >= 2:
+                        out_.append(0x80000000 | ((j_ - i_) << 16) | (ch_[i_] & 0xFFFF)); i_ = j_
+                    else:
+                        assert 0 <= ch_[i_] < 0x10000
+                        out_.append(ch_[i_]); i_ += 1
+                _chunks.append(out_)
+            _packed = []
+            for c_ in range(HP_RUNS):
+                _packed += [1 + len(_chunks[c_ + 1]) if c_ + 1 < HP_RUNS else 0] + _chunks[c_]
+            HP_L0 = 1 + len(_chunks[0])
+            assert max(1 + len(c_) for c_ in _chunks) <= spec.DMA_MAX
+            HP_CRAM = cart.cram(Table(_packed), "palace_hud_packed")
+            _sv0 = HP_LAY["sv0"][0]
+            HP_SVC = int(cart.cram(Table(_hpad[_sv0:_sv0 + len(_hp.SETUP_VALUES) * _hp.SV_W * _hp.SV_H]), "palace_hud_sv")) - _sv0
+            print(f"hud plates packed: {len(_hpad)} words as {len(_packed)}")
+        else:
+            HP_CRAM = cart.cram(Table(_hpad), "palace_hud_img")
+            HP_SVC = int(HP_CRAM)
         HP_FAR = 0x100000                                    # (the far memory's: nothing else of the palace's is there)
-        HLD = _above("hud_runs", [HP_RUNS])
+        HLD = _above("hud_runs", [2 * HP_RUNS + 1 if HUDPACK else HP_RUNS])
         # P128: THE COMBO STRING (the player: "it would be cool if we cluld see the combo string" -- in words, his
         # pick): a line for every way he lands -- its word and his stance's mark, in blood if it paid, in ash if it was
         # spent, white-hot from the floor's critical stance -- the last FEED_SHOW of them. Its lines are in the cart;
@@ -5947,11 +5986,49 @@ if FILM:
         for k_ in range(3):                                # (nothing of the game's is laid yet: three entries hidden, the fourth black)
             p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
         p.set(spec.CO_BASE, 4).rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
-        p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
-        p.set(spec.DMA_DST, FILM_LO).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
-        p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
-        p.set(spec.FAR_DMEM, FILM_LO).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
-        p.emit(f"jmp {L_HALT}")
+        if HUDPACK:
+            # (HUDPACK: OUT the run laid out, IN the packed run the mover brought; their state past both, in the film's
+            #  state region -- the boot image lays all of it again after. HALF a run a frame: a whole one cost more
+            #  than a frame's fuel. SN carries a repeat across the two)
+            OUT_, IN_, HALF_ = FILM_LO, FILM_LO + spec.DMA_MAX, spec.DMA_MAX // 2
+            SI_, SO_, SN_, SV_, SP_, LIM_ = (FILM_LO + 2 * spec.DMA_MAX + k_ for k_ in range(6))
+            assert LIM_ < FILM_LO + FILM_N
+            p.load(HLD).push(2 * HP_RUNS).emit("eq", f"jz {hl_}_x")
+            p.push32(int(HP_CRAM)).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, HP_L0).set(spec.DMA_GO, 1)
+            p.push32(int(HP_CRAM) + HP_L0).store(SP_).emit(f"jmp {L_HALT}")
+            p.mark(f"{hl_}_x")
+            p.push(2 * HP_RUNS - 1).load(HLD).emit("sub").push(1).emit("and", f"jz {hl_}_h0")       # (the second half)
+            p.set(LIM_, OUT_ + spec.DMA_MAX).emit(f"jmp {hl_}_l")
+            p.mark(f"{hl_}_h0")                                                                     # (the first: a run begun)
+            p.set(SI_, IN_ + 1).set(SO_, OUT_).set(SN_, 0).set(LIM_, OUT_ + HALF_)
+            p.mark(f"{hl_}_l")
+            p.load(SO_).load(LIM_).emit("lt", f"jz {hl_}_d")
+            p.load(SN_).emit(f"jz {hl_}_f")
+            p.mark(f"{hl_}_r")                                                                      # (a repeat)
+            p.load(SV_).load(SO_).emit("storei")
+            p.addi(SO_, 1).addi(SN_, -1).load(SN_).emit(f"jz {hl_}_l")
+            p.load(SO_).load(LIM_).emit("lt", f"jz {hl_}_d", f"jmp {hl_}_r")
+            p.mark(f"{hl_}_f")                                                                      # (the next packed word)
+            p.load(SI_).emit("loadi")
+            p.addi(SI_, 1)
+            p.emit("dup").push(0).emit("lt", f"jz {hl_}_lit")
+            p.emit("dup", "shr 16").push(0x7FFF).emit("and").store(SN_).push(0xFFFF).emit("and").store(SV_).emit(f"jmp {hl_}_l")
+            p.mark(f"{hl_}_lit")
+            p.load(SO_).emit("storei")
+            p.addi(SO_, 1).emit(f"jmp {hl_}_l")
+            p.mark(f"{hl_}_d")                                                                      # (this half out)
+            p.push(2 * HP_RUNS - 1).load(HLD).emit("sub").push(HALF_).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+            p.load(LIM_).push(HALF_).emit("sub").store(spec.FAR_DMEM).set(spec.FAR_LEN, HALF_).set(spec.FAR_GO, spec.FAR_STORE)
+            p.load(LIM_).push(OUT_ + spec.DMA_MAX).emit("eq", f"jz {L_HALT}")                      # (the run done: the next in)
+            p.load(IN_).emit(f"jz {L_HALT}")
+            p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+            p.load(SP_).load(IN_).emit("add").store(SP_).emit(f"jmp {L_HALT}")
+        else:
+            p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
+            p.set(spec.DMA_DST, FILM_LO).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
+            p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+            p.set(spec.FAR_DMEM, FILM_LO).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+            p.emit(f"jmp {L_HALT}")
         p.mark(hl_)
     if BEST:
         # B2: THE CARD'S FILM, read before the title (best_read: 1 its head asked, 2 its head judged, 3 a block
@@ -6125,7 +6202,7 @@ if FILM:
         p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("and", f"jz {sc_}_n")
         p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("xor").store(SDIRTY)
         p.push(int(SETB)).load(W["k"]).emit("add", "loadi").push(int(SETV)).load(W["k"]).emit("add", "loadi", "add")
-        p.push(_hp.SV_W * _hp.SV_H).emit("mul").push32(int(HP_CRAM) + HP_LAY["sv0"][0]).emit("add").store(spec.DMA_SRC)
+        p.push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SVC + HP_LAY["sv0"][0]).emit("add").store(spec.DMA_SRC)
         p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, _hp.SV_W * _hp.SV_H).set(spec.DMA_GO, 1)
         p.load(W["k"]).push(1).emit("sub").push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SCOL).emit("add").store(spec.FAR_ADDR)
         p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, _hp.SV_W * _hp.SV_H).set(spec.FAR_GO, spec.FAR_STORE)
@@ -15349,7 +15426,44 @@ if PERC_ON:
     p.load(GSTALE).emit(f"jz {pc_}_fresh")                          # (a floor was taken: what is kept, not the paint)
     p.set(GSTALE, 0).emit(f"jmp {pc_}_w")
     p.mark(f"{pc_}_fresh")
-    if GLASS_ON:                                                      # (VI-1/2: who the last paint showed, and where, kept)
+    if GLASS_ON and ROOM4:                                            # (ROOM4: ( t -- ), the same stores in the same order)
+        R4G = f"{pc_}_r4g"
+        p.emit(f"jmp {R4G}_over")
+        p.mark(R4G)
+        for a_ in (YGS, YGV):
+            p.push(0).emit("over").push(int(a_)).emit("add", "storei")
+        p.emit("dup").push(int(PIDX)).emit("add", "loadi", "dup", f"jz {R4G}_z")       # ( t i )
+        p.push(1).emit("sub", "dup").push(spec.OL_MAX).emit("lt", f"jz {R4G}_x")
+        p.push(spec.VIS_BASE).emit("add", f"jmp {R4G}_r")
+        p.mark(f"{R4G}_x")
+        p.push(spec.VISX_BASE - spec.OL_MAX).emit("add")
+        p.mark(f"{R4G}_r")
+        p.emit("loadi").push(GLASS_MIN - 1).emit("swap", "lt")                         # ( t s )
+        p.emit("swap")                                                                   # ( s t )
+        for a_ in (YGS, YGV):
+            p.emit("over", "over").push(int(a_)).emit("add", "storei")
+        p.emit("swap")                                                                   # ( t s )
+        if WATCH_ON:
+            p.emit(f"jz {R4G}_w")
+            p.emit("dup").push(int(PIDX)).emit("add", "loadi", "shl 1").push(spec.PERC_BASE - 2).emit("add", "loadi").store(PT2)
+            p.load(PT2).push(255).emit("and", f"jz {R4G}_e")
+            p.load(PT2).emit("shr 8").push(255).emit("and").push(158).emit("swap", "lt", f"jz {R4G}_c")
+            p.mark(f"{R4G}_e")
+            p.push(2).emit("over").push(int(YGV)).emit("add", "storei", f"jmp {R4G}_w")
+            p.mark(f"{R4G}_c")
+            p.load(PT2).push(255).emit("and").load(PT2).emit("shr 8").push(255).emit("and", "add")
+            p.push(160).emit("sub", "abs").push(2 * WATCH_HALF).emit("lt", f"jz {R4G}_w")
+            p.push(3).emit("over").push(int(YGV)).emit("add", "storei")
+            p.mark(f"{R4G}_w")
+            p.emit("drop", "ret")
+        else:
+            p.emit("drop", "drop", "ret")
+        p.mark(f"{R4G}_z")
+        p.emit("drop", "drop", "ret")
+        p.mark(f"{R4G}_over")
+        for k_ in range(len(ENEMY)):
+            p.push(k_).emit(f"call {R4G}")
+    if GLASS_ON and not ROOM4:                                        # (VI-1/2: who the last paint showed, and where, kept)
         for k_ in range(len(ENEMY)):
             g_ = f"{pc_}_g{k_}"
             p.push(0).store(int(YGS) + k_).push(0).store(int(YGV) + k_)
@@ -15391,7 +15505,21 @@ if PERC_ON:
         else:
             p.store(PT2)
     p.store(PT0)
+    if ROOM4:                                                         # (ROOM4: ( t -- ), as each body's piece did)
+        R4N = f"{pc_}_r4n"
+        p.emit(f"jmp {R4N}_over")
+        p.mark(R4N)
+        p.push(0).emit("over").push(int(PNEAR)).emit("add", "storei")
+        p.emit("dup").push(int(PIDX)).emit("add", "loadi", f"jz {R4N}_x")
+        p.emit("dup").push(int(PIDX)).emit("add", "loadi", "shl 1").push(spec.PERC_BASE - 1).emit("add", "loadi").push(0).emit("swap", "lt")
+        p.emit("over").push(int(PNEAR)).emit("add", "storei")
+        p.mark(f"{R4N}_x")
+        p.emit("drop", "ret")
+        p.mark(f"{R4N}_over")
     for k_ in range(len(ENEMY)):                                      # (who had a pixel in last frame's window)
+        if ROOM4:
+            p.push(k_).emit(f"call {R4N}")
+            continue
         p.push(0).store(int(PNEAR) + k_)
         p.load(int(PIDX) + k_).emit(f"jz {pc_}_n{k_}")
         p.load(int(PIDX) + k_).emit("shl 1").push(spec.PERC_BASE - 1).emit("add", "loadi").push(0).emit("swap", "lt").store(int(PNEAR) + k_)
@@ -20495,6 +20623,9 @@ if FILM:
 # every session that pauses already runs it after the first pause -- so the cart boots it. (games/tnd/docs/TND-ASCENSION.md
 # 2.1: "replace the unpruned main executable as the initial boot image".)
 p_main._out = list(p_main._paged_body)
+if os.environ.get("TND_DUMP_PAGE"):                 # (a look at where the page's words go: the assembled body, by line)
+    with open(os.environ["TND_DUMP_PAGE"], "w") as f_:
+        f_.write("\n".join(p_main._paged_body) + "\n")
 out = cart.write(OUT)
 print(cart.report())
 print(f"programs: the game {len(_main_w)} words, the intro {len(_intro_w)}, "

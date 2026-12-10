@@ -42,3 +42,24 @@ REPLAY, RESET RECORD, and "the records page is the judgement".
 - The CRAM is full (5,684 words): every plate added since the logo was paid for by a cut (the feed's stance mark, the
   fill's steps 6 -> 3). Room has to be made before more art.
 - REPLAY: one film is kept (the best floor). Playing it back as a record is the title's film, asked for.
+
+## Room (2026-12-10, after "ok keep working")
+- **The second instruction set was already in use** (the fused instructions are in every palace cart): no free win.
+- **ROOM4** (TND_ROOM4=1): the glass's two per-body passes -- what the last paint showed of each body, and which bodies
+  his silhouette touched -- were written out seven times each; now each is a routine taking the body's index on the
+  stack, storing what each body's piece stored in the same order. 383 words back in each of the three programs (the
+  code is in the frame they share). Proof: games/tnd/measure/lockstep.py -- two carts from the same source (one stamp),
+  one tape, the seal (every store folded) compared every frame.
+- **HUDPACK** (TND_HUDPACK=1): the plates in the CRAM as runs (a word with its top bit set: a count and the word
+  repeated; else the word itself), each run of 4,096 led by the length of the next; at the boot the game's program
+  lays them out again, HALF a run a frame (a whole one ran out of fuel: observed, 336,428 words wrong), and moves them
+  to the far memory as before. 499,712 words kept as 63,006. Observed: the far memory after the boot equal to the plain
+  cart's, all 499,712 words; at least 22,666 instructions spare in a boot frame. The price: the boot's loading 245
+  frames, not 122 (about 2 seconds longer). The Crucible's value cells, read from the CRAM, keep a plain copy.
+- With them the rank letter's fill is back to six steps.
+- ladder2.zol (definitive + ROOMLIGHT + HUDSTYLE + DEATHANIM + LADDER + ROOM4 + HUDPACK): the game 32,335 words
+  (433 left), the CRAM 421,118 words left. The menus and the fight drawn on the reference machine.
+- The tests' way into the game (tests/test_tnd_style.py) presses Start a second time under the ladder (THE FORGE's
+  menu, then ENTER).
+- A note: carts with the ladder or the longer boot cannot replay tapes recorded on earlier carts -- his presses land
+  on other screens. The first session on such a cart is the next reference tape.

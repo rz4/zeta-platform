@@ -562,6 +562,8 @@ MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "S
 FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), (2,)
 if LADDER:
     MB_W, FILL_N = 128, 3
+if HUDSTYLE and os.environ.get("TND_HUDPACK") == "1":     # (HUDPACK: the plates packed, the CRAM back -- the letter's six steps again)
+    FILL_N = 6
 MS_W = MB_W
 
 
