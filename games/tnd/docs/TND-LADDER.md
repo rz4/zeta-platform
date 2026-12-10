@@ -97,10 +97,11 @@ ladder4.zol (definitive + ROOMLIGHT + HUDSTYLE + DEATHANIM + LADDER + ROOM4 + RO
 ## The tuner, by name, in the pause (TND_TUNEPAUSE=1)
 **Said.** Asked to move the SELECT tuner out of the fight's page: "that's ok, a dev option to enable the the tuning menu
 ingame through the pause menu? that way we can actually label the knobs so we know whats being tuned".
-**Found.** In the palace the SELECT tuner turned nothing: knob() read a knob's cell only in the base's layers; in the
-palace every knob was its settled number (611 words of the fight's page changing cells nothing read).
-**Built.** Under TUNEPAUSE the palace reads its knobs' cells (each starting at its settled number); the SELECT tuner and
-its readout are not in the fight's page; SETTINGS / DEV has TUNER; with it on, the pause has a fourth line, TUNE, and its
+**Found -- and first told wrong.** I said the SELECT tuner turned nothing in the palace (knob() reads a knob's cell only
+under BASE, and I took the palace to be outside it). WRONG: BASE holds in the palace build; the fight's page reads the
+knobs' cells 40 times, and the SELECT tuner did tune them. Measured (a build-time print of the decision; the reads
+counted in the page).
+**Built.** Under TUNEPAUSE the SELECT tuner and its readout are not in the fight's page (650 words); SETTINGS / DEV has TUNER; with it on, the pause has a fourth line, TUNE, and its
 page names the fifteen knobs the palace reads (knock, lift, stun, hitstop, slide, body fall, pivot, lunge, keep, hold,
 slow time, dodge, jump, carry, plant), his star at one, its value in steps, and a line of what it does; Left and Right
 turn it a step (to its own limits), B back to the pause. Observed (games/tnd/measure/tune_pic.py): TUNER on; TUNE; STUN

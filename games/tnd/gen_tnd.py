@@ -5117,10 +5117,10 @@ SETTLED.update({k_[0]: k_[1] for k_ in KNOBS})
 KN = cart.data(Table([k_[1] for k_ in KNOBS]), "knobs")
 # TUNEPAUSE (the player, of moving the SELECT tuner out of the fight's page: "that's ok, a dev option to enable the the
 # tuning menu ingame through the pause menu? that way we can actually label the knobs so we know whats being tuned"):
-# THE KNOBS LIVE IN THE PALACE. knob() read a knob's cell only in the base's layers (BASE); in the palace every knob was
-# its settled number -- the SELECT tuner turned cells nothing read. Under this the palace reads them (each starts at its
-# settled number: the game as it was), the SELECT tuner is not in the fight's page, and the pause page tunes them by
-# name (SETTINGS' dev option TUNER). TND_TUNEPAUSE=1.
+# THE KNOBS TUNED BY NAME, FROM THE PAUSE. The palace reads its knobs' cells (BASE holds there -- an earlier note of mine
+# said it did not and that the SELECT tuner turned nothing: WRONG, measured since: 40 reads of the knobs in the fight's
+# page). Under this the SELECT tuner and its readout are not in the fight's page, and the pause page tunes the knobs by
+# name (SETTINGS' dev option TUNER). TND_KEEPSELECT=1 keeps the SELECT tuner too (a proof's twin). TND_TUNEPAUSE=1.
 TUNEPAUSE = PALACE and os.environ.get("TND_TUNEPAUSE") == "1"
 KNOB_READ = set()
 KNOTCH = cart.var("knob_n", len(KNOBS))
@@ -6636,7 +6636,7 @@ p.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
 p.emit(f"jmp {L_MUSIC}")
 _cut_off(_cut)
 p.mark(f"{tl}_fight")
-if not TUNEPAUSE:                             # (TUNEPAUSE: not in the fight's page -- the pause page tunes them, by name)
+if not TUNEPAUSE or os.environ.get("TND_KEEPSELECT") == "1":                             # (TUNEPAUSE: not in the fight's page -- the pause page tunes them, by name)
     tn = p.label("tune")
     p.set(KTUNE, 0)
     p.emit("load 1").load(KPV).push(-1).emit("xor", "and").store(W["qy"])   # pressed now
@@ -17470,7 +17470,7 @@ p.load(SY["g"]).emit("add").store(SY["g"])
 p.mark(f"{hk}_c")
 p.load(int(MRK) + 1).push(7).emit("mul").load(int(MRK) + 2).push(49).emit("mul", "add").load(int(MRK)).emit("add")
 p.load(CRITM).push(343).emit("mul", "add", "shl 11").load(SY["g"]).emit("add").store(SY["g"])
-if not TUNEPAUSE:                                   # (TUNEPAUSE: the old tuner's readout -- the pause page names them)
+if not TUNEPAUSE or os.environ.get("TND_KEEPSELECT") == "1":                                   # (TUNEPAUSE: the old tuner's readout -- the pause page names them)
     p.load(KTUNE).emit(f"jz {hk}_nt")
     p.push(255).push(int(S_SHOWN)).emit("storei")        # (the HUD draws afresh after)
     p.set(TX["n"], 1)
