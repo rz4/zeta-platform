@@ -198,6 +198,25 @@ if os.environ.get("TND_KIN_SWEEP") != "0":                       # (K2: the swee
 # his weights, every bone's turn slerped, its own file bridge.npz in the body folder -- his clips untouched), drawn for
 # the first two frames of the clip he enters. Draw only: POSE and UPOSE are never written. TND_BRIDGE=1.
 BRIDGE = PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_BRIDGE") == "1"
+# DEATHANIM (the player, 2026-12-10: "we need a proper death animation"; asked what: "Staged collapse", with "Slow time
+# on the blow", "Camera pushes in low", "Room drains to red, then dark", "Enemies stop and stand". His death was his
+# body tipped over like a plank -- F tilt 6 a frame to 89 degrees -- the bodies frozen mid-blow, the lens where it was,
+# and the judgment half a second on): HE DIES. The blow staggers him, slow (his hurt_hi's first four poses, ten frames
+# each); he folds over his knees and goes forward onto his face (fall_fold, six of its twelve poses -- on his rig
+# already, in falls.npz, never drawn for him -- eight frames each); and lies. The bodies let go of what they were doing
+# and stand in their guard, breathing. The lens comes low: to DEATH_D off him, down to 0.9, looking a little down at
+# him. The room floods crimson and drains to dark (the room's light, with ROOMLIGHT). At DEATH_LEN the judgment's
+# page. Not under his title film. TND_DEATHANIM=1.
+DEATHANIM = PALACE and bool(os.environ.get("TND_BODY")) and os.environ.get("TND_DEATHANIM") == "1"
+DEATH_LEN, DEATH_STAG, DEATH_FOLD, DEATH_D = 150, 40, (1, 2, 3, 5, 8, 11), 1.6
+if DEATHANIM:
+    class _Mem:
+        def __init__(self, **kw):
+            self._d, self.files = kw, list(kw)
+
+        def __getitem__(self, k_):
+            return self._d[k_]
+    d = _Bake(d, _Mem(V_collapse=np.asarray(d["V_fall_fold"])[list(DEATH_FOLD)], S_collapse=np.asarray(d["S_fall_fold"])[list(DEATH_FOLD)]))
 if BRIDGE:
     d = _Bake(d, np.load(BODY_DIR / "bridge.npz"))
 # ARMPOSE (2026-12-10, the look items overnight): the run's one-arm shot re-made on his rig -- his stride's trunk and legs,
@@ -358,6 +377,8 @@ SEQS += ("sg_fwd", "sg_back", "sg_left", "sg_right")   # S3: the boxer's steps w
 SEQS += ("gl_run",)                                    # R2: the run's one body with the gun, leant down
 if BRIDGE:      # (K26: whole bodies only, so last -- past the waists' table, and nothing before them is renumbered)
     SEQS += ("br_ds", "br_sd", "br_rl", "br_rd")
+if DEATHANIM:
+    SEQS += ("collapse",)
 
 
 def to_zeta(V):
@@ -5281,6 +5302,7 @@ RL_DIM = int(os.environ.get("TND_RL_DIM", "20"))
 RL_SLOW = int(os.environ.get("TND_RL_SLOW", "4"))
 if ROOMLIGHT:
     RLG, RLW = (int(_above_or_data("roomlight_" + k_, [v_])) for k_, v_ in (("g", RL_DIM), ("w", 0)))
+    RLB = int(_above_or_data("roomlight_b", [RL_DIM]))
 if DISMEMBER:
     _pt = np.load(ROOT / "build" / "tiers" / "clips_190.npz")
     _pV, _pS, _pF = np.asarray(_pt["V_guard2"][0], float), np.asarray(_pt["S_guard2"][0]), np.asarray(_pt["F"])
@@ -11782,10 +11804,25 @@ for o_, c_ in ((3, YBRK), (5, YMCB), (6, YRT)):
 p.addi(int(PRC) + 4, 1)
 p.load(PRF).push(4).emit("or").store(PRF)
 p.mark(re_)
-p.load(F["dead"]).push(42).emit("lt", f"jz {L['dead']}_t")
-p.load(F["dead"]).push(6).emit("mul").store(F["tilt"])    # to ~89 degrees
-p.mark(f"{L['dead']}_t")
-p.push(DEATH_BEAT).load(F["dead"]).emit("lt")
+if DEATHANIM:
+    da_ = p.label("deathanim")
+    p.load(OLDF).emit(f"jz {da_}_go")
+    p.load(F["dead"]).push(42).emit("lt", f"jz {da_}")                 # (his film: the plank, as it was recorded)
+    p.load(F["dead"]).push(6).emit("mul").store(F["tilt"]).emit(f"jmp {da_}")
+    p.mark(f"{da_}_go")
+    for e_ in ENEMY:                                   # (the bodies let go and stand in their guard, breathing)
+        p.set(int(YACT) + e_["k"], Y_FREE).set(e_["walk"], 0)
+        p.load(e_["clk"]).push(1).emit("add", "dup").push(2 * e_["T"]["n"]).emit("lt", f"jz {da_}_w{e_['k']}", f"jmp {da_}_c{e_['k']}")
+        p.mark(f"{da_}_w{e_['k']}")
+        p.emit("drop").push(0)
+        p.mark(f"{da_}_c{e_['k']}")
+        p.store(e_["clk"])
+    p.mark(da_)
+else:
+    p.load(F["dead"]).push(42).emit("lt", f"jz {L['dead']}_t")
+    p.load(F["dead"]).push(6).emit("mul").store(F["tilt"])    # to ~89 degrees
+    p.mark(f"{L['dead']}_t")
+p.push(DEATH_LEN + 16 if DEATHANIM else DEATH_BEAT).load(F["dead"]).emit("lt")
 fresh(spec.PAD_A)
 p.emit("and", f"jz {L['frozen']}")
 # RETRY: a fresh run -- full health, the start, a new wave (tear.py _retry)
@@ -11859,6 +11896,16 @@ if TANKHOLD:                                       # (TANKHOLD: the tank's lock-
         p.push(base["gun"] + at_).store(POSE)
         p.mark(f"{th_}_{k_}")
     p.mark(th_)
+if DEATHANIM:
+    dp_ = p.label("deathpose")
+    p.load(F["dead"]).emit(f"jz {dp_}")
+    p.load(OLDF).emit(f"jz {dp_}_go", f"jmp {dp_}")
+    p.mark(f"{dp_}_go")
+    p.load(F["dead"]).push(DEATH_STAG).emit("lt", f"jz {dp_}_f")
+    p.load(F["dead"]).push(205).emit("mul", "shr 11", "mini 3").push(base["hurt_hi"]).emit("add").store(POSE).emit(f"jmp {dp_}")
+    p.mark(f"{dp_}_f")
+    p.load(F["dead"]).push(DEATH_STAG).emit("sub", "shr 3", f"mini {len(DEATH_FOLD) - 1}").push(base["collapse"]).emit("add").store(POSE)
+    p.mark(dp_)
 p.load(POSE).store(UPOSE)
 p.load(POSE)
 desc4()
@@ -14465,6 +14512,34 @@ for cam_, to_ in ((spec.CAM_YAW, ESA), (spec.CAM_PITCH, ESP)):
 for a_, b_ in zip(_xk, _xs):
     p.load(b_).store(a_)
 p.mark(xl_)
+if DEATHANIM:
+    # DEATHANIM: the lens comes in low -- a stand of its own (the execution's cells: it is over), begun where the lens is
+    dl_ = p.label("deathlens")
+    p.load(F["dead"]).emit(f"jz {dl_}")
+    p.load(OLDF).emit(f"jz {dl_}_go", f"jmp {dl_}")
+    p.mark(f"{dl_}_go")
+    p.load(F["dead"]).push(3).emit("lt", f"jz {dl_}_e")
+    for c_, r_ in ((ESX, spec.CAM_X), (ESZ, spec.CAM_Z), (ESY, spec.CAM_Y), (ESP, spec.CAM_PITCH)):
+        p.load(r_).store(c_)
+    p.set(EXW, 0)
+    p.mark(f"{dl_}_e")
+    # (the first cut came in to 1.2 and tipped to 64 while still high: the top of his head for a second. It stands
+    #  DEATH_D off him -- nearer, it backs away; further, it comes in -- sinks to 0.9, its tip 24 -- 40 put him small in the top of the glass)
+    for st_, to_ in ((ESX, PX), (ESZ, PZ)):
+        p.load(to_).load(st_).emit("sub", "dup", "mulq")
+    p.emit("add").push(int(DEATH_D ** 2 * ONE)).emit("swap", "lt", f"jz {dl_}_back")
+    for st_, to_ in ((ESX, PX), (ESZ, PZ)):
+        p.load(to_).load(st_).emit("sub", "shr 6").load(st_).emit("add").store(st_)
+    p.emit(f"jmp {dl_}_h")
+    p.mark(f"{dl_}_back")
+    for st_, to_ in ((ESX, PX), (ESZ, PZ)):
+        p.load(st_).load(to_).emit("sub", "shr 5").load(st_).emit("add").store(st_)
+    p.mark(f"{dl_}_h")
+    p.push(int(0.9 * ONE)).load(ESY).emit("sub", "shr 4").load(ESY).emit("add").store(ESY)
+    p.push(24).load(ESP).emit("sub", "maxi -1", "mini 1").load(ESP).emit("add").store(ESP)
+    for cam_, st_ in ((spec.CAM_X, ESX), (spec.CAM_Z, ESZ), (spec.CAM_Y, ESY), (spec.CAM_PITCH, ESP)):
+        p.load(st_).store(cam_)
+    p.mark(dl_)
 sin_of(p, cell=spec.CAM_PITCH)                    # P12: the cull's pitch
 p.store(VPS)
 sin_of(p, 256, cell=spec.CAM_PITCH)
@@ -15305,11 +15380,22 @@ if ROOMLIGHT:
     p.load(SLOWON).push(0).emit("eq", "push 1", "xor").push(RL_SLOW).emit("mul").push(RL_DIM).emit("add")
     p.load(RLG).emit("sub", "maxi -1", "mini 1").load(RLG).emit("add").store(RLG)
     p.mark(f"{rl_}_w")
-    p.load(RLG).push32((1 << 27) | (1 << 22) | (1 << 17)).emit("mul").push(spec.OBJ_OTINT).emit("or").store(RLW)
+    if DEATHANIM:
+        # DEATHANIM: he is down -- the room floods crimson (green and blue gone in a dozen frames) and its red drains to
+        # dark by DEATH_LEN. RLB is the green and blue's level (the red's is RLG); alive they are one.
+        rd_ = f"{rl_}_dead"
+        p.load(RLG).store(RLB)
+        p.load(F["dead"]).emit(f"jz {rd_}")
+        p.push(30).load(F["dead"]).emit("shr 2", "sub", "maxi 3").store(RLG)
+        p.load(RLG).load(F["dead"]).emit("mini 14", "shl 1", "sub", "maxi 1").store(RLB)
+        p.mark(rd_)
+        p.load(RLB).push32((1 << 22) | (1 << 17)).emit("mul").load(RLG).emit("shl 27", "or").push(spec.OBJ_OTINT).emit("or").store(RLW)
+    else:
+        p.load(RLG).push32((1 << 27) | (1 << 22) | (1 << 17)).emit("mul").push(spec.OBJ_OTINT).emit("or").store(RLW)
     _fog = PAL_FOG if PAL_NEON else 0x6A2420                             # (the fog by the same level: ch * (g + 1) / 32)
     p.push(0)
     for sh_ in (16, 8, 0):
-        p.load(RLG).push(1).emit("add").push((_fog >> sh_) & 255).emit("mul", "shr 5")
+        p.load(RLG if (sh_ == 16 or not DEATHANIM) else RLB).push(1).emit("add").push((_fog >> sh_) & 255).emit("mul", "shr 5")
         if sh_:
             p.emit(f"shl {sh_}")
         p.emit("or")
@@ -16797,7 +16883,7 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
     p.mark(f"{bk_}_j")
-    p.push(29).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {bk_}")   # (a frame before the dim lifts)
+    p.push((DEATH_LEN if DEATHANIM else 30) - 1).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {bk_}")   # (a frame before the dim lifts)
     ol_none(p)
     p.mark(bk_)
 
@@ -17173,7 +17259,7 @@ if HUDPL:
     if _hp.HUDSTYLE:                           # (HUDSTYLE: the sheet's places -- the block from 5, the count at 63, the feed 91)
         RANK_XY, COUNT_XY, FEED_XY = (5 << 16) | (HP_X - _bw), (63 << 16) | (HP_X - _nw), (91 << 16) | (HP_X - HP_CW)
     # (M2: the judgment's places -- the rank block in the middle, its labels under it, each number after its word)
-    JD_AFTER = 30
+    JD_AFTER = DEATH_LEN if DEATHANIM else 30
     _jx = (spec.W - _hp.JD_W) // 2
     JD_RANK_XY, JD_LAB_XY = ((96 - (_bh - 31)) << 16) | ((spec.W - _bw) // 2), (134 << 16) | _jx
     JD_FLR_XY, JD_CMB_XY = (134 << 16) | (_jx + 57), (134 << 16) | (_jx + 167)
@@ -17497,7 +17583,10 @@ p.emit("swap", "drop")
 p.mark(f"{dk}_k")
 p.emit("shl 24").push32(0x000000).emit("or").store(HB + 8)
 if PALACE and HUDPL and _hp.HUDSTYLE:                  # (HUDSTYLE: the judgment's page is black of itself: no dim over its plates)
-    p.push(30).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {dk}")
+    if DEATHANIM:                                      # (DEATHANIM: no dim at all -- the room's light darkens his death)
+        p.load(FLM).push(0).emit("eq", f"jz {dk}")
+    else:
+        p.push(30).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {dk}")
     p.push(0).store(HB + 8)
 p.mark(dk)
 # P18: THE HORDE'S BAR, top left under the gauge: two pixels a demon left
