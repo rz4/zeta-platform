@@ -1,0 +1,56 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md, section 12)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "build/tapes/20261207-144614.ztp (29m28s, his play of the baseline cart, build 109)",
+  "card_at_start": "20261207-112538.card4.bin, 20261207-112200.film.bin",
+  "body": "build/him/body",
+  "music": "tnd-music.bin (third party, outside the repository)"
+ },
+ "player_words": "Of the kinetic cart (all three candidates on, dev/TND KINETIC), 2026-12-07, after playing it: \"dude this is feeling way better.\" Said of the three together; no one of them was judged apart, and he has not said keep. Of going on past the first candidate: \"you can do many more lets go\". Later the same day, of the kinetic cart again: \"kinetics are making things real fun haha\".",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0002",
+ "experiment": "K1: the walk carried into a tank blow",
+ "switch": "TND_WALKBLOW=1 (TND_WALKBLOW_K, 1.0)",
+ "candidate_cart": {
+  "file": "build/dev/walkblow.zol",
+  "sha256": "00d12514d6cb4786d064bea8c5ce1b5eb7c5b9d33d8f1da20be07aa651103051",
+  "on_card": "dev/TND WALKBLOW.zbin (staged)"
+ },
+ "hypothesis": "a blow thrown from a walk is a step into the blow; from a stand it is what it was",
+ "changed_factor": "when a fist (not the gun) starts in the tank, the walk he had goes once into his velocity along his steering; the tank's friction spends it",
+ "fixed_factors": "controls, clips, damage, the blow's own lunge, the gun, the boxer, the run",
+ "observed": {
+  "tape": "71 tank blows thrown while moving: ground 4.52 units/s before, lowest of the next six 0.53; 169 from a stand. CORRECTED 2026-12-07: the first count took the title's film (about 12,800 frames, his earlier run played back) for his play; and the replay is PROVEN against the tape's seals only to frame 14,259 (it parts seven frames after his first death; the rest agrees with a second replay cell for cell but is not sealed).",
+  "fixtures (games/tnd/measure/k1_walkblow.py)": {
+   "walk, a jab": "the blow took him 0.39 units as it is, 0.76 carried (first frames 4.0 7.5 6.1 5.0 against 0.0 4.2 3.5 2.8)",
+   "stand, a jab": "identical",
+   "walk back, a jab": "0.39 forward as it is; carried, 0.37 further back (a retreating jab)",
+   "walk, then Y": "0.63 -> 0.99",
+   "walk, three jabs": "1.14 -> 1.54",
+   "walk, the gun": "identical",
+   "into the wall, a jab": "identical"
+  },
+  "tape_first_count": "93 tank blows thrown while moving: ground 4.46 units/s before, lowest of the next six 0.45; 183 from a stand"
+ },
+ "interpretation": "supposed, and less sure than 0001: the tank is stillness and alignment, and its stop at a blow may be wanted. This is his to say.",
+ "verification": {
+  "off is the baseline": "same",
+  "cross, film cart, 420 frames": "PASS",
+  "suite with all three switches on": "see tnd-incarnation-0003"
+ },
+ "resource_delta": {
+  "DMEM words": 0,
+  "frame": "not measured; a dozen instructions on the frame a tank fist starts"
+ },
+ "known_failures": "a walking jab reaches 0.37 further: the imprint tnd-010 (four jabs and a miss) was not re-measured with it; never seen on the Pocket"
+}

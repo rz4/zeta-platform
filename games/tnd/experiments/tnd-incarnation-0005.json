@@ -1,0 +1,82 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md, section 12)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "none: no tape was read for this candidate; it comes from TND-INCARNATION section 8 (K6) and his asking for it",
+  "body": "build/him/body",
+  "music": "tnd-music.bin (third party, outside the repository)"
+ },
+ "player_words": "Of the design, 2026-12-07: \"sounds good.\" Not yet played.",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0005",
+ "experiment": "K6: the Tyrant fights in phases on his health (anchor, pursuer, counterfighter)",
+ "switch": "TND_TYRANT=1",
+ "candidate_cart": {
+  "file": "build/dev/tyrant.zol (the switch alone)",
+  "sha256": "a9da010bad48962027f0e46b3308b3d9d8959a6eef2a3ad4250a6c6df5788f3b",
+  "on_card": "not staged"
+ },
+ "hypothesis": "one body that is three different physical problems as his health goes -- one that cannot be pushed, one that will not be left, one that will not be hit plainly -- asks the player to compose what he already has, where more health alone would ask nothing new",
+ "changed_factor": {
+  "his whole": "doubled when he is stood (24 for 12 on the first floors; the floors' quarter a floor past the third applies before the doubling: 54 on the eighth); a third of it kept (tyrant_third = whole x 21846 >> 16: 8 of 24)",
+  "the phase": "each frame, from what he has left: above two thirds ANCHOR (17..24 of 24), above one third PURSUER (9..16), else COUNTERFIGHTER (1..8)",
+  "the row his mind reads": "made each frame from the double's own row (so the floors harden it and a run restores it): ANCHOR pace x0.5, tell x2+4, wait +34, dodges 0, his blows x1.25, strings lead_hook+special / rear_hook+lead_hook / special / lead_hook+rear_hook+special; PURSUER pace x1.5, tell as it is, wait /2, dodges /2, strings jab+jab+cross / jab+cross+lead_hook / jab+jab+jab+cross / jab+cross+jab+cross+rear_uppercut; COUNTERFIGHTER pace as it is, tell -4 (6 at least), wait as it is, dodges +50 (230 at most), strings cross+lead_hook / jab+rear_uppercut / lead_uppercut+cross / jab+cross+special",
+  "how far a blow sends and lifts him (lab_invmass, his word)": "0.35 / 1.0 / 1.3",
+  "one mark a blow": "a fist's or a round's blow (enemy_hurt_row) leaves the anchor a third and one at least (9 of 24: the pursuer's last point) and the pursuer one point: every phase is met, and he is only ever finished as the counterfighter. The wall, a thrown body and the heel take one to three and are not held back",
+  "what does not put the anchor down": "the run's body blows (slide, dive, burst: park_super_q), the tackle (he is still stopped against him), a body thrown into him (it still costs him the one), a second blow to hobbled legs (he is hobbled again), a round's trip in the legs -- unless it took his last",
+  "the skin": "his shadow 13,13,17 as it is / violet 15,12,31 / red 31,8,7 (5:5:5 tint); a tell's yellow, a sting's silver and the flash still go over it",
+  "the change": "a flash of 24 frames for a blow's 8; standing, held 24 frames at least (the struck clip he is in); the lens shaken 12",
+  "the endless Crucible": "nothing done for it: every blow puts him back at 99, which is above the marks, so he is the anchor throughout",
+  "the cut film": "under film_cut (OLDF) he is not doubled, has no phase, and his weight word is put back to 1.0 each frame; a Tyrant stood by a cart without the switch (tyrant_third 0) is as he was"
+ },
+ "fixed_factors": "controls, clips, his glide (twice the pace past four units, in every phase), the conditions of a slip (free, the swing's second frame, within 2.4 units, not dazed), the turns and sides of the fight, every other body, the floors' hardening and who stands on which floor, his going ending the floor, the outline colours",
+ "observed": {
+  "fixtures (python3 games/tnd/measure/k6_tyrant.py build/dev/tyrant.zol; the Tyrant alone, his health held at the middle of each third)": {
+   "the row in use, first floor (pace a frame, tell, wait, dodges of 256, his blows)": "ANCHOR 0.038, 28, 60, 0, x1.56; PURSUER 0.114, 12, 13, 85, x1.25; COUNTERFIGHTER 0.076, 8, 26, 220, x1.25 (the double's own: 0.076, 12, 26, 170, x1.25); yard_size points at tyrant_row",
+   "strings begun in 900 frames against a man who stands, and how often he was struck": "ANCHOR rear_hook+lead_hook 2, special 2, lead_hook+rear_hook+special 1; struck 2. PURSUER jab+jab+jab+cross 7 (the one string: the picker goes by the frame and his cadence came round to it each time); struck 14. COUNTERFIGHTER lead_uppercut+cross 3, jab+cross+special 3, jab+rear_uppercut 1; struck 10",
+   "sent by a jab from a stand (he stands; furthest from where he stood)": "0.20 / 0.37 / 0.47 units",
+   "sent by a boxer's Y stepping in": "0.69 / 1.08 / 1.73 units",
+   "75 jabs at him fighting (swings whose second frame found him free and in reach; slipped; jabs landed)": "ANCHOR 14, 0, 3; PURSUER 26, 8, 15; COUNTERFIGHTER 47, 20, 23",
+   "one enormous blow (the jab's worth poked to 1000) from whole": "24 -> 9 (pursuer), 9 -> 1 (counterfighter), 1 -> gone, and the floor ends; at each change the flash 23 frames seen, held 25, on his feet, the skin's word changed (0x6b624041, 0x7b3e4041, 0xfa0e4041)",
+   "the run's body blow (park_super_q poked while a jab lands)": "ANCHOR on his feet; PURSUER down; COUNTERFIGHTER down",
+   "his going ends the floor": "floor 1 [pawn, Tyrant] -> floor 2 with the pawn still up, the new piece, and the Tyrant stood with 24",
+   "the eighth floor": "he has 54, a third 18; the double's own 0.103, 6, 10, 200, x1.69; ANCHOR 0.051, 16, 44, 0, x2.12; PURSUER 0.154, 6, 5, 100, x1.69; COUNTERFIGHTER 0.103, 6, 10, 230, x1.69",
+   "dead, and a new run": "the three rows are the first floor's again",
+   "the endless Crucible (crucible_endless poked), six jabs": "he has 99, the anchor, on the board"
+  }
+ },
+ "interpretation": "supposed, and unjudged. The three are measurably three bodies: the anchor goes half as far as the pursuer from the same blow and the counterfighter a quarter to a half further; the anchor slips nothing and the counterfighter slipped 20 of 47 (the row says 220 of 256, but a swing that finds him beginning a tell is not slipped -- which is the counterplay). Whether they FEEL like disciplines or like three sets of numbers is his to say.",
+ "verification": {
+  "off is the baseline": "same (python3 games/tnd/measure/same_palace.py 27e346b, before the change and after the last edit)",
+  "fixtures": "python3 games/tnd/measure/k6_tyrant.py build/dev/tyrant.zol (above); some states are poked, and say so",
+  "kinetic cart with the switch added": "compiles (to a scratch path; build/dev/kinetic.zol was not rebuilt): 10901 DMEM words used, 206 free",
+  "suite": "NOT RUN (games/tnd/tests/test_tnd_style.py was not to be run)",
+  "cross": "NOT RUN",
+  "Pocket": "never seen on it",
+  "kinetic cart (2026-12-08, the night's list)": "build/dev/kinetic.zol = build/dev/kinetic-night.zol, sha256 958ea248e9901d817997cacf34cb49dd84b71487c9e2fb4a8a4fb828fa5c1325; staged as build/tnd-cart-yard/Assets/zeta/common/dev/TND KINETIC.zbin",
+  "cross, its film cart (short), 420 frames": "CROSS PASS",
+  "suite on that configuration (all 14 kinetic switches, body-k; test_the_walk_is_carried... deselected)": "2 failed, 48 passed, 3 skipped. The two: test_a_tell_is_yellow_and_quickens (TND_TYRANT: the anchor's 28-frame tell, by design -- tnd-incarnation-0005) and test_y_in_the_boxers_flip_is_the_sweep (TND_KICKSEND: the send is no longer radial, by design -- tnd-incarnation-0010). test_a_blow_in_their_tell_counters_with_a_silver_sting passes (the anchor fix)."
+ },
+ "resource_delta": {
+  "DMEM words": "26 (10857 -> 10883 on the palace; 224 free. Three cells, his row's seven, twelve strings, four skins)",
+  "program words": "the game 29766 -> 30017 (251), the intro 11476 -> 11507 (31), the pause 8976 -> 8987 (11)",
+  "frame": "not measured in clocks; counted from the source: about 60 instructions a frame for the Tyrant's row, 6 for each other body"
+ },
+ "known_failures": "never played by a hand; no tape. The skins were chosen from the numbers of the other tints, never looked at on glass or the Pocket against the fog. The pursuer began the same string seven times of seven in the fixture. The anchor's haymaker at x1.56 is 40 of his 140 (55 on the eighth floor). On the eighth floor the pursuer's wait is 5 frames and his pace 0.154 a frame (twice that past four units). A best-run film recorded on a cart without the switch will not replay on one with it if a Tyrant is stood during it (film_cut covers only the title's cut film). The guards (slide, dive, burst, tackle, thrown body, hobble, trip) were read, and only the body blow was run. The wall and a thrown body are not held to one mark (they take one to three). In the endless Crucible only the anchor can be practised.",
+ "question_for_the_player": "Does each third of him ask something different of your body -- angles on the anchor, space on the pursuer, cadence on the counterfighter -- and can you tell which one you are fighting from his colour alone?",
+ "suite_with_kinetic_list (2026-12-08)": {
+  "first run (TYRANT as built 2026-12-07)": "2 failed, 48 passed, 3 skipped (without TND_TYRANT the same configuration: 50 passed, 3 skipped)",
+  "test_a_blow_in_their_tell_counters_with_a_silver_sting": "A REAL BUG, FIXED. The anchor (half the double's pace) circled toward his side no faster than the player's planted turn (R held) followed him: he stood 1.15 units off, 5 of 1024 off the player's line, and never began a tell for 1,800 frames (a tell needs the body more than 63 off the line). Fix (gen_tnd, the yard's mind, the tell's side check): the Tyrant in the ANCHOR phase tells from where he is, in reach and seen, dead ahead or not; the pursuer and the counterfighter keep the double's rule. After it the test passes on the kinetic cart (stung on frame 701, a tell of 16 frames cut short).",
+  "test_a_tell_is_yellow_and_quickens": "BY DESIGN, the test not edited. Its last assertion `max(tyrant) <= 2` holds the Tyrant to the double's 12-frame tell; the anchor's tell is x2+4 = 28 frames, and blinks lit 4, dark 8, 4, 4, 2, 2, 2 -- the same rule as the pawn's (eight, four, two by the frames left). With his health poked into each third: anchor (20) 28 frames [4, 8, 4, 4, 2, 2, 2]; pursuer (12) 12 frames [2, 2, 2]; counterfighter (4) 8 frames [2, 2, 2]. The test's intent (yellow, quickening) holds in every phase; the assertion fails only because he begins the floor as the anchor. Expected to keep failing while TND_TYRANT is on.",
+  "cost of the fix": "0 DMEM words, 9 program words"
+ }
+}

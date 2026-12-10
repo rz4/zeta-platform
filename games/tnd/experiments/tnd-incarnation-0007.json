@@ -1,0 +1,43 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md, section 12)",
+ "status": "built, not on the cart",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "none read for it; it comes from the night's queue (item 2)",
+  "body": "build/him/body-k"
+ },
+ "player_words": "not yet played",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending (not on the kinetic cart: nothing to judge in a thumb's play)",
+ "id": "tnd-incarnation-0007",
+ "experiment": "K1: the run's entry sets its pace lower as well as higher (stale run pace)",
+ "switch": "TND_RUNFRESH=1 (only with TND_RUNCARRY=1)",
+ "candidate_cart": {
+  "file": "build/dev/night-runfresh.zol (base build/dev/night-base2.zol: the kinetic list with TND_RUNBOX)",
+  "sha256": "6233bcf5219fdef10b6e5f963d80a76dde8f8bc1d11c5cb2db4063f8f402bd70 (base 255865be73d0e2156c5801ac5849d41097a723c77fdac6768d1988a04c1ccd49)",
+  "on_card": "no"
+ },
+ "hypothesis": "f_spd is held through the boxer, so run -> boxer -> run comes back at the old run's pace",
+ "changed_factor": "at the run's entry, f_spd = max(0, carried ground . forward) instead of max(f_spd, that)",
+ "observed": {
+  "the premise, measured": "f_spd IS held through the boxer (7.74 for 20 boxer frames), but every tank frame multiplies it by 0.8 (the tank walk's lean, gen_tnd P21), and from the boxer back to the run L must go up: at least one tank frame each way. With a thumb's 3-frame releases the pace back at the run is 0.8^6 of the old (9.67 -> 2.53), below what RUNCARRY's carried ground gives (5.84), so the max already chose the carried ground",
+  "fixtures (games/tnd/measure/k1_runfresh.py build/dev/night-base2.zol build/dev/night-runfresh.zol)": "run -> boxer stood / stepping in / stepping back -> run (4-frame releases), run -> tank -> run, stand -> run, walk -> run, a held run: IDENTICAL every frame. The pogo (the test's own pads): 600, 600, 600, 26 on both. Only with ONE-frame releases (not a thumb's) do they part: entry pace 2.22 -> 2.14, a second on 6.61 -> 6.79 units"
+ },
+ "interpretation": "observed: in thumb-shaped play the stale pace is already spent by the tank frames between; the switch changes nothing he can do with his hands",
+ "verification": {
+  "off is the baseline": "same",
+  "paired fixtures": "as above"
+ },
+ "resource_delta": {
+  "DMEM words": 0,
+  "program words": "-2"
+ },
+ "known_failures": "none; not on the cart because there was nothing to show"
+}

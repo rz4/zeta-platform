@@ -1,0 +1,64 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md, section 12)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "none: no tape was read for this candidate; it comes from TND-INCARNATION section 4 (K2), not from an observation of his play",
+  "body": "build/him/body",
+  "music": "tnd-music.bin (third party, outside the repository)"
+ },
+ "player_words": "Of the kinetic cart with this candidate on (dev/TND KINETIC, 2026-12-07, after a 38.5-minute session on the cart before it and then this one): \"this last one is very funnnn\". Said of the cart as a whole; this switch not judged apart.",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0004",
+ "experiment": "K2: a fist's recovery is the pad's to choose (follow-through, settle, plant)",
+ "switch": "TND_RECOVER=1 (TND_RECOVER_FT, 0.97; TND_RECOVER_PL, 0.55)",
+ "candidate_cart": {
+  "file": "build/dev/recover-only.zol (the switch alone); build/dev/recover.zol (with TND_WALKBLOW=1, against build/dev/k2-walkblow.zol)",
+  "sha256": "a972cc740cdf94137c6c05c7927da2b40d1511412a6c351d23776567de1e2fc4 (recover-only); c684db754e18399ccddfd09caa1329be278880ad3e7893fa115ad74720f4e95f (recover); 4b868158d0b1c7b9ff98dd8e023610932b2d15f9f6989139dc570af9c0a2bdab (k2-walkblow)",
+  "on_card": "not staged"
+ },
+ "hypothesis": "the same blow can be recovered from in three intelligible ways with the pad he is already holding: carried on with it, as it was, or stopped where he is",
+ "changed_factor": "the friction on his velocity during a fist's recovery frames (the move's live frames over, the swing not), on the ground, in the tank or the boxer, R not held: 0.97 with the pad within 50 degrees of the blow's way (punch_to, read from his steering as the blow's own way is), 0.55 with it within 50 degrees of the opposite, else the swing's own (0.82 tank, 0.90 boxer)",
+ "fixed_factors": "controls, clips, damage, the blow's lunge, the swing's length, the buffer and the cancel, the way the next blow is thrown, the walk/turn/step after the swing, the gun, the stomp, the flip's kick, the run, targeting (R held), everything in the air",
+ "observed": {
+  "what the pad did in a swing before": "nothing to his feet: the tank's walk is dropped and it does not turn, the boxer's step is not run; the pad is read when the NEXT blow starts (its way, eight ways from his steering) and from the frame the swing is over (walk, turn, step, and his body coming back round to his steering)",
+  "the moves' frames (first live, live over, swing over)": "jab 4, 7, 16; cross 5, 8, 19; hooks 11, 15, 34; special 20, 26, 56 -- so a jab's choice is 9 frames, a hook's 19",
+  "fixtures (games/tnd/measure/k2_recover.py; pad against / let go / the blow's way; units along the blow's way at the swing's last frame, and his speed there in units a second)": {
+   "tank, a jab from a walk (the switch alone)": "0.32 / 0.37 / 0.44; speed 0.01 / 0.22 / 0.98",
+   "tank, Y (the lead hook) from a walk (the switch alone)": "0.56 / 0.62 / 0.80; speed 0.00 / 0.03 / 0.64",
+   "tank, a jab from a walk (with TND_WALKBLOW=1)": "0.63 / 0.72 / 0.85; speed 0.01 / 0.38 / 1.73",
+   "tank, Y from a walk (with TND_WALKBLOW=1)": "0.92 / 0.99 / 1.20; speed 0.00 / 0.03 / 0.76",
+   "boxer, a jab stepping in": "1.07 / 1.42 / 1.58; speed 0.02 / 2.04 / 4.01",
+   "boxer, Y stepping in": "1.67 / 2.10 / 2.49; speed 0.00 / 0.53 / 2.21",
+   "tank, a jab from a walk, X held until time slows": "the same distances and speeds as with X let go (0.32 / 0.37 / 0.44; with the walk carried 0.63 / 0.72 / 0.85); the swing is 20 frames of glass for 16",
+   "let go, every fixture": "IDENTICAL to the base, every frame, in his place, velocity, clip, clock, move, body's heading, steering, blow's way, stance, count and buffer",
+   "pad held, every fixture": "the carts first part on the first recovery frame (the swing's frame 7 for a jab, 15 for a hook), never before; the swing is the same number of frames",
+   "a second jab pressed in the first's recovery (tank, boxer; three pads)": "starts on the first's frame 8 on both carts, thrown the same way on both (the pad's: with the pad against the first, the second goes 180 degrees round -- on the base too)",
+   "into the wall he is already against, a jab and Y with the pad kept its way": "ends at the same place to a thousandth of a unit; the candidate's furthest is 0 to 2 65536ths of a unit past the base's (the wall gives about 180 of them on either cart; a body came back into this fixture during its 420 frames of walking and both carts' hooks struck it)"
+  }
+ },
+ "interpretation": "supposed, and unjudged. The three outcomes are measurably different and the middle one is the game as it is; in the tank on a jab the spread is small (0.12 units between plant and follow-through without the carried walk, 0.22 with it) because friction has already spent most of the lunge by the time the live frames are over; in the boxer and on a hook it is plain (0.5 to 0.8 units, and 4 units a second against a stand at the swing's end). Two things are his to say, not mine: (1) holding the pad the blow's way through a blow is what he already does when he walks or steps into one, so with the switch on that habit IS the follow-through and 'as it was' needs the pad let go; (2) the pad held against the blow to plant is also, if another blow is buffered, the way that blow is thrown (behind him) -- as it is today, but the plant gives him a new reason to hold it there.",
+ "verification": {
+  "off is the baseline": "same (python3 games/tnd/measure/same_palace.py 27e346b, before the change and after it)",
+  "paired fixtures": "python3 games/tnd/measure/k2_recover.py build/layer15-retina/tnd-time.zol build/dev/recover-only.zol, and ... build/dev/k2-walkblow.zol build/dev/recover.zol: held on both",
+  "kinetic cart with the switch added": "compiles (to a scratch path; build/dev/kinetic.zol was not rebuilt)",
+  "suite": "NOT RUN (games/tnd/tests/test_tnd_style.py was in use by another run)",
+  "cross": "NOT RUN",
+  "Pocket": "never seen on it"
+ },
+ "resource_delta": {
+  "DMEM words": 1,
+  "program words": "the game 29766 -> 29839 (73)",
+  "frame": "not measured in clocks; counted from the source: 6 instructions on a frame that is not a swing's, 10 on a swing's with no pad, about 60 on a recovery frame with the pad held"
+ },
+ "known_failures": "no body in the way in any fixture (contact, hitstop and the count's reach are not measured; the imprint tnd-010, four jabs and a miss, was not re-measured with the pad held forward); a launcher's slow motion and a hit taken in the recovery are not in the fixtures; the clip is unchanged, so a follow-through slides his planted feet further than the clip shows (at most 0.2 to 0.4 units over 9 to 19 frames); the cell `recover` keeps its value through frames the fight is held (hitstop, slowed time)",
+ "question_for_the_player": "In a blow's recovery, should the pad held the blow's way carry him on with it and the pad held against it stop him dead -- knowing that holding forward through a blow, which you already do, would then always carry you on?"
+}

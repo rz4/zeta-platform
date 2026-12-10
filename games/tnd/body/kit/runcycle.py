@@ -10,7 +10,7 @@ and he was LOWEST in a split lunge, highest over the standing leg. Here the legs
   the swinging leg folds heel-to-seat, drives the knee through, reaches, and comes back to the floor under him.
 
 His trunk, lean and arms are the clip's own. Works on the baked vertices: the joints are the markers'."""
-import json, pathlib, numpy as np
+import json, os, pathlib, numpy as np
 
 CYCLE_UNITS = 5.0                      # the cart's ground a cycle: 16 poses / RUN_STRIDE (3.2 poses a unit)
 STANCE = 3                             # poses a foot is down, of the step's eight
@@ -264,6 +264,86 @@ class Run:
 
     ROLL = 20.0
 
+    # ---- THE FLIP'S KICK IS THE FLIP, OPENED OUT (the player, 2026-12-07, of the drop kick above: "it needs to look like
+    # the completion of the flip and arms less out, and maybe changing the other directional kicks to different kicks.
+    # the move is good it just needs to better communicate the direction of damage"). What the cart does (gen_tnd.py,
+    # "sweeppose"): the pose is only his SHAPE -- three frames out of the tuck and the fourth held till he lands -- and
+    # the flip goes on turning it about a point 0.9 over his feet, to upright as he lands. The drop kick above is a
+    # man sat in a V, so the flip ended with him sat in the air. Here the held shape is a LAYOUT, a little piked, so
+    # the turn itself throws the feet: over the top, out along the way he flips (at three quarters of a forward flip a
+    # straight body IS a drop kick, feet first, level), and down under him to land on. His arms are in. Three shapes:
+    #   "fwd"   the drop kick: both legs together, heels first, the fists at his chest, his eyes down his legs;
+    #   "back", "left", "right", "side": see the note in the table (the first back and side shapes -- a flash kick, a wheel
+    #           kick with the legs split -- were turned down by him on the Pocket)
+    # Built from one straight pose of his own (the air's fourth: standing tall, the guard up), by turning its limbs.
+    #          each: (left leg, right leg: hip bent, knee bent, out to its side), trunk curled forward, head down, toe pointed (L, R), arms
+    FK = {"fwd":  [((118, 130, 4), (118, 130, 4), 26, 8, (0, 0)), ((78, 62, 3), (78, 62, 3), 12, 12, (0, 0)), ((64, 32, 2), (65, 28, 2), -4, 16, (0, 0)), ((51, 22, 2), (51, 16, 2), -12, 18, (-6, -6))],
+          # (the player, 2026-12-07, on the Pocket: "the forward is perfect, i think the sides should be similar just with a
+          #  more directional angle, the back one makes him go the standing too quick". THE BACK: the legs LAG the back
+          #  flip's turn -- both together, driven out behind him, the trunk forward of them -- so through its last
+          #  quarter he is a body laid face down with its heels going the way he travels, and is upright only as he
+          #  lands; the flash kick put a leg AHEAD of the turn, so he stood a third of the flip early.
+          #  THE SIDES: the forward drop kick, its pike turned to the side he flips to -- legs together, heels first,
+          #  fists at the chest; the roll brings the feet over the top and out that side. A pike to one side is not
+          #  the other side's: "left" and "right", each the other's mirror; "side" (one clip for both, as the cart is
+          #  wired today) is the same body with no side pike.)
+          #  a sixth word: (the legs to his left, the trunk bent to his right, the head tilted left)
+          "back": [((118, 130, 4), (118, 130, 4), 22, 0, (0, 0)), ((62, 100, 3), (66, 100, 3), 16, -6, (0, 0)), ((6, 48, 2), (10, 46, 2), 14, -14, (0, 0)), ((-19, 22, 2), (-18, 16, 2), 14, -20, (0, 0))],
+          "left": [((118, 130, 4), (118, 130, 4), 24, 6, (0, 0), (0, 0, 0)), ((70, 66, 3), (70, 66, 3), 10, 8, (0, 0), (10, 4, 4)), ((44, 32, 2), (43, 28, 2), 0, 8, (0, 0), (24, 10, 8)), ((25, 22, 2), (22, 16, 2), -4, 8, (-6, -6), (34, 14, 12))],
+          "side": [((118, 130, 4), (118, 130, 4), 24, 6, (0, 0)), ((70, 66, 3), (70, 66, 3), 10, 8, (0, 0)), ((36, 14, 2), (36, 14, 2), 0, 8, (0, 0)), ((14, 0, 2), (14, 0, 2), -4, 8, (-6, -6))]}
+    FK["right"] = [(q[1], q[0]) + q[2:5] + (tuple(-x for x in q[5]),) for q in FK["left"]]
+    # (the player, 2026-12-07, third time on the Pocket: "i like them but maybe not fully extending the legs on all 4": the
+    #  held pose's knees are soft -- 22 and 16 degrees -- and the thigh is brought half of that further, so each leg's line
+    #  from hip to heel is where it was)
+    FK_ARMS = {"fwd": "chest", "back": "chest", "side": "chest", "left": "chest", "right": "chest"}
+
+    def flipkick(self, S, kind):
+        M = self.M; dom = self.dom; S = S.astype(float); out = []
+        head = np.array([any(q in str(d_) for q in ("Head", "Neck")) for d_ in dom]); upper = ~self.legs
+        mk = np.zeros(len(dom), bool); mk[list(M.values())] = True
+        def rot(axis, deg):
+            a = axis / (np.linalg.norm(axis) + 1e-12); th = np.radians(deg); K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+            return np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * K @ K
+        Y = np.array((0.0, 1.0, 0.0))
+        X = np.array((1.0, 0.0, 0.0))
+        for i, word in enumerate(self.FK[kind]):
+            legL, legR, curl, nod, point = word[:5]; lat, bend, tilt = word[5] if len(word) > 5 else (0, 0, 0)
+            v = S.copy(); pel = v[M["pelvis"]].copy(); u = (i + 1) / len(self.FK[kind])
+            for s, (f, k, a), pt in (("Left", legL, point[0]), ("Right", legR, point[1])):
+                thigh, shin, foot = self.leg[s]; H0, K0, A0 = S[M[s + "hip"]], S[M[s + "knee"]], S[M[s + "ankle"]]
+                sy = np.sign(H0[1] - pel[1]); fr, kr, ar = np.radians(f), np.radians(f - k), np.radians(a)
+                td = np.array((np.sin(fr) * np.cos(ar), sy * np.sin(ar), -np.cos(fr) * np.cos(ar)))
+                sd = np.array((np.sin(kr) * np.cos(ar), sy * np.sin(ar), -np.cos(kr) * np.cos(ar)))
+                if lat: td, sd = td @ rot(X, lat).T, sd @ rot(X, lat).T          # (both legs, together, to his left)
+                Lt, Ls = np.linalg.norm(K0 - H0), np.linalg.norm(A0 - K0); nK = H0 + Lt * td; nA = nK + Ls * sd
+                # the thigh turns about the hip -- its top third eased into the turn, so the seat bends and does not tear
+                b0 = (K0 - H0) / Lt; ax = np.cross(b0, td); ang = np.degrees(np.arctan2(np.linalg.norm(ax), b0 @ td))
+                P = S[thigh]; w = np.clip(((P - H0) @ b0) / (0.30 * Lt), 0.0, 1.0); w = 0.35 + 0.65 * w
+                v[thigh] = np.array([H0 + (q - H0) @ rot(ax, ang * w_).T for q, w_ in zip(P, w)]) if len(P) else P
+                R2 = _rot_between(A0 - K0, sd)
+                v[shin] = nK + (S[shin] - K0) @ R2.T
+                v[foot] = nA + (S[foot] - A0) @ (rot(np.cross(sd, np.array((1.0, 0, 0)) @ R2.T), -pt) @ R2).T
+            Rt = rot(Y, curl) if not bend else rot(X, bend) @ rot(Y, curl)
+            w = np.clip((v[:, 2] - pel[2] + 0.02) / 0.30, 0.0, 1.0); w = w * w * (3 - 2 * w) * upper
+            for q in np.where(w > 0)[0]:
+                v[q] = pel + (v[q] - pel) @ (rot(Y, curl * w[q]) if not bend else rot(X, bend * w[q]) @ rot(Y, curl * w[q])).T
+            nk = v[head & ~mk]; piv = nk[np.argsort((nk - pel) @ (v[M["chest"]] - pel))[:max(3, len(nk) // 6)]].mean(0)
+            v[head] = piv + (v[head] - piv) @ (rot(Y, nod) if not tilt else rot(X, -tilt) @ rot(Y, nod)).T
+            for s in ("Left", "Right"):
+                S0, E0, W0 = v[M[s + "shoulder"]].copy(), v[M[s + "elbow"]].copy(), v[M[s + "wrist"]].copy()
+                side = np.sign(S0[1] - v[M["chest"]][1])
+                if self.FK_ARMS[kind] == "chest":
+                    tgt = v[M["chest"]] + np.array((0.17, side * 0.075, 0.03 if s == "Left" else -0.02)) @ Rt.T; pole = np.array((-0.2, side * 0.45, -1.0)) @ Rt.T
+                else:
+                    tgt = S0 + np.array((-0.20, side * 0.10, -0.40)) @ Rt.T; pole = np.array((-1.0, side * 0.35, 0.3)) @ Rt.T
+                tgt = W0 + (tgt - W0) * min(1.0, u * 1.34)
+                nE, nW = _ik(S0, np.linalg.norm(E0 - S0), np.linalg.norm(W0 - E0), tgt, pole)
+                upm = np.array([str(d_) == s + "Arm" for d_ in dom]); lo = np.array([str(d_).startswith(s) and any(q in str(d_) for q in ("ForeArm", "Hand")) for d_ in dom])
+                v[upm] = _swing(v[upm], S0, E0, S0, nE)
+                v[lo] = _swing(v[lo], E0, W0, nE, nW)
+            out.append(v)
+        return np.stack(out)
+
     # ---- THE BOXER'S STRAFE IS A SKIP (the player, 2026-12-06: "the boxing strafe should feel more like a cocky jumpy
     # skip instead of technical boxing"). The four hops kept their feet a finger off the floor under a tall, still guard.
     # Each of the cycle's two steps now LEAVES THE FLOOR -- the whole of him up, the knees tucking under him in the air
@@ -355,6 +435,121 @@ class Run:
                 v[thigh] = _swing(v[thigh], H0, K0, H1, nK)
                 v[shin] = _swing(v[shin], K0, A0, nK, nA)
                 v[foot] += nA - A0
+        return V
+
+
+    # ---- THE BOXER'S STEP IS A SHUFFLE, ON THE GROUND IT COVERS (the player, 2026-12-07, of the four steps the palace
+    # draws -- kite_fwd/back/left/right: "Legs don't step", "Stance too wide/low", "Feet out of time", "Upper body is
+    # stiff"). Measured: the four clips held one long stance (0.45 long, 0.35 wide) and moved one foot a hand's breadth;
+    # the cart moves him 16 / 7.5 = 2.133 units in the cycle's sixteen poses (box_step: ph += (|vx| + |vz|) x 7.5; on the
+    # beat, a cycle in 29.5 frames at his full 0.0711 a frame: 2.10). That is half again his height: no foot stays down
+    # through it. So the cycle is TWO shuffles of eight poses, each 1.067 units:
+    #   the LEAD foot (the one on the side he goes) lands reaching, and is DOWN for 2.5 poses (2 going forward or back: his hips are over one line there) -- going back under him at
+    #     exactly the ground's pace (0.1333 a pose), so it does not slide;
+    #   the TRAIL foot lands where the lead leaves (it never passes it) and is down for the next 2.5, pushing off its toe;
+    #   then both are off the floor for a skim of the rest, the lead reaching out again;
+    #   the stance is shorter and narrower and he stands taller in it; he dips as a foot takes his weight and rises
+    #   through the skim; the trunk leans the way he goes, more as he pushes; the shoulders roll once in the two
+    #   shuffles; the head is kept level; the guard stays up, the hands riding a little against the bob.
+    # Every pose is built from the clip's first (the guard's stance), so the loop closes on itself.
+    SH_GROUND, SH_DOWN, SH_REACH = 16.0 / 7.5, (2.5, 2.0), 0.25        # units a cycle; poses a foot is down; the lead's landing ahead of its hip
+    SH_LEN, SH_WIDE = (0.13, -0.15), 0.12                       # side steps: each foot ahead of the pelvis; fwd/back: each foot's half width
+    SH_TALL, SH_BOB, SH_LIFT, SH_PUSH = 0.028, 0.020, (0.085, 0.060), 30.0
+    SH_LEAN, SH_LEAN_PUSH, SH_TW, SH_ROLL, SH_HANDS, SH_RIDE = 9.0, 3.0, 5.0, 3.0, 0.012, 0.030
+
+    def shuffle(self, V, way, gun=False, floor=0.0):
+        V = V.astype(float).copy(); M = self.M; dom = self.dom; n = len(V); B = V[0].copy()
+        head = np.array([any(q in str(d_) for q in ("Head", "Neck")) for d_ in dom]); upper = ~self.legs
+        mk = np.zeros(len(dom), bool); mk[list(M.values())] = True
+        d = np.array({"fwd": (1.0, 0, 0), "back": (-1.0, 0, 0), "left": (0, 1.0, 0), "right": (0, -1.0, 0)}[way])
+        lead = "Left" if way in ("fwd", "left") else "Right"; trail = "Right" if lead == "Left" else "Left"
+        side = way in ("left", "right"); perp = np.array((1.0, 0, 0)) if side else np.array((0, 1.0, 0))
+        up = np.array((0.0, 0.0, 1.0)); per = n // 2
+        # (HIM_SH_GROUND: the ground a cycle, when the cart's step rate is not 7.5 poses a unit. A foot's time DOWN shrinks as
+        #  the ground grows, so what it travels under him -- its reach -- stays what it was, and the skim between is longer)
+        ground = float(os.environ.get("HIM_SH_GROUND", self.SH_GROUND)); slow = self.SH_GROUND / ground
+        v = ground / n; D = self.SH_DOWN[0 if side else 1] * slow; E = v * D
+        def rot(axis, deg):
+            a = axis / (np.linalg.norm(axis) + 1e-12); th = np.radians(deg); K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+            return np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * K @ K
+        pel0 = B[M["pelvis"]].copy(); z0 = B[:self.nb, 2].min()
+        J0 = {s: (B[M[s + "hip"]].copy(), B[M[s + "knee"]].copy(), B[M[s + "ankle"]].copy(), B[M[s + "toe"]].copy()) for s in ("Left", "Right")}
+        FOOT = {}
+        for s in ("Left", "Right"):                             # each foot's own shape, laid flat (the gun's steps start with one in the air)
+            A0, T0, Hl = J0[s][2], J0[s][3], B[M[s + "heel"]]; f3 = T0 - Hl; fl = f3 * np.array((1, 1, 0))
+            Rf = rot(np.cross(up, fl), -np.degrees(np.arctan2(f3[2], np.linalg.norm(fl))))
+            FOOT[s] = ((B[self.leg[s][2]] - A0) @ Rf.T, (T0 - A0) @ Rf.T)           # (its vertices and its toe, about the ankle)
+        Lleg = {s: np.linalg.norm(J0[s][1] - J0[s][0]) + np.linalg.norm(J0[s][2] - J0[s][1]) for s in J0}
+        # where each foot lands, along his way from the pelvis: the lead a reach ahead of its hip, the trail just behind where the lead leaves
+        aL = float((J0[lead][0] - pel0) @ d) + self.SH_REACH; land = {lead: (aL, 0.0), trail: (aL - E - 0.012, D)}
+        home = {s: ((self.SH_LEN[0] if s == "Left" else self.SH_LEN[1]) if side else (self.SH_WIDE if s == "Left" else -self.SH_WIDE)) for s in J0}
+        def foot_at(s, t):
+            """( along his way, lift, heel-up pitch ) of foot s at pose-time t of the shuffle"""
+            a, t0 = land[s]; tt = (t - t0) % per
+            if tt <= D:
+                return a - v * tt, 0.0, self.SH_PUSH * float(np.clip((tt - (D - 1.3)) / 1.3, 0.0, 1.0)) ** 1.5
+            u = (tt - D) / (per - D); m = -v * (per - D) * 0.35 * slow
+            h00, h10, h01, h11 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2
+            return h00 * (a - E) + h10 * m + h01 * a + h11 * m, self.SH_LIFT[0 if s == lead else 1] * np.sin(np.pi * u) ** 1.2, self.SH_PUSH * (1 - u) ** 2
+        def feet(t):
+            """each foot at pose-time t: its ankle, and its vertices -- the planted point is the toe; the heel comes up about it"""
+            want = {}
+            for s in ("Left", "Right"):
+                H0, K0, A0, T0 = J0[s]; sa, lift, pitch = foot_at(s, t)
+                fdir = (T0 - A0) * np.array((1, 1, 0)); fdir /= np.linalg.norm(fdir) + 1e-12
+                if fdir @ d < -0.3: pitch *= 0.35                   # (a foot that points away from where he goes pushes flatter)
+                Rp = rot(np.cross(up, fdir), pitch)
+                shape, toe0 = FOOT[s]
+                flatA = pel0 + d * sa + perp * home[s]; flatA[2] = floor + lift
+                toe = flatA + toe0; A1 = toe - toe0 @ Rp.T
+                fv = toe + (shape - toe0) @ Rp.T
+                low = fv[~mk[self.leg[s][2]]][:, 2].min()
+                fv[:, 2] += floor + lift - low; A1 = A1 + np.array((0, 0, floor + lift - low))        # (its lowest point on the floor, or its lift over it)
+                want[s] = (A1, fv)
+            return want
+        def hips(t):
+            """the hips at pose-time t: taller, down as a foot takes him and up through the skim; they go with the reaching
+            foot and stay over the pushing one -- and are never further from a foot than its leg reaches"""
+            want = feet(t)
+            bob = self.SH_BOB * np.cos(np.pi * 2 * (t - (per + 2 * D) / 2.0) / per)
+            ride = d * self.SH_RIDE * np.cos(np.pi * 2 * (t - 0.25 * D) / per)
+            dz = self.SH_TALL + bob
+            for s in ("Left", "Right"):
+                H0 = J0[s][0] + ride; A1 = want[s][0]; h = np.linalg.norm((A1 - H0)[:2])
+                dz = min(dz, A1[2] + np.sqrt(max(1e-6, (0.985 * Lleg[s]) ** 2 - h * h)) - H0[2])
+            return dz, bob, ride, want
+        DZ = np.array([hips(t)[0] for t in range(per)])
+        DZ = np.minimum(DZ, (np.roll(DZ, 1) + 2 * DZ + np.roll(DZ, -1)) / 4.0)       # (eased round the cycle, and still within reach)
+        for i in range(n):
+            vtx = B.copy(); t = i % per
+            _, bob, ride, want = hips(t); dz = DZ[t]
+            move = np.array((0.0, 0.0, dz - z0 + floor)) + ride; pv = pel0 + move
+            vtx[upper] += move
+            k_ = 0.4 if gun else 1.0
+            push = float(np.clip(1.0 - abs(t - 1.5 * D) / D, 0.0, 1.0))                  # (the trail's push: the lean's most)
+            lean = (self.SH_LEAN + self.SH_LEAN_PUSH * push) * (0.6 if gun else 1.0) * (0.5 if way == "back" else 1.0)     # (going back he does not fall back)
+            sw = np.sin(np.pi * 2 * i / n); sw = np.sin(np.pi * 2 * i / n)
+            w = np.clip((vtx[:, 2] - pv[2] + 0.02) / 0.30, 0.0, 1.0); w = w * w * (3 - 2 * w) * upper
+            ax = np.cross(up, d)
+            for k in np.where(w > 0)[0]:
+                vtx[k] = pv + (vtx[k] - pv) @ (rot(ax, lean * w[k]) @ rot(d, self.SH_ROLL * sw * w[k] * k_) @ rot(up, self.SH_TW * sw * w[k] * k_)).T
+            nk = vtx[head & ~mk]; piv = nk[np.argsort(nk[:, 2])[:max(3, len(nk) // 6)]].mean(0)
+            vtx[head] = piv + (vtx[head] - piv) @ (rot(ax, -0.7 * lean) @ rot(d, -0.7 * self.SH_ROLL * sw * k_)).T
+            if not gun:
+                for s in ("Left", "Right"):
+                    S0, E0, W0 = vtx[M[s + "shoulder"]].copy(), vtx[M[s + "elbow"]].copy(), vtx[M[s + "wrist"]].copy()
+                    tgt = W0 + np.array((0.0, 0.0, -self.SH_HANDS * bob / self.SH_BOB))
+                    nE, nW = _ik(S0, np.linalg.norm(E0 - S0), np.linalg.norm(W0 - E0), tgt, E0 - (S0 + W0) / 2)
+                    upm = np.array([str(d_) == s + "Arm" for d_ in dom]); lo = np.array([str(d_).startswith(s) and any(q in str(d_) for q in ("ForeArm", "Hand")) for d_ in dom])
+                    vtx[upm] = _swing(vtx[upm], S0, E0, S0, nE)
+                    vtx[lo] = _swing(vtx[lo], E0, W0, nE, nW)
+            for s in ("Left", "Right"):
+                thigh, shin, foot = self.leg[s]; H0, K0, A0, T0 = J0[s]; H1 = H0 + move; A1, fv = want[s]
+                nK, nA = _ik(H1, np.linalg.norm(K0 - H0), np.linalg.norm(A0 - K0), A1, K0 - (H0 + A0) / 2 + d * 0.05)
+                vtx[thigh] = _swing(B[thigh], H0, K0, H1, nK)
+                vtx[shin] = _swing(B[shin], K0, A0, nK, nA)
+                vtx[foot] = fv + (nA - A1)
+            V[i] = vtx
         return V
 
 

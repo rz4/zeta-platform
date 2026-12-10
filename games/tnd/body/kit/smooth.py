@@ -9,6 +9,7 @@ RUN = None
 if len(sys.argv) > 5 and os.environ.get("HIM_RUN", "1") != "0":
     import runcycle
     RUN = runcycle.Run(sys.argv[5], __import__("os").environ.get("TND_ARCHIVE", "../archive/TND") + "/src/zeta/virtual/assets/boxer_skeleton.npz", pathlib.Path(__file__).with_name("markers.json"))
+SHUFFLE = os.environ.get("HIM_SHUFFLE", "0") != "0"
 RUN_CLIPS = {"acro": ("park_run",), "gunbody": ("gb_run",), "runlean": ("gl_run",)}
 NEWRUN = {}
 GROUNDED = {"idle", "walk", "walk2", "land", "jab", "cross", "lead_hook", "rear_hook", "special", "lead_uppercut", "rear_uppercut", "gun", "gun_charged", "mv_start", "mv_stop", "mv_stop_l"}
@@ -45,7 +46,23 @@ for f in ("boxer", "acro", "react", "gunbody", "moves", "falls", "strafebody", "
                 if k_ in out and how == "prowl": out[k_] = RUN.dance(out[k_].astype(float), "strafe").astype(z[k_].dtype)
             if "V_walk2" in out and os.environ.get("HIM_DANCE", "1") != "0":
                 out["V_walk2"] = RUN.dance(out["V_walk2"].astype(float), "walk").astype(z["V_walk2"].dtype)
-        if f == "kicks" and "V_mv_sweep" in out and os.environ.get("HIM_DROPKICK", "1") != "0":
+        # 5. THE BOXER'S STEP, A SHUFFLE ON ITS GROUND (HIM_SHUFFLE=1; unset: the four steps as they were): the steps the
+        # palace draws (kite_*) and the same legs under the gun (sg_*, a cycle for each height of the draw)
+        if SHUFFLE and f in ("boxer", "strafebody"):
+            for way in ("fwd", "back", "left", "right"):
+                for k_ in ("V_kite_" + way, "V_sg_" + way):
+                    if k_ not in out: continue
+                    V = out[k_].astype(float)
+                    for c0 in range(0, len(V) - 15, 16):
+                        V[c0:c0 + 16] = RUN.shuffle(V[c0:c0 + 16], way, gun=k_.startswith("V_sg_"), floor=FLOOR)
+                    out[k_] = V.astype(z[k_].dtype)
+        if f == "kicks" and "V_mv_sweep" in out and os.environ.get("HIM_DROPKICK", "1") == "flip":
+            # 6. THE FLIP'S KICK, THE FLIP OPENED OUT (HIM_DROPKICK=flip): mv_sweep is the forward one; and a kick for each
+            # way he flips beside it, four poses each as it is (the cart draws mv_sweep alone until it is told of them)
+            A3 = np.load(src / "boxer.npz")["V_air"][3]
+            for name, kind in (("mv_sweep", "fwd"), ("mv_dropk_fwd", "fwd"), ("mv_flashk_back", "back"), ("mv_wheelk_side", "side"), ("mv_dropk_left", "left"), ("mv_dropk_right", "right")):
+                out["V_" + name] = RUN.flipkick(A3, kind).astype(z["V_mv_sweep"].dtype); out["S_" + name] = z["S_mv_sweep"]
+        elif f == "kicks" and "V_mv_sweep" in out and os.environ.get("HIM_DROPKICK", "1") != "0":
             out["V_mv_sweep"] = RUN.dropkick(out["V_mv_sweep"].astype(float)).astype(z["V_mv_sweep"].dtype)
         if f == "acro" and "run" in NEWRUN:              # the landing and the roll hand to the stride's first pose
             for clip, n in (("park_land", 3), ("park_roll", 2)):
@@ -68,6 +85,7 @@ for f in ("boxer", "acro", "react", "gunbody", "moves", "falls", "strafebody", "
     for k in list(out):
         if not k.startswith("V_") or out[k].ndim != 3: continue
         c = k[2:]
+        if SHUFFLE and RUN is not None and c.startswith(("kite_", "sg_")): continue      # (the shuffle sets its own feet on the floor, and skims over it)
         if c in GROUNDED or c.startswith(("kite_", "dodge_", "sg_", "ga_", "hurt_", "gs_")):
             V = out[k].astype(float); V[:, :, 2] -= (V[:, :NBODY, 2].min(1) - FLOOR)[:, None]; out[k] = V.astype(z[k].dtype)
     # 3. INTO THE RUN FROM THE GUARD: its first pose was a fifth of his height from the guard in one frame -- its first

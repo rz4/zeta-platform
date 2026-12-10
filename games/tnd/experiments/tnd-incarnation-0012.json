@@ -1,0 +1,59 @@
+{
+ "experiment": "tnd-incarnation-0012-run-air",
+ "status": "candidate (kinetic cart only; every switch default off)",
+ "date": "2026-12-08",
+ "source": "games/tnd/experiments/run-air-20261208.md (the four proposals) and the player's answer",
+ "player_words": [
+  "Can you look into how the running jumping game works, i feel like its the least used right now because its hard to maneuver and land hits and shots.",
+  "i like them all what about the camera? most air play does happen with slow mo since its too fast when not",
+  "hang time too (answering the offer: hang time at the top of a jump, a softer arc near the peak, so the air is playable in normal time too)"
+ ],
+ "aim_assist_approval": "TND_AIRSHOT is an aim assist (it chooses a standing body within 1.25 of the yellow mark). It was put to him as one in the report ('His no aim assist, no magnetism (REJECTED, P17) ... It may still read as assist, so ask'); his answer, of all four proposals: \"i like them all\". Recorded here as his approval of it knowing it is an assist; it stays a switch until he keeps it.",
+ "switches": {
+  "TND_LANCESTAKE": "the lance (Y in the run's air) is also a burst round his touchdown, +-1.0 (a body's 0.75 + LANCE_BURST 0.25), BURST_N fight frames, then slides as before; what the burst struck is kept in the slide's contacts (carried, not struck twice)",
+  "TND_AIRSIDE": "in the run's air Left or Right without Up (and without Down) drives as Up+side does; only no pad, or Down, takes P59's air brake",
+  "TND_AIRSHOT": "a round from the run's air goes to the nearest STANDING body within 1.25 of the mark (its line, laser and end are that body's; if nothing else standing is met it is struck even when under him); a round tapped late still goes down: the mark's 0.5 'too near, level' rule becomes 0.1, and for 6 glass frames after landing with B still held the aim stays the air's",
+  "TND_MARKTRUE": "the walked arc brakes per step (MARK_BRAKE 0.908, measured) on frames the steer braked, rises under A-released's 1.45 pull when A is up (P61), and in slowed time steps (1 + (slow-1) x HIS_PACE) of a frame (T3's held frames). Not modelled: the flip's/aimed fall's pad (P62, P125) and turns",
+  "TND_AIRCAM": "slowed (R held in the run), in the run's air, not locked: the focus lens keeps its fcam place but its look point eases to the mark (or the middle of the mark and a standing body within 1.5 of it), its pitch is the one meeting that point on the floor (P51's cap 150 and 6-a-frame ease kept), and FOCUS_DROP is not applied; P64's yaw cap and the seam spring carry it",
+  "TND_AIRHANG": "near the top of the run's jump/flip/handspring (|vy| < 0.06), the pull is 0.35 of itself (not the dives, lance or long jump); the walked arc hangs the same way"
+ },
+ "guards": "all six are off under his title film (OLDF). AIRCAM changes only the lens, but the glass is an input to the fight (WATCH/SURGE read where bodies sit on the glass), so it is guarded too and is a change of game state.",
+ "observed": {
+  "fixtures": "scratch air2_lab.py / slowmark.py on k4_lab's air_lab start (run at full pace heading north); base = the kinetic list before these switches; each switch alone on that base unless said",
+  "lance_hover_Y (run_air_over's hover, Y onto a body)": "struck 0 of 8 offsets -> 6 of 8 (0, +-0.5, 0.5 aside, 1.0 beyond, 0.9 aside; 0.9 behind and 1.3 aside miss); 5 hp each, once",
+  "lance_at_pace": "slide unchanged (alone: lands v -3.21, ends v 7.18 both); a body 0.6 behind the landing 0 -> struck once (first build struck it twice: the burst counted glass frames through the hitstop; fixed by counting at lock3 with PARK_SPQ)",
+  "side_alone (A8 jump, Left held from frame 3)": "landing aside 0.62 -> 1.80 (identical to Up+Left, pace 0.031 -> 0.160 at landing); none/Down still brake (1.79 short)",
+  "shot_grid (B tapped at the top of an A8 jump; body at 0.74/1.18/1.24/1.39/1.55/2.54/2.61/3.47/4.38 from the landing, 4 directions)": "L held: 0/36 -> 9/36 (AIRSHOT alone) -> 13/36 (full cart, mark truer); L+R (slowed): 5/36 -> 7/36 -> 14/36. Within 1.25, side bodies 1.24 off still miss: the mark at the press is 0.2-0.6 from the true landing",
+  "shot_when (B tapped at frame k of the A8 jump, body on the landing)": "struck at k 1-11 (11/18) -> 1-15, 17, 18 (17/18) alone -> 18/18 full cart",
+  "mark_error (real time, A8 jump)": "pad let go: 2.39 at take-off then 2.01,1.70,1.43... -> 0.08 from the first braked frame; Left alone 2.30 -> 0.64 (turn not walked); A3 tapped: 1.19 -> 0.20 once A is up; gun+none frame 2 one-frame spike 0.53 -> 1.40 (the steer braked that frame before the aimed fall took over)",
+  "mark_error (slowed, R held)": "Up held: 3.6 -> 0.19 from the 4th frame (base was short by T3's held-frame pace); A3: 3.28 -> 0.19 (0.51 with AIRHANG too); none: 0.13 -> 0.11",
+  "aircam (slowed, A8 jump / flip; yaw error to the mark in 1024ths, centre ray's floor point vs mark)": "jump: yaw median 11 -> 5, floor point median 1.93 -> 1.39; flip: yaw 22 -> 5, floor point 2.02 -> 0.98; full cart: 5/1.77 jump, 4/1.31 flip; with a body 1.0 beside it looks between them (yaw to the mark 10, by design). Largest step a frame unchanged: yaw 6, pitch 6, place 0.29 (jump) / 0.48 (flip). P51's pitch already applied in slowed time on the base (pitch 18 -> 102 over the jump); AIRCAM aims it at the point on the floor instead of halfway to his chest",
+  "airhang arc (Up held)": "A3 tapped: 15 -> 23 frames, peak 0.98 -> 1.07, length 3.0 -> 4.6; A8: 18 -> 24, 1.21 -> 1.25, 3.6 -> 4.8; A13: 20 -> 27, 1.28 -> 1.40, 4.0 -> 5.4; A30 (held): 20 -> 29, 1.28 -> 1.43, 4.0 -> 5.8; flip: 45 -> 58, 2.68 -> 3.35, 8.97 -> 11.57",
+  "pogo control (k4_lab air \"R,L,X,6,8,6\")": "base relays 6, max_air 85, dist 1.72; AIRHANG alone relays 6, max_air 92, dist 1.72 (holds); full cart relays 6, max_air 92, dist 18.0 -- with AIRSIDE the pogo held Left travels (the report predicted it)"
+ },
+ "supposed": [
+  "The lance and the round now pay where he aimed in 151445 (lances 0.15-0.41 from a body; marks 0.74-1.39 from one).",
+  "AIRHANG lengthens every run flight by 6-13 frames and 1-2.6 units; the flip already carried him past crowds (friction 2) and now carries further. Down still shortens it.",
+  "AIRSIDE removes the only way a side press braked; with the pogo held sideways he now travels."
+ ],
+ "verification": {
+  "same_palace": "same vs 27e346b (after all edits)",
+  "cross": "CROSS PASS 420 frames: build/dev/kinetic-air.zol and build/dev/kinetic-air-113.zol (TND_EDGEPAL=1)",
+  "suite_first_pass (five switches, before AIRHANG/the AIRSHOT ray fix)": "9 failed 41 passed 3 skipped: the known 9 by name (tell, sweep by design; 7 SPOTGUN)",
+  "suite_final": "see the handback (was running when this was written)",
+  "test_tnd_yard": "not run: it reads the retired layer-13 cart (build/tnd-layers/l13.zol); every switch here is PALACE-only"
+ },
+ "frame_cost": "see the handback (silicon meter on 151445 frames 16,500-16,980 was running)",
+ "resource_delta": "game program 30773 -> 31178 words (+405), intro 11757 -> 11898 (+141), pause 9160 -> 9300 (+140) (NEARMARK and the sight's code are in every program); DMEM 10948 -> 10968 words (+20; 139 free)",
+ "carts": {
+  "build/dev/kinetic-air.zol": "eca1ef3db728a1ba247a9438f9a517e85bbce5ebba188db64ae3f5e6df2bd823",
+  "build/dev/kinetic-air-113.zol": "946fe59f5258520d0f850e8001d4ebd839e78900fd503d2ae301fbcf69081030"
+ },
+ "known_failures": [
+  "MARKTRUE does not walk turns, the flip's pad or the aimed fall's pad",
+  "AIRSHOT picks by distance to the mark only (not his sight); a side body at 1.24 can be missed when the mark is off at the press",
+  "AIRCAM's early frames are limited by P51's 150 cap and 6-a-frame ease"
+ ],
+ "rollback": "unset the switches",
+ "verdict": "pending: his on the Pocket"
+}

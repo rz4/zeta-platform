@@ -1,0 +1,53 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md, section 12)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "none read for it: his words of 2026-12-07 (the night's queue, item 5)",
+  "body": "build/him/body-k"
+ },
+ "player_words": "Asked for, 2026-12-07 (relayed): the flip's kicks should \"better communicate the direction of damage\". This candidate: not yet played.",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0010",
+ "experiment": "K3: the flip's kick (the sweep) sends where it kicks",
+ "switch": "TND_KICKSEND=1",
+ "candidate_cart": {
+  "file": "build/dev/night-k3-kicksend.zol (kinetic list with RUNBOX and SEAM_IN + the switch; base build/dev/night-k3.zol)",
+  "sha256": "bb3cd4a3d973fd5a7974d7aa043ec6753ae339ccb198368e866e6b708e8455db (base 774994e63a8f55ac957c37836bcab88305db25a4fb3c0fcd2e79e2709f8b7257)",
+  "on_card": "in build/dev/kinetic.zol (dev/TND KINETIC) from 2026-12-08"
+ },
+ "hypothesis": "four flips already look different (TND_KICKDIR); if each also sends the way it goes, the player can aim the sweep by the flip he chooses",
+ "changed_factor": "the sweep's send direction (L_HITR, K2's kinsweep: HDX/HDZ) is the boxer flip's own thrown velocity (f_evx, f_evz, set when the flip began) instead of the bearing from him to the body; the back flip's sweep adds KICKSEND_LIFT (0.02, over the body's weight) to the lift; not under his title film",
+ "fixed_factors": "damage, the send's speed, the reach, the poses, X in the flip (the kick), every other blow",
+ "observed": {
+  "fixtures (games/tnd/measure/k3_kicksend.py BASE CAND; three bodies a unit off at 0, 2.1, 4.2 rad, test_y_in_the_boxers_flip_is_the_sweep's own setting)": {
+   "forward / back / left / right flip, Y": "every body sent along his flip's way (cos 1.00 on the candidate; on the base -1.00..+0.85, i.e. straight out from him, cos 'out' 1.00); took 1 each on both; speed 0.42, 0.42, 0.26 on both (one body 0.26 -> 0.32 in the left flip)",
+   "the back flip's lift": "highest a body went 0.18 / 0.18 / 0.06 -> 0.42 / 0.42 / 0.15 units (a first try at 0.12 threw them 2.3 units up: cut to 0.02)",
+   "X in the flip, every way": "IDENTICAL every frame (all bodies' places)"
+  }
+ },
+ "interpretation": "supposed: a body behind him in a forward flip is now sent forward, past him -- the way the kick goes, not away from him. Whether 'up-and-away behind' for the back flip was meant as 'behind him' (as built: the way he flips) or 'up, away from him' is his to say",
+ "verification": {
+  "off is the baseline": "same",
+  "fixtures": "as above",
+  "test": "test_y_in_the_boxers_flip_is_the_sweep asserts `out > 0.97` (radial): with the switch on it is EXPECTED to fail, by design (not edited); see the night's suite",
+  "kinetic cart (2026-12-08, the night's list)": "build/dev/kinetic.zol = build/dev/kinetic-night.zol, sha256 958ea248e9901d817997cacf34cb49dd84b71487c9e2fb4a8a4fb828fa5c1325; staged as build/tnd-cart-yard/Assets/zeta/common/dev/TND KINETIC.zbin",
+  "cross, its film cart (short), 420 frames": "CROSS PASS",
+  "suite on that configuration (all 14 kinetic switches, body-k; test_the_walk_is_carried... deselected)": "2 failed, 48 passed, 3 skipped. The two: test_a_tell_is_yellow_and_quickens (TND_TYRANT: the anchor's 28-frame tell, by design -- tnd-incarnation-0005) and test_y_in_the_boxers_flip_is_the_sweep (TND_KICKSEND: the send is no longer radial, by design -- tnd-incarnation-0010). test_a_blow_in_their_tell_counters_with_a_silver_sting passes (the anchor fix)."
+ },
+ "resource_delta": {
+  "DMEM words": 0,
+  "program words": "the game +35, the intro +35 (L_HITR is in both)",
+  "frame": "a few instructions a sweep hit"
+ },
+ "known_failures": "never seen on the Pocket; bodies sent through him in a forward/back flip may pass through his own place; the lift's size was chosen by number, not by eye",
+ "question_for_the_player": "Do the four flips' sweeps now tell you where the bodies will go -- and is sending a body past you (a forward flip over it) right, or should it still go away from you?"
+}

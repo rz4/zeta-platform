@@ -1754,3 +1754,51 @@ def test_every_fifth_floor_is_a_judgment(palace):
         _clear_floor(g)
     assert len(seen[5]) == 1, seen                                # (the Tyrant, whom every floor stands, alone)
     assert len(seen[4]) > 1 and len(seen[6]) > 1, seen
+
+
+RUNCARRY = ROOT / "build" / "layer15" / "tnd-runcarry.zol"
+
+
+@pytest.fixture(scope="module")
+def runcarry():
+    """K1b's candidate (TND-INCARNATION): the palace with TND_RUNCARRY=1, and nothing else changed"""
+    srcs = (Y13.GEN, Y13.GEN.parent / "hud_plates.py")
+    if not RUNCARRY.is_file() or RUNCARRY.stat().st_mtime < max(f.stat().st_mtime for f in srcs):
+        env = dict(os.environ, TND_LAYER="15", TND_RUNCARRY="1", TND_OUT=str(RUNCARRY))
+        for k in ("TND_SONG", "TND_CROWD", "TND_CARTMESH", "TND_AT"):
+            env.pop(k, None)
+        subprocess.run([sys.executable, str(Y13.GEN)], check=True, env=env, cwd=ROOT, stdout=subprocess.DEVNULL)
+    return RUNCARRY
+
+
+def _run_from_a_walk(cart, then):
+    """the tank walking (Up); L, let go, L held (a thumb's lengths): the run -> his ground a frame (units a second)
+    over the three frames before the run and its first twelve"""
+    g = _palace_bot(cart)
+    for k in range(7):
+        if g.cell(f"e{k}_st"):
+            g.d[g.syms[f"e{k}_st"]] = 0
+    U, L = spec.PAD_UP, spec.PAD_L
+    v, run = [], []
+    for q in [U] * 40 + [U | L] * 8 + [U] * 6 + [then | L] * 30:
+        x0, z0 = g.cell("px"), g.cell("pz")
+        g.d[g.syms["p_hp"]] = 140
+        g.step(q)
+        v.append(float(np.hypot(g.cell("px") - x0, g.cell("pz") - z0)) / 65536 * 60)
+        run.append(g.cell("f_frun"))
+    i = run.index(1)
+    return v[i - 3:i], v[i:i + 12]
+
+
+def test_the_walk_is_carried_into_the_run_only_where_it_is_asked_for(palace, runcarry):
+    """K1b (TND-INCARNATION; his tape of 2026-12-07: 44 times from a walk into the run, his ground fell from 4.6 units
+    a second to 1.7 before it rose): as it is, the run begins from its seed whatever he was doing -- held here so the
+    switch's OFF is seen to be the game as it was. With TND_RUNCARRY=1 the run's first frames are no slower than the
+    walk that led into them, no frame jumps, and let go he still comes to a stand"""
+    before, first = _run_from_a_walk(palace, spec.PAD_UP)
+    assert min(first) < 0.9 * np.mean(before), ("as it is, the run dips", before, first)   # (to 3.0 of 6.6 on his new body: its run is weighted)
+    before, first = _run_from_a_walk(runcarry, spec.PAD_UP)
+    assert min(first) >= 0.95 * np.mean(before), ("carried, it does not", before, first)
+    assert max(abs(b - a) for a, b in zip([before[-1]] + first, first)) < 1.5, first
+    before, first = _run_from_a_walk(runcarry, 0)
+    assert first[-1] < 1.0 and all(b <= a + 0.01 for a, b in zip(first, first[1:])), ("let go, he slows to a stand", first)

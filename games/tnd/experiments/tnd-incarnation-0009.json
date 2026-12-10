@@ -1,0 +1,52 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md section 12), for LENS (games/tnd/docs/TND-LENS.md section 6, stage L4)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "the lens trace of build/tapes/20261207-194518.ztp (scratchpad lens/report.json): the shake applied in 28,104 frames, 72% of his steps across the glass reversing then; 87% when world x lay across the lens",
+  "body": "build/him/body-k"
+ },
+ "player_words": "not yet played (THE SET, his direction document, names the push-in)",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0009",
+ "experiment": "LENS L4: a contact pushes the lens in toward it, instead of shaking it along the world's x",
+ "switch": "TND_PUSHIN=1",
+ "candidate_cart": {
+  "file": "build/dev/night-k4-pushin.zol (kinetic list with RUNBOX, SEAM_IN, KICKSEND + the switch; base build/dev/night-k4.zol)",
+  "on_card": "in build/dev/kinetic.zol (dev/TND KINETIC) from 2026-12-08"
+ },
+ "hypothesis": "the same blow should read the same whichever way he faces, and a blow's weight reads as the lens leaning into it, not rattling sideways",
+ "changed_factor": "while f_shake counts down: if the spark (SPK, where the last blow landed -- his on a body, or theirs on him) is lit, the way from the lens to it along the floor is taken (L_YAW; kept to the shake's end); the lens is moved that way by min(shake, 8) x 0.10/8 units: 0.10 held while more than 8 frames are left, let go evenly over the last 8. A shake with no spark (a landing, the gun's kick) is the old one. Not under his title film. One counter, so one effect: the strongest writer wins as before",
+ "fixed_factors": "every writer of f_shake and its length, the hitstop, the spring, SEAM_IN, THERE, the execution lens, the HUD's shake",
+ "observed": {
+  "fixtures (games/tnd/measure/lens_pushin.py BASE CAND; a body a pace before him, dazed so it slips nothing)": {
+   "a jab, facing +x / +z / -x / -z": "base: his step across the glass 0.0 / 12.8 / 0.0 / 12.8 px, the lens's moves reversing 15 of 16 every facing; push-in: 0.1 px every facing, reversing 0 of 16; the lens moves toward the body +0.070 on the blow's frame and back 0.009 a frame after (across the line 0.002)",
+   "a hook, the four facings": "the same: 12.8 px facing +-z on the base, 0.1 px push-in every facing; reversing 15 -> 0 of 16; damage 8 both",
+   "a hook with his back to a wall, the four facings": "push-in reversing 0 of 16, him 0.1-0.2 px; the lens nearer the wall than 0.15: 53 frames on both carts in every facing (the instrument counts the walk back; equal, not worse)",
+   "no blow, the body out of reach, the four facings": "IDENTICAL lens"
+  }
+ },
+ "interpretation": "supposed: the push's one-frame step in (0.07 along the line) is the 'hit'; whether it reads as weight or as a twitch, and whether 0.10 is too little at the Pocket's size, is his to judge. LENS section 7: the glass is an input to the fight -- a different lens in the 28,000 shake frames will change what the bodies see (not measured on a tape: no tape of this cart)",
+ "verification": {
+  "off is the baseline": "same",
+  "fixtures": "as above",
+  "kinetic cart (2026-12-08, the night's list)": "build/dev/kinetic.zol = build/dev/kinetic-night.zol, sha256 958ea248e9901d817997cacf34cb49dd84b71487c9e2fb4a8a4fb828fa5c1325; staged as build/tnd-cart-yard/Assets/zeta/common/dev/TND KINETIC.zbin",
+  "cross, its film cart (short), 420 frames": "CROSS PASS",
+  "suite on that configuration (all 14 kinetic switches, body-k; test_the_walk_is_carried... deselected)": "2 failed, 48 passed, 3 skipped. The two: test_a_tell_is_yellow_and_quickens (TND_TYRANT: the anchor's 28-frame tell, by design -- tnd-incarnation-0005) and test_y_in_the_boxers_flip_is_the_sweep (TND_KICKSEND: the send is no longer radial, by design -- tnd-incarnation-0010). test_a_blow_in_their_tell_counters_with_a_silver_sting passes (the anchor fix)."
+ },
+ "resource_delta": {
+  "DMEM words": 2,
+  "program words": "the game +62",
+  "frame": "a bearing search (L_YAW) and two sines on a shake frame with a lit spark; a few instructions otherwise"
+ },
+ "known_failures": "the contact point is the spark's (approximate: the fist's point or the body's chest), on the floor only; a stale spark from an earlier blow can give a later non-contact shake its way while it is still lit; never seen on the Pocket",
+ "question_for_the_player": "When a blow lands, does the lens leaning in toward it feel heavier and clearer than the side-to-side shake -- the same whichever way you face?"
+}

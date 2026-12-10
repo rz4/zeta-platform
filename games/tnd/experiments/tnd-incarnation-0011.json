@@ -1,0 +1,43 @@
+{
+ "experiment": "tnd-incarnation-0011-bugs",
+ "status": "candidate (kinetic cart only; default off)",
+ "date": "2026-12-08",
+ "player_words": [
+  "the up down aiming from tank should only be from holding the gun",
+  "a targeted punch in tank should always land if in enough distance",
+  "enemies still go inside or through the walls",
+  "looks at the walls that are at the entrances of the narrow streets",
+  "what i mean by the red outline, is it stays on while holding a target."
+ ],
+ "switches": {
+  "TND_SPOTGUN": "targeting's Up/Down steps the head/body/legs spot only with B (the gun) held (P81's own words)",
+  "TND_TGTLAND": "planted on a target (R alone) within 2.0 units centre to centre, the blow's point is put on it; a body within 2.5 of him on both axes may be taken by R though not drawn (near the lens)",
+  "TND_DRAGGONE": "the slide's drag lets go of a body that is gone (K4 anomaly: slammed every 24 frames, world stopped 7, while L held)",
+  "TND_MOUTH": "two boxes a narrow street's mouth, on the plaza's side, LAB_EDGE deep, outside the street's own width: out for a body and for him (not the lens)",
+  "TND_REDSTAY": "on a core without a colour per body (109/112): the red frames go on while he holds the target; tell/sting/execution still first; others' black outline waits"
+ },
+ "observed": {
+  "spot_probe_before": "R + Up/Down without the gun stepped t_spot 1->0 / 1->2",
+  "spot_probe_after": "without the gun t_spot stays 1; with B held it steps 0/2",
+  "targeted_jab_before": "body behind at 0.9/1.5 (135, 180 deg): never selected (t_sel -1), missed; at 1.8 ahead/side selected and faced, missed",
+  "targeted_jab_after": "lands at 0.9/1.5/1.8 from 0/90/135/180 deg",
+  "spot_never_decides_landing": "the same hits with spot head/body/legs; legs halves Y's damage",
+  "drag_before_after": "k4 air reproduction: 8 gone-body slams -> 1 (the frame it dies)",
+  "walls": "tape 20261208-092633 (faithful, all seals): against the arena's alley_bound rects only (not the narrow-alley width nor the city corner test), 5 episodes of a body 0.09-0.18 past the edge line for 10-23 s, entered at walking pace; no deep crossing found. Tape 20261208-122953 replays faithfully only to frame 777 (cause not found; not the music damage).",
+  "mouth_before": "walking +v at u 4-6 and 10-11 he stopped at v 16.00, the mouth wall's own face (centre on the wall)",
+  "mouth_after": "stops at v 15.35 there; u 7-9 still walks into the street (19.70)",
+  "red_before_after": "R held on a body 80 frames: red class 6/80 -> 80/80"
+ },
+ "verification": {
+  "same_palace": "same vs 27e346b",
+  "cross": "CROSS PASS 420 frames (build/dev/kinetic-fix.zol)",
+  "suite_full_kinetic": "9 failed 41 passed 3 skipped: 2 known by design (tell, sweep); 7 from SPOTGUN because the tests' TRIP steps the spot to the legs with Down and no gun (the old control); with SPOTGUN off the 7 pass with TGTLAND and DRAGGONE on",
+  "cross_fix2": "CROSS PASS 420 frames (build/dev/kinetic-fix2.zol)"
+ },
+ "resource_delta": "game program 30457 -> 30760 words (L_ARENA's mouth test is in every program: intro +173, pause +173)",
+ "known_failures": [
+  "the per-body red (E5) needs a core with EDGE_PAL (110/111) plus the card fix; not built"
+ ],
+ "rollback": "unset the switches",
+ "verdict": "pending: his on the Pocket"
+}

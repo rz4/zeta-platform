@@ -1,0 +1,58 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md, section 12)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "build/tapes/20261207-194518.ztp on build/tapes/20261207-185904.kinetic.zol (the lens trace of it: scratchpad lens/kinetic-194518.npz, proven to frame 108,687): the ground of the first tank frames after a run at 12 units a second, 12.6 9.7 7.6 6.2 5.4; 43 runs left for the boxer within a second, 10 of them within 12 frames",
+  "body": "build/him/body-k",
+  "music": "tnd-music.bin (third party, outside the repository)"
+ },
+ "player_words": "not yet played",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0006",
+ "experiment": "K1: the run's own pace carried into the boxer",
+ "switch": "TND_RUNBOX=1",
+ "candidate_cart": {
+  "file": "build/dev/night-runbox.zol (kinetic list + the switch; base build/dev/night-base.zol, the kinetic list as it was)",
+  "sha256": "509b61eed687aa431f332e12c8c2bb03b25dca97ef691dbe4b1b22fb52e72764 (base 4eb4fee4c426b34abac94a82109e60f254dc0dea980e71fc2b280e9b34b89838)",
+  "on_card": "in build/dev/kinetic.zol (dev/TND KINETIC) from 2026-12-08"
+ },
+ "hypothesis": "out of the run into the boxer is one motion: the boxer's step begins from the run's pace, not from the tank frame's that L let go in between",
+ "changed_factor": "at the change into the boxer (P-carry: velocity = ground of the frame before x carry), within 12 frames of the run's last frame, the ground used is the run's last frame's, fading back to the frame before's: g + (run - g) x frames-left/12. A frame in the air, an evade's frames (dodge, flip, roll), a swing or being struck clear it",
+ "fixed_factors": "controls, clips, the carry knob, the run, the tank, every other entry into the boxer, the dodges' and flips' dead stops",
+ "observed": {
+  "fixtures (games/tnd/measure/k1_runbox.py build/dev/night-base.zol build/dev/night-runbox.zol; units a second)": {
+   "run -> boxer, L let go 3 frames, stepping in": "boxer's first frame 7.5 -> 10.0 (the run's 12.6); 30 frames on 3.45 -> 3.76 units",
+   "run -> boxer, L let go 3 frames, pad let go": "3.2 -> 8.0, slides 0.24 -> 0.60 units",
+   "run -> boxer, 6 frames": "5.1 -> 7.7; 3.16 -> 3.47 units",
+   "run -> boxer, 10 frames": "4.4 -> 5.0; 3.08 -> 3.15 units",
+   "run turning -> boxer, 4 frames": "6.2 -> 9.0; 3.28 -> 3.60 units",
+   "run -> boxer 14 frames (past it), run -> tank, stand -> boxer, walk -> boxer, run -> tank's dodge -> boxer, run -> jump, L let go aloft -> boxer, into the wall -> run -> boxer": "IDENTICAL every frame (place, velocity, stance, run, pace, height)"
+  }
+ },
+ "interpretation": "supposed: the tank frame between is a thing of the controls (L must go up to go down again), not of the body; the fade keeps a late press from a surge",
+ "verification": {
+  "off is the baseline": "same (same_palace.py 27e346b, after the edit)",
+  "paired fixtures": "as above",
+  "suite": "see the night's hand-back (kinetic list, final step)",
+  "cross": "see the night's hand-back",
+  "kinetic cart (2026-12-08, the night's list)": "build/dev/kinetic.zol = build/dev/kinetic-night.zol, sha256 958ea248e9901d817997cacf34cb49dd84b71487c9e2fb4a8a4fb828fa5c1325; staged as build/tnd-cart-yard/Assets/zeta/common/dev/TND KINETIC.zbin",
+  "cross, its film cart (short), 420 frames": "CROSS PASS",
+  "suite on that configuration (all 14 kinetic switches, body-k; test_the_walk_is_carried... deselected)": "2 failed, 48 passed, 3 skipped. The two: test_a_tell_is_yellow_and_quickens (TND_TYRANT: the anchor's 28-frame tell, by design -- tnd-incarnation-0005) and test_y_in_the_boxers_flip_is_the_sweep (TND_KICKSEND: the send is no longer radial, by design -- tnd-incarnation-0010). test_a_blow_in_their_tell_counters_with_a_silver_sting passes (the anchor fix)."
+ },
+ "resource_delta": {
+  "DMEM words": 3,
+  "program words": "the game 30229 -> 30281 (52)",
+  "frame": "about 25 instructions a frame, 10 more on the frame the boxer is entered"
+ },
+ "known_failures": "the boxer's first frame is FASTER than the tank frames before it (7.6 -> 10.0 stepping in; 3.7 -> 8.0 with the pad let go): a dip then a surge back, which may read as a hitch; no body in the way in any fixture; slowed time not in the fixtures; never seen on the Pocket",
+ "question_for_the_player": "Run, let L go and press it again: does the boxer now pick up the run's speed, and does the speed coming back after the short tank frame feel like momentum or like a hiccup?"
+}

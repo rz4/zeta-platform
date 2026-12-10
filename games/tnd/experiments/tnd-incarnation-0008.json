@@ -1,0 +1,67 @@
+{
+ "schema": "zeta-xp-1",
+ "extension": "incarnation-1 (games/tnd/docs/TND-INCARNATION.md section 12), for LENS (games/tnd/docs/TND-LENS.md section 5, stage L2)",
+ "status": "candidate",
+ "baseline_commit": "bbd28dd",
+ "baseline_cart": {
+  "file": "build/layer15-retina/tnd-time.zol",
+  "sha256": "b633d95c590a7cd32979f0e7481e5a8e7f9d17d33c92dc110a2cce83e2fd1a08",
+  "note": "the card's cart, built by 27e346b; the generator with every switch unset builds it byte for byte when stamped as 27e346b's (games/tnd/measure/same_palace.py 27e346b)"
+ },
+ "candidate_commit": "working tree on bbd28dd (not committed)",
+ "inputs_and_card_dependencies": {
+  "tape": "build/tapes/20261207-194518.ztp (31 min, his play of build/tapes/20261207-185904.kinetic.zol), card4 20261207-185857, film 20261207-185849, music 20261207-194518.tnd-music.bin; the lens trace of it (scratchpad lens/report.json): ~20 snaps a minute",
+  "body": "build/him/body-k"
+ },
+ "player_words": "not yet played",
+ "rollback": "the switch unset is the game as it was",
+ "verdict": "pending",
+ "id": "tnd-incarnation-0008",
+ "experiment": "LENS L2: the spring drawn in only along its line (the sideways snap gone)",
+ "switch": "TND_SEAM_IN=1",
+ "candidate_cart": {
+  "file": "build/dev/night-k3-si.zol (the kinetic list + the switch; base build/dev/night-k3.zol)",
+  "on_card": "in build/dev/kinetic.zol (dev/TND KINETIC) from 2026-12-08"
+ },
+ "hypothesis": "the lens jumps sideways at run -> tank, turns and landings because the C1 spring's 'drawn in' rule snaps the WHOLE offset (sideways lag too) to the wanted one whenever the wanted floor radius is any shorter; drawing in only the part along the lens's line keeps the safety and loses the jump",
+ "changed_factor": "the C1 spring's snap-in (gen_tnd, the seam): when a structure drew the lens in this frame (park_cam_draw < 128) it snaps whole as before; otherwise only the offset's excess along the wanted yaw's line (u = (sin, -cos) of the yaw) is taken away, and the spring's velocity along u is zeroed if it is going out; the sideways part is left to the spring",
+ "fixed_factors": "the spring's stiffness, the structure snap, every wanted pose (the grammar, THERE, the execution lens), the cut rule, the yaw and pitch springs",
+ "observed": {
+  "why the first SEAM_IN was worse (2026-12-07 version: the snap only past a quarter-unit pull-in)": "measured frame by frame on run -> tank turning: on the base the snap fired EVERY frame of the turn (the wanted radius shrinks 3.39 -> 2.30 over 20 frames), so the offset had no lag at all; with the threshold it was put off three frames, until the pull-in passed the threshold, and then threw away three frames of lag at once: 20.7 px",
+  "his tape, replayed (from kept states on the 185904 cart; candidate = that cart's switches + TND_SEAM_IN rebuilt today, its CODE transplanted into the saved cart, because body-k was rebaked at 19:07 after the 18:59 cart and the poses differ -- the code is word for word the saved cart's but for the 4 stamp words; 2 stamp words inside the program's CRAM copy could not be matched)": {
+   "frame 79809 (run -> tank)": "largest step of him across the glass, F-2..F+30: 99.9 px -> 4.8 px",
+   "frame 56083": "84.9 -> 15.1 px",
+   "frame 92467": "127.6 -> 9.3 px"
+  },
+  "fixtures (games/tnd/measure/lens_seam_in.py BASE CAND, largest step across the glass / lens's largest jump about him)": {
+   "run -> tank": "0.0 / 0.07 both",
+   "run -> tank, turning": "8.2 -> 2.5 px; 0.14 -> 0.12",
+   "run turning -> tank turning": "92.3 -> 2.5 px; 0.87 -> 0.17",
+   "tank, turning on the spot": "17.7 -> 1.5 px",
+   "backed into the wall, then turning": "118.7 -> 3.4 px; 0.66 -> 0.12",
+   "into the wall, run -> tank turning": "76.7 -> 12.4 px; 0.46 -> 0.14",
+   "run, a jump, the landing": "2.8 -> 2.7",
+   "walk -> run, boxer stepping + jab, into the wall turning / running along it": "the same numbers",
+   "standing": "IDENTICAL lens",
+   "reversals over 1 px": "up by one in two fixtures (2 -> 3, 1 -> 2) at steps of a few px",
+   "safety": "the lens inside a structure's box (park_slots raw bounds, under the top): 0 frames in every fixture on both carts. Nearer a wall than the street allows (0.15, the wall placed 0.6 past where he was stopped): 0 = 0 walking in; backed in, 417 base / 416 candidate (the instrument's wall estimate is poor there: it counts frames on BOTH carts during the walk back, so it is a comparison, not a proof)"
+  },
+  "LENS section 7 (the glass is an input to the fight)": "MECHANICALLY COUPLED. Replayed from the tape's first frame in lockstep: the lens first differs at frame 304 (tank, in play), and the fight at frame 310: the places of bodies 2 and 6 (supposed: the waiting bodies' pace reads the glass -- VI-1, unseen hurries, seen eases). From state 90000: the Tyrant's place 4 frames after the first lens difference. Every later frame of the tape is a different fight; nothing after 310 compares"
+ },
+ "interpretation": "observed: the snaps the trace counted are reproduced on the real tape and gone with the switch, and no fixture is worse in its largest step; supposed: what was 'drawn in' safety on open ground was only ever the shot getting tighter",
+ "verification": {
+  "off is the baseline": "same",
+  "fixtures": "as above",
+  "tape": "scratchpad night/seam_repro.py, night/seam_first.py",
+  "kinetic cart (2026-12-08, the night's list)": "build/dev/kinetic.zol = build/dev/kinetic-night.zol, sha256 958ea248e9901d817997cacf34cb49dd84b71487c9e2fb4a8a4fb828fa5c1325; staged as build/tnd-cart-yard/Assets/zeta/common/dev/TND KINETIC.zbin",
+  "cross, its film cart (short), 420 frames": "CROSS PASS",
+  "suite on that configuration (all 14 kinetic switches, body-k; test_the_walk_is_carried... deselected)": "2 failed, 48 passed, 3 skipped. The two: test_a_tell_is_yellow_and_quickens (TND_TYRANT: the anchor's 28-frame tell, by design -- tnd-incarnation-0005) and test_y_in_the_boxers_flip_is_the_sweep (TND_KICKSEND: the send is no longer radial, by design -- tnd-incarnation-0010). test_a_blow_in_their_tell_counters_with_a_silver_sting passes (the anchor fix)."
+ },
+ "resource_delta": {
+  "DMEM words": 0,
+  "program words": "the game +66 (its scratch: lab_LS0, lab_LS1, fk_s, each written before read here and after)",
+  "frame": "two sines and about 40 instructions on a frame the lens is wanted nearer than it is"
+ },
+ "known_failures": "the wall check is a proxy (structures' boxes; one wall plane per fixture), not the renderer's truth; corners and the town's fronts are not separately tested; never seen on the Pocket",
+ "question_for_the_player": "Run, let go into the tank and turn: does the picture now stay with you instead of jumping sideways -- and does the lens ever feel late or end up somewhere it should not?"
+}
