@@ -579,7 +579,19 @@ MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "S
 # fills it to the value), the cursor his star
 ST_AT, ST_ROW0, ST_PITCH, ST_TRK = (16, 16), 40, 22, 172
 ST_LINES = ("MUSIC", "ROOM LIGHT", "SLOW LIGHT", "DEV OPTIONS")
-DV_LINES = ("INPUTS", "NO DAMAGE")
+TUNEPAUSE = os.environ.get("TND_TUNEPAUSE") == "1"
+DV_LINES = ("INPUTS", "NO DAMAGE") + (("TUNER",) if TUNEPAUSE else ())
+# TUNEPAUSE: the knobs the palace reads (gen_tnd checks it), named and told -- the pause's TUNE page
+TUNE_KNOBS = (("knock", "KNOCK", "HOW FAR A BLOW SENDS A BODY"), ("lift", "LIFT", "HOW HIGH A LAUNCHER THROWS ONE"),
+              ("stun", "STUN", "HOW LONG A BLOW HOLDS ONE"), ("hstop", "HITSTOP", "THE WORLD STOPPED ON A BLOW"),
+              ("slide", "SLIDE", "WHAT A SLIDING BODY KEEPS A FRAME"), ("egrav", "BODY FALL", "HOW FAST A BODY FALLS"),
+              ("pivot", "PIVOT", "HIS TURN INTO A BLOW A FRAME"), ("lunge", "LUNGE", "HOW FAR A STRIKE CARRIES HIM"),
+              ("keep", "KEEP", "FRAMES THE STRING STANDS AFTER A BLOW"), ("hold", "HOLD", "FRAMES HELD BEFORE TIME SLOWS"),
+              ("slow", "SLOW TIME", "SLOWED TIME RUNS ONE FRAME IN THIS MANY"), ("dodge", "DODGE", "THE DODGE A FRAME"),
+              ("jump", "JUMP", "THE JUMP"), ("carry", "CARRY", "THE RUN SPEED THE BOXER STEP KEEPS"),
+              ("plant", "PLANT", "THE TANK SPEED KEPT A FRAME OUT OF THE RUN"))
+TN_AT, TN_ROW0, TN_PITCH, TN_W, TN_H = (16, 12), 32, 12, 288, 216
+TD_W, TD_H, TD_AT = 288, 9, (16, 228)
 ST_W, ST_H = 288, 132
 FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), ((2,) if os.environ.get("TND_REPLAY") != "1" else ())
 if LADDER:
@@ -645,9 +657,10 @@ def _pz_art():
     return _s2_edge(out)
 
 
-def _pz_sel(sel):
-    out = np.zeros((PS_H, PS_W, 4), np.uint8)
-    for i, word in enumerate(PAUSE_ITEMS):
+def _pz_sel(sel, items=None):
+    items = PAUSE_ITEMS if items is None else items
+    out = np.zeros((PS_PITCH * (len(items) - 1) + 15, PS_W, 4), np.uint8)
+    for i, word in enumerate(items):
         w = _hs.thin_w(word) + 22 + (10 if i == sel else 0)
         _hs.block(out, PS_W - w, i * PS_PITCH, PS_W - 1, 15, word, 1 if i == sel else 0)
     return _s2_edge(out)
@@ -678,6 +691,23 @@ def _st_page(head, lines, tracks):
                 out[y - 1:y + 8, x0] = _hs.ASH + (255,); out[y - 1:y + 8, x0 + 9] = _hs.ASH + (255,)
         else:
             _hs.thin(out, ST_TRK - ST_AT[0], y, ">", _hs.RED)
+    return _s2_edge(out)
+
+
+def _tn_page():
+    out = np.zeros((TN_H, TN_W, 4), np.uint8)
+    _hs.thin(out, 0, 0, "PAUSED / TUNE", _hs.BONE)
+    _hs.rule(out, 0, TN_W - 2, 11, _hs.RED, left_break=False)
+    for i, (_, name, _) in enumerate(TUNE_KNOBS):
+        _hs.thin(out, 14, TN_ROW0 - TN_AT[1] + i * TN_PITCH, name, _hs.BONE)
+    _hs.thin(out, 150, TN_ROW0 - TN_AT[1], "STEPS", _hs.ASH)
+    _hs.thin(out, 14, TN_H - 9, "LEFT RIGHT TURN   B BACK", _hs.ASH, track=1)
+    return _s2_edge(out)
+
+
+def _tn_desc(k):
+    out = np.zeros((TD_H, TD_W, 4), np.uint8)
+    _hs.thin(out, 0, 1, TUNE_KNOBS[k][2], _hs.ASH, track=1)
     return _s2_edge(out)
 
 
@@ -727,7 +757,7 @@ def images():
             add("rec_art", _jd_art(0, "THE FORGE / RECORDS"))
             if SETTINGS:
                 add("st_page", _st_page("SETTINGS", ST_LINES, (8, 8, 8, 0)))
-                add("dv_page", _st_page("SETTINGS / DEV", DV_LINES, (1, 1)))
+                add("dv_page", _st_page("SETTINGS / DEV", DV_LINES, (1,) * len(DV_LINES)))
                 add("st_mark", _st_mark())
         else:
             add("menu_all", _mb_all())
@@ -748,6 +778,12 @@ def images():
         add("pz_art", _pz_art())
     for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
         add(f"pause{k}", _pz_sel(k) if HUDSTYLE else _pause(k))
+    if TUNEPAUSE:                                          # (TUNEPAUSE: the pause with TUNE, and its page)
+        for k in range(4):
+            add(f"pauset{k}", _pz_sel(k, PAUSE_ITEMS + ("TUNE",)))
+        add("tn_page", _tn_page())
+        for k in range(len(TUNE_KNOBS)):
+            add(f"tnd{k}", _tn_desc(k))
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 

@@ -93,3 +93,17 @@ where the record's write puts the cart's identity (the stamp, the program's leng
 lockstep.py now re-joins there and stops on any other difference; ROOM4 + ROOM5 together are being run that way.
 ladder4.zol (definitive + ROOMLIGHT + HUDSTYLE + DEATHANIM + LADDER + ROOM4 + ROOM5 + HUDPACK + REPLAY + SETTINGS):
 32,351 program words (417 left).
+
+## The tuner, by name, in the pause (TND_TUNEPAUSE=1)
+**Said.** Asked to move the SELECT tuner out of the fight's page: "that's ok, a dev option to enable the the tuning menu
+ingame through the pause menu? that way we can actually label the knobs so we know whats being tuned".
+**Found.** In the palace the SELECT tuner turned nothing: knob() read a knob's cell only in the base's layers; in the
+palace every knob was its settled number (611 words of the fight's page changing cells nothing read).
+**Built.** Under TUNEPAUSE the palace reads its knobs' cells (each starting at its settled number); the SELECT tuner and
+its readout are not in the fight's page; SETTINGS / DEV has TUNER; with it on, the pause has a fourth line, TUNE, and its
+page names the fifteen knobs the palace reads (knock, lift, stun, hitstop, slide, body fall, pivot, lunge, keep, hold,
+slow time, dodge, jump, carry, plant), his star at one, its value in steps, and a line of what it does; Left and Right
+turn it a step (to its own limits), B back to the pause. Observed (games/tnd/measure/tune_pic.py): TUNER on; TUNE; STUN
+10 -> 12 steps (1.0 -> 1.2); back; resumed.
+- A tuned knob is the session's (power-off forgets it), and a tape played with a tuned knob replays only with the same.
+- tune1.zol: the game 31,619 words (1,149 left), the pause 9,624.

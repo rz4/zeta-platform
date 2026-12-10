@@ -5104,6 +5104,14 @@ KNOBS = KNOBS_LAB + (("carry", 10 * int(0.1 * ONE), int(0.1 * ONE), 0, ONE),
                       _fric + 3 * int(0.04 * ONE)))
 SETTLED.update({k_[0]: k_[1] for k_ in KNOBS})
 KN = cart.data(Table([k_[1] for k_ in KNOBS]), "knobs")
+# TUNEPAUSE (the player, of moving the SELECT tuner out of the fight's page: "that's ok, a dev option to enable the the
+# tuning menu ingame through the pause menu? that way we can actually label the knobs so we know whats being tuned"):
+# THE KNOBS LIVE IN THE PALACE. knob() read a knob's cell only in the base's layers (BASE); in the palace every knob was
+# its settled number -- the SELECT tuner turned cells nothing read. Under this the palace reads them (each starts at its
+# settled number: the game as it was), the SELECT tuner is not in the fight's page, and the pause page tunes them by
+# name (SETTINGS' dev option TUNER). TND_TUNEPAUSE=1.
+TUNEPAUSE = PALACE and os.environ.get("TND_TUNEPAUSE") == "1"
+KNOB_READ = set()
 KNOTCH = cart.var("knob_n", len(KNOBS))
 KSEL, KPV, KTUNE = (cart.var(k) for k in ("knob_sel", "knob_pv", "knob_on"))
 WSPD, QT, KEY, PICK, KNEAR, KX, KZ, WACC, LFLASH = (cart.var(k) for k in (
@@ -5908,7 +5916,9 @@ def knob(g, name):
     """push the knob: its cell where this build's tuner turns it, else the
     value it is settled at"""
     names = [k_[0] for k_ in KNOBS]
-    if BASE and name in names:
+    if (BASE or TUNEPAUSE) and name in names:
+        if TUNEPAUSE:
+            KNOB_READ.add(name)
         return g.load(int(KN) + names.index(name))
     return g.push32(SETTLED[name])
 
@@ -6134,7 +6144,7 @@ if FILM:
             for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, -1)):
                 p.load(LS2).push(b_).emit("and", f"jz {sg_}_r{b_}")
                 p.load(SROW).push(d_).emit("add", "maxi 0").load(MSET).push(3).emit("eq", f"jz {sg_}_m{b_}")
-                p.emit("mini 1", f"jmp {sg_}_k{b_}")                              # (the dev page: two lines)
+                p.emit(f"mini {len(_hp.DV_LINES) - 1}", f"jmp {sg_}_k{b_}")      # (the dev page: its lines)
                 p.mark(f"{sg_}_m{b_}")
                 p.emit("mini 3")                                                  # (the settings': four)
                 p.mark(f"{sg_}_k{b_}")
@@ -6142,7 +6152,9 @@ if FILM:
                 p.mark(f"{sg_}_r{b_}")
             p.load(MSET).push(3).emit("eq", f"jz {sg_}_s")
             p.load(LS2).push(SA_ | spec.PAD_LEFT | spec.PAD_RIGHT).emit("and", f"jz {mn_}")      # (dev: any of them flips it)
-            p.push(1 << 12).load(SROW).emit(f"jz {sg_}_d0")                     # (the line's bit: 12, or 13)
+            p.push(1 << 12).load(SROW).emit(f"jz {sg_}_d0")                     # (the line's bit: 12, 13, 14)
+            p.emit("dup", "add")
+            p.load(SROW).push(2).emit("eq", f"jz {sg_}_d0")
             p.emit("dup", "add")
             p.mark(f"{sg_}_d0")
             p.load(SETW).emit("xor").store(SETW).emit(f"jmp {mn_}")
@@ -6601,36 +6613,38 @@ p.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
 p.emit(f"jmp {L_MUSIC}")
 _cut_off(_cut)
 p.mark(f"{tl}_fight")
-tn = p.label("tune")
-p.set(KTUNE, 0)
-p.emit("load 1").load(KPV).push(-1).emit("xor", "and").store(W["qy"])   # pressed now
-p.emit("load 1").store(KPV)
-held(spec.PAD_SELECT)
-p.emit(f"jz {tn}")
-p.set(KTUNE, 1)
-for bit, dv in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, len(KNOBS) - 1)):
-    ns = p.label("ksel")
-    p.load(W["qy"]).push(bit).emit("and", f"jz {ns}")
-    p.load(KSEL).push(dv).emit("add", "dup").push(len(KNOBS)).emit("lt", f"jz {ns}_w")
-    p.emit(f"jmp {ns}_s")
-    p.mark(f"{ns}_w")
-    p.push(len(KNOBS)).emit("sub")
-    p.mark(f"{ns}_s")
-    p.store(KSEL)
-    p.mark(ns)
-for k, (_, _, step, lo_, hi_) in enumerate(KNOBS):
-    nk = p.label("knob")
-    p.load(KSEL).push(k).emit("eq", f"jz {nk}")
-    p.load(W["qy"]).push(spec.PAD_UP).emit("and", f"jz {nk}_d")
-    p.load(int(KN) + k).push32(step).emit("add").push32(hi_ + 1).emit("lt", f"jz {nk}_d")
-    p.addi(int(KN) + k, step).addi(int(KNOTCH) + k, 1)
-    p.mark(f"{nk}_d")
-    p.load(W["qy"]).push(spec.PAD_DOWN).emit("and", f"jz {nk}")
-    p.push32(lo_ - 1).load(int(KN) + k).push32(step).emit("sub", "lt", f"jz {nk}")
-    p.addi(int(KN) + k, -step).addi(int(KNOTCH) + k, -1)
-    p.mark(nk)
-p.push(0).store(spec.REG_PAD)                 # (the game sees nothing meanwhile)
-p.mark(tn)
+if not TUNEPAUSE:                             # (TUNEPAUSE: not in the fight's page -- the pause page tunes them, by name)
+    tn = p.label("tune")
+    p.set(KTUNE, 0)
+    p.emit("load 1").load(KPV).push(-1).emit("xor", "and").store(W["qy"])   # pressed now
+    p.emit("load 1").store(KPV)
+    held(spec.PAD_SELECT)
+    p.emit(f"jz {tn}")
+    p.set(KTUNE, 1)
+    for bit, dv in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, len(KNOBS) - 1)):
+        ns = p.label("ksel")
+        p.load(W["qy"]).push(bit).emit("and", f"jz {ns}")
+        p.load(KSEL).push(dv).emit("add", "dup").push(len(KNOBS)).emit("lt", f"jz {ns}_w")
+        p.emit(f"jmp {ns}_s")
+        p.mark(f"{ns}_w")
+        p.push(len(KNOBS)).emit("sub")
+        p.mark(f"{ns}_s")
+        p.store(KSEL)
+        p.mark(ns)
+    for k, (_, _, step, lo_, hi_) in enumerate(KNOBS):
+        nk = p.label("knob")
+        p.load(KSEL).push(k).emit("eq", f"jz {nk}")
+        p.load(W["qy"]).push(spec.PAD_UP).emit("and", f"jz {nk}_d")
+        p.load(int(KN) + k).push32(step).emit("add").push32(hi_ + 1).emit("lt", f"jz {nk}_d")
+        p.addi(int(KN) + k, step).addi(int(KNOTCH) + k, 1)
+        p.mark(f"{nk}_d")
+        p.load(W["qy"]).push(spec.PAD_DOWN).emit("and", f"jz {nk}")
+        p.push32(lo_ - 1).load(int(KN) + k).push32(step).emit("sub", "lt", f"jz {nk}")
+        p.addi(int(KN) + k, -step).addi(int(KNOTCH) + k, -1)
+        p.mark(nk)
+    p.push(0).store(spec.REG_PAD)                 # (the game sees nothing meanwhile)
+    p.mark(tn)
+
 # P21b: THE GLASS'S CURVE (spec.GRADE_SRC, free at the scanout): the
 # shadows sunk, the reds kept -- off, or one of two weights
 gr_ = p.label("grade")
@@ -15331,12 +15345,57 @@ pz.label = p_main.label
 pc_ = pz.label("pz")
 PZ_NEW = PALACE and HUDPL                                    # (P1: the pause in the HUD's lettering, three lines)
 PZ_BOX = (54, 84, 265, 198)                                  # (its box on the glass: what the dim leaves clear)
+if TUNEPAUSE:
+    # TUNEPAUSE: THE TUNE PAGE, open (KTUNE) -- Up and Down a knob, Left and Right its step (to its own limits), B back to
+    # the pause's lines. The pause's own keys are not read meanwhile.
+    assert set(k_ for k_, _, _ in _hp.TUNE_KNOBS) <= set(k_[0] for k_ in KNOBS)
+    _kn = [k_[0] for k_ in KNOBS]
+    tu_ = f"{pc_}_tune"
+    pz.load(KTUNE).emit(f"jz {tu_}_off")
+
+    def _fresh_pz(b_):                                        # ( -- 1 if b_ is down now and was not )
+        pz.emit("load 1").push(b_).emit("and").push(0).emit("eq").load(PV).push(b_).emit("and", "or").push(0).emit("eq")
+    _fresh_pz(spec.PAD_B)
+    pz.emit(f"jz {tu_}_nb")
+    pz.set(KTUNE, 0).emit(f"jmp {pc_}_tdraw")
+    pz.mark(f"{tu_}_nb")
+    for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, -1)):
+        _fresh_pz(b_)
+        pz.emit(f"jz {tu_}_r{b_}")
+        pz.load(KSEL).push(d_).emit("add", "maxi 0", f"mini {len(_hp.TUNE_KNOBS) - 1}").store(KSEL)
+        pz.mark(f"{tu_}_r{b_}")
+    for b_, sg_ in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, -1)):
+        _fresh_pz(b_)
+        pz.emit(f"jz {tu_}_v{b_}")
+        for i_, (nm_, _, _) in enumerate(_hp.TUNE_KNOBS):
+            k_ = _kn.index(nm_); _, _, st_, lo_, hi_ = KNOBS[k_]
+            pz.load(KSEL).push(i_).emit("eq", f"jz {tu_}_k{b_}{i_}")
+            pz.load(int(KN) + k_).push32(st_).emit("add" if sg_ > 0 else "sub")
+            if sg_ > 0:
+                pz.emit("dup").push32(hi_ + 1).emit("lt", f"jz {tu_}_x{b_}{i_}")
+            else:
+                pz.push32(lo_ - 1).emit("over", "lt", f"jz {tu_}_x{b_}{i_}")
+            pz.store(int(KN) + k_).addi(int(KNOTCH) + k_, sg_).emit(f"jmp {pc_}_tdraw")
+            pz.mark(f"{tu_}_x{b_}{i_}")
+            pz.emit("drop", f"jmp {pc_}_tdraw")
+            pz.mark(f"{tu_}_k{b_}{i_}")
+        pz.mark(f"{tu_}_v{b_}")
+    pz.emit(f"jmp {pc_}_tdraw")
+    pz.mark(f"{tu_}_off")
 for b, bit in ((spec.PAD_UP, 0), (spec.PAD_DOWN, 1)):        # Up / Down: choose
     nb = pz.label("pu")
     pz.emit("load 1").push(b).emit("and", f"jz {nb}")
     pz.load(PV).push(b).emit("and", f"jz {nb}_g", f"jmp {nb}")
     pz.mark(f"{nb}_g")
-    if PZ_NEW:
+    if PZ_NEW and TUNEPAUSE and SETTINGS:                    # (TUNEPAUSE: a fourth line, TUNE, with the dev's TUNER on)
+        pz.load(P_CUR).push(2 * bit - 1).emit("add", "maxi 0").load(SETW).emit("shr 14").push(1).emit("and").push(2).emit("add")
+        pz.emit("over", "over", "lt", f"jz {nb}_mx")                 # ( c max ): c < max -> c
+        pz.emit("drop", f"jmp {nb}_st")
+        pz.mark(f"{nb}_mx")
+        pz.emit("swap", "drop")
+        pz.mark(f"{nb}_st")
+        pz.store(P_CUR)
+    elif PZ_NEW:
         pz.load(P_CUR).push(2 * bit - 1).emit("add", "maxi 0", "mini 2").store(P_CUR)
     else:
         pz.set(P_CUR, bit)
@@ -15353,6 +15412,10 @@ pz.mark(f"{pc_}_af")
 pz.load(P_CUR).store(W["head"])
 pz.mark(f"{pc_}_go")
 pz.load(W["head"]).emit(f"jz {pc_}_res")
+if TUNEPAUSE:                                                 # (TUNE: its page)
+    pz.load(W["head"]).push(3).emit("eq", f"jz {pc_}_nt")
+    pz.set(KTUNE, 1).set(KSEL, 0).emit(f"jmp {pc_}_tdraw")
+    pz.mark(f"{pc_}_nt")
 if PZ_NEW:
     # P1: RETRY -- the run from its first floor, as A does when he is down (the floor's own start does the rest: the
     # rows, the counts, an empty board; in the Crucible, his floor again)
@@ -15401,6 +15464,7 @@ if FILM:
     pz.set(spec.PLATE_BASE, 0).set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")   # is listed from the dark's first frame)
     pz.mark(dk1_)
 # the dim and the two words
+pz.mark(f"{pc_}_tdraw")
 if PZ_NEW:
     # P1: the dim is four rectangles ABOUT the pause's box (the compositor lies over the plates: one over all would
     # dim the lettering too); the lettering is the HUD's plates' (the shared frame lays them: PZF)
@@ -15416,6 +15480,38 @@ if PZ_NEW:
     _PB, _PL = spec.PLATE_BASE, HP_LAY
     PZ_XY = (PZ_BOX[1] + 6 << 16) | ((spec.W - _hp.PZ_W) // 2)
     PZ_LAB_XY = (PZ_BOX[1] + 82 << 16) | ((spec.W - _hp.JD_W) // 2)
+    if TUNEPAUSE:
+        # TUNEPAUSE: the tune page -- its names; his star at the knob; the knob's steps; what it does
+        tp_ = f"{pc_}_tp"
+        pz.load(KTUNE).emit(f"jz {tp_}_no")
+        pz.set(_PB, 4)
+        pz.push32(HP_FAR + _PL["tn_page"][0]).store(_PB + 1)
+        pz.push32((_hp.TN_AT[1] << 16) | _hp.TN_AT[0]).store(_PB + 2).push32((_hp.TN_H << 16) | _hp.TN_W).store(_PB + 3).set(_PB + 4, 0)
+        pz.push32(HP_FAR + _PL["st_mark"][0]).store(_PB + 5)
+        pz.load(KSEL).push(_hp.TN_PITCH).emit("mul").push(_hp.TN_ROW0 - 1).emit("add", "shl 16").push(_hp.TN_AT[0]).emit("or").store(_PB + 6)
+        pz.push((9 << 16) | 9).store(_PB + 7).set(_PB + 8, 0)
+        # (the steps: the knob's value over its step, by subtraction -- this ISA has no divide)
+        pz.push(0).store(W["k"])
+        for i_, (nm_, _, _) in enumerate(_hp.TUNE_KNOBS):
+            k_ = _kn.index(nm_); st_ = KNOBS[k_][2]
+            pz.load(KSEL).push(i_).emit("eq", f"jz {tp_}_s{i_}")
+            pz.load(int(KN) + k_).store(W["d2"])
+            pz.mark(f"{tp_}_l{i_}")
+            pz.load(W["d2"]).push32(st_ - 1).emit("swap", "lt", f"jz {tp_}_s{i_}")      # (st - 1 < v: one more step)
+            pz.load(W["d2"]).push32(st_).emit("sub").store(W["d2"]).addi(W["k"], 1).emit(f"jmp {tp_}_l{i_}")
+            pz.mark(f"{tp_}_s{i_}")
+        if BIGNUM:
+            pz.load(W["k"])
+            _bn_jaddr(pz, HP_FAR + _PL["jnum0"][0])
+            pz.store(_PB + 9)
+        else:
+            pz.load(W["k"]).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + 9)
+        pz.load(KSEL).push(_hp.TN_PITCH).emit("mul").push(_hp.TN_ROW0 - 3).emit("add", "shl 16").push(_hp.TN_AT[0] + 150 + 50).emit("or").store(_PB + 10)
+        pz.push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + 11).set(_PB + 12, 0)
+        pz.load(KSEL).push(_PL["tnd1"][0] - _PL["tnd0"][0]).emit("mul").push32(HP_FAR + _PL["tnd0"][0]).emit("add").store(_PB + 13)
+        pz.push32((_hp.TD_AT[1] << 16) | _hp.TD_AT[0]).store(_PB + 14).push((_hp.TD_H << 16) | _hp.TD_W).store(_PB + 15).set(_PB + 16, 0)
+        pz.emit(f"jmp {tp_}_done")
+        pz.mark(f"{tp_}_no")
     if _hp.HUDSTYLE:
         # HUDSTYLE: the art (his mark, PAUSED, the rows' names); the blocks, the chosen one's variant; the two numbers
         _pax, _pay = _hp.PA_AT
@@ -15424,6 +15520,11 @@ if PZ_NEW:
         pz.push32((_pay << 16) | _pax).store(_PB + 2).push32((_hp.PA_H << 16) | _hp.PA_W).store(_PB + 3).set(_PB + 4, 0)   # (push32: 134 rows sets bit 23)
         pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 5)
         pz.push32((_hp.PS_AT[1] << 16) | _hp.PS_AT[0]).store(_PB + 6).push((_hp.PS_H << 16) | _hp.PS_W).store(_PB + 7).set(_PB + 8, 0)
+        if TUNEPAUSE and SETTINGS:                         # (the dev's TUNER: the four lines' blocks)
+            pz.load(SETW).emit("shr 14").push(1).emit("and", f"jz {pc_}_p3")
+            pz.load(P_CUR).push(_PL["pauset1"][0] - _PL["pauset0"][0]).emit("mul").push32(HP_FAR + _PL["pauset0"][0]).emit("add").store(_PB + 5)
+            pz.push((_PL["pauset0"][2] << 16) | _hp.PS_W).store(_PB + 7)
+            pz.mark(f"{pc_}_p3")
         for o_, c_, (ry_, _) in ((9, YFLR, _hp.PA_ROWS[0]), (13, YMCB, _hp.PA_ROWS[1])):
             if BIGNUM:
                 pz.load(c_)
@@ -15447,6 +15548,8 @@ if PZ_NEW:
             else:
                 pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
             pz.push32(PZ_LAB_XY + dx_).store(_PB + o_ + 1).push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
+    if TUNEPAUSE:
+        pz.mark(f"{tp_}_done")
 else:
     pz.set(spec.CO_BASE, 1)
     pz.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x050408, 9)
@@ -17337,22 +17440,23 @@ p.load(SY["g"]).emit("add").store(SY["g"])
 p.mark(f"{hk}_c")
 p.load(int(MRK) + 1).push(7).emit("mul").load(int(MRK) + 2).push(49).emit("mul", "add").load(int(MRK)).emit("add")
 p.load(CRITM).push(343).emit("mul", "add", "shl 11").load(SY["g"]).emit("add").store(SY["g"])
-p.load(KTUNE).emit(f"jz {hk}_nt")
-p.push(255).push(int(S_SHOWN)).emit("storei")        # (the HUD draws afresh after)
-p.set(TX["n"], 1)
-p.push(int(KGLYPH)).load(KSEL).emit("add", "loadi").store(int(KSTR1) + 1)
-for k, v in (("str", int(KSTR1)), ("x", 20), ("y", 196), ("sc", 4), ("rgb", 0xE8C040)):
-    p.set(TX[k], v)
-p.emit(f"call {L_TEXT}")
-p.push(int(KNOTCH)).load(KSEL).emit("add", "loadi").push(50).emit("add", "dup")
-p.push(205).emit("mul", "shr 11", "dup").store(TX["j"])              # tens
-p.push(10).emit("mul", "sub").push(FONT_CH.index("0")).emit("add").store(int(KSTR2) + 2)
-p.load(TX["j"]).push(FONT_CH.index("0")).emit("add").store(int(KSTR2) + 1)
-for k, v in (("str", int(KSTR2)), ("x", 52), ("y", 196), ("sc", 4), ("rgb", 0xD8CFC1)):
-    p.set(TX[k], v)
-p.emit(f"call {L_TEXT}")
-p.load(TX["n"]).store(spec.DL_BASE)
-p.emit(f"jmp {hk}")
+if not TUNEPAUSE:                                   # (TUNEPAUSE: the old tuner's readout -- the pause page names them)
+    p.load(KTUNE).emit(f"jz {hk}_nt")
+    p.push(255).push(int(S_SHOWN)).emit("storei")        # (the HUD draws afresh after)
+    p.set(TX["n"], 1)
+    p.push(int(KGLYPH)).load(KSEL).emit("add", "loadi").store(int(KSTR1) + 1)
+    for k, v in (("str", int(KSTR1)), ("x", 20), ("y", 196), ("sc", 4), ("rgb", 0xE8C040)):
+        p.set(TX[k], v)
+    p.emit(f"call {L_TEXT}")
+    p.push(int(KNOTCH)).load(KSEL).emit("add", "loadi").push(50).emit("add", "dup")
+    p.push(205).emit("mul", "shr 11", "dup").store(TX["j"])              # tens
+    p.push(10).emit("mul", "sub").push(FONT_CH.index("0")).emit("add").store(int(KSTR2) + 2)
+    p.load(TX["j"]).push(FONT_CH.index("0")).emit("add").store(int(KSTR2) + 1)
+    for k, v in (("str", int(KSTR2)), ("x", 52), ("y", 196), ("sc", 4), ("rgb", 0xD8CFC1)):
+        p.set(TX[k], v)
+    p.emit(f"call {L_TEXT}")
+    p.load(TX["n"]).store(spec.DL_BASE)
+    p.emit(f"jmp {hk}")
 p.mark(f"{hk}_nt")
 p.load(SY["g"]).push(int(S_SHOWN)).emit("loadi", "eq", f"jz {hk}_draw", f"jmp {hk}")
 p.mark(f"{hk}_draw")
@@ -18055,9 +18159,7 @@ if SETTINGS:
     _HB = spec.CO_BASE + 1
     for r_ in range(3):
         _y = _hp.ST_ROW0 + r_ * _hp.ST_PITCH
-        p.load(MSET).push(3).emit("eq").load(SETW)
-        if r_ < 2:
-            p.emit(f"shr {12 + r_}")
+        p.load(MSET).push(3).emit("eq").load(SETW).emit(f"shr {12 + r_}")
         p.push(1).emit("and", "mul")                                           # (the dev page: its bits)
         p.load(MSET).push(2).emit("eq").load(SETW)
         if r_:
@@ -18065,7 +18167,7 @@ if SETTINGS:
         p.push(15).emit("and", "mul", "add")                                   # ( v )
         p.emit("dup").push(12).emit("mul").push(_hp.ST_TRK - 3 + 1).emit("add", "shl 10").push(_hp.ST_TRK + 1).emit("or").store(_HB + 3 * r_)
         p.push(_y | ((_y + 6) << 10)).store(_HB + 3 * r_ + 1)
-        if r_ == 2:                                                            # (the dev page has two lines)
+        if r_ == 2 and len(_hp.DV_LINES) < 3:                                  # (the dev page's third line: TUNER)
             p.load(MSET).push(2).emit("eq", "mul")
         p.emit("mini 1", "shl 28").push32(0xFF352D).emit("or").store(_HB + 3 * r_ + 2)
     p.set(_HB + 11, 0)
@@ -20796,9 +20898,15 @@ if FILM:
 # every session that pauses already runs it after the first pause -- so the cart boots it. (games/tnd/docs/TND-ASCENSION.md
 # 2.1: "replace the unpruned main executable as the initial boot image".)
 p_main._out = list(p_main._paged_body)
-if os.environ.get("TND_DUMP_PAGE"):                 # (a look at where the page's words go: the assembled body, by line)
+if TUNEPAUSE:
+    _kread = [k_[0] for k_ in KNOBS if f"load {int(KN) + [kk_[0] for kk_ in KNOBS].index(k_[0])}" in p_main._paged_body]
+    print("knobs the palace reads:", _kread)
+if os.environ.get("TND_DUMP_PAGE"):                 # (a look at where the pages' words go: the bodies, by line)
     with open(os.environ["TND_DUMP_PAGE"], "w") as f_:
         f_.write("\n".join(p_main._paged_body) + "\n")
+    for g_, n_ in ((q, "intro"), (pz, "pause")):
+        with open(os.environ["TND_DUMP_PAGE"] + "." + n_, "w") as f_:
+            f_.write("\n".join(g_.lines()) + "\n")
 out = cart.write(OUT)
 print(cart.report())
 print(f"programs: the game {len(_main_w)} words, the intro {len(_intro_w)}, "
