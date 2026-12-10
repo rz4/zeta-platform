@@ -652,7 +652,8 @@ SMALL_PAGE = 12288 if PALACE else PAGE
 # (C1: the palace has no flight -- P101 -- and L1 proved neither of its pages pages the intro in: its page is not carried)
 assert NO_INTRO == (PALACE and os.environ.get("TND_KEEPDEAD") != "1")
 INTRO_PROG = cart.cram(Table([0] * (1 if NO_INTRO else SMALL_PAGE)), "intro_prog")
-PAUSE_PROG = cart.cram(Table([0] * (10240 if NO_INTRO else SMALL_PAGE)), "pause_prog")   # (C3: L1 cut it to under 7,000; W0: 8,238)
+PAUSE_PROG = cart.cram(Table([0] * ((16384 if os.environ.get("TND_TUNEPAUSE") == "1" else 10240) if NO_INTRO else SMALL_PAGE)),
+                       "pause_prog")      # (TUNEPAUSE: the tune page in it -- the CRAM has room since HUDPACK)   # (C3: L1 cut it to under 7,000; W0: 8,238)
 MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 
 

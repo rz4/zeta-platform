@@ -779,6 +779,8 @@ def images():
     for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
         add(f"pause{k}", _pz_sel(k) if HUDSTYLE else _pause(k))
     if TUNEPAUSE:                                          # (TUNEPAUSE: the pause with TUNE, and its page)
+        if "st_mark" not in layout:
+            add("st_mark", _st_mark())
         for k in range(4):
             add(f"pauset{k}", _pz_sel(k, PAUSE_ITEMS + ("TUNE",)))
         add("tn_page", _tn_page())
