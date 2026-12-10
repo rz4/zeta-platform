@@ -70,3 +70,4 @@ floor's film from its top and shows it as it was played: the fight's HUD over it
 A, B or Start, or the film's end, and the Forge's menu is back. Observed (games/tnd/measure/replay_pic.py): REPLAY
 chosen; the film from its top at SSS x5, then x30 400 frames on; B, and the Forge's menu. One cell above the mirror
 (2 left). ladder3.zol: 32,365 program words.
+- The reset page (LADDER): THE FORGE / RESET RECORD over the rule, what it does, A YES and B NO as blocks, on black.

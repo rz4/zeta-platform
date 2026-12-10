@@ -17070,6 +17070,8 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
     p.load(PZF)
     if LADDER:
         p.load(MREC).emit("or")                             # (LADDER: the records' page is black, as the judgment's)
+        if RESET_ON:
+            p.load(MRST).emit("or")                         # (and the page that asks)
     p.emit(f"jz {bk_}_j")
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
@@ -17569,7 +17571,10 @@ if HUDPL:
         p.load(MRST).emit(f"jz {hp_}_nq")
         p.set(PB, 1)
         p.push32(HP_FAR + _L["reset_ask"][0]).store(PB + 1)
-        p.push32(REC_LAB_XY).store(PB + 2).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 3).set(PB + 4, 0)
+        if LADDER:                                                  # (LADDER: a page on black, as the records')
+            p.push32((_hp.JA_AT[1] << 16) | _hp.JA_AT[0]).store(PB + 2).push((_hp.JA_H << 16) | _hp.JA_W).store(PB + 3).set(PB + 4, 0)
+        else:
+            p.push32(REC_LAB_XY).store(PB + 2).push((_hp.RC_H << 16) | _hp.RC_W).store(PB + 3).set(PB + 4, 0)
         p.emit(f"jmp {hp_}")
         p.mark(f"{hp_}_nq")
     p.load(MREC).emit(f"jz {hp_}_mn")

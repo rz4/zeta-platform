@@ -532,8 +532,22 @@ def _rec_labels():
     return out
 
 
+def _reset_page():
+    """LADDER: the page that asks, as the judgment's -- its header, what it does, A and B as blocks"""
+    out = np.zeros((JA_H, JA_W, 4), np.uint8)
+    _hs.thin(out, 1, 1, "THE FORGE / RESET RECORD", _hs.BONE)
+    _hs.rule(out, 1, JA_W - 2, 12, _hs.RED, left_break=False)
+    _hs.thin(out, 1, 24, "THE BEST FLOOR RANK AND COMBO", _hs.ASH)
+    _hs.thin(out, 1, 36, "ARE NOTHING AGAIN", _hs.ASH)
+    _hs.block(out, 1 + 12, 60, 1 + 12 + _hs.thin_w("A  YES") + 22, 15, "A  YES", 1)
+    _hs.block(out, 1 + 12, 84, 1 + 12 + _hs.thin_w("B  NO") + 22, 15, "B  NO", 0)
+    return _s2_edge(out)
+
+
 def _reset_ask():
     """the page that asks before the record is unmade"""
+    if LADDER:
+        return _reset_page()
     out = np.zeros((RC_H, RC_W, 4), np.uint8)
     if HUDSTYLE:
         _s2_centre(out, "RESET THE RECORD", 2, _hs.RED)
