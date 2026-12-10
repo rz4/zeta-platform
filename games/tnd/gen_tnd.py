@@ -2603,6 +2603,32 @@ RUNASTANK = PALACE and os.environ.get("TND_RUNASTANK") == "1" and os.environ.get
 # where the ready frame 4 has it at 1.17): IN THE TANK THE SHOT IS HELD AT THE READY. The lock-out frames of the gun's
 # two clips are drawn as their ready frame (the gun's kick still rides it up). Not under his title film. TND_TANKHOLD=1.
 TANKHOLD = PALACE and os.environ.get("TND_TANKHOLD") == "1"
+# ROOM3 (2026-12-10, room for the polish after the definitive loop): R'S CHOOSING BY TWO ROUTINES. Each body's reach
+# test (the "tv" piece) and each body's step test (the "tc" piece) were written out once a body; now a body is its index
+# and a call, its record found through YREC, and the routines store what each piece stored, in the same order (the seal
+# folds every store). No cell of their own: the index rides the stack. TND_ROOM3=1.
+ROOM3 = PALACE and os.environ.get("TND_ROOM3") == "1"
+# APEXLAND (the swarm's poses-5, absorb part; the player 2026-12-10: "everything through feel"): A LANDING WEIGHS WHAT
+# HE FELL. The run's absorb was the same eight poses whatever the fall (his tape 20261209-153238: apexes 0.40 / 1.31 /
+# 2.46 / 4.57 at p10 / p50 / p90 / max). Under APEX_HOP a quick dip (four, from the absorb's middle); over APEX_DROP the
+# deepest pose of it (acro_land 2) held a frame for every third of a unit past it, six at most. Pose only: his speed and
+# every move are live, an action pose wins as before. Not under his title film. TND_APEXLAND=1.
+APEXLAND = PALACE and os.environ.get("TND_APEXLAND") == "1"
+APEX_HOP, APEX_DROP, APEX_HOLD = 0.6, 2.0, 6
+# HITSTAMP (the player 2026-12-10: "everything through feel"; the swarm's critic: feedback when he is hit unmeasured):
+# A BLOW ON HIM SHAKES HIS RANK. It takes 55% of his meter and the combo, and the HUD said nothing of it (the letter's
+# shake was for a rank risen). Now the letter shakes as at a rise, sixteen frames. Draw only. TND_HITSTAMP=1.
+HITSTAMP = PALACE and os.environ.get("TND_HITSTAMP") == "1"
+# WORLDSMOOTH (the swarm's critic: "enemies stepping at 20 Hz in slowed time ... at his 3-4 unit range these are most of
+# what a hit looks like"; the player 2026-12-10: "everything through feel"): IN SLOWED TIME THE BODIES MOVE EVERY FRAME
+# ON THE GLASS. The fight moves them one frame in the slow knob's; on the frames it holds, each is drawn on along the
+# way it went last (pos + (pos - old) x phase / slow), so a body flying from a blow glides rather than steps. Draw only:
+# the fight's positions are not touched. TND_WORLDSMOOTH=1.
+WORLDSMOOTH = PALACE and os.environ.get("TND_WORLDSMOOTH") == "1"
+if WORLDSMOOTH:
+    WS_X, WS_Z = cart.var("world_smooth_x"), cart.var("world_smooth_z")
+if APEXLAND:
+    LNDH = cart.var("land_hold")
 HIP_OUT = (0.07, 0.0, 0.12)                       # (beside the thigh and a little ahead: right, up, ahead)
 _HIPF = HIPFIRE
 if PHAND:
@@ -6288,7 +6314,45 @@ sel = p.label("select")
 p.load(RHELD).push(0).emit("eq", "push 1", "xor")
 p.emit("load 1").push(spec.PAD_L).emit("and").push(0).emit("eq", "and").store(PLANT)
 p.load(RHELD).emit(f"jz {sel}_off")
+if ROOM3:
+    assert TGTLAND and RUNTGT and REC_OFF["st"] == 5 and REC_OFF["hp"] == 6
+    L_TVS = p.label("tvsub")
+    p.emit(f"jmp {L_TVS}_over")
+    p.mark(L_TVS)                                       # ( t -- )
+    def _rec(o_):                                       # ( t -- t v ): the body's record word o_
+        p.emit("dup").push(int(YREC)).emit("add", "loadi")
+        if o_:
+            p.push(o_).emit("add")
+        p.emit("loadi")
+    p.push(0).emit("over").push(int(TV)).emit("add", "storei")
+    _rec(5); p.emit(f"jz {L_TVS}_x")
+    _rec(6); p.push(0).emit("swap", "lt", f"jz {L_TVS}_x")
+    p.load(FRUN).emit(f"jz {L_TVS}_rk")
+    p.load(TSEL).emit("over", "eq", f"jz {L_TVS}_rk", f"jmp {L_TVS}_sn")
+    p.mark(f"{L_TVS}_rk")
+    p.emit("dup").push(int(YSEEN)).emit("add", "loadi", f"jz {L_TVS}_ns", f"jmp {L_TVS}_sn")
+    p.mark(f"{L_TVS}_ns")
+    for o_, c_ in ((0, PX), (1, PZ)):
+        _rec(o_); p.load(c_).emit("sub", "abs").push(TGT_NEAR).emit("lt", f"jz {L_TVS}_x")
+    p.mark(f"{L_TVS}_sn")
+    _rec(0); p.emit("over").push(int(TPX)).emit("add", "storei")
+    _rec(1); p.emit("over").push(int(TPZ)).emit("add", "storei")
+    _rec(0); p.load(PX).emit("sub").store(W["qx"])
+    _rec(1); p.load(PZ).emit("sub").store(W["qz"])
+    for q_ in (W["qx"], W["qz"]):
+        p.load(q_).emit("dup").push(0).emit("lt", f"jz {L_TVS}_p{int(q_)}")
+        p.push(0).emit("swap", "sub")
+        p.mark(f"{L_TVS}_p{int(q_)}")
+        p.push32(int(LOCK_RANGE * ONE)).emit("lt", f"jz {L_TVS}_x")
+    p.load(W["qx"]).emit("dup", "mulq").load(W["qz"]).emit("dup", "mulq", "add").emit("over").push(int(TD)).emit("add", "storei")
+    p.push(1).emit("over").push(int(TV)).emit("add", "storei")
+    p.mark(f"{L_TVS}_x")
+    p.emit("drop", "ret")
+    p.mark(f"{L_TVS}_over")
 for t_ in range(NE + 1):                  # each target: where, and in reach?
+    if ROOM3 and t_ < NE:
+        p.push(t_).emit(f"call {L_TVS}")
+        continue
     tv = p.label("tv")
     p.set(int(TV) + t_, 0)
     if t_ < NE:
@@ -6423,7 +6487,33 @@ p.push(int(TB)).load(TSEL).emit("add", "loadi").store(W["dg"])       # his own
 p.push(4096 if YARD else 9000).store(W["dc"]).load(TSEL).store(W["k"])
 fresh(spec.PAD_LEFT)
 p.store(W["d2"])                          # (1: leftward -- a raised bearing)
+if ROOM3:
+    L_TCS = p.label("tcsub")
+    p.emit(f"jmp {L_TCS}_over")
+    p.mark(L_TCS)                                       # ( t -- )
+    p.emit("dup").push(int(TV)).emit("add", "loadi", f"jz {L_TCS}_x")
+    p.load(TSEL).emit("over", "eq", f"jz {L_TCS}_o", f"jmp {L_TCS}_x")
+    p.mark(f"{L_TCS}_o")
+    p.emit("dup").push(int(TB)).emit("add", "loadi").load(W["dg"]).emit("sub")
+    p.load(W["d2"]).emit(f"jz {L_TCS}_r")
+    p.push(1023).emit("and").push(8).emit("mul", "over", "add").load(TSEL).emit("sub")
+    p.emit(f"jmp {L_TCS}_w")
+    p.mark(f"{L_TCS}_r")
+    p.push(0).emit("swap", "sub").push(1023).emit("and").push(8).emit("mul")
+    p.load(TSEL).emit("add", "over", "sub")
+    p.mark(f"{L_TCS}_w")
+    p.push(8191).emit("and")
+    p.emit("dup").load(W["dc"]).emit("lt", f"jz {L_TCS}_n")
+    p.store(W["dc"]).emit("dup").store(W["k"]).emit(f"jmp {L_TCS}_x")
+    p.mark(f"{L_TCS}_n")
+    p.emit("drop")
+    p.mark(f"{L_TCS}_x")
+    p.emit("drop", "ret")
+    p.mark(f"{L_TCS}_over")
 for t_ in range(NE + 1):
+    if ROOM3:
+        p.push(t_).emit(f"call {L_TCS}")
+        continue
     tc = p.label("tc")
     p.load(int(TV) + t_).emit(f"jz {tc}")
     p.load(TSEL).push(t_).emit("eq", f"jz {tc}_o", f"jmp {tc}")
@@ -7365,6 +7455,12 @@ def yard_ai_emit():
     p.set(SY["combo"], 0).set(YLST, 0)
     for i_ in range(5):
         p.set(int(S_REC) + i_, 255)
+    if HITSTAMP and HUDPL:                                 # (HITSTAMP: his rank's letter shakes at the loss)
+        hx_ = p.label("hitstamp")
+        p.load(OLDF).emit(f"jz {hx_}_nf", f"jmp {hx_}")
+        p.mark(f"{hx_}_nf")
+        p.set(RSH, 16)
+        p.mark(hx_)
     # P73 ("we have to make things feel epic and like damage is being done ... give weight to the hits and
     # reactions"): A BLOW OF THEIRS HAS THE MOVE'S WEIGHT ON HIM. The world stops for the move's own hitstop
     # (fourteen frames at most) and the lens shakes by it; he is SENT the way it faces by the move's own knock
@@ -10675,6 +10771,16 @@ p.mark(f"{rl}_dv")
 p.load(F["vx"]).store(F["evx"]).load(F["vz"]).store(F["evz"]).set(RLND, 0).emit(f"jmp {rl}")
 p.mark(f"{rl}_ab")
 p.set(RLND, LAND_RF)
+if APEXLAND:                                          # (APEXLAND: a hop dips, a drop sinks and holds)
+    ax_ = p.label("apexland")
+    p.set(LNDH, 0)
+    p.load(OLDF).emit(f"jz {ax_}_nf", f"jmp {ax_}")
+    p.mark(f"{ax_}_nf")
+    p.load(YLH).push(int(APEX_HOP * ONE)).emit("lt", f"jz {ax_}_d")
+    p.set(RLND, 4).emit(f"jmp {ax_}")
+    p.mark(f"{ax_}_d")
+    p.load(YLH).push(int(APEX_DROP * ONE)).emit("sub").push(3).emit("mul", "shr 16", "maxi 0", f"mini {APEX_HOLD}").store(LNDH)
+    p.mark(ax_)
 p.mark(rl)
 p.set(PARK_DV, 0)
 ld_ = p.label("airdive")
@@ -11355,8 +11461,14 @@ p.mark(f"{lpo}_nl")
 p.emit("add").store(POSE).set(RLND, 0).emit(f"jmp {L['pd']}")
 p.mark(f"{lpo}_g")
 p.load(RLND).emit(f"jz {lpo}")
+if APEXLAND:                                          # (APEXLAND: the deepest pose -- acro_land 2 -- held LNDH frames)
+    p.load(RLND).push(LAND_RF - 1 - 2).emit("eq").push(0).load(LNDH).emit("lt", "and", f"jz {lpo}_dc")
+    p.addi(LNDH, -1).emit(f"jmp {lpo}_ps")
+    p.mark(f"{lpo}_dc")
 p.addi(RLND, -1)
 p.load(RLND).emit(f"jz {lpo}_end")
+if APEXLAND:
+    p.mark(f"{lpo}_ps")
 p.push(LAND_RF - 1).load(RLND).emit("sub").push(base["acro_land"]).emit("add").store(POSE).emit(f"jmp {L['pd']}")
 p.mark(f"{lpo}_end")                                       # (P51: the landing ends in the stride's first pose:
 p.set(F["ph"], 0)                                          # the stride takes up from it)
@@ -15400,6 +15512,9 @@ if BODY_ROWS:
         return h.emit("loadi")
     _X = (f"load {int(ER_R)}", "loadi")
     _Z = (f"load {int(ER_R)}", "push 1", "add", "loadi")
+    if WORLDSMOOTH:                            # (WORLDSMOOTH: on along its way on a held frame -- set in listed_r)
+        _X = _X + (f"load {int(WS_X)}", "add")
+        _Z = _Z + (f"load {int(WS_Z)}", "add")
     _Y = (f"push {int(EY)}", f"load {int(ER_K)}", "add", "loadi")
     if SINK:                                   # (K26: OUT, its last SINK_T frames drawn SINKO lower -- set in listed_r)
         _Y = _Y + (f"load {int(SINKO)}", "sub")
@@ -15482,6 +15597,14 @@ if BODY_ROWS:
         p.push(1).push(int(YSEEN)).load(ER_K).emit("add", "storei")
 
     def listed_r():
+        if WORLDSMOOTH:                        # (WS = (pos - old) x skip x 1/slow, 0 on the fight's own frames)
+            ws_ = p.label("worldsmooth")
+            p.set(WS_X, 0).set(WS_Z, 0)
+            p.load(F["skip"]).emit(f"jz {ws_}")
+            for o_, c_ in ((0, WS_X), (1, WS_Z)):
+                r_ld(p, "pos", o_); r_ld(p, "old", o_); p.emit("sub").load(F["skip"]).emit("mul")
+                knob(p, "slow").emit("mini 7").push(int(PARK_RCP)).emit("add", "loadi", "mulq").store(c_)
+            p.mark(ws_)
         if SINK:                               # (K26: SINKO = OUT ? clamp(t - (OUT_FOR - SINK_T), 0, SINK_T) * SINK_V : 0)
             sk_ = p.label("sink")
             p.push(int(YOUT)).load(ER_K).emit("add", "loadi", f"jz {sk_}_0")
