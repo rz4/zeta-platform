@@ -243,6 +243,8 @@ def _ecg(rgb, beats, amp):
 
 def _count(n):
     """the combo's count: x and its digits, leaned, right-aligned (none under two)"""
+    if HUDSTYLE:
+        return _s2_count(n, COUNT_W)
     out = np.zeros((COUNT_H, COUNT_W, 4), np.uint8)
     if n < 2:
         return out
@@ -285,10 +287,71 @@ COL_N = 8                                                  # the ring's cells
 FEED_SHOW = 6                                              # the feed shows the last six
 
 
+# ---- TND_HUDSTYLE=1 (the player, 2026-12-10, from his logo; games/tnd/hud_style.py): the fight's plates in the logo's
+# two hands, in the boxes they had -- the rank's block (blade letters 14 x 17, the broken rule, the name in the thin
+# capitals), the feed's lines (thin), the combo's count (blade digits 8 x 11). Bone and one red; ash for what is spent;
+# a one-pixel dark edge so they read over a lit room. ------------------------------------------------------------------
+HUDSTYLE = os.environ.get("TND_HUDSTYLE") == "1"
+if HUDSTYLE:
+    import hud_style as _hs
+S2_EDGE = (16, 6, 8)
+S2_DIM_RED, S2_DIM_BONE, S2_SPENT = (104, 26, 24), (96, 88, 86), (120, 108, 104)
+
+
+def _s2_edge(out):
+    """a dark pixel round the ink (4 neighbours), where nothing is drawn"""
+    a = out[..., 3] > 0
+    n = np.zeros_like(a)
+    n[1:] |= a[:-1]; n[:-1] |= a[1:]; n[:, 1:] |= a[:, :-1]; n[:, :-1] |= a[:, 1:]
+    m = n & ~a
+    out[m] = S2_EDGE + (255,)
+    return out
+
+
+def _s2_block(k, lvl):
+    W, H = BLOCK_W, BLOCK_H
+    out = np.zeros((H, W, 4), np.uint8)
+    lw, lh, top = 14, 17, 1
+    hot, dim = (_hs.RED, S2_DIM_RED) if k >= 4 else (_hs.BONE, S2_DIM_BONE)
+    f = 1.0 if k == 6 else lvl / (FILL_N - 1)
+    cut = top + lh - lh * f
+    x0 = W - 2 - _hs.blade_w(RANKS[k], lw)
+    _hs.blade(out, x0, top, RANKS[k], hot, lw, lh, col_fn=lambda y: hot if y >= cut else dim)
+    name = RANK_NAMES[k]
+    nx0 = W - 2 - _hs.thin_w(name, 1)
+    _hs.thin(out, nx0, 23, name, _hs.BONE, track=1)
+    _hs.rule(out, max(1, min(nx0, x0) - 8 - 2 * k), W - 2, 20, _hs.RED)
+    return _s2_edge(out)
+
+
+def _s2_cell(kind, stance, ink):
+    out = np.zeros((CELL_H, CELL_W, 4), np.uint8)
+    word, mark = WAY_WORDS[kind], FEED_MARK[stance]
+    col = (_hs.BONE, S2_SPENT, _hs.RED)[ink]
+    x1 = CELL_W - 1 - 5
+    _hs.thin(out, x1, 1, mark, _hs.RED if ink == 0 else col)
+    tr = 2 if _hs.thin_w(word, 2) <= x1 - 4 else 1
+    _hs.thin(out, x1 - 4 - _hs.thin_w(word, tr), 1, word, col, track=tr)
+    return _s2_edge(out)
+
+
+def _s2_count(n, W):
+    out = np.zeros((COUNT_H, W, 4), np.uint8)
+    if n < 2:
+        return out
+    t = str(n)
+    x0 = W - 1 - _hs.blade_w(t, 8, 1)
+    _hs.blade(out, x0, 0, t, _hs.BONE, 8, 11, gap=1)
+    _hs.thin(out, x0 - 7, 3, "X", _hs.RED)
+    return out
+
+
 def _block(k, lvl):
     """the rank: its letter, leaned and nib-cut, lit from the bottom to the fill (lvl of FILL_N - 1), the rest of it
     the dark of the halo with its own ink's edge; its name under it; the seal's ticked rule under that, a diamond at its
     end, reaching further the higher the rank"""
+    if HUDSTYLE:
+        return _s2_block(k, lvl)
     W, H = BLOCK_W, BLOCK_H
     out = np.zeros((H, W, 4), np.uint8)
     u = 2.6
@@ -321,6 +384,8 @@ def _block(k, lvl):
 
 def _cell(kind, stance, ink):
     """one line of the feed: the way's word and his stance's mark, right-aligned, in its ink (paid, spent, critical)"""
+    if HUDSTYLE:
+        return _s2_cell(kind, stance, ink)
     out = np.zeros((CELL_H, CELL_W, 4), np.uint8)
     text = WAY_WORDS[kind] + " " + FEED_MARK[stance]
     cov, _ = _text_cover(text, CELL_W, CELL_H, 0.95, 1.4, right=1, gap=0.9, top=0.8)
@@ -362,6 +427,8 @@ BN_CW = 34
 
 
 def _bcount(n):
+    if HUDSTYLE:
+        return _s2_count(n, BN_CW)
     out = np.zeros((COUNT_H, BN_CW, 4), np.uint8)
     cov, x0 = _text_cover(str(n), BN_CW, COUNT_H, 1.45, 1.9, right=1, gap=0.9, top=0.8)
     xs = _cover(GLYPH["X"], BN_CW, COUNT_H, x0 - 6.2, 0.8, 1.05, 1.1, 1.3)
