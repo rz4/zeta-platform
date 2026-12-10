@@ -5278,6 +5278,7 @@ def _cm_desc(name_, V_, F_, cols_):
 # The bodies and the seal keep their own light. Not under his title film. TND_ROOMLIGHT=1.
 ROOMLIGHT = PALACE and os.environ.get("TND_ROOMLIGHT") == "1"
 RL_DIM = int(os.environ.get("TND_RL_DIM", "20"))
+RL_SLOW = int(os.environ.get("TND_RL_SLOW", "4"))
 if ROOMLIGHT:
     RLG, RLW = (int(_above_or_data("roomlight_" + k_, [v_])) for k_, v_ in (("g", RL_DIM), ("w", 0)))
 if DISMEMBER:
@@ -15120,7 +15121,9 @@ if FILM:
     pz.set(spec.CO_BASE, 1).rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)   # (its keys work in the dark: a thumb that
     if PZ_NEW:                                                                     #  knows the menu is not kept waiting)
         pz.set(PZF, 1)
-    pz.set(spec.PLATE_BASE, 0).set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")
+    if PALACE and HUDPL and _hp.HUDSTYLE:        # (on the Pocket the fight flickered as the pause went to black: the
+        ol_none(pz)                              #  page's first frame showed the frame before's picture uncovered. Nothing
+    pz.set(spec.PLATE_BASE, 0).set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")   # is listed from the dark's first frame)
     pz.mark(dk1_)
 # the dim and the two words
 if PZ_NEW:
@@ -15297,7 +15300,10 @@ if ROOMLIGHT:
     p.load(MUZT).emit(f"jz {rl_}_d")
     p.set(RLG, 31).emit(f"jmp {rl_}_w")                                  # (the shot: lit whole)
     p.mark(f"{rl_}_d")
-    p.load(RLG).push(1).emit("sub", f"maxi {RL_DIM}").store(RLG)         # (and back, a level a frame)
+    # (and back, a level a frame, to where the room stands: RL_DIM -- in slowed time RL_SLOW more, his word on the
+    #  Pocket: "on the slow mo can we make it just slighlty less dark")
+    p.load(SLOWON).push(0).emit("eq", "push 1", "xor").push(RL_SLOW).emit("mul").push(RL_DIM).emit("add")
+    p.load(RLG).emit("sub", "maxi -1", "mini 1").load(RLG).emit("add").store(RLG)
     p.mark(f"{rl_}_w")
     p.load(RLG).push32((1 << 27) | (1 << 22) | (1 << 17)).emit("mul").push(spec.OBJ_OTINT).emit("or").store(RLW)
     _fog = PAL_FOG if PAL_NEON else 0x6A2420                             # (the fog by the same level: ch * (g + 1) / 32)
@@ -16791,7 +16797,7 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
     p.mark(f"{bk_}_j")
-    p.push(30).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {bk_}")
+    p.push(29).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {bk_}")   # (a frame before the dim lifts)
     ol_none(p)
     p.mark(bk_)
 

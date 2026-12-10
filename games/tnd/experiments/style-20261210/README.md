@@ -69,3 +69,19 @@ what the glass kept of the bodies is kept through a pause, GSTALE), and the deat
 EXECUTIONS and the STANCE split (the game does not keep them, and there is no plate for their numbers), and the
 AGAIN / RETURN blocks (the judgment has no menu of its own: A begins again, as before).
 - hudstyle2.zol on his 30-minute tape 20261210-125229: 109,892 frames, no trap. hudstyle.zol (on the card) on 20261210-114334: 20,890 frames, no trap.
+
+## After the pages on the Pocket (2026-12-10, tape 20261210-142514, 4 m 21 s on hudstyle2.zol)
+**Said.** "few quick things, the red line right under TND on the start menu looks like its incomplete and some times
+flickers. the pause in gameplay flickers the gameplay right as its going to black, on the slow mo can we make it just
+slighlty less dark. and we need a proper death animation."
+- The line. Observed in the plate: the mark's blade below the long rule was only its dark edge -- his file fades it
+  out and the 43% cut dropped the red. Kept down to 14% below the rule. The flicker: SUPPOSED the 18 pixels where the
+  mark's plate ran under the blocks' plate (the reference machine shows no flicker); the mark's plate is cut to end
+  where theirs begins. For him to see.
+- The pause's flicker. The reference machine, frame by frame, shows none; SUPPOSED on the Pocket the picture is a
+  frame behind the compositor, so the page's first frame showed the last listed fight uncovered. Nothing is listed
+  from the dark's first frame now, and the judgment's list is emptied a frame before its dim lifts. For him to see.
+- Slowed time: it has no dark of its own; what he saw is the room's standing level (20 of 31). In slowed time the
+  room stands at 24 (TND_RL_SLOW 4), eased a level a frame.
+- hudstyle3.zol, 32,369 program words, on the card as TND KINETIC. Not replayed on a long tape yet.
+- The death animation: asked of him what it should be.

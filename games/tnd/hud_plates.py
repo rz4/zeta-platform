@@ -646,6 +646,9 @@ def images():
     if HUDSTYLE:
         lg, lx, ly = _hs.logo(LOGO_PATH, *LOGO_SIZE)
         layout["logo_at"] = (LOGO_AT[0] + lx, LOGO_AT[1] + ly)
+        # (on the Pocket its rule "some times flickers": the mark's plate ran 18 pixels under the blocks' -- cut to end
+        #  where theirs begins, so no two plates of the title share a pixel but the chosen block and its own line)
+        lg = lg[:, :max(1, 320 - MB_W - layout["logo_at"][0])]
         add("logo", lg)
         for d in range(10):
             add(f"unit{d}", _unit(d))

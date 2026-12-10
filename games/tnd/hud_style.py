@@ -91,6 +91,10 @@ def logo(path, w, h, edge=(16, 6, 8)):
     im = Image.open(path).convert("RGBA").resize((w, h), Image.LANCZOS)
     a = np.array(im)
     on = a[..., 3] >= 110
+    # (on the Pocket: "the red line right under TND on the start menu looks like its incomplete" -- the blade's foot
+    #  fades out in his file, and under the cut it was left as its dark edge alone: red is kept down to 14% there)
+    foot = np.arange(h)[:, None] >= int(0.84 * h)          # (below the long rule only: elsewhere it would fatten every line)
+    on |= foot & (a[..., 3] >= 36) & (a[..., 0] > 180) & (a[..., 1] < 110)
     out = np.zeros_like(a)
     out[on] = a[on]; out[on, 3] = 255
     n = np.zeros_like(on)
