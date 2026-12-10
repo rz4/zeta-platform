@@ -68,3 +68,4 @@ what the glass kept of the bodies is kept through a pause, GSTALE), and the deat
 **NOT built, of the sheet:** on the pause, RANK (four plates: art, blocks, two numbers); on the judgment, TIME,
 EXECUTIONS and the STANCE split (the game does not keep them, and there is no plate for their numbers), and the
 AGAIN / RETURN blocks (the judgment has no menu of its own: A begins again, as before).
+- hudstyle2.zol on his 30-minute tape 20261210-125229: 109,892 frames, no trap. hudstyle.zol (on the card) on 20261210-114334: 20,890 frames, no trap.
