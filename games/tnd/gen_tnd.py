@@ -2957,7 +2957,33 @@ SDOT_M = int(cart.data(tetra_mesh(0.06, (255, 48, 36)), "lab_dot"))
 SHOT_M = int(cart.data(tetra_mesh(0.075, (255, 244, 214)), "lab_dot_hot"))
 RHIT_M = int(cart.data(tetra_mesh(0.12, (255, 36, 28) if not GRIT_ON else (84, 4, 7)), "lab_round_hit"))
 GORE_M = int(cart.data(tetra_mesh(0.48, (176, 6, 10) if not GRIT_ON else (104, 4, 7)), "palace_gore"))
-FRAG_M = int(cart.data(tetra_mesh(0.17, (150, 8, 12) if not GRIT_ON else (82, 4, 7)), "palace_chunk"))     # (V2: a body's ruptured piece)
+# GORE2 (the player, 2026-12-10: "start gore", after the night's look at a rupture on the definitive: the pieces
+# near-black (82, 4, 7) small pyramids lost on the floor and the red walls; the stains (46, 2, 6) under the body he
+# stands behind, hidden by him): THE GORE READS. The piece is FLESH -- a long tetrahedron, one face his skin, the
+# cut wet crimson; the stain a lighter blood; a rupture's two stains thrown on the way its pieces fly (a trail to them). The same
+# meshes' sizes (no CRAM). Not under his title film. TND_GORE2=1.
+GORE2 = PALACE and os.environ.get("TND_GORE2") == "1"
+
+
+def chunk_mesh(ext, skin, cut):
+    V = np.array([(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)], float) * np.array(ext)
+    F_ = []
+    for i_, (a, b, c) in enumerate(((0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2))):
+        P = V[[a, b, c]]
+        n = np.cross(P[1] - P[0], P[2] - P[0])
+        if np.dot(n, P.mean(0)) < 0:
+            b, c = c, b
+            n = -n
+        n = n / np.linalg.norm(n)
+        k = 0.7 + 0.3 * max(0.0, n[1])
+        F_.append((a, b, c, rgb(tuple(min(255, int(ch * k)) for ch in (skin if i_ == 0 else cut)))))
+    return Mesh([int(round(c * ONE)) for v in V for c in v], F_)
+
+
+if GORE2:
+    FRAG_M = int(cart.data(chunk_mesh((0.24, 0.12, 0.13), (170, 132, 108), (150, 10, 16)), "palace_chunk"))
+else:
+    FRAG_M = int(cart.data(tetra_mesh(0.17, (150, 8, 12) if not GRIT_ON else (82, 4, 7)), "palace_chunk"))     # (V2: a body's ruptured piece)
 # P47 (the player: "are we able to do a laser sight? like a line to the target?"): THE LASER. The machine draws
 # no lines and scales no mesh, so the line is LAID from pieces -- eight units, four, two ... an eighth -- each
 # two thin blades crossed along its length, the longest that still fits put down first.
@@ -5329,7 +5355,8 @@ STH, STB, STI, STQ = (cart.var("stain_" + k_) for k_ in ("head", "body", "i", "r
 _sr = (0.34, 0.20, 0.38, 0.16, 0.30, 0.22)
 _sv = [(0.0, 0.025, 0.0)] + [(_sr[k_] * np.cos(k_ * np.pi / 3), 0.025, _sr[k_] * np.sin(k_ * np.pi / 3)) for k_ in range(6)]
 STAIN_M = int(cart.data(Mesh([int(round(c_ * ONE)) for v_ in _sv for c_ in v_],
-                             [(0, 1 + (k_ + 1) % 6, 1 + k_, rgb((46, 2, 6) if k_ % 2 else (36, 2, 5))) for k_ in range(6)]),
+                             [(0, 1 + (k_ + 1) % 6, 1 + k_, rgb(((96, 6, 12) if k_ % 2 else (78, 4, 10)) if GORE2 else
+                                                                 ((46, 2, 6) if k_ % 2 else (36, 2, 5)))) for k_ in range(6)]),
                         "palace_stain"))
 L_STAIN = p.label("stain")
 PIP_X = (279, 291, 303)
@@ -7876,6 +7903,16 @@ def yard_pay_emit(g_):
         g_.push(int(0.125 * ONE)).emit("mulq", f"maxi {-int(0.22 * ONE)}", f"mini {int(0.22 * ONE)}").store(dc_)
     g_.load(YAB).store(STB)                                               # (the wall's blow comes here too)
     g_.emit(f"call {L_STAIN}_w", f"call {L_STAIN}_w")                     # (B1: and two more stains of it)
+    if GORE2:                                                             # (GORE2: those two thrown on, 6 and 10 of
+        g2_ = p.label("gore2")                                            #  the pieces' own step: past the body)
+        if FILM:
+            g_.load(OLDF).push(0).emit("eq", f"jz {g2_}")
+        for j_, m_ in ((1, 6), (2, 10)):
+            g_.load(STH).push(j_).emit("sub").push(ST_N - 1).emit("and", "shl 1").push(int(STN_)).emit("add").store(STQ)
+            for k_, d_ in ((0, FDX), (1, FDZ)):
+                g_.load(STQ).push(k_).emit("add", "loadi").load(d_).push(m_).emit("mul", "add")
+                g_.load(STQ).push(k_).emit("add", "storei")
+        g_.mark(g2_)
     g_.load(YSND).push(2).emit("or").store(YSND)                          # (B2: and it is heard to tear)
     g_.load(YSEV).emit("shl 1").push(3).emit("sub").store(FRI)            # (3, 5, 7)
     g_.mark(f"{yp}_rl")
