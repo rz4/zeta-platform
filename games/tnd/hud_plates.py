@@ -573,7 +573,19 @@ MB_PITCH, MB_H, MB_Y, MB_W = 27, 15, 70, 136               # (the blocks: a pitc
 # opens a menu of its own; the records are the judgment's page. FILL_N 3 for the CRAM.
 LADDER = HUDSTYLE and os.environ.get("TND_LADDER") == "1"
 SETTINGS = os.environ.get("TND_SETTINGS") == "1"
-MAIN_ITEMS, MAIN_SHUT = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS"), ((0, 3) if SETTINGS else (0, 3, 4))
+TUTORIAL = os.environ.get("TND_TUTORIAL") == "1"
+MAIN_ITEMS = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS")
+MAIN_SHUT = tuple(k for k in (0, 3, 4) if not (k == 3 and TUTORIAL) and not (k == 4 and SETTINGS))
+# TUTORIAL (the player: "above that is the tutorial DMC 5 style where the player gets a list of moves, a description on
+# what it is and how it works, and a small window of it used in realtime"; chosen: scripted; of the draft list "looks
+# good"): its frame -- black but for a window onto the arena where he does the move himself -- the list, and a move's
+# name, buttons and what it does under the window. Stage 1: three moves.
+TUT_MOVES = (("JAB STRING", "X  X  X", "X COUNTS  JAB CROSS HOOK"),
+             ("TERMINATOR", "X  X  Y", "Y ENDS THE STRING BY ITS COUNT"),
+             ("THE GUN", "B HELD  LET GO", "HELD IT AIMS  LET GO IT FIRES"))
+TW_X0, TW_Y0, TW_X1, TW_Y1 = 124, 26, 311, 219             # (the window)
+TL_ROW0, TL_PITCH = 40, 16
+TDS_W, TDS_H, TDS_AT = 192, 40, (126, 228)
 # SETTINGS' pages (the player: "yes for settings, but also it makes sense to have some dev options there too for us as
 # needed"): on black -- the header over the rule, a line a setting, a track of eight cells after each (the compositor
 # fills it to the value), the cursor his star
@@ -590,9 +602,9 @@ TUNE_KNOBS = (("knock", "KNOCK", "HOW FAR A BLOW SENDS A BODY"), ("lift", "LIFT"
               ("slow", "SLOW TIME", "SLOWED TIME RUNS ONE FRAME IN THIS MANY"), ("dodge", "DODGE", "THE DODGE A FRAME"),
               ("jump", "JUMP", "THE JUMP"), ("carry", "CARRY", "THE RUN SPEED THE BOXER STEP KEEPS"),
               ("plant", "PLANT", "THE TANK SPEED KEPT A FRAME OUT OF THE RUN"))
-TN_AT, TN_ROW0, TN_PITCH, TN_W, TN_H = (16, 12), 32, 12, 288, 216
+TN_AT, TN_ROW0, TN_PITCH, TN_W, TN_H = (16, 12), 32, 12, 196, 216
 TD_W, TD_H, TD_AT = 288, 9, (16, 228)
-ST_W, ST_H = 288, 132
+ST_W, ST_H = 256, 104
 FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), ((2,) if os.environ.get("TND_REPLAY") != "1" else ())
 if LADDER:
     MB_W, FILL_N = 128, 3
@@ -711,6 +723,40 @@ def _tn_desc(k):
     return _s2_edge(out)
 
 
+def _tut_left():
+    """the frame's left panel: black, the list, the window's left edge"""
+    out = np.zeros((288, TW_X0, 4), np.uint8)
+    out[...] = _hs.INK + (255,)
+    out[TW_Y0 - 1:TW_Y1 + 2, TW_X0 - 1] = _hs.ASH + (255,)
+    for y in (TW_Y0 - 1, TW_Y1 + 1):
+        out[y, TW_X0 - 4:TW_X0] = _hs.RED + (255,)
+    _hs.thin(out, 8, 8, "TUTORIAL", _hs.BONE)
+    _hs.rule(out, 8, 112, 19, _hs.RED, left_break=False)
+    for i, (name, _, _) in enumerate(TUT_MOVES):
+        _hs.thin(out, 20, TL_ROW0 + i * TL_PITCH, name, _hs.BONE, track=1)
+    _hs.thin(out, 8, 270, "UP DOWN A MOVE", _hs.ASH, track=1)
+    _hs.thin(out, 8, 280, "B BACK", _hs.ASH, track=1)
+    return out
+
+
+def _tut_bottom():
+    """the frame's foot: black under the window, its bottom edge"""
+    out = np.zeros((288 - TW_Y1 - 1, 320 - TW_X0, 4), np.uint8)
+    out[...] = _hs.INK + (255,)
+    out[0, :] = _hs.ASH + (255,)
+    out[0, :4] = _hs.RED + (255,); out[0, -4:] = _hs.RED + (255,)
+    return out
+
+
+def _tut_desc(k):
+    out = np.zeros((TDS_H, TDS_W, 4), np.uint8)
+    name, keys, what = TUT_MOVES[k]
+    _hs.thin(out, 0, 1, name, _hs.BONE)
+    _hs.thin(out, 0, 14, keys, _hs.RED)
+    _hs.thin(out, 0, 28, what, _hs.ASH, track=1)
+    return _s2_edge(out)
+
+
 def _st_mark():
     out = np.zeros((9, 9, 4), np.uint8)
     _hs.star(out, 1, 1, _hs.BONE)
@@ -778,7 +824,15 @@ def images():
         add("pz_art", _pz_art())
     for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
         add(f"pause{k}", _pz_sel(k) if HUDSTYLE else _pause(k))
-    if TUNEPAUSE:                                          # (TUNEPAUSE: the pause with TUNE, and its page)
+    if TUTORIAL:                                           # (TUTORIAL: its frame and each move's lines)
+        add("tut_left", _tut_left())
+        add("tut_bottom", _tut_bottom())
+        for k in range(len(TUT_MOVES)):
+            add(f"tutd{k}", _tut_desc(k))
+    if TUNEPAUSE or TUTORIAL:                              # (TUNEPAUSE: the pause with TUNE, and its page)
+        if "st_mark" not in layout:
+            add("st_mark", _st_mark())
+    if TUNEPAUSE:
         if "st_mark" not in layout:
             add("st_mark", _st_mark())
         for k in range(4):

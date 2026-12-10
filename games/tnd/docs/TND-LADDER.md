@@ -131,3 +131,23 @@ controls unchanged (a real A held 30 frames slows 16; X punches). ladder5.zol: t
 which HUDSTYLE removed while leaving the rule. Under HUDSTYLE it is not laid. Every entry invisible after it on every
 screen but SETTINGS' own page. ladder6.zol.
 **Chosen, for the tutorial:** scripted -- the game shows each move itself (asked: recorded clips or scripted presses).
+
+## TUTORIAL, stage 1 (TND_TUTORIAL=1)
+**Said.** Recorded or scripted: "I choose scripted"; of the draft list: "looks good"; the enemies' window: "attacking you".
+**Built.** TUTORIAL on the ladder begins a Crucible run -- one pawn, standing, endless -- in which his pad reads only
+the page (Up and Down a move, B back to the title) and the fight reads the move's script, looped; he and the pawn are put
+back where they began at each loop. The frame is two plates, black but for a window on the arena (its left panel the
+list and his star, its foot the move's name, buttons and what it does). Its lens is side-on, on him, 6.5 off, so he and
+the pawn in front of him are both in the window. Stage 1: JAB STRING (X X X), TERMINATOR (X X Y), THE GUN (B held, let
+go). Scripts are code: a move is its (frames, pad) steps (DMEM has no room for tables).
+- Observed (games/tnd/measure/tut_pic.py and traces): the jab string's jab and cross; the terminator's jab, cross and
+  rear uppercut (its Y first lay in the cross's hitstop on the pawn and did nothing; moved 8 frames later); the gun's
+  charged shot; B back to the title.
+- Found on the way: my SETTINGS black-page rule (MSET over 1) caught the tutorial's MSET 4 and emptied the arena; the
+  lens first (fixed, then on the pair's middle) lost him -- a standing body walks back to its own mark.
+- Plates: 888,509 words in the far memory (the frame in two pieces, the tune and settings pages cropped: the first try
+  ran 25,328 words into the best film's). HUDPACK lays a WHOLE run a frame again, a repeat four words at a time: the
+  boot's loading 218 frames (was 435 with half runs). Observed: the far memory's plates equal to the baker's, all
+  888,509 words; at least 4,116 instructions spare in a boot frame (of 65,536: tight -- more plates will want a faster
+  decoder).
+- tut1.zol: the game 31,971 words (797 left).

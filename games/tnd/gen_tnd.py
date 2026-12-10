@@ -4143,7 +4143,7 @@ if FILM:
             HP_CRAM = cart.cram(Table(_hpad), "palace_hud_img")
             HP_SVC = int(HP_CRAM)
         HP_FAR = 0x100000                                    # (the far memory's: nothing else of the palace's is there)
-        HLD = _above("hud_runs", [2 * HP_RUNS + 1 if HUDPACK else HP_RUNS])
+        HLD = _above("hud_runs", [HP_RUNS + 1 if HUDPACK else HP_RUNS])
         # P128: THE COMBO STRING (the player: "it would be cool if we cluld see the combo string" -- in words, his
         # pick): a line for every way he lands -- its word and his stance's mark, in blood if it paid, in ash if it was
         # spent, white-hot from the floor's critical stance -- the last FEED_SHOW of them. Its lines are in the cart;
@@ -4183,7 +4183,7 @@ if FILM:
         BN_RUNS = -(-len(_bnw) // HP_CWH)
         BN_CRAM = cart.cram(Table([int(w_) for w_ in _bnw] + [0] * (BN_RUNS * HP_CWH - len(_bnw))), "palace_hud_bignum")
         BN_FAR = HP_SCOL + 8 * HP_CWH                            # (after the setup's seven value cells)
-        assert BN_FAR + BN_RUNS * HP_CWH <= BF_FAR, "the big numbers run into the best film's far memory"
+        assert BN_FAR + BN_RUNS * HP_CWH <= BF_FAR, f"the big numbers run into the best film's far memory by {BN_FAR + BN_RUNS * HP_CWH - BF_FAR}"
         BNL = _above("hud_bignum_left", [BN_RUNS])
         print(f"bignum: {len(_bnw)} words, {BN_RUNS} runs of {HP_CWH}, far [{BN_FAR:#x}, {BN_FAR + BN_RUNS * HP_CWH:#x})"
               f" under BF_FAR {BF_FAR:#x}")
@@ -4294,6 +4294,15 @@ if SETTINGS:
 # (SPENT), and in play each frame what is still held of it is taken off the pad the fight reads, till it is let go.
 # TND_NOBLEED=1.
 NOBLEED = LADDER and os.environ.get("TND_NOBLEED") == "1"
+# TUTORIAL (the ladder's second rung; the player chose SCRIPTED: the game does each move itself): A on TUTORIAL begins a
+# Crucible run -- one pawn, standing, endless -- with MSET 4 (the setup's own cell, above the mirror: free in a run). In
+# it his pad only reads the page (Up and Down a move, B back to the title); the fight reads the move's script, looped,
+# he and the pawn put back where they began at each loop's start. The frame (a plate) is black but for its window onto
+# the arena. Scripts are code (DMEM has no room for tables): a move is its (frames, pad) steps. TND_TUTORIAL=1.
+TUTORIAL = LADDER and SETTINGS and os.environ.get("TND_TUTORIAL") == "1"
+TUT_SCRIPTS = ([(20, 0)] + [(4, spec.PAD_X), (8, 0)] * 4 + [(40, 0)],
+               [(20, 0), (4, spec.PAD_X), (8, 0), (4, spec.PAD_X), (16, 0), (4, spec.PAD_Y), (60, 0)],   # (the Y after the cross's stop)
+               [(20, 0), (30, spec.PAD_B), (60, 0)])
 if NOBLEED:
     SPENT = int(_above("pad_spent", [0]))
     for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
@@ -6029,38 +6038,39 @@ if FILM:
         p.set(spec.CO_BASE, 4).rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
         if HUDPACK:
             # (HUDPACK: OUT the run laid out, IN the packed run the mover brought; their state past both, in the film's
-            #  state region -- the boot image lays all of it again after. HALF a run a frame: a whole one cost more
-            #  than a frame's fuel. SN carries a repeat across the two)
-            OUT_, IN_, HALF_ = FILM_LO, FILM_LO + spec.DMA_MAX, spec.DMA_MAX // 2
-            SI_, SO_, SN_, SV_, SP_, LIM_ = (FILM_LO + 2 * spec.DMA_MAX + k_ for k_ in range(6))
-            assert LIM_ < FILM_LO + FILM_N
-            p.load(HLD).push(2 * HP_RUNS).emit("eq", f"jz {hl_}_x")
+            #  state region -- the boot image lays all of it again after. A WHOLE run a frame, a repeat laid four words at
+            #  a time (half a run a frame, one word at a time, made the boot's loading twice as long: 7 s with the
+            #  tutorial's plates))
+            OUT_, IN_ = FILM_LO, FILM_LO + spec.DMA_MAX
+            SI_, SO_, SN_, SV_, SP_ = (FILM_LO + 2 * spec.DMA_MAX + k_ for k_ in range(5))
+            assert SP_ < FILM_LO + FILM_N
+            p.load(HLD).push(HP_RUNS).emit("eq", f"jz {hl_}_x")
             p.push32(int(HP_CRAM)).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, HP_L0).set(spec.DMA_GO, 1)
             p.push32(int(HP_CRAM) + HP_L0).store(SP_).emit(f"jmp {L_HALT}")
             p.mark(f"{hl_}_x")
-            p.push(2 * HP_RUNS - 1).load(HLD).emit("sub").push(1).emit("and", f"jz {hl_}_h0")       # (the second half)
-            p.set(LIM_, OUT_ + spec.DMA_MAX).emit(f"jmp {hl_}_l")
-            p.mark(f"{hl_}_h0")                                                                     # (the first: a run begun)
-            p.set(SI_, IN_ + 1).set(SO_, OUT_).set(SN_, 0).set(LIM_, OUT_ + HALF_)
+            p.set(SI_, IN_ + 1).set(SO_, OUT_)
             p.mark(f"{hl_}_l")
-            p.load(SO_).load(LIM_).emit("lt", f"jz {hl_}_d")
-            p.load(SN_).emit(f"jz {hl_}_f")
-            p.mark(f"{hl_}_r")                                                                      # (a repeat)
-            p.load(SV_).load(SO_).emit("storei")
-            p.addi(SO_, 1).addi(SN_, -1).load(SN_).emit(f"jz {hl_}_l")
-            p.load(SO_).load(LIM_).emit("lt", f"jz {hl_}_d", f"jmp {hl_}_r")
-            p.mark(f"{hl_}_f")                                                                      # (the next packed word)
+            p.load(SO_).push(OUT_ + spec.DMA_MAX).emit("lt", f"jz {hl_}_d")
             p.load(SI_).emit("loadi")
             p.addi(SI_, 1)
             p.emit("dup").push(0).emit("lt", f"jz {hl_}_lit")
-            p.emit("dup", "shr 16").push(0x7FFF).emit("and").store(SN_).push(0xFFFF).emit("and").store(SV_).emit(f"jmp {hl_}_l")
+            p.emit("dup", "shr 16").push(0x7FFF).emit("and").store(SN_).push(0xFFFF).emit("and").store(SV_)
+            p.mark(f"{hl_}_q")                                                      # (four at a time while four are left)
+            p.push(3).load(SN_).emit("lt", f"jz {hl_}_r")
+            p.load(SV_).load(SO_).emit("storei")
+            for k_ in (1, 2, 3):
+                p.load(SV_).load(SO_).push(k_).emit("add", "storei")
+            p.load(SO_).push(4).emit("add").store(SO_).load(SN_).push(4).emit("sub").store(SN_).emit(f"jmp {hl_}_q")
+            p.mark(f"{hl_}_r")                                                      # (the last of it, one at a time)
+            p.load(SN_).emit(f"jz {hl_}_l")
+            p.load(SV_).load(SO_).emit("storei")
+            p.addi(SO_, 1).addi(SN_, -1).emit(f"jmp {hl_}_r")
             p.mark(f"{hl_}_lit")
             p.load(SO_).emit("storei")
             p.addi(SO_, 1).emit(f"jmp {hl_}_l")
-            p.mark(f"{hl_}_d")                                                                      # (this half out)
-            p.push(2 * HP_RUNS - 1).load(HLD).emit("sub").push(HALF_).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
-            p.load(LIM_).push(HALF_).emit("sub").store(spec.FAR_DMEM).set(spec.FAR_LEN, HALF_).set(spec.FAR_GO, spec.FAR_STORE)
-            p.load(LIM_).push(OUT_ + spec.DMA_MAX).emit("eq", f"jz {L_HALT}")                      # (the run done: the next in)
+            p.mark(f"{hl_}_d")                                                      # (the run out)
+            p.push(HP_RUNS - 1).load(HLD).emit("sub").push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+            p.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
             p.load(IN_).emit(f"jz {L_HALT}")
             p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
             p.load(SP_).load(IN_).emit("add").store(SP_).emit(f"jmp {L_HALT}")
@@ -6269,6 +6279,13 @@ if FILM:
             p.load(MSEL).push(2).emit("eq", f"jz {mn_}_cs")
             p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_cs")
+            if TUTORIAL:
+                p.load(MSEL).push(3).emit("eq", f"jz {mn_}_tn")
+                p.set(CMASK, 4).set(CSTE, 1).set(CENE, 1).set(CINE, 0).set(CRUF, 1)
+                if NOBLEED:
+                    p.emit("load 1").store(SPENT)
+                p.set(YCRU, 1).set(MSET, 4).set(SROW, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+                p.mark(f"{mn_}_tn")
             if SETTINGS:
                 p.load(MSEL).push(4).emit("eq", f"jz {mn_}")
                 p.set(MSET, 2).set(SROW, 0).emit(f"jmp {mn_}")
@@ -6408,6 +6425,44 @@ if FILM:
         p.emit("load 1").load(SPENT).emit("and").store(SPENT)                  # (still held of it)
         p.load(SPENT).push(-1).emit("xor").emit("load 1").emit("and").store(spec.REG_PAD)
         p.mark(nb_)
+    if TUTORIAL:
+        tg_ = p.label("tutorial")
+        p.load(FLM).emit(f"jz {tg_}_go", f"jmp {tg_}")
+        p.mark(f"{tg_}_go")
+        p.load(MSET).push(4).emit("eq", f"jz {tg_}")
+        p.emit("load 1").load(KSEL).push(-1).emit("xor", "and")                  # ( fresh ): his pad, for the page
+        p.emit("load 1").store(KSEL)
+        p.emit("dup").push(spec.PAD_B).emit("and", f"jz {tg_}_nb")
+        p.emit("drop").set(MSET, 0).set(YCRU, 0).set(FLM, 1).push(int(FILM_IMG)).store(FIMG)   # (B: the title again)
+        p.push(0).store(spec.REG_PAD).emit(f"jmp {tg_}")
+        p.mark(f"{tg_}_nb")
+        p.emit("dup").push(spec.PAD_DOWN).emit("and", f"jz {tg_}_nd")
+        p.load(SROW).push(1).emit("add", f"mini {len(TUT_SCRIPTS) - 1}").store(SROW).set(KPV, 0)
+        p.mark(f"{tg_}_nd")
+        p.push(spec.PAD_UP).emit("and", f"jz {tg_}_nu")
+        p.load(SROW).push(1).emit("sub", "maxi 0").store(SROW).set(KPV, 0)
+        p.mark(f"{tg_}_nu")
+        p.load(KPV).emit(f"jnz {tg_}_np") if False else p.load(KPV).emit(f"jz {tg_}_rs", f"jmp {tg_}_np")
+        p.mark(f"{tg_}_rs")                                                       # (the loop's start: put back)
+        e2_ = [e_ for e_ in ENEMY if e_["k"] == 2][0]
+        p.push32(int(8.5 * ONE)).store(PX).set(PZ, 0).set(YAW, 256).set(CY, 256).set(HEAD, 256)
+        p.set(F["vx"], 0).set(F["vz"], 0)
+        p.push32(int(7.2 * ONE)).store(int(e2_["pos"])).set(int(e2_["pos"]) + 1, 0).set(e2_["st"], 1)
+        p.mark(f"{tg_}_np")
+        for i_, sc_ in enumerate(TUT_SCRIPTS):                                   # ( -- pad ): the move's step
+            p.load(SROW).push(i_).emit("eq", f"jz {tg_}_m{i_}")
+            at_ = 0
+            for k_, (n_, pad_) in enumerate(sc_):
+                at_ += n_
+                p.load(KPV).push(at_).emit("lt", f"jz {tg_}_s{i_}_{k_}")
+                p.push(pad_).emit(f"jmp {tg_}_out")
+                p.mark(f"{tg_}_s{i_}_{k_}")
+            p.set(KPV, -1).push(0).emit(f"jmp {tg_}_out")                         # (its end: again)
+            p.mark(f"{tg_}_m{i_}")
+        p.push(0)
+        p.mark(f"{tg_}_out")
+        p.store(spec.REG_PAD).addi(KPV, 1)
+        p.mark(tg_)
     if BEST:
         bt_ = p.label("besttake")
         _BHOLD = L_HALT if os.environ.get("TND_BEST_HOLD") == "halt" else L_MUSIC
@@ -14751,6 +14806,18 @@ for cam_, to_ in ((spec.CAM_YAW, ESA), (spec.CAM_PITCH, ESP)):
 for a_, b_ in zip(_xk, _xs):
     p.load(b_).store(a_)
 p.mark(xl_)
+if TUTORIAL:
+    # TUTORIAL: its own lens, set -- side-on to him and the pawn, from where both are in the window (he and it begin at
+    # 8.5 and 7.2 on the line, his blows carrying him toward -x)
+    tl_ = p.label("tutlens")
+    p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tl_}")
+    # (on the middle of him and the pawn -- his blows carry him -- off to the side, the pair in the window's middle)
+    # (on HIM: a body that stands walks back to its own mark, so the pair's middle wandered off with the pawn)
+    _tc = [float(v_) for v_ in os.environ.get("TND_TUTCAM", "0.0,1.4,6.5,512,8").split(",")]
+    p.load(PX).push32(int(_tc[0] * ONE) & 0xFFFFFFFF).emit("add").store(spec.CAM_X)
+    p.load(PZ).push32(int(_tc[2] * ONE) & 0xFFFFFFFF).emit("add").store(spec.CAM_Z)
+    p.push32(int(_tc[1] * ONE)).store(spec.CAM_Y).set(spec.CAM_YAW, int(_tc[3]) & 1023).set(spec.CAM_PITCH, int(_tc[4]))
+    p.mark(tl_)
 if DEATHANIM:
     # DEATHANIM: the lens comes in low -- a stand of its own (the execution's cells: it is over), begun where the lens is
     dl_ = p.label("deathlens")
@@ -17307,7 +17374,7 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
         if RESET_ON:
             p.load(MRST).emit("or")                         # (and the page that asks)
         if SETTINGS:
-            p.push(1).load(MSET).emit("lt", "or")           # (and the settings' pages)
+            p.push(1).load(MSET).emit("lt").load(MSET).push(4).emit("lt", "and", "or")   # (and the settings' pages: 2, 3 -- not the tutorial's run)
     p.emit(f"jz {bk_}_j")
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
@@ -17916,6 +17983,21 @@ if HUDPL:
         p.mark(L_BNJ)                                       # (TND_BIGNUM: the records' and the judgment's, one body)
         _bn_jaddr(p, HP_FAR + _L["jnum0"][0], ret_=True)
     p.mark(f"{hp_}_on")
+    if TUTORIAL:                                            # (TUTORIAL: its frame, his star at the move, the move's lines)
+        p.load(MSET).push(4).emit("eq", f"jz {hp_}_nt")
+        p.set(PB, 4)
+        p.push32(HP_FAR + _L["tut_left"][0]).store(PB + 1).set(PB + 2, 0).push32((288 << 16) | _hp.TW_X0).store(PB + 3).set(PB + 4, 0)
+        p.push32(HP_FAR + _L["tut_bottom"][0]).store(PB + 13).push32(((_hp.TW_Y1 + 1) << 16) | _hp.TW_X0).store(PB + 14)
+        p.push(((288 - _hp.TW_Y1 - 1) << 16) | (320 - _hp.TW_X0)).store(PB + 15).set(PB + 16, 0)
+        p.push32(HP_FAR + _L["st_mark"][0]).store(PB + 5)
+        p.load(SROW).push(_hp.TL_PITCH).emit("mul").push(_hp.TL_ROW0 - 1).emit("add", "shl 16").push(8).emit("or").store(PB + 6)
+        p.push((9 << 16) | 9).store(PB + 7).set(PB + 8, 0)
+        p.load(SROW).push(_L["tutd1"][0] - _L["tutd0"][0]).emit("mul").push32(HP_FAR + _L["tutd0"][0]).emit("add").store(PB + 9)
+        p.push32((_hp.TDS_AT[1] << 16) | _hp.TDS_AT[0]).store(PB + 10).push((_hp.TDS_H << 16) | _hp.TDS_W).store(PB + 11).set(PB + 12, 0)
+        for o_ in range(1, 5):                                  # (the foot third, the lines last: over it)
+            p.load(PB + 8 + o_).load(PB + 12 + o_).store(PB + 8 + o_).store(PB + 12 + o_)
+        p.emit(f"jmp {hp_}")
+        p.mark(f"{hp_}_nt")
     for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
                    (14, FEED_XY), (16, 0)):                # (M2: the judgment lays its own: these laid again, alive)
         p.push32(v_).store(PB + k_)
@@ -18184,6 +18266,12 @@ if FILM:
     p.rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, _boot_alpha)
     p.addi(BFD, -1)
     p.mark(fo_)
+if TUTORIAL:
+    tc_ = p.label("tutco")                                # (TUTORIAL: nothing of the compositor over its frame)
+    p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tc_}")
+    for k_ in range(4):
+        p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
+    p.mark(tc_)
 if SETTINGS:
     # SETTINGS: the tracks filled to the values (the compositor's four entries: the settings' page has nothing else of them)
     sf_ = p.label("settingsfill")
