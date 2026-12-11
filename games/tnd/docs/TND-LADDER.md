@@ -151,3 +151,15 @@ go). Scripts are code: a move is its (frames, pad) steps (DMEM has no room for t
   888,509 words; at least 4,116 instructions spare in a boot frame (of 65,536: tight -- more plates will want a faster
   decoder).
 - tut1.zol: the game 31,971 words (797 left).
+
+## The tutorial's window, by the play's own lens (TND_TUTLENS=view; build 116)
+**Said.** "why not use the camera from actual gameplay?" -- "we can render into a smaller window?" -- "run the zeta
+hypothesis" -- (to the fit and the core) "yessss".
+**Built.** The machine got a view (docs/ZETA0-FRONTIER.md, "A view"): the same picture at half size about a centre the
+cart names. The tutorial asks for it about its window's middle and leaves the lens alone: what is in the window is what
+play shows, smaller. Outside the tutorial the word is 0 (the whole picture).
+- Observed (reference machine, build/dev/tut2.zol): the three moves in the window from behind his shoulder; the title
+  whole again after B; the word 0xD611E8D9 in the tutorial, 0 before and after.
+- The pawn stands in front of him and is mostly hidden by him, as an enemy he faces is in play.
+- On a core before 116 the word means nothing: the whole picture, behind the page. tut2 wants build 116.
+- Tried first and left as a switch (TND_TUTLENS=pull): the lens pulled back and turned -- not the play's picture.

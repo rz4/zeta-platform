@@ -14810,6 +14810,14 @@ if TUTORIAL:
     # TUTORIAL: its own lens, set -- side-on to him and the pawn, from where both are in the window (he and it begin at
     # 8.5 and 7.2 on the line, his blows carrying him toward -x)
     tl_ = p.label("tutlens")
+    if os.environ.get("TND_TUTLENS") == "view":
+        # (THE MACHINE'S VIEW, build 116 (FRONTIER 46): the play's own lens, untouched, its picture at half size about the
+        #  window's middle. The word every frame: the view in the tutorial, nothing (the whole picture) anywhere else.
+        #  On a core before 116 the word means nothing and the whole picture is drawn.)
+        p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and")
+        p.push32(spec.view_word((_hp.TW_X0 + _hp.TW_X1) // 2, (_hp.TW_Y0 + _hp.TW_Y1) // 2 + int(os.environ.get("TND_TUTVY", "0")), 1))
+        p.emit("mul").store(spec.CAM_ORTHO)
+        p.emit(f"jmp {tl_}")
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tl_}")
     # (on the middle of him and the pawn -- his blows carry him -- off to the side, the pair in the window's middle)
     # (the player: "why not use the camera from actual gameplay?" ... "we can render into a smaller window?" -- the

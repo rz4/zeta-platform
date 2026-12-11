@@ -2445,3 +2445,13 @@ cross on this tree is running at this writing.
 by the play's own lens; a second view of the same frame is NOT (one view
 a frame); a map or a mirror would want the picture drawn twice, which is
 a different generation.
+
+**Fitted, as build 116** (2026-12-10; this tree's silicon is 113's, so the
+fit is of `exp/view-116`: builds 114 and 115 as the card runs them, with
+the view; that tree's FRONTIER 46 has the table). Seed 19 missed slow
+85C setup by 0.073 ns twice (the rasteriser's `eacc` -> `ua_sel`, not
+the view's logic); seeds 3 and 5 met every corner; seed 3 kept. ALMs
+needed 17,952 (115: 18,030; final placement 18,091 against 18,124): the
+"order of 100 ALMs" was not a price the fit could see. The whole suite
+crossed on this tree with the view: 59 subsystems, pass. Core in
+`build/fit-116`. Not yet seen on glass.
