@@ -1240,7 +1240,7 @@ module zgpu (
                      : (mat_s == 2'd2) ? mat_qg[9:5] : mat_qg[14:10];
   wire [4:0]  mat_cb = (mat_s == 2'd0) ? cq[4:0]   : (mat_s == 2'd1) ? mat_qb[4:0]
                      : (mat_s == 2'd2) ? mat_qb[9:5] : mat_qb[14:10];
-  assign fb_wdata = edge_hit ? edge_col : {mat_cr, mat_cg, mat_cb};
+  assign fb_wdata = edge_hit ? edge_col : cq;   // (X0: the price of everything but the lookup)
   assign zw_we    = s2_pass && !stall;
   assign zw_addr  = s1_a;
   assign zw_data  = s1_z;
