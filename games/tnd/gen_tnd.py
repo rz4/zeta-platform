@@ -4154,7 +4154,16 @@ if FILM:
         _cw, HP_CW, HP_CH = _hp.cells()
         HP_CWH = HP_CW * HP_CH
         HP_CELLS = cart.cram(Table([int(w_) for w_ in _cw]), "palace_hud_cells")
-        HP_COL = HP_FAR + HP_RUNS * spec.DMA_MAX
+        # (TUTORIAL: its plates are the LAST runs, and are laid in a far region of their own, TP_FAR -- the first is
+        #  full to the best film's. HP_MAIN: the runs before them.)
+        HP_MAIN = HP_LAY["tut_split"][0] // spec.DMA_MAX if "tut_split" in HP_LAY else HP_RUNS
+        TP_FAR = 0x400000
+        assert HP_MAIN == HP_RUNS or HUDPACK
+
+        def _far(name_):
+            at_ = HP_LAY[name_][0]
+            return HP_FAR + at_ if at_ < HP_MAIN * spec.DMA_MAX else TP_FAR + at_ - HP_MAIN * spec.DMA_MAX
+        HP_COL = HP_FAR + HP_MAIN * spec.DMA_MAX
         CSBUF = cart.tail_top(Table([0] * HP_CWH), "hud_cell_buf")
         CSQ = cart.data(Table([0] * _hp.COL_N), "hud_cell_q")
         CSH, CSW, CSS, CSR = (cart.var("hud_cs_" + k_) for k_ in ("h", "w", "s", "r"))
@@ -4300,9 +4309,15 @@ NOBLEED = LADDER and os.environ.get("TND_NOBLEED") == "1"
 # he and the pawn put back where they began at each loop's start. The frame (a plate) is black but for its window onto
 # the arena. Scripts are code (DMEM has no room for tables): a move is its (frames, pad) steps. TND_TUTORIAL=1.
 TUTORIAL = LADDER and SETTINGS and os.environ.get("TND_TUTORIAL") == "1"
-TUT_SCRIPTS = ([(20, 0)] + [(4, spec.PAD_X), (8, 0)] * 4 + [(40, 0)],
-               [(20, 0), (4, spec.PAD_X), (8, 0), (4, spec.PAD_X), (16, 0), (4, spec.PAD_Y), (60, 0)],   # (the Y after the cross's stop)
-               [(20, 0), (30, spec.PAD_B), (60, 0)])
+# THE FULL TUTORIAL (the player: "ok now the full tutorial, make the enemy a stationary enemy at the center of the ritual
+# circle and make sure no ui is shown for the example. each needs to land the hit as described. theres a lot of tech so
+# make sub menus as needed"): games/tnd/tutorial.py's groups and moves. A SCRIPT IS IN THE CRAM, a word a frame, brought by
+# the mover into KTUNE; each word carries its move's facts beside the pad (tutorial.py), so the game keeps no table.
+# SROW: bit 8 a group is open, bits 7..4 the group, bits 3..0 the move.
+if TUTORIAL:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tutorial as _tu
+    TUT_CRAM = cart.cram(Table(_tu.words()[0]), "tutorial_scripts")
 if NOBLEED:
     SPENT = int(_above("pad_spent", [0]))
     for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
@@ -6069,7 +6084,12 @@ if FILM:
             p.load(SO_).emit("storei")
             p.addi(SO_, 1).emit(f"jmp {hl_}_l")
             p.mark(f"{hl_}_d")                                                      # (the run out)
-            p.push(HP_RUNS - 1).load(HLD).emit("sub").push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+            p.push(HP_RUNS - 1).load(HLD).emit("sub")
+            if HP_MAIN != HP_RUNS:                                                  # (the tutorial's runs: to their own region)
+                p.emit("dup").push(HP_MAIN).emit("lt").push(1).emit("xor").push32(TP_FAR - HP_FAR - HP_MAIN * spec.DMA_MAX).emit("mul", "swap")
+                p.push(spec.DMA_MAX).emit("mul", "add").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+            else:
+                p.push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
             p.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
             p.load(IN_).emit(f"jz {L_HALT}")
             p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
@@ -6281,10 +6301,10 @@ if FILM:
             p.mark(f"{mn_}_cs")
             if TUTORIAL:
                 p.load(MSEL).push(3).emit("eq", f"jz {mn_}_tn")
-                p.set(CMASK, 4).set(CSTE, 1).set(CENE, 1).set(CINE, 0).set(CRUF, 1)
+                p.set(CMASK, sum(1 << k_ for k_ in (_tu.PAWN, _tu.COMMON, _tu.ELITE, _tu.TYRANT))).set(CSTE, 1).set(CENE, 1).set(CINE, 0).set(CRUF, 1)
                 if NOBLEED:
                     p.emit("load 1").store(SPENT)
-                p.set(YCRU, 1).set(MSET, 4).set(SROW, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+                p.set(YCRU, 1).set(MSET, 4).set(SROW, 0).set(KPV, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
                 p.mark(f"{mn_}_tn")
             if SETTINGS:
                 p.load(MSEL).push(4).emit("eq", f"jz {mn_}")
@@ -6433,37 +6453,78 @@ if FILM:
         p.emit("load 1").load(KSEL).push(-1).emit("xor", "and")                  # ( fresh ): his pad, for the page
         p.emit("load 1").store(KSEL)
         p.emit("dup").push(spec.PAD_B).emit("and", f"jz {tg_}_nb")
+        p.load(SROW).push(0x100).emit("and", f"jz {tg_}_x")
+        p.load(SROW).push(0xF0).emit("and").store(SROW).set(KPV, 0).emit(f"jmp {tg_}_nb")    # (B in a group: its list shut)
+        p.mark(f"{tg_}_x")
         p.emit("drop").set(MSET, 0).set(YCRU, 0).set(FLM, 1).push(int(FILM_IMG)).store(FIMG)   # (B: the title again)
         for k_ in range(4):                                                                    # (...and the window's rectangles out)
             p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
         p.push(0).store(spec.REG_PAD).emit(f"jmp {tg_}")
         p.mark(f"{tg_}_nb")
-        p.emit("dup").push(spec.PAD_DOWN).emit("and", f"jz {tg_}_nd")
-        p.load(SROW).push(1).emit("add", f"mini {len(TUT_SCRIPTS) - 1}").store(SROW).set(KPV, 0)
+        p.emit("dup").push(spec.PAD_A).emit("and", f"jz {tg_}_na")                              # (A: the group opened)
+        p.load(SROW).push(0x100).emit("and", f"jz {tg_}_ao", f"jmp {tg_}_na")
+        p.mark(f"{tg_}_ao")
+        p.load(SROW).push(0x100).emit("or").store(SROW).set(KPV, 0)
+        p.mark(f"{tg_}_na")
+        p.emit("dup").push(spec.PAD_DOWN).emit("and", f"jz {tg_}_nd")                           # (Down: unless the last)
+        p.load(SROW).push(0x100).emit("and", f"jz {tg_}_dg")
+        p.load(KTUNE).push(_tu.LASTROW).emit("and", f"jz {tg_}_dr", f"jmp {tg_}_nd")
+        p.mark(f"{tg_}_dr")
+        p.addi(SROW, 1).set(KPV, 0).emit(f"jmp {tg_}_nd")
+        p.mark(f"{tg_}_dg")
+        p.load(KTUNE).push(_tu.LASTGRP).emit("and", f"jz {tg_}_dd", f"jmp {tg_}_nd")
+        p.mark(f"{tg_}_dd")
+        p.addi(SROW, 16).set(KPV, 0)
         p.mark(f"{tg_}_nd")
-        p.push(spec.PAD_UP).emit("and", f"jz {tg_}_nu")
-        p.load(SROW).push(1).emit("sub", "maxi 0").store(SROW).set(KPV, 0)
+        p.push(spec.PAD_UP).emit("and", f"jz {tg_}_nu")                                         # (Up: unless the first)
+        p.load(SROW).push(0x100).emit("and", f"jz {tg_}_ug")
+        p.load(SROW).push(15).emit("and", f"jz {tg_}_nu")
+        p.addi(SROW, -1).set(KPV, 0).emit(f"jmp {tg_}_nu")
+        p.mark(f"{tg_}_ug")
+        p.load(SROW).push(0xF0).emit("and", f"jz {tg_}_nu")
+        p.addi(SROW, -16).set(KPV, 0)
         p.mark(f"{tg_}_nu")
-        p.load(KPV).emit(f"jnz {tg_}_np") if False else p.load(KPV).emit(f"jz {tg_}_rs", f"jmp {tg_}_np")
-        p.mark(f"{tg_}_rs")                                                       # (the loop's start: put back)
-        e2_ = [e_ for e_ in ENEMY if e_["k"] == 2][0]
-        p.push32(int(8.5 * ONE)).store(PX).set(PZ, 0).set(YAW, 256).set(CY, 256).set(HEAD, 256)
-        p.set(F["vx"], 0).set(F["vz"], 0)
-        p.push32(int(7.2 * ONE)).store(int(e2_["pos"])).set(int(e2_["pos"]) + 1, 0).set(e2_["st"], 1)
+        # ( -- w ): the script's word that came (none yet at the move's first frame)
+        p.load(KTUNE).load(KPV).emit(f"jz {tg_}_w0", f"jmp {tg_}_w")
+        p.mark(f"{tg_}_w0")
+        p.emit("drop").push(0)
+        p.mark(f"{tg_}_w")
+        p.load(KPV).push(1).emit("eq", f"jz {tg_}_np")
+        # (the move's first word: he before the circle's middle, facing it; the move's body AT the middle, its mark
+        #  there too -- a body that stands walks back to its mark -- up or lying; the other three off the board)
+        _K = lambda: p.load(KTUNE).emit("shr 19").push(7).emit("and")
+        _R = lambda o_: _K().push(int(YREC)).emit("add", "loadi").push(o_).emit("add")
+        p.emit("dup", "shr 30").push(3).emit("and").push32(int(2.5 * ONE)).emit("mul").push32(int(PAL_MID[0]) + int(1.3 * ONE)).emit("add").store(PX)
+        p.push32(int(PAL_MID[1])).store(PZ).set(YAW, 256).set(CY, 256).set(HEAD, 256).set(F["vx"], 0).set(F["vz"], 0)
+        # (what a loop left of him that the next would begin with: a slide still owed -- the lance's ran at the next
+        #  loop's first step of the run, and the lance then landed on alternate loops; found by the loops' cells)
+        p.set(SLT, 0).set(SLV, 0).set(SLF, 0).set(YMKD, 0).set(YMT, 0).set(RLND, 0)
+        for k_ in (_tu.PAWN, _tu.COMMON, _tu.ELITE, _tu.TYRANT):
+            p.set([e_ for e_ in ENEMY if e_["k"] == k_][0]["st"], 0)
+        for o_ in (0, 1):
+            p.push32(int(PAL_MID[o_]))
+            _K().emit("shl 1").push(int(YMK) + o_).emit("add", "storei")
+            for r_ in (REC_OFF["pos"], REC_OFF["old"]):
+                p.push32(int(PAL_MID[o_]))
+                _R(r_ + o_).emit("storei")
+        p.emit("dup", "shr 23").push(1).emit("and").push(1).emit("add")
+        _R(REC_OFF["st"]).emit("storei")
+        for a_ in (EVX, EVZ, EY, EVY, YACT):                                                    # (...at rest: not flung, not held, free)
+            p.push(0)
+            _K().push(int(a_)).emit("add", "storei")
+        for r_ in ("stun", "t"):                                                                # (...and if it lies, from now)
+            p.push(0)
+            _R(REC_OFF[r_]).emit("storei")
         p.mark(f"{tg_}_np")
-        for i_, sc_ in enumerate(TUT_SCRIPTS):                                   # ( -- pad ): the move's step
-            p.load(SROW).push(i_).emit("eq", f"jz {tg_}_m{i_}")
-            at_ = 0
-            for k_, (n_, pad_) in enumerate(sc_):
-                at_ += n_
-                p.load(KPV).push(at_).emit("lt", f"jz {tg_}_s{i_}_{k_}")
-                p.push(pad_).emit(f"jmp {tg_}_out")
-                p.mark(f"{tg_}_s{i_}_{k_}")
-            p.set(KPV, -1).push(0).emit(f"jmp {tg_}_out")                         # (its end: again)
-            p.mark(f"{tg_}_m{i_}")
-        p.push(0)
-        p.mark(f"{tg_}_out")
-        p.store(spec.REG_PAD).addi(KPV, 1)
+        p.emit("dup", "shr 22").push(1).emit("and").push(1).emit("xor").store(CSTE)            # (it stands, or it fights)
+        p.emit("dup").push(1023).emit("and").store(spec.REG_PAD)
+        p.push(_tu.END).emit("and", f"jz {tg_}_on")
+        p.set(KPV, 0).emit(f"jmp {tg_}_rq")
+        p.mark(f"{tg_}_on")
+        p.addi(KPV, 1)
+        p.mark(f"{tg_}_rq")                                                                     # (the next word asked for)
+        p.load(SROW).push(255).emit("and", f"shl {_tu.SLOT.bit_length() - 1}").load(KPV).push(1).emit("sub", "maxi 0", "add")
+        p.push32(int(TUT_CRAM)).emit("add").store(spec.DMA_SRC).set(spec.DMA_DST, int(KTUNE)).set(spec.DMA_LEN, 1).set(spec.DMA_GO, 1)
         p.mark(tg_)
     if BEST:
         bt_ = p.label("besttake")
@@ -18016,13 +18077,22 @@ if HUDPL:
     if TUTORIAL:                                            # (TUTORIAL: its frame, his star at the move, the move's lines)
         p.load(MSET).push(4).emit("eq", f"jz {hp_}_nt")
         p.set(PB, 4)
-        p.push32(HP_FAR + _L["tut_left"][0]).store(PB + 1).set(PB + 2, 0).push32((288 << 16) | _hp.TW_X0).store(PB + 3).set(PB + 4, 0)
-        p.push32(HP_FAR + _L["tut_bottom"][0]).store(PB + 13).push32(((_hp.TW_Y1 + 1) << 16) | _hp.TW_X0).store(PB + 14)
-        p.push32(((288 - _hp.TW_Y1 - 1) << 16) | (320 - _hp.TW_X0)).store(PB + 15).set(PB + 16, 0)
+        # (the panel: the groups', or the open group's; the star at his line; the foot; the playing move's lines)
+        _psz = _L["tutp1"][0] - _L["tutp0"][0]
+        p.load(SROW).push(0x100).emit("and", "shr 8").load(SROW).emit("shr 4").push(15).emit("and").push(1).emit("add", "mul")
+        p.push(_psz).emit("mul").push32(_far("tutp0")).emit("add").store(PB + 1)
+        p.set(PB + 2, 0).push32((_hp.TP_H << 16) | _hp.TP_W).store(PB + 3).set(PB + 4, 0)
+        p.push32(_far("tut_bottom")).store(PB + 13).push32(_hp.TP_H << 16).store(PB + 14)
+        p.push32(((288 - _hp.TP_H) << 16) | 320).store(PB + 15).set(PB + 16, 0)
         p.push32(HP_FAR + _L["st_mark"][0]).store(PB + 5)
-        p.load(SROW).push(_hp.TL_PITCH).emit("mul").push(_hp.TL_ROW0 - 1).emit("add", "shl 16").push(8).emit("or").store(PB + 6)
+        p.load(SROW).push(0x100).emit("and", f"jz {hp_}_tg")
+        p.load(SROW).push(15).emit("and", f"jmp {hp_}_tr")
+        p.mark(f"{hp_}_tg")
+        p.load(SROW).emit("shr 4").push(15).emit("and")
+        p.mark(f"{hp_}_tr")
+        p.push(_hp.TL_PITCH).emit("mul").push(_hp.TL_ROW0 - 1).emit("add", "shl 16").push(8).emit("or").store(PB + 6)
         p.push((9 << 16) | 9).store(PB + 7).set(PB + 8, 0)
-        p.load(SROW).push(_L["tutd1"][0] - _L["tutd0"][0]).emit("mul").push32(HP_FAR + _L["tutd0"][0]).emit("add").store(PB + 9)
+        p.load(KTUNE).emit("shr 24").push(63).emit("and").push(_hp.TDS_W * _hp.TDS_H).emit("mul").push32(_far("tutd0")).emit("add").store(PB + 9)
         p.push32((_hp.TDS_AT[1] << 16) | _hp.TDS_AT[0]).store(PB + 10).push((_hp.TDS_H << 16) | _hp.TDS_W).store(PB + 11).set(PB + 12, 0)
         for o_ in range(1, 5):                                  # (the foot third, the lines last: over it)
             p.load(PB + 8 + o_).load(PB + 12 + o_).store(PB + 8 + o_).store(PB + 12 + o_)
@@ -18309,6 +18379,7 @@ if TUTORIAL:
         p.rect(1, _hp.TW_X1 + 1, _hp.TW_Y0 - 1, spec.W - 1, _hp.TW_Y1, _ink, 16)
         p.rect(2, _hp.TW_X0, _hp.TW_Y0 - 1, _hp.TW_X1 + 1, _hp.TW_Y0 - 1, _ash, 16)
         p.rect(3, _hp.TW_X1 + 1, _hp.TW_Y0 - 1, _hp.TW_X1 + 1, _hp.TW_Y1 + 1, _ash, 16)
+        p.set(spec.DL_BASE, 0)        # ("make sure no ui is shown for the example": the stance's pips and every word of the fight's)
     else:
         for k_ in range(4):
             p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)

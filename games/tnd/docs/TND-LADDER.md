@@ -179,3 +179,32 @@ frame, 1,462 near-black pixels (his clothes), the corners the sky's colour to th
 what play shows, edge to edge (before, it was 196 x 220 and showed the world past the play's frame). The page's black
 above and right of it and its top and right edges are compositor rectangles (no plate words; put out again at B); the
 foot plate reaches up to it, the move's words under it. build/dev/tut4.zol: plates 898,309 words, 220 runs at boot.
+
+## THE FULL TUTORIAL (games/tnd/tutorial.py; build/dev/tut6.zol)
+**Said.** "ok now the full tutorial, make the enemy a stationary enemy at the center of the ritual circle and make sure
+no ui is shown for the example. each needs to land the hit as described. theres a lot of tech so make sub menus as
+needed".
+**Built.**
+- SUB MENUS: the page opens on eight groups (STANCES, FISTS, TIME, GUN, TARGETING, MOVEMENT, AIR, ENEMIES); A opens a
+  group's moves, B shuts it, B again is the title. 37 moves. On the groups' list the window plays the group's first.
+- SCRIPTS ARE DATA: a move is its (frames, pad) steps in the CRAM, a word a frame brought by the mover; each word
+  carries the move's facts beside the pad (its body, whether it fights or lies, where he begins, its lines, whether it
+  is the last of its list), so the game holds no table and no new cell (tutorial.py's header has the bits).
+- THE BODY AT THE CIRCLE'S MIDDLE: at each loop's start the move's body is stood (or laid) at the middle, its mark put
+  there too (a body that stands walks back to its mark), at rest; the other kinds off the board; he before it, facing
+  it. ENEMIES: the pawn, the common, the elite or the Tyrant there, fighting, he standing still.
+- NO UI: the fight's display list is put out in the tutorial (the stance's pips stood on the window's edge); the
+  health bar and the rank were already not laid. The gun's mark on the body, part of aiming, is still drawn.
+**Observed** (games/tnd/measure/tut_lab.py, each move three loops over, hits read from the body's cells):
+- 35 of 37 the same every loop, each landing what its lines say. BOXER lands one jab of two on its first loop after
+  a change of move, two after; the COMMON lands one or two blows on him as its own clock has it.
+- Found: the first uppercut never landed from where he began (a step in first: IN); the lying body got up at once
+  (its down clock is put back now); a slide owed from one loop ran in the next and the lance landed on alternate
+  loops (found by the loops' cells; SLT/SLV/SLF and the mode's cells cleared at a loop's start); the mover reads the
+  machine's own CRAM, not the renderer's copy (the lab's pokes went nowhere for a round).
+- The menus by the pad (swarm/style/tut_nav.py): bounds hold, A in a group does nothing, B B is the title; the marks
+  are the boot's again there and in a Forge run after; no trap.
+**Not in it.** The wall grind (wants a body at a wall), stepping between targets (one body).
+**Costs.** The plates: 1,330,840 words, 325 runs: THE BOOT'S LOADING 326 FRAMES, 5.4 s (was 3.7). The game 32,188
+words (580 left). The tutorial's plates are in a far region of their own (0x400000).
+**Not proved.** That play outside the tutorial is to the cell what it was (running: his tape, tut4 against tut6).

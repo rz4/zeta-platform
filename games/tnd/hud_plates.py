@@ -580,15 +580,13 @@ MAIN_SHUT = tuple(k for k in (0, 3, 4) if not (k == 3 and TUTORIAL) and not (k =
 # what it is and how it works, and a small window of it used in realtime"; chosen: scripted; of the draft list "looks
 # good"): its frame -- black but for a window onto the arena where he does the move himself -- the list, and a move's
 # name, buttons and what it does under the window. Stage 1: three moves.
-TUT_MOVES = (("JAB STRING", "X  X  X", "X COUNTS  JAB CROSS HOOK"),
-             ("TERMINATOR", "X  X  Y", "Y ENDS THE STRING BY ITS COUNT"),
-             ("THE GUN", "B HELD  LET GO", "HELD IT AIMS  LET GO IT FIRES"))
+import tutorial as _tut                                    # (the groups, the moves, their words and scripts)
 TW_X0, TW_Y0, TW_X1, TW_Y1 = 124, 26, 311, 219             # (the window)
-TW_VIEW = os.environ.get("TND_TUTLENS") == "view"
-if TW_VIEW:
-    # (the player: "can the windowed screen be the same screen ratio as gameplay?" -- the machine's view is the play's
-    #  picture at half size: the window is EXACTLY that, 160 x 144, and what is in it is what the glass shows in play)
-    TW_X1, TW_Y1 = TW_X0 + 159, TW_Y0 + 143
+TW_VIEW = True
+# (the player: "can the windowed screen be the same screen ratio as gameplay?" -- the machine's view is the play's
+#  picture at half size: the window is EXACTLY that, 160 x 144, and what is in it is what the glass shows in play)
+TW_X1, TW_Y1 = TW_X0 + 159, TW_Y0 + 143
+TP_W, TP_H = TW_X0, TW_Y1 + 1                              # (a list's panel: the page's left, down to the foot)
 TL_ROW0, TL_PITCH = 40, 16
 TDS_W, TDS_H, TDS_AT = 192, 40, (126, TW_Y1 + 9)
 # SETTINGS' pages (the player: "yes for settings, but also it makes sense to have some dev options there too for us as
@@ -728,34 +726,39 @@ def _tn_desc(k):
     return _s2_edge(out)
 
 
-def _tut_left():
-    """the frame's left panel: black, the list, the window's left edge"""
-    out = np.zeros((288, TW_X0, 4), np.uint8)
+def _tut_panel(i):
+    """a list's panel: 0 the groups, g + 1 group g's moves; black, its heading, the window's left edge"""
+    out = np.zeros((TP_H, TP_W, 4), np.uint8)
     out[...] = _hs.INK + (255,)
-    out[TW_Y0 - 1:TW_Y1 + 2, TW_X0 - 1] = _hs.ASH + (255,)
-    for y in (TW_Y0 - 1, TW_Y1 + 1):
-        out[y, TW_X0 - 4:TW_X0] = _hs.RED + (255,)
-    _hs.thin(out, 8, 8, "TUTORIAL", _hs.BONE)
+    out[TW_Y0 - 1:, TW_X0 - 1] = _hs.ASH + (255,)
+    out[TW_Y0 - 1, TW_X0 - 4:TW_X0] = _hs.RED + (255,)
+    head, rows = ("TUTORIAL", [g for g, _ in _tut.GROUPS]) if i == 0 else (_tut.GROUPS[i - 1][0], [m[0] for m in _tut.GROUPS[i - 1][1]])
+    _hs.thin(out, 8, 8, head, _hs.BONE)
     _hs.rule(out, 8, 112, 19, _hs.RED, left_break=False)
-    for i, (name, _, _) in enumerate(TUT_MOVES):
-        _hs.thin(out, 20, TL_ROW0 + i * TL_PITCH, name, _hs.BONE, track=1)
-    _hs.thin(out, 8, 270, "UP DOWN A MOVE", _hs.ASH, track=1)
-    _hs.thin(out, 8, 280, "B BACK", _hs.ASH, track=1)
+    assert TL_ROW0 + len(rows) * TL_PITCH <= TP_H, f"{head}: {len(rows)} lines do not fit the panel"
+    for r, name in enumerate(rows):
+        assert 20 + _hs.thin_w(name, 1) <= TW_X0 - 3, f"'{name}' is wider than the list"
+        _hs.thin(out, 20, TL_ROW0 + r * TL_PITCH, name, _hs.BONE, track=1)
     return out
 
 
 def _tut_bottom():
-    """the frame's foot: black under the window, its bottom edge"""
-    out = np.zeros((288 - TW_Y1 - 1, 320 - TW_X0, 4), np.uint8)
+    """the page's foot, the glass's width: black, the window's bottom edge, the keys"""
+    out = np.zeros((288 - TP_H, 320, 4), np.uint8)
     out[...] = _hs.INK + (255,)
-    out[0, :] = _hs.ASH + (255,)
-    out[0, :4] = _hs.RED + (255,); out[0, -4:] = _hs.RED + (255,)
+    out[0, TW_X0 - 1:TW_X1 + 2] = _hs.ASH + (255,)
+    out[0, TW_X0 - 4:TW_X0] = _hs.RED + (255,); out[0, TW_X1 + 1:TW_X1 + 5] = _hs.RED + (255,)
+    _hs.thin(out, 8, 288 - TP_H - 28, "UP DOWN CHOOSE", _hs.ASH, track=1)
+    _hs.thin(out, 8, 288 - TP_H - 18, "A OPEN   B BACK", _hs.ASH, track=1)
     return out
 
 
-def _tut_desc(k):
+def _tut_desc(d):
     out = np.zeros((TDS_H, TDS_W, 4), np.uint8)
-    name, keys, what = TUT_MOVES[k]
+    name, keys, what = _tut.flat()[d]
+    for s_ in (name, keys):
+        assert _hs.thin_w(s_) <= TDS_W, f"'{s_}' is wider than the move's lines"
+    assert _hs.thin_w(what, 1) <= TDS_W, f"'{what}' is wider than the move's lines"
     _hs.thin(out, 0, 1, name, _hs.BONE)
     _hs.thin(out, 0, 14, keys, _hs.RED)
     _hs.thin(out, 0, 28, what, _hs.ASH, track=1)
@@ -829,11 +832,6 @@ def images():
         add("pz_art", _pz_art())
     for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
         add(f"pause{k}", _pz_sel(k) if HUDSTYLE else _pause(k))
-    if TUTORIAL:                                           # (TUTORIAL: its frame and each move's lines)
-        add("tut_left", _tut_left())
-        add("tut_bottom", _tut_bottom())
-        for k in range(len(TUT_MOVES)):
-            add(f"tutd{k}", _tut_desc(k))
     if TUNEPAUSE or TUTORIAL:                              # (TUNEPAUSE: the pause with TUNE, and its page)
         if "st_mark" not in layout:
             add("st_mark", _st_mark())
@@ -845,6 +843,17 @@ def images():
         add("tn_page", _tn_page())
         for k in range(len(TUNE_KNOBS)):
             add(f"tnd{k}", _tn_desc(k))
+    if TUTORIAL:
+        # (TUTORIAL: its panels, its foot and each move's lines -- LAST, from a run's boundary ("tut_split"): they are
+        #  laid in a far region of their own, the first one's being full to the best film's)
+        pad = -at % 4096
+        parts.append(np.zeros(pad, np.int64)); at += pad
+        layout["tut_split"] = (at, 0, 0)
+        for i in range(len(_tut.GROUPS) + 1):
+            add(f"tutp{i}", _tut_panel(i))
+        add("tut_bottom", _tut_bottom())
+        for d in range(len(_tut.flat())):
+            add(f"tutd{d}", _tut_desc(d))
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 
