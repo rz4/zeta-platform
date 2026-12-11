@@ -584,8 +584,13 @@ TUT_MOVES = (("JAB STRING", "X  X  X", "X COUNTS  JAB CROSS HOOK"),
              ("TERMINATOR", "X  X  Y", "Y ENDS THE STRING BY ITS COUNT"),
              ("THE GUN", "B HELD  LET GO", "HELD IT AIMS  LET GO IT FIRES"))
 TW_X0, TW_Y0, TW_X1, TW_Y1 = 124, 26, 311, 219             # (the window)
+TW_VIEW = os.environ.get("TND_TUTLENS") == "view"
+if TW_VIEW:
+    # (the player: "can the windowed screen be the same screen ratio as gameplay?" -- the machine's view is the play's
+    #  picture at half size: the window is EXACTLY that, 160 x 144, and what is in it is what the glass shows in play)
+    TW_X1, TW_Y1 = TW_X0 + 159, TW_Y0 + 143
 TL_ROW0, TL_PITCH = 40, 16
-TDS_W, TDS_H, TDS_AT = 192, 40, (126, 228)
+TDS_W, TDS_H, TDS_AT = 192, 40, (126, TW_Y1 + 9)
 # SETTINGS' pages (the player: "yes for settings, but also it makes sense to have some dev options there too for us as
 # needed"): on black -- the header over the rule, a line a setting, a track of eight cells after each (the compositor
 # fills it to the value), the cursor his star

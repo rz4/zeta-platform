@@ -172,3 +172,10 @@ past its sloping sides the frame is the machine's clear, near black. A lens tipp
 pixels, two corners. The half-size view shows twice as far each way, so the tutorial has them always.
 **Built.** The clear laid in the fog's own colour each frame (spec.CLEAR_SET, with the room light's level): the same
 frame, 1,462 near-black pixels (his clothes), the corners the sky's colour to the bit. build/dev/tut3.zol.
+
+## The window is the play's glass (with TND_TUTLENS=view)
+**Said.** "can the windowed screen be the same screen ratio as gameplay?"
+**Built.** The window is exactly the half-size picture: 160 x 144 at (124, 26), the glass's 10:9, and what is in it is
+what play shows, edge to edge (before, it was 196 x 220 and showed the world past the play's frame). The page's black
+above and right of it and its top and right edges are compositor rectangles (no plate words; put out again at B); the
+foot plate reaches up to it, the move's words under it. build/dev/tut4.zol: plates 898,309 words, 220 runs at boot.

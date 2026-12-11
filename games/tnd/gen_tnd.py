@@ -6434,6 +6434,8 @@ if FILM:
         p.emit("load 1").store(KSEL)
         p.emit("dup").push(spec.PAD_B).emit("and", f"jz {tg_}_nb")
         p.emit("drop").set(MSET, 0).set(YCRU, 0).set(FLM, 1).push(int(FILM_IMG)).store(FIMG)   # (B: the title again)
+        for k_ in range(4):                                                                    # (...and the window's rectangles out)
+            p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
         p.push(0).store(spec.REG_PAD).emit(f"jmp {tg_}")
         p.mark(f"{tg_}_nb")
         p.emit("dup").push(spec.PAD_DOWN).emit("and", f"jz {tg_}_nd")
@@ -14815,7 +14817,7 @@ if TUTORIAL:
         #  window's middle. The word every frame: the view in the tutorial, nothing (the whole picture) anywhere else.
         #  On a core before 116 the word means nothing and the whole picture is drawn.)
         p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and")
-        p.push32(spec.view_word((_hp.TW_X0 + _hp.TW_X1) // 2, (_hp.TW_Y0 + _hp.TW_Y1) // 2 + int(os.environ.get("TND_TUTVY", "0")), 1))
+        p.push32(spec.view_word(_hp.TW_X0 + 80, _hp.TW_Y0 + 72, 1))            # (the glass's middle, at the window's)
         p.emit("mul").store(spec.CAM_ORTHO)
         p.emit(f"jmp {tl_}")
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tl_}")
@@ -18016,7 +18018,7 @@ if HUDPL:
         p.set(PB, 4)
         p.push32(HP_FAR + _L["tut_left"][0]).store(PB + 1).set(PB + 2, 0).push32((288 << 16) | _hp.TW_X0).store(PB + 3).set(PB + 4, 0)
         p.push32(HP_FAR + _L["tut_bottom"][0]).store(PB + 13).push32(((_hp.TW_Y1 + 1) << 16) | _hp.TW_X0).store(PB + 14)
-        p.push(((288 - _hp.TW_Y1 - 1) << 16) | (320 - _hp.TW_X0)).store(PB + 15).set(PB + 16, 0)
+        p.push32(((288 - _hp.TW_Y1 - 1) << 16) | (320 - _hp.TW_X0)).store(PB + 15).set(PB + 16, 0)
         p.push32(HP_FAR + _L["st_mark"][0]).store(PB + 5)
         p.load(SROW).push(_hp.TL_PITCH).emit("mul").push(_hp.TL_ROW0 - 1).emit("add", "shl 16").push(8).emit("or").store(PB + 6)
         p.push((9 << 16) | 9).store(PB + 7).set(PB + 8, 0)
@@ -18297,8 +18299,19 @@ if FILM:
 if TUTORIAL:
     tc_ = p.label("tutco")                                # (TUTORIAL: nothing of the compositor over its frame)
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tc_}")
-    for k_ in range(4):
-        p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
+    if _hp.TW_VIEW:
+        # (the window is the play's glass at half size: above it and right of it the page's black, and its two edges
+        #  the plates do not reach, by the compositor -- no plate words. Put out again at B, below.)
+        _ink = (_hp._hs.INK[0] << 16) | (_hp._hs.INK[1] << 8) | _hp._hs.INK[2]
+        _ash = (_hp._hs.ASH[0] << 16) | (_hp._hs.ASH[1] << 8) | _hp._hs.ASH[2]
+        p.set(spec.CO_BASE, 4)
+        p.rect(0, _hp.TW_X0, 0, spec.W - 1, _hp.TW_Y0 - 1, _ink, 16)
+        p.rect(1, _hp.TW_X1 + 1, _hp.TW_Y0 - 1, spec.W - 1, _hp.TW_Y1, _ink, 16)
+        p.rect(2, _hp.TW_X0, _hp.TW_Y0 - 1, _hp.TW_X1 + 1, _hp.TW_Y0 - 1, _ash, 16)
+        p.rect(3, _hp.TW_X1 + 1, _hp.TW_Y0 - 1, _hp.TW_X1 + 1, _hp.TW_Y1 + 1, _ash, 16)
+    else:
+        for k_ in range(4):
+            p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
     p.mark(tc_)
 if SETTINGS:
     # SETTINGS: the tracks filled to the values (the compositor's four entries: the settings' page has nothing else of them)
