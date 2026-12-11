@@ -198,11 +198,13 @@ module zeta_top #(
   reg [7:0]  evi;        // 1 + 2*AU_EV_MAX event words
   reg [13:0] g_addr;     // the grade table's walk
   reg [13:0] m_addr;     // the materials' walk (spec.MAT_SRC)
-  reg [6:0]  mt_i;       // ...its word, 0..MAT_WORDS-1
+  reg [4:0]  mt_l;       // ...its level, 0..31
+  reg [1:0]  mt_j;       // ...and whose: the walk is LEVEL BY LEVEL, the three materials' words of one
+                         // level (32 apart in the table) gathered and written as one (zgpu's note)
   reg        mat_on;     // the pointer was good: materials are read this frame
   reg        mat_we;
-  reg [6:0]  mat_a;
-  reg [14:0] mat_d;
+  reg [4:0]  mat_a;
+  reg [44:0] mat_d;      // {material 3, 2, 1}, 5:5:5 each
   reg [5:0]  gi;
   reg        ev_we;
   reg [7:0] ev_a;  reg [31:0] ev_d;
@@ -1434,14 +1436,19 @@ module zeta_top #(
           begin mat_on <= 1'b0; st <= I_ML; end
         else begin
           mat_on <= 1'b1;
-          m_addr <= dl_data[13:0]; mt_i <= 7'd0; st <= I_MTW;
+          m_addr <= dl_data[13:0]; mt_l <= 5'd0; mt_j <= 2'd0; st <= I_MTW;
         end
       I_MTW: st <= I_MTC;               // registered-read wait
-      I_MTC: begin                      // one level of one material
-        mat_we <= 1'b1; mat_a <= mt_i; mat_d <= dl_data[14:0];
-        mt_i <= mt_i + 7'd1;
-        m_addr <= m_addr + 1'b1;
-        st <= (mt_i == MAT_WORDS[6:0] - 7'd1) ? I_ML : I_MTW;
+      I_MTC: begin                      // one level of one material; the third writes the level
+        case (mt_j)
+          2'd0: begin mat_d[14:0]  <= dl_data[14:0]; m_addr <= m_addr + 14'd32; mt_j <= 2'd1; st <= I_MTW; end
+          2'd1: begin mat_d[29:15] <= dl_data[14:0]; m_addr <= m_addr + 14'd32; mt_j <= 2'd2; st <= I_MTW; end
+          default: begin
+            mat_d[44:30] <= dl_data[14:0]; mat_we <= 1'b1; mat_a <= mt_l;
+            m_addr <= m_addr - 14'd63; mt_j <= 2'd0; mt_l <= mt_l + 5'd1;
+            st <= (mt_l == 5'd31) ? I_ML : I_MTW;
+          end
+        endcase
       end
       I_DCLR:                             // GO clears whether or not the
         if (d_go == 0) st <= dma_two ? I_FGO : I_D2;   // request was

@@ -77,8 +77,8 @@ module zgpu (
     // and the table's loader (a word a level: 5:5:5, what each channel's level becomes)
     input  wire        mat_on,
     input  wire        mat_we,
-    input  wire [6:0]  mat_a,
-    input  wire [14:0] mat_d,
+    input  wire [4:0]  mat_a,       // a LEVEL
+    input  wire [44:0] mat_d,       // ...and the three materials' words of it, {3, 2, 1}
     input  wire  [8:0] vis_a,       // THE SENSOR's readout port
     output wire [16:0] vis_q,       // (spec.VIS_BASE)
     // THE GAZE (spec.GAZE_BASE): the watched pixels the law accepted,
@@ -1217,19 +1217,30 @@ module zgpu (
                        : (edge_sel == 2'd1) ? edge_pal[14:0]
                        : (edge_sel == 2'd2) ? edge_pal[29:15] : edge_pal[44:30];
   // THE MATERIAL (spec.MAT_SRC): a pixel whose owner named one leaves the band through that material's
-  // curve -- each channel's level looked up on its own -- unless the outline takes the pixel. Three small
-  // memories read where they stand (the flush is a clock from anything urgent: the plane's own note); a
-  // material's 32 levels are words (m - 1) * 32 .. of the table.
-  (* ramstyle = "MLAB, no_rw_check" *) reg [4:0] mat_r [0:127];
-  (* ramstyle = "MLAB, no_rw_check" *) reg [4:0] mat_g [0:127];
-  (* ramstyle = "MLAB, no_rw_check" *) reg [4:0] mat_b [0:127];
+  // curve -- each channel's level looked up on its own -- unless the outline takes the pixel.
+  // THREE SMALL MEMORIES, ONE A CHANNEL, 32 LEVELS DEEP AND ALL THREE MATERIALS WIDE: a level's fifteen
+  // bits are one word of a logic memory (32 x 20), so the table is three of them and the material is a
+  // choice among what came back. (It was written 128 deep and five wide, a material in the address: four
+  // logic memories a channel, twelve in all, 120 of the device's logic -- and build 119 was refused at
+  // placement on all three seeds, 18,810 of 18,480.) Read where they stand: the flush is a clock from
+  // anything urgent (the plane's own note).
+  (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] mat_r [0:31];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] mat_g [0:31];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] mat_b [0:31];
   always @(posedge clk) if (mat_we) begin
-    mat_r[mat_a] <= mat_d[14:10]; mat_g[mat_a] <= mat_d[9:5]; mat_b[mat_a] <= mat_d[4:0];
+    mat_r[mat_a] <= {mat_d[44:40], mat_d[29:25], mat_d[14:10]};
+    mat_g[mat_a] <= {mat_d[39:35], mat_d[24:20], mat_d[9:5]};
+    mat_b[mat_a] <= {mat_d[34:30], mat_d[19:15], mat_d[4:0]};
   end
-  wire [1:0]  mat_k   = iq[13:12] - 2'd1;
-  wire        mat_hit = mat_on && (iq[13:12] != 2'd0);
-  wire [14:0] mat_col = {mat_r[{mat_k, cq[14:10]}], mat_g[{mat_k, cq[9:5]}], mat_b[{mat_k, cq[4:0]}]};
-  assign fb_wdata = edge_hit ? edge_col : mat_hit ? mat_col : cq;
+  wire [1:0]  mat_s  = mat_on ? iq[13:12] : 2'd0;
+  wire [14:0] mat_qr = mat_r[cq[14:10]], mat_qg = mat_g[cq[9:5]], mat_qb = mat_b[cq[4:0]];
+  wire [4:0]  mat_cr = (mat_s == 2'd0) ? cq[14:10] : (mat_s == 2'd1) ? mat_qr[4:0]
+                     : (mat_s == 2'd2) ? mat_qr[9:5] : mat_qr[14:10];
+  wire [4:0]  mat_cg = (mat_s == 2'd0) ? cq[9:5]   : (mat_s == 2'd1) ? mat_qg[4:0]
+                     : (mat_s == 2'd2) ? mat_qg[9:5] : mat_qg[14:10];
+  wire [4:0]  mat_cb = (mat_s == 2'd0) ? cq[4:0]   : (mat_s == 2'd1) ? mat_qb[4:0]
+                     : (mat_s == 2'd2) ? mat_qb[9:5] : mat_qb[14:10];
+  assign fb_wdata = edge_hit ? edge_col : {mat_cr, mat_cg, mat_cb};
   assign zw_we    = s2_pass && !stall;
   assign zw_addr  = s1_a;
   assign zw_data  = s1_z;
