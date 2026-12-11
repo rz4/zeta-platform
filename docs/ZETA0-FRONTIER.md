@@ -2707,3 +2707,15 @@ fog's three adders are the adders they were. Four registers carry the walk curso
 **Witness.** `carts/witness/dither.zol`: a ground into the fog (cut by the lens), three turning cubes, the bit set
 for 32 frames and clear for 32. 18,473 pixels move with the pattern on the law. CROSS PASS, 40 frames (both
 sums); material still crosses. The suite's claim "dither".
+
+**The fit.** One seed of three.
+
+| seed | result | ALMs placed | RAM blocks | setup | hold |
+|---|---|---|---|---|---|
+| 19 | MISSED setup, slow corner: -0.358 on `zseq rd_addr -> zmesh vmem` (22 paths) | | | | |
+| 3 | MISSED setup: -0.409 on `zgpu emsb -> ua_sel` (22), -0.208 on `zseq rd_addr -> zmesh vmem` | | | | |
+| **5 (kept)** | meets every corner | 18,134 / 18,480 | 305 / 308 | **+0.247** | **+0.122** |
+
+Neither missed path is the dither's (the fog's sum is where it was): they are the long paths every build since 116
+has carried, placed worse on a device with nothing free. Build 119 was refused for logic on one seed of three;
+this one misses timing on two. THE NEXT BUILD MAKES ROOM BEFORE IT ADDS ANYTHING (the sine table `zseq.sq`).
