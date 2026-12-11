@@ -231,3 +231,26 @@ The setup's own code is the same code, emitted here and not under the film (a Py
   nothing was spent): the pad is put out after the page is read. The haze was left light in the run begun: it is set
   every frame now, its own value outside the preview.
 - Costs: the page's plate, 92,160 words: the boot's loading 349 frames (5.8 s). The game 32,560 words (208 left).
+- Play outside it: the twin with the same boot (TND_CRUOFF=1) and the seeded session of 20,000 frames in the Forge
+  (synthstep.py): all 208 named cells equal on every frame, floors 1 to 6 played. A generated session, not his play.
+
+## HIS TWO HOURS ON tut6, AND THE SEAL (build/tapes/20261210-234044.ztp; core 0.116.0; games/tnd/measure/seals.py)
+455,680 frames, 579 seals; the session's saves at its start are the 20261210-213219 files.
+- Observed: the first 207 seals hold on the reference machine -- his play to frame 36,808, the tutorial and the view
+  in it. The seal at 219,076 does not. At 36,808 he paused and left it 288,489 frames (80 minutes); the last seal that
+  held (88,012) and the first that did not are both inside that pause, floor 11 of the Forge, no page open, the view
+  off, nothing pressed between them.
+- Observed: the reference's seal takes none of the tape's later values at ANY frame to 332,000 (swarm/style/
+  seal_find.log): not a frame out of step; something stored differed.
+- Observed: judged an interval at a time (the tape's seal taken where the two differ): 577 of 579 intervals hold. The
+  two that do not are 88,012..219,076 and 219,076..325,320, both wholly inside the pause. Every interval of his play
+  after it holds, 370 of them: the game's state on the Pocket and on the reference was the same when he came back,
+  and all the way to the end.
+- Observed, in the source: the game STORES the card's sound words into the voices' page each frame (the music's frame,
+  step 2), so the card's data is in the seal; the silicon lands a read at its legislated frame ready or not
+  (zeta_top.v, I_CRD); the music asks a wait of two, measured clean over 1,088 reads (SD-LIBRARY, build 109) and
+  nothing longer. The two broken intervals hold about 79,000 reads.
+- Supposed, not shown: a block of the sound came late from the card at least once in each of the two intervals, and
+  was heard as a few frames of the block before it. Which read, and what words, the tape does not say. A count of late
+  reads kept by the machine (CARD_DIAG has the measured latency of the last request only) would say.
+- The view's silicon is not in question on this tape: every interval with the view on holds.
