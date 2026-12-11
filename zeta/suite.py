@@ -202,6 +202,9 @@ class Observed:
         self.ortho_dropped = 0          # as perspective; faces not drawn
         self.ortho_hid = 0              # at the lens; depth still depth
         self.view_px = 0                # spec.VIEW: pixels that move with it
+        self.mat_px = 0                 # spec.MAT_SRC: pixels the materials move
+        self.mat_edge = 0               # ...outline pixels on an object that has one
+        self.mat_seen: set = set()      # ...which materials had pixels
         self.view_s: set = set()        # read as none; the shrinks seen;
         self.view_clipped = 0           # triangles the clipper made under one
         self.view_plain = 0             # frames with none, among them
@@ -518,6 +521,21 @@ class Observed:
                                        int((off != here).any(axis=2).sum()))
                 else:
                     self.view_plain += 1
+            if spec.materials(d):
+                from . import gpu as _gpu
+                here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                spec.MAT_ON = False             # a machine without the materials
+                try:
+                    off = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                finally:
+                    spec.MAT_ON = True
+                self.mat_px = max(self.mat_px, int((off != here).any(axis=2).sum()))
+                ol_, n_ = spec.object_list(d)[0], 0
+                for k in range(min(d[ol_], spec.OLX_MAX)):
+                    f_ = d[ol_ + 1 + k * spec.OL_STRIDE + 5]
+                    if spec.obj_material(f_):
+                        self.mat_seen.add(spec.obj_material(f_))
+                        self.mat_edge += bool(f_ & spec.OBJ_EDGE)
             if spec.ortho_depth(d):
                 from . import gpu as _gpu
                 d0 = list(d)
@@ -1298,6 +1316,15 @@ CLAIMS: list[Claim] = [
           "them answered differently from the first set's long way (the "
           "glass is red where green was due)",
           frames=4),
+    # A MATERIAL AT THE FLUSH (build 119). The curves must MOVE the picture
+    # (a machine without them paints another), all three must be named, one
+    # of their objects must be outlined (the edge is drawn over the curve)
+    # and one must go through the clipper (the ground, cut by the lens).
+    Claim("material", "spec.MAT_SRC: an object's pixels through its material's curve",
+          lambda o: o.mat_px > 20000 and o.mat_seen == {1, 2, 3} and o.mat_edge > 0 and o.clip_px > 2000,
+          "no pixel moves with the materials, or one of the three is never "
+          "named, or none of their objects is outlined or clipped",
+          frames=8),
     # ISA GENERATION 3 (build 118): addk, seti, jnz on their edges, the same
     # way; green or the failures in red; a machine without them traps.
     Claim("isa3", "the third instruction set: addk seti jnz",

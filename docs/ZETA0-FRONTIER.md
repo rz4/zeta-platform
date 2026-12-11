@@ -2638,3 +2638,34 @@ vertex cache to 3,832 (a note of 2026-11-27: "simulated, not fitted"). It alread
 
 The three instructions cost some 50 to 80 ALMs on 117's 17,956 and no block. **Seed 5 is kept** (`ap_core.qsf`).
 Core 0.118.0 packaged in `build/fit-118-s5` (run 48845838655). Not yet seen on glass; no cart uses the set yet.
+
+## 49. A material at the flush (2026-12-11)
+
+**Said.** The player, of the graphics: "do things with shaders?"; told what the machine gives a pixel for nothing,
+"what about a zeta hypothesis for shaders?"; shown the reference machine's own painting of it
+(`swarm/gfx/material1.png`: the room sunk and the bodies left; a flash on every body; a blow in white; a tell in
+red; the far bodies as shapes), asked whether it should be a build: "yes".
+
+**The observation.** Every pixel is walked once on its way out of its band -- 92,160 a frame, a clock each, 11%
+of the frame -- with its colour and its OWNER in hand (the plane the outline and VIS are read from), and until the
+outline nothing was decided there. A cart can light a body only by what is baked in its faces, and tint it only
+darker.
+
+**The law** (`spec.MAT_SRC`, 16282): an object that is not textured names a material, 1..3, in its flags' bits
+9:8 (the page's bits); a material is a curve, 32 levels a channel, a word a level in 5:5:5; the table is three of
+them, 96 words, read once a frame when DMEM is final. A pixel whose owner named one leaves the band through it,
+each channel's level looked up on its own; the outline is drawn after and takes its pixels whole. Fog and light
+are in the colour before; the glass's grade and the compositor after. No pointer, or one whose table would pass
+DMEM, and no object has a material: every cart before this.
+
+**The silicon.** The owner's word is fourteen bits from `zseq` to the plane (`icmem` four bits a pixel where it
+was two: COUNTED, 41,216 bits, six blocks stacked 4,096 deep where there were three); the table is three memories
+of 128 x 5 read where they stand at the flush (`mat_r`, `mat_g`, `mat_b`: MLAB), between the band's colour and
+the outline's mux; its loader five states of the frame machine (`I_MTP`..`I_MTC`), the grade's shape, run after
+the second sweep and before the cart meshes. NOT YET KNOWN: the logic and the timing of that read -- the fit.
+
+**Witness.** `carts/witness/material.zol`: a ground (material 1, sunk, cut by the lens), a cube flashed toward
+white and OUTLINED (2), a cube aglow (3), a cube with none; the three curves change places every 32 frames by one
+store. On the law 34,754 pixels are curved in a frame. CROSS PASS, 40 frames, on this build's simulated silicon;
+edgepal, cartmesh and graded still cross; GLASS PASS. The suite's claim "material" (the picture moves when the
+materials are switched off; all three named; one outlined; the clipper). `tape.SAME_LAW` gains 119.

@@ -71,8 +71,14 @@ module zgpu (
     input  wire        t_tex,       // this triangle samples the page
     input  wire [14:0] t_tint,      // ...and is LIT by this, per face
     input  wire        t_tinton,
-    input  wire [11:0] t_oid,       // {colour, edged, index+1}: nine bits of owner
+    input  wire [13:0] t_oid,       // {colour, edged, index+1}: nine bits of owner
     input  wire [44:0] edge_pal,    // spec.EDGE_PAL: outline colours 1, 2, 3 (5:5:5 each)
+    // THE MATERIALS (spec.MAT_SRC, build 119): whether any is read this frame,
+    // and the table's loader (a word a level: 5:5:5, what each channel's level becomes)
+    input  wire        mat_on,
+    input  wire        mat_we,
+    input  wire [6:0]  mat_a,
+    input  wire [14:0] mat_d,
     input  wire  [8:0] vis_a,       // THE SENSOR's readout port
     output wire [16:0] vis_q,       // (spec.VIS_BASE)
     // THE GAZE (spec.GAZE_BASE): the watched pixels the law accepted,
@@ -607,7 +613,9 @@ module zgpu (
   // 110): two bits a pixel, beside the plane and not in it -- the plane's
   // blocks are ten across and full. COUNTED IN BITS: 10,304 x 2 = 20,608;
   // stacked 4,096 deep that is three blocks of the four the device had left.
-  (* ramstyle = "M10K", max_depth = 4096 *) reg [1:0] icmem [0:(ZW + 2) * TH - 1];
+  // ...AND WHICH MATERIAL (spec.MAT_SRC, build 119): two bits more, the same way. COUNTED IN BITS: 10,304 x 4 =
+  // 41,216; stacked 4,096 deep (two bits a block) that is six blocks where the colour alone was three.
+  (* ramstyle = "M10K", max_depth = 4096 *) reg [3:0] icmem [0:(ZW + 2) * TH - 1];
   // ...and ONE ROW of it, delayed. The band is already walked pixel by
   // pixel on its way out (the previous band's flush rides the next
   // band's clear), and that walk is continuous in SCREEN order across
@@ -616,7 +624,8 @@ module zgpu (
   // (It was "one MLAB" and was eleven: 322 deep. One M10K, read before
   // it is written at the same address -- frontier 39.)
   (* ramstyle = "M10K" *) reg [11:0] iprev [0:ZW + 1];
-  reg [11:0] iq, iq_l, iq_u;        // this pixel, its left, its up (11:10 the colour asked for)
+  reg [11:0] iq_l, iq_u;
+  reg [13:0] iq;                    // (13:12 its material: this pixel's only)        // this pixel, its left, its up (11:10 the colour asked for)
   reg [8:0]  ip;                    // the delay line's pointer
   reg [8:0]  fcol, wcol;            // the column, walking and delayed
   reg        wrow0;                 // ...and whether this is screen row 0
@@ -660,7 +669,7 @@ module zgpu (
   reg        lod_dirty;   // this span still owes a level
   reg        ttinton;
   reg        totint;
-  reg [11:0] toid;
+  reg [13:0] toid;
   // EIGHT PAGES + THEIR MIP CHAINS, 2,048 texels of stride each (1,360
   // used; a power-of-two stride makes the page index a concatenation
   // instead of a multiply, and this die has no multiplier to spare).
@@ -702,7 +711,7 @@ module zgpu (
   reg        s1_tinton;
   reg        s1_otint;
   reg        s1_sh;      // the plate's shadow bit, riding the z write
-  reg [11:0] s1_oid, s2_oid;   // ...and the owner, riding beside it
+  reg [13:0] s1_oid, s2_oid;   // ...and the owner, riding beside it
   reg        s2_clr;
   reg        s1_blend;
   reg [4:0]  s1_alpha;
@@ -861,7 +870,7 @@ module zgpu (
     // where the room's sun falls does not change because an actor walked
     // in front of it.
     s1_sh  <= (st == S_CLR) && bpix && blit_word[15];
-    s1_oid <= (st == S_CLR || st == S_PUMP) ? 12'd0 : toid;
+    s1_oid <= (st == S_CLR || st == S_PUMP) ? 14'd0 : toid;
     s1_t   <= tcur;
     s1_tex <= (st == S_WALK) && ttex;
     s1_tinton <= (st == S_WALK) && ttinton;
@@ -921,7 +930,7 @@ module zgpu (
       if (!s2_blend) begin
         zmem[s2_za]  <= s2_z;
         idmem[s2_za] <= s2_clr ? 10'd0 : s2_oid[9:0];   // the clear owns nobody
-        icmem[s2_za] <= s2_clr ? 2'd0 : s2_oid[11:10];
+        icmem[s2_za] <= s2_clr ? 4'd0 : s2_oid[13:10];
       end
     end
     s3_v  <= s2_v;
@@ -956,9 +965,9 @@ module zgpu (
     // not care; this does.
     if (!stall && iadv) begin
       iq   <= {icmem[(st == S_FLUSH) ? fl : clr], idmem[(st == S_FLUSH) ? fl : clr]};
-      iq_l <= iq;
+      iq_l <= iq[11:0];
       iq_u <= iprev[ip];
-      iprev[ip] <= iq;
+      iprev[ip] <= iq[11:0];
       // ZW+1 ENTRIES, NOT ZW+2. The line is fed with `iq`, which is
       // already one pixel behind the read, so the stage the register
       // itself contributes makes the total delay ZW+2 -- the row stride.
@@ -1207,7 +1216,20 @@ module zgpu (
   wire [14:0] edge_col = (edge_sel == 2'd0) ? edge_rgb
                        : (edge_sel == 2'd1) ? edge_pal[14:0]
                        : (edge_sel == 2'd2) ? edge_pal[29:15] : edge_pal[44:30];
-  assign fb_wdata = edge_hit ? edge_col : cq;
+  // THE MATERIAL (spec.MAT_SRC): a pixel whose owner named one leaves the band through that material's
+  // curve -- each channel's level looked up on its own -- unless the outline takes the pixel. Three small
+  // memories read where they stand (the flush is a clock from anything urgent: the plane's own note); a
+  // material's 32 levels are words (m - 1) * 32 .. of the table.
+  (* ramstyle = "MLAB, no_rw_check" *) reg [4:0] mat_r [0:127];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [4:0] mat_g [0:127];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [4:0] mat_b [0:127];
+  always @(posedge clk) if (mat_we) begin
+    mat_r[mat_a] <= mat_d[14:10]; mat_g[mat_a] <= mat_d[9:5]; mat_b[mat_a] <= mat_d[4:0];
+  end
+  wire [1:0]  mat_k   = iq[13:12] - 2'd1;
+  wire        mat_hit = mat_on && (iq[13:12] != 2'd0);
+  wire [14:0] mat_col = {mat_r[{mat_k, cq[14:10]}], mat_g[{mat_k, cq[9:5]}], mat_b[{mat_k, cq[4:0]}]};
+  assign fb_wdata = edge_hit ? edge_col : mat_hit ? mat_col : cq;
   assign zw_we    = s2_pass && !stall;
   assign zw_addr  = s1_a;
   assign zw_data  = s1_z;

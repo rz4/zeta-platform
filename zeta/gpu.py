@@ -548,6 +548,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             # (build 110: and WHICH outline colour it asked for -- spec.EDGE_PAL)
             oid = (o + 1) | ((spec.OWNER_EDGE | ((ang >> spec.EDGE_SEL_SHIFT) & 3) << spec.OWNER_SEL_SHIFT)
                              if flags & spec.OBJ_EDGE else 0)
+            # (build 119: and WHICH MATERIAL it named -- spec.MAT_SRC)
+            oid |= spec.obj_material(flags) << spec.OWNER_MAT_SHIFT
             tnt = otnt or (tuple(((rgb >> k) & 0xFF) >> 3
                                  for k in (16, 8, 0))
                            if flags & spec.OBJ_TINT else None)
@@ -881,6 +883,24 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     # machines decline the same comparison.
     own = idbuf & spec.OWNER_MASK
     edg = (idbuf & spec.OWNER_EDGE) != 0
+    # ---- THE MATERIALS (spec.MAT_SRC) -------------------------------------
+    # A pixel whose owner named a material leaves through that material's
+    # curve, each channel's 5-bit level looked up on its own; then the
+    # outline, which takes its pixels whole. LAST["mat_px"]: how many.
+    LAST["mat_px"] = 0
+    mp = spec.materials(dmem)
+    if mp:
+        mat = (idbuf >> spec.OWNER_MAT_SHIFT) & 3
+        for k in range(1, spec.MAT_N + 1):
+            m = mat == k
+            if m.any():
+                LAST["mat_px"] += int(m.sum())
+                tab = np.array(dmem[mp + (k - 1) * 32:mp + k * 32], np.int64)
+                for c, sh in enumerate((10, 5, 0)):
+                    lv = ((tab >> sh) & 31).astype(np.uint8)
+                    ch = fb[..., c]
+                    out = lv[ch[m] >> 3]
+                    ch[m] = (out << 3) | (out >> 2)
     if edg.any():
         # THE OWNERS MUST DIFFER **AND** ONE MUST HAVE ASKED. With every
         # object recorded, "the owners differ" alone outlines the world.

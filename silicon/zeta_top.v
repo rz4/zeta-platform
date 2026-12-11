@@ -183,7 +183,12 @@ module zeta_top #(
              I_PLW = 7'd86, I_PLW2 = 7'd87, I_PLW3 = 7'd88,
              I_PLS = 7'd89, I_PLK = 7'd90,
              I_PLT = 7'd91, I_PLT2 = 7'd92, I_PLT3 = 7'd93, I_PLT4 = 7'd94,
-             I_WPX = 7'd95;                 // pads 2, 3, 4 (frontier 38)
+             I_WPX = 7'd95,                 // pads 2, 3, 4 (frontier 38)
+             // THE MATERIALS (spec.MAT_SRC, build 119): the pointer, then MAT_WORDS
+             // levels into the rasteriser's table -- once a frame, when DMEM is
+             // final and before anything is drawn. The grade's shape.
+             I_MTP = 7'd96, I_MTR = 7'd97, I_MTR2 = 7'd98,
+             I_MTW = 7'd99, I_MTC = 7'd100;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -192,6 +197,12 @@ module zeta_top #(
   reg [4:0]  aui;        // 32 audio words now, not 8
   reg [7:0]  evi;        // 1 + 2*AU_EV_MAX event words
   reg [13:0] g_addr;     // the grade table's walk
+  reg [13:0] m_addr;     // the materials' walk (spec.MAT_SRC)
+  reg [6:0]  mt_i;       // ...its word, 0..MAT_WORDS-1
+  reg        mat_on;     // the pointer was good: materials are read this frame
+  reg        mat_we;
+  reg [6:0]  mat_a;
+  reg [14:0] mat_d;
   reg [5:0]  gi;
   reg        ev_we;
   reg [7:0] ev_a;  reg [31:0] ev_d;
@@ -222,7 +233,7 @@ module zeta_top #(
   wire        seq_skip;
   wire [10:0] seq_skip_n;
   wire        t_tex, t_tinton, t_otint, t_span, t_blend, t_add, t_wrap, t_join;
-  wire [11:0] t_oid;
+  wire [13:0] t_oid;
   wire [16:0] vis_q;
   reg   [9:0] visi;          // spec.VIS_BASE: the readback walk
   // ---- THE LONG LIST (spec.OLX_PTR) -------------------------------------
@@ -681,7 +692,7 @@ module zeta_top #(
   // 16 id, 39 flags): as flip-flops a 2-deep queue is ~550 ALMs. As MLAB
   // it is 28 MLABs, 32 deep for the same price -- and M10K is 308 of 308,
   // so it MUST say MLAB (verify in the map report).
-  localparam TQ_W = 552;             // (build 110: the owner's word is twelve bits, the outline's colour in it)
+  localparam TQ_W = 554;             // (build 110: the owner's word is twelve bits, the outline's colour in it)
 `ifndef TQ_LG
 `define TQ_LG 5
 `endif
@@ -720,7 +731,7 @@ module zeta_top #(
   wire [15:0] q_tri;
   wire        q_tex, q_tinton, q_otint, q_span, q_blend, q_add, q_wrap, q_join;
   wire [14:0] q_tint;
-  wire [11:0] q_oid;
+  wire [13:0] q_oid;
   wire [4:0]  q_alpha, q_page;
   assign tq_in = {tx0, ty0, tx1, ty1, tx2, ty2, tc0,
                   tcxr, tcyr, tcxg, tcyg, tcxb, tcyb, tz0, tzx, tzy,
@@ -925,6 +936,8 @@ module zeta_top #(
                               ? AU_RESET[13:0] :
                           (st == I_GRP || st == I_GRR) ? GRADE_SRC[13:0] :
                           (st == I_GRW || st == I_GRC) ? g_addr :
+                          (st == I_MTP || st == I_MTR) ? MAT_SRC[13:0] :
+                          (st == I_MTW || st == I_MTC) ? m_addr :
                           (st == I_AUW || st == I_AUC ||
                            st == I_EVW || st == I_EVC) ? au_addr : seq_addr;
   // 21.. walks the compositor block straight through, one cell a state,
@@ -1122,6 +1135,7 @@ module zeta_top #(
     .fog_rgb({f_rgb[23:19], f_rgb[15:11], f_rgb[7:3]}),
     .edge_rgb({e_rgb[23:19], e_rgb[15:11], e_rgb[7:3]}),
     .edge_pal({e_pal1, e_pal0[30:16], e_pal0[14:0]}),
+    .mat_on(mat_on), .mat_we(mat_we), .mat_a(mat_a), .mat_d(mat_d),
     .fog_near(f_near[15:0]),
     .fog_shift((f_shift[31] || f_shift > 32'd16) ? 5'd0 : f_shift[4:0]),
     .tex_we(tex_we), .tex_a(tex_a), .tex_d(tex_d),
@@ -1203,6 +1217,7 @@ module zeta_top #(
     f_req  <= 1'b0;
     ev_we <= 1'b0;
     gr_we <= 1'b0;
+    mat_we <= 1'b0;
     wav_we <= 1'b0;
     card_we <= 1'b0;
     sd_sw_we <= 1'b0;
@@ -1403,9 +1418,30 @@ module zeta_top #(
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd63) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd63) st <= swept2 ? I_MTP : I_DCLR;   // (the materials, then   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
+      end
+      // ---- THE MATERIALS (spec.MAT_SRC) -----------------------------
+      // 0, or a pointer any of whose table would lie past DMEM (the WHOLE
+      // word is judged: frontier 47), and no object has a material this
+      // frame -- which is every cart written before this one.
+      I_MTP: st <= I_MTR;
+      I_MTR: st <= I_MTR2;
+      I_MTR2:
+        if (dl_data == 32'd0 || (|dl_data[31:14])
+            || dl_data[13:0] > (DMEM_WORDS[13:0] - MAT_WORDS[13:0]))
+          begin mat_on <= 1'b0; st <= I_ML; end
+        else begin
+          mat_on <= 1'b1;
+          m_addr <= dl_data[13:0]; mt_i <= 7'd0; st <= I_MTW;
+        end
+      I_MTW: st <= I_MTC;               // registered-read wait
+      I_MTC: begin                      // one level of one material
+        mat_we <= 1'b1; mat_a <= mt_i; mat_d <= dl_data[14:0];
+        mt_i <= mt_i + 7'd1;
+        m_addr <= m_addr + 1'b1;
+        st <= (mt_i == MAT_WORDS[6:0] - 7'd1) ? I_ML : I_MTW;
       end
       I_DCLR:                             // GO clears whether or not the
         if (d_go == 0) st <= dma_two ? I_FGO : I_D2;   // request was

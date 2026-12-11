@@ -925,6 +925,52 @@ EDGE_PAL_WORDS = 2
 EDGE_SEL_SHIFT = 30             # in the object's angles word
 OWNER_SEL_SHIFT = 10            # in the identity plane, over OWNER_EDGE
 
+# ---- A MATERIAL AT THE FLUSH (spec.MAT_SRC; build 119, frontier 49) -------
+# Every pixel is walked once on its way out of its band, a clock each, with
+# its colour and its owner in hand -- and until the outline nothing was
+# decided there. A cart can light a body only by what is baked in its
+# faces, and tint it only darker (OBJ_OTINT). So: an object names one of
+# three MATERIALS, and a material is a CURVE -- 32 levels a channel, the
+# grade's own shape -- that the object's pixels take as they leave the band.
+#
+#   MAT_SRC   0, or the DMEM address of MAT_WORDS words: material m (1..3),
+#             level i, at  +(m - 1) * 32 + i.  A word is 5:5:5 (R 14:10,
+#             G 9:5, B 4:0, what the framebuffer holds): what a channel AT
+#             level i becomes -- red's from the word's red, and so on; the
+#             three channels are looked up each at its own level.
+#   the object's material is flags bits 9:8 (OBJ_MAT_SHIFT) -- the page's
+#             bits -- and is read only for an object that is NOT textured
+#             (OBJ_TEX clear). 0 is none.
+#
+# WHOSE PIXEL: the owner's, as the identity plane has it at the flush --
+# the object that last wrote the pixel opaquely (a blended face over it
+# does not own it; the clear, a plate and a display-list triangle own
+# nothing). So what is counted for VIS is what is curved. The outline is
+# drawn after: an edge pixel is the edge's colour, uncurved. The table is
+# read once a frame, when DMEM is final and before anything is drawn.
+#   A pointer whose table would pass DMEM is no pointer (the whole word is
+# judged), and then no object has a material: every cart written before
+# this one, which left the cell nothing.
+#   The fog and the light are in the colour before the curve sees it; the
+# glass's grade (GRADE_SRC) and the compositor come after, at the scanout.
+MAT_SRC = 16282
+MAT_N = 3                       # materials 1..3
+MAT_WORDS = MAT_N * 32
+OBJ_MAT_SHIFT, OBJ_MAT_MASK = 8, 3
+OWNER_MAT_SHIFT = 12            # in the identity plane, over the outline's choice
+MAT_ON = True                   # (the suite's switch: a machine without it)
+
+
+def materials(dmem):
+    """The table's address, or 0: no material is read this frame (spec.MAT_SRC)."""
+    p = dmem[MAT_SRC] & 0xFFFFFFFF
+    return p if MAT_ON and 0 < p <= DMEM_WORDS - MAT_WORDS else 0
+
+
+def obj_material(flags: int) -> int:
+    """The material an object's flags name (0 none)."""
+    return 0 if flags & OBJ_TEX else (flags >> OBJ_MAT_SHIFT) & OBJ_MAT_MASK
+
 
 def edge_pal(dmem, sel: int) -> tuple[int, int, int]:
     """The outline colour `sel` names, as it is shown (spec.EDGE_PAL)."""
@@ -1887,7 +1933,7 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 118              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 119              # bumped per bitstream: word +7 of the
                                 # (116 = a view: spec.VIEW_TAG in CAM_ORTHO's
                                 #  unread space; a cart that asks for none
                                 #  is 115's cart, and tape.SAME_LAW says so)
