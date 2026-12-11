@@ -212,3 +212,22 @@ his presses fall elsewhere and the two part in the boot. Then a twin with the sa
 tables, without the tutorial's frame code) and one seeded session of 20,000 frames in the Forge, thumbs' holds, all
 three stances, pauses (games/tnd/measure/synthstep.py): all 208 named cells equal on every frame, floors 1 to 7
 played. A generated session, not his play: a tape recorded on tut6 would prove it on that.
+
+## THE CRUCIBLE'S PAGE, WITH A WINDOW (TND_CRUVIEW=1; build/dev/cru1.zol)
+**Said.** "ok now the crucible menu, i was thinking we could do something similar with a window that shows the
+situation." Asked what the window shows and from where: "Live preview" and "Raised overview".
+**Built.** THE CRUCIBLE on the ladder begins a Crucible run at once with its setup page open over it (MSET 1): his
+pad reads the page, the fight reads none. Each frame the lines' values are the Crucible's cells, and each body is
+stood at its mark if it is chosen and off the board if it is not; THEY FIGHT and they come at him where he stands.
+The page is one plate (black, the heading, the lines' names, the keys, CLEAR where the window is) under the values'
+column, the mark and the floor's number; the window is the machine's view at half size from a lens raised behind him
+(12.5 back, 6 up, tipped down 70), the haze half as heavy while it is open (from up there it hid the far side). A
+begins the run as chosen (the boot image again, as it always did); B is the title. Nothing of the fight's HUD is laid.
+The setup's own code is the same code, emitted here and not under the film (a Python function now).
+- Observed (games/tnd/measure/cru_pic.py): pawns 2 -> 4, the common, the elite and the Tyrant each appear as its line
+  is set; with FIGHT they reach him (his hp 140 -> 120); STAND and they go back; lines set off leave the board; A
+  begins with those bodies; B and the title, and the page again.
+- Found: A's own press began the run AND turned him round (the page's begin read the pad after I had put it out, so
+  nothing was spent): the pad is put out after the page is read. The haze was left light in the run begun: it is set
+  every frame now, its own value outside the preview.
+- Costs: the page's plate, 92,160 words: the boot's loading 349 frames (5.8 s). The game 32,560 words (208 left).

@@ -765,6 +765,32 @@ def _tut_desc(d):
     return _s2_edge(out)
 
 
+CRUVIEW = os.environ.get("TND_CRUVIEW") == "1"
+CW_X0, CW_Y0 = 152, 26                                     # (CRUVIEW: the page's window, the glass at half size)
+CS_AT = (18, 44)                                           # (...and its lines)
+
+
+def _cru_frame():
+    """the Crucible's page: black, its heading, the lines' names, the keys; CLEAR where the window is"""
+    out = np.zeros((288, 320, 4), np.uint8)
+    out[...] = _hs.INK + (255,)
+    out[CW_Y0:CW_Y0 + 144, CW_X0:CW_X0 + 160] = 0
+    for y in (CW_Y0 - 1, CW_Y0 + 144):
+        out[y, CW_X0 - 1:CW_X0 + 161] = _hs.ASH + (255,)
+        out[y, CW_X0 - 4:CW_X0] = _hs.RED + (255,); out[y, CW_X0 + 160:CW_X0 + 164] = _hs.RED + (255,)
+    for x in (CW_X0 - 1, CW_X0 + 160):
+        out[CW_Y0 - 1:CW_Y0 + 145, x] = _hs.ASH + (255,)
+    _hs.thin(out, 8, 8, "THE CRUCIBLE", _hs.BONE)
+    _hs.rule(out, 8, 140, 19, _hs.RED, left_break=False)
+    for i, word in enumerate(SETUP_LINES):
+        _hs.thin(out, CS_AT[0] + 2, CS_AT[1] + 2 + SL_ROW * i, word, _hs.ASH, track=1)
+    _hs.thin(out, CW_X0, CW_Y0 + 154, "THE ARENA AS SET", _hs.ASH, track=1)
+    _hs.thin(out, 8, 260, "UP DOWN A LINE", _hs.ASH, track=1)
+    _hs.thin(out, 8, 270, "LEFT RIGHT ITS VALUE", _hs.ASH, track=1)
+    _hs.thin(out, 8, 280, "A BEGIN   B BACK", _hs.ASH, track=1)
+    return out
+
+
 def _st_mark():
     out = np.zeros((9, 9, 4), np.uint8)
     _hs.star(out, 1, 1, _hs.BONE)
@@ -854,6 +880,8 @@ def images():
         add("tut_bottom", _tut_bottom())
         for d in range(len(_tut.flat())):
             add(f"tutd{d}", _tut_desc(d))
+        if CRUVIEW:
+            add("cru_frame", _cru_frame())
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 

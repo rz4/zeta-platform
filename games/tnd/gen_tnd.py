@@ -4317,6 +4317,26 @@ TUTORIAL = LADDER and SETTINGS and os.environ.get("TND_TUTORIAL") == "1"
 # (TND_TUTOFF=1: the proof's twin -- the same cart, its plates and tables and boot, without the tutorial's frame code;
 #  the tutorial itself must not be opened in it)
 TUT_OFF = os.environ.get("TND_TUTOFF") == "1"
+# CRUVIEW (the player, 2026-12-10: "ok now the crucible menu, i was thinking we could do something similar with a window
+# that shows the situation"; asked: a LIVE PREVIEW, from a RAISED OVERVIEW): THE CRUCIBLE on the ladder begins a Crucible
+# run at once with its setup page open (MSET 1) -- his pad reads the page, the fight reads none; the bodies chosen
+# stand at their marks as each line is changed (and come at him if THEY FIGHT); the page is a frame with a window, the
+# machine's view at half size from a lens raised over the circle. A begins the run as chosen; B is the title.
+# TND_CRUVIEW=1.
+CRUVIEW = TUTORIAL and os.environ.get("TND_CRUVIEW") == "1" and os.environ.get("TND_CRUOFF") != "1"   # (CRUOFF: the proof's twin)
+CRU_FOG = int(os.environ.get("TND_CRUFOG", "11"))
+
+
+def _cru_cells(g_, tag_):
+    """who may stand -- nobody chosen is one pawn; how they are (the setup's values into the Crucible's cells)"""
+    g_.push(int(PWM)).load(int(SETV) + 1).emit("add", "loadi")
+    g_.load(int(SETV) + 2).emit("shl 1", "or").load(int(SETV) + 3).emit("or").load(int(SETV) + 4).emit("shl 6", "or")
+    g_.emit("dup", f"jz {tag_}_wz", f"jmp {tag_}_wn")
+    g_.mark(f"{tag_}_wz")
+    g_.emit("drop").push(4)
+    g_.mark(f"{tag_}_wn")
+    g_.store(CMASK)
+    g_.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
 if TUTORIAL:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import tutorial as _tu
@@ -6219,43 +6239,46 @@ if FILM:
             p.emit("drop")
             p.emit(f"jmp {mn_}")
             p.mark(f"{sg_}_no")
-        # C3: THE SETUP, open
-        p.load(MSET).emit(f"jz {mn_}_ms")
-        p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_sb")
-        p.set(MSET, 0).emit(f"jmp {mn_}")
-        p.mark(f"{mn_}_sb")
-        for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 7)):                     # (eight lines, round)
-            p.load(LS2).push(b_).emit("and", f"jz {mn_}_r{d_}")
-            p.load(SROW).push(d_).emit("add").push(7).emit("and").store(SROW)
-            p.mark(f"{mn_}_r{d_}")
-        for b_, d_ in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, -1)):
-            p.load(LS2).push(b_).emit("and", f"jz {mn_}_v{b_}")
-            p.load(SROW).emit(f"jz {mn_}_fl{b_}")
-            p.push(int(SETV)).load(SROW).emit("add", "loadi").push(d_).emit("add", "maxi 0")
-            p.push(int(SETM)).load(SROW).emit("add", "loadi").emit("swap", "lt", f"jz {mn_}_vk{b_}")   # (max < v: the max)
-            p.push(int(SETM)).load(SROW).emit("add", "loadi").emit(f"jmp {mn_}_vs{b_}")
-            p.mark(f"{mn_}_vk{b_}")
-            p.push(int(SETV)).load(SROW).emit("add", "loadi").push(d_).emit("add", "maxi 0")
-            p.mark(f"{mn_}_vs{b_}")
-            p.push(int(SETV)).load(SROW).emit("add", "storei")
-            p.push(int(BIT_T)).load(SROW).emit("add", "loadi").load(SDIRTY).emit("or").store(SDIRTY).emit(f"jmp {mn_}_v{b_}")
-            p.mark(f"{mn_}_fl{b_}")
-            p.load(CRUF).push(d_).emit("add", "maxi 1", "mini 99").store(CRUF)
-            p.mark(f"{mn_}_v{b_}")
-        p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
-        # (begun: who may stand -- nobody chosen is one pawn; how they are; the Crucible's run)
-        p.push(int(PWM)).load(int(SETV) + 1).emit("add", "loadi")
-        p.load(int(SETV) + 2).emit("shl 1", "or").load(int(SETV) + 3).emit("or").load(int(SETV) + 4).emit("shl 6", "or")
-        p.emit("dup", f"jz {mn_}_wz", f"jmp {mn_}_wn")
-        p.mark(f"{mn_}_wz")
-        p.emit("drop").push(4)
-        p.mark(f"{mn_}_wn")
-        p.store(CMASK)
-        p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
-        if NOBLEED:
-            p.emit("load 1").store(SPENT)
-        p.set(YCRU, 1).set(MSET, 0).set(MSEL, 2 if LADDER else 0).set(MGO, 1).emit(f"jmp {fh_}_go")
-        p.mark(f"{mn_}_ms")
+        def _setup_open(mn_):                              # (CRUVIEW: the page is read in its preview, not under the film)
+            # C3: THE SETUP, open
+            p.load(MSET).emit(f"jz {mn_}_ms")
+            p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_sb")
+            p.set(MSET, 0).emit(f"jmp {mn_}")
+            p.mark(f"{mn_}_sb")
+            for b_, d_ in ((spec.PAD_DOWN, 1), (spec.PAD_UP, 7)):                     # (eight lines, round)
+                p.load(LS2).push(b_).emit("and", f"jz {mn_}_r{d_}")
+                p.load(SROW).push(d_).emit("add").push(7).emit("and").store(SROW)
+                p.mark(f"{mn_}_r{d_}")
+            for b_, d_ in ((spec.PAD_RIGHT, 1), (spec.PAD_LEFT, -1)):
+                p.load(LS2).push(b_).emit("and", f"jz {mn_}_v{b_}")
+                p.load(SROW).emit(f"jz {mn_}_fl{b_}")
+                p.push(int(SETV)).load(SROW).emit("add", "loadi").push(d_).emit("add", "maxi 0")
+                p.push(int(SETM)).load(SROW).emit("add", "loadi").emit("swap", "lt", f"jz {mn_}_vk{b_}")   # (max < v: the max)
+                p.push(int(SETM)).load(SROW).emit("add", "loadi").emit(f"jmp {mn_}_vs{b_}")
+                p.mark(f"{mn_}_vk{b_}")
+                p.push(int(SETV)).load(SROW).emit("add", "loadi").push(d_).emit("add", "maxi 0")
+                p.mark(f"{mn_}_vs{b_}")
+                p.push(int(SETV)).load(SROW).emit("add", "storei")
+                p.push(int(BIT_T)).load(SROW).emit("add", "loadi").load(SDIRTY).emit("or").store(SDIRTY).emit(f"jmp {mn_}_v{b_}")
+                p.mark(f"{mn_}_fl{b_}")
+                p.load(CRUF).push(d_).emit("add", "maxi 1", "mini 99").store(CRUF)
+                p.mark(f"{mn_}_v{b_}")
+            p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+            # (begun: who may stand -- nobody chosen is one pawn; how they are; the Crucible's run)
+            p.push(int(PWM)).load(int(SETV) + 1).emit("add", "loadi")
+            p.load(int(SETV) + 2).emit("shl 1", "or").load(int(SETV) + 3).emit("or").load(int(SETV) + 4).emit("shl 6", "or")
+            p.emit("dup", f"jz {mn_}_wz", f"jmp {mn_}_wn")
+            p.mark(f"{mn_}_wz")
+            p.emit("drop").push(4)
+            p.mark(f"{mn_}_wn")
+            p.store(CMASK)
+            p.load(int(SETV) + 5).store(CSTE).load(int(SETV) + 6).store(CENE).load(int(SETV) + 7).store(CINE)
+            if NOBLEED:
+                p.emit("load 1").store(SPENT)
+            p.set(YCRU, 1).set(MSET, 0).set(MSEL, 2 if LADDER else 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+            p.mark(f"{mn_}_ms")
+        if not CRUVIEW:
+            _setup_open(mn_)
         if LADDER:
             # LADDER: the title is the ladder -- THE CITY (shut), THE FORGE, THE CRUCIBLE, TUTORIAL (shut), SETTINGS
             # (shut); the Forge opens its own -- ENTER, RECORDS, REPLAY (shut), RESET RECORD; B goes back up. Up and
@@ -6300,7 +6323,13 @@ if FILM:
             p.set(MSUB, 1).set(MSEL, 0).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_c")
             p.load(MSEL).push(2).emit("eq", f"jz {mn_}_cs")
-            p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
+            if CRUVIEW:                                            # (CRUVIEW: its setup over a run of its own)
+                _cru_cells(p, f"{mn_}_cv")
+                if NOBLEED:
+                    p.emit("load 1").store(SPENT)
+                p.set(YCRU, 1).set(MSET, 1).set(SROW, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+            else:
+                p.set(MSET, 1).set(SROW, 0).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_cs")
             if TUTORIAL:
                 p.load(MSEL).push(3).emit("eq", f"jz {mn_}_tn")
@@ -6340,23 +6369,25 @@ if FILM:
         # C3: THE VALUES' COLUMN: a line whose value has changed has its cell moved out (the cart's sheet -> the far
         # memory, as the feed's lines are), one a frame, when the movers are free -- so the column is laid before he
         # ever opens the page, and a changed line is a frame behind his thumb at most
-        sc_ = p.label("setupcol")
-        p.load(SDIRTY).emit(f"jz {sc_}")
-        p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {sc_}_g", f"jmp {sc_}")
-        p.mark(f"{sc_}_g")
-        p.set(W["k"], 1)
-        p.mark(f"{sc_}_l")
-        p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("and", f"jz {sc_}_n")
-        p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("xor").store(SDIRTY)
-        p.push(int(SETB)).load(W["k"]).emit("add", "loadi").push(int(SETV)).load(W["k"]).emit("add", "loadi", "add")
-        p.push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SVC + HP_LAY["sv0"][0]).emit("add").store(spec.DMA_SRC)
-        p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, _hp.SV_W * _hp.SV_H).set(spec.DMA_GO, 1)
-        p.load(W["k"]).push(1).emit("sub").push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SCOL).emit("add").store(spec.FAR_ADDR)
-        p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, _hp.SV_W * _hp.SV_H).set(spec.FAR_GO, spec.FAR_STORE)
-        p.emit(f"jmp {sc_}")
-        p.mark(f"{sc_}_n")
-        p.addi(W["k"], 1).load(W["k"]).push(8).emit("lt", f"jz {sc_}", f"jmp {sc_}_l")
-        p.mark(sc_)
+        def _setup_col():                                  # (CRUVIEW: the same mover in the preview)
+            sc_ = p.label("setupcol")
+            p.load(SDIRTY).emit(f"jz {sc_}")
+            p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {sc_}_g", f"jmp {sc_}")
+            p.mark(f"{sc_}_g")
+            p.set(W["k"], 1)
+            p.mark(f"{sc_}_l")
+            p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("and", f"jz {sc_}_n")
+            p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(SDIRTY).emit("xor").store(SDIRTY)
+            p.push(int(SETB)).load(W["k"]).emit("add", "loadi").push(int(SETV)).load(W["k"]).emit("add", "loadi", "add")
+            p.push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SVC + HP_LAY["sv0"][0]).emit("add").store(spec.DMA_SRC)
+            p.set(spec.DMA_DST, int(CSBUF)).set(spec.DMA_LEN, _hp.SV_W * _hp.SV_H).set(spec.DMA_GO, 1)
+            p.load(W["k"]).push(1).emit("sub").push(_hp.SV_W * _hp.SV_H).emit("mul").push32(HP_SCOL).emit("add").store(spec.FAR_ADDR)
+            p.set(spec.FAR_DMEM, int(CSBUF)).set(spec.FAR_LEN, _hp.SV_W * _hp.SV_H).set(spec.FAR_GO, spec.FAR_STORE)
+            p.emit(f"jmp {sc_}")
+            p.mark(f"{sc_}_n")
+            p.addi(W["k"], 1).load(W["k"]).push(8).emit("lt", f"jz {sc_}", f"jmp {sc_}_l")
+            p.mark(sc_)
+        _setup_col()
     else:
         p.emit("load 1").push(SA_).emit("and").push(0).emit("eq")                  # a FRESH Start or A (his, real)
         p.load(FRP).push(SA_).emit("and").push(0).emit("eq", "push 1", "xor", "or")
@@ -6529,6 +6560,44 @@ if FILM:
         p.load(SROW).push(255).emit("and", f"shl {_tu.SLOT.bit_length() - 1}").load(KPV).push(1).emit("sub", "maxi 0", "add")
         p.push32(int(TUT_CRAM)).emit("add").store(spec.DMA_SRC).set(spec.DMA_DST, int(KTUNE)).set(spec.DMA_LEN, 1).set(spec.DMA_GO, 1)
         p.mark(tg_)
+    if CRUVIEW:
+        cv_ = p.label("cruview")
+        p.load(FLM).emit(f"jz {cv_}_go", f"jmp {cv_}_x")
+        p.mark(f"{cv_}_go")
+        p.load(MSET).push(1).emit("eq", f"jz {cv_}_x")
+        p.emit("load 1").load(FRP).push(-1).emit("xor", "and").store(LS2)         # (fresh: his pad, for the page)
+        p.emit("load 1").store(FRP)
+        _setup_open(cv_)                                                          # (A: the run begun as chosen, from here --
+        p.mark(cv_)                                                               #  its own press spent, as the title's is)
+        p.push(0).store(spec.REG_PAD)                                             # (the fight reads none)
+        p.load(MSET).emit(f"jz {cv_}_b", f"jmp {cv_}_on")
+        p.mark(f"{cv_}_b")                                                        # (B: the title again)
+        p.set(YCRU, 0).set(FLM, 1).push(int(FILM_IMG)).store(FIMG).emit(f"jmp {cv_}_x")
+        p.mark(f"{cv_}_on")
+        _cru_cells(p, f"{cv_}_c")                                                 # (the lines, as they stand now)
+        # (each body: chosen and not on the board -- stood at its mark; not chosen -- off it)
+        p.set(W["k"], 0)
+        p.mark(f"{cv_}_l")
+        _rec = lambda o_: p.push(int(YREC)).load(W["k"]).emit("add", "loadi").push(o_).emit("add")
+        p.push(int(BIT_T)).load(W["k"]).emit("add", "loadi").load(CMASK).emit("and", f"jz {cv_}_off")
+        _rec(REC_OFF["st"]).emit("loadi", f"jz {cv_}_put", f"jmp {cv_}_n")
+        p.mark(f"{cv_}_put")
+        for o_ in (0, 1):
+            for r_ in (REC_OFF["pos"], REC_OFF["old"]):
+                p.push(int(YMK) + o_).load(W["k"]).emit("shl 1", "add", "loadi")
+                _rec(r_ + o_).emit("storei")
+        for r_, v_ in (("st", 1), ("hp", 99), ("yaw", LAB_FACE), ("stun", 0), ("t", 0)):
+            p.push(v_)
+            _rec(REC_OFF[r_]).emit("storei")
+        p.emit(f"jmp {cv_}_n")
+        p.mark(f"{cv_}_off")
+        p.push(0)
+        _rec(REC_OFF["st"]).emit("storei")
+        p.mark(f"{cv_}_n")
+        p.addi(W["k"], 1).load(W["k"]).push(len(ENEMY)).emit("lt", f"jz {cv_}_col", f"jmp {cv_}_l")
+        p.mark(f"{cv_}_col")
+        _setup_col()                                                              # (a changed line's value, to its plate)
+        p.mark(f"{cv_}_x")
     if BEST:
         bt_ = p.label("besttake")
         _BHOLD = L_HALT if os.environ.get("TND_BEST_HOLD") == "halt" else L_MUSIC
@@ -14875,6 +14944,18 @@ p.mark(xl_)
 if TUTORIAL and not TUT_OFF:
     # TUTORIAL: its own lens, set -- side-on to him and the pawn, from where both are in the window (he and it begin at
     # 8.5 and 7.2 on the line, his blows carrying him toward -x)
+    if CRUVIEW:
+        # (CRUVIEW: the preview's lens -- raised over the circle behind him, looking down on its middle; the machine's
+        #  view at half size about the page's window)
+        cl_ = p.label("crulens")
+        # (from up there the palace's haze hid the far side: half as heavy in the preview, and its own at any other time)
+        p.load(MSET).push(1).emit("eq").load(FLM).push(0).emit("eq", "and", "dup").push(CRU_FOG - 9).emit("mul").push(9).emit("add").store(spec.FOG_SHIFT)
+        p.emit(f"jz {cl_}")
+        _cc = [float(v_) for v_ in os.environ.get("TND_CRUCAM", "12.5,6,0,256,70").split(",")]
+        p.push32((int(PAL_MID[0]) + int(_cc[0] * ONE)) & 0xFFFFFFFF).store(spec.CAM_X).push32((int(PAL_MID[1]) + int(_cc[2] * ONE)) & 0xFFFFFFFF).store(spec.CAM_Z)
+        p.push32(int(_cc[1] * ONE)).store(spec.CAM_Y).set(spec.CAM_YAW, int(_cc[3]) & 1023).set(spec.CAM_PITCH, int(_cc[4]) & 1023)
+        p.push32(spec.view_word(_hp.CW_X0 + 80, _hp.CW_Y0 + 72, 1)).store(spec.CAM_ORTHO)
+        p.mark(cl_)
     tl_ = p.label("tutlens")
     if os.environ.get("TND_TUTLENS") == "view":
         # (THE MACHINE'S VIEW, build 116 (FRONTIER 46): the play's own lens, untouched, its picture at half size about the
@@ -14882,7 +14963,10 @@ if TUTORIAL and not TUT_OFF:
         #  On a core before 116 the word means nothing and the whole picture is drawn.)
         p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and")
         p.push32(spec.view_word(_hp.TW_X0 + 80, _hp.TW_Y0 + 72, 1))            # (the glass's middle, at the window's)
-        p.emit("mul").store(spec.CAM_ORTHO)
+        p.emit("mul")
+        if CRUVIEW:                                                             # (...or the Crucible's preview, set above)
+            p.load(MSET).push(1).emit("eq").load(FLM).push(0).emit("eq", "and").load(spec.CAM_ORTHO).emit("mul", "add")
+        p.store(spec.CAM_ORTHO)
         p.emit(f"jmp {tl_}")
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tl_}")
     # (on the middle of him and the pawn -- his blows carry him -- off to the side, the pair in the window's middle)
@@ -18077,6 +18161,22 @@ if HUDPL:
         p.mark(L_BNJ)                                       # (TND_BIGNUM: the records' and the judgment's, one body)
         _bn_jaddr(p, HP_FAR + _L["jnum0"][0], ret_=True)
     p.mark(f"{hp_}_on")
+    if CRUVIEW:
+        # (CRUVIEW: the page -- its frame (black, the lines' names, a window), the values' column, the mark at his line,
+        #  the floor's number)
+        _cx, _cy = _hp.CS_AT
+        p.load(MSET).push(1).emit("eq", f"jz {hp_}_ncv")
+        p.set(PB, 4)
+        p.push32(_far("cru_frame")).store(PB + 1).set(PB + 2, 0).push32((288 << 16) | 320).store(PB + 3).set(PB + 4, 0)
+        p.push32(HP_SCOL).store(PB + 5).push32(((_cy + _hp.SL_ROW) << 16) | (_cx + _hp.SL_W + 4)).store(PB + 6)
+        p.push(((_hp.SL_H - _hp.SL_ROW) << 16) | _hp.SV_W).store(PB + 7).set(PB + 8, 0)
+        p.push32(HP_FAR + _L["setup_mark"][0]).store(PB + 9)
+        p.load(SROW).push(_hp.SL_ROW).emit("mul", "shl 16").push32((_cy << 16) | (_cx - _hp.SM_W - 1)).emit("add").store(PB + 10)
+        p.push((_hp.SM_H << 16) | _hp.SM_W).store(PB + 11).set(PB + 12, 0)
+        p.load(CRUF).push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _L["jnum0"][0]).emit("add").store(PB + 13)
+        p.push32((_cy << 16) | (_cx + _hp.SL_W + 4 - 24)).store(PB + 14).push((_hp.JN_H << 16) | _hp.JN_W).store(PB + 15).set(PB + 16, 0)
+        p.emit(f"jmp {hp_}")
+        p.mark(f"{hp_}_ncv")
     if TUTORIAL and not TUT_OFF:                                            # (TUTORIAL: its frame, his star at the move, the move's lines)
         p.load(MSET).push(4).emit("eq", f"jz {hp_}_nt")
         p.set(PB, 4)
@@ -18369,6 +18469,13 @@ if FILM:
     p.rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, _boot_alpha)
     p.addi(BFD, -1)
     p.mark(fo_)
+if CRUVIEW:
+    cc_ = p.label("cruco")                                # (CRUVIEW: nothing of the fight's over its page)
+    p.load(MSET).push(1).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {cc_}")
+    for k_ in range(4):
+        p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
+    p.set(spec.DL_BASE, 0)
+    p.mark(cc_)
 if TUTORIAL and not TUT_OFF:
     tc_ = p.label("tutco")                                # (TUTORIAL: nothing of the compositor over its frame)
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tc_}")
