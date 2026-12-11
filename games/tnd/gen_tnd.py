@@ -15879,6 +15879,13 @@ if ROOMLIGHT:
         if sh_:
             p.emit(f"shl {sh_}")
         p.emit("or")
+    if os.environ.get("TND_SKYCLEAR") == "1":
+        # SKYCLEAR (the player, of the tutorial's window on build 116: "theres black corners on the top of the window, i
+        # think i saw them too when doing uppercuts in gameplay"): the sky is ONE TRIANGLE (P21b), apex up, and past its
+        # sloping sides the frame is the clear's constant, near black -- seen when the lens tips up, and at once in a
+        # half-size view, which shows twice as far each way. The clear is laid in the fog's own colour (spec.CLEAR_SET;
+        # | 1: zero would mean the constant). No face, no depth, no owner changes: the glass the enemies read is the same.
+        p.emit("dup").push(1).emit("or").store(spec.CLEAR_SET)
     p.store(spec.FOG_RGB)
     p.mark(rl_)
 _RLF = (lambda fl_: (f"load {RLW}", f"push {fl_}", "or")) if ROOMLIGHT else (lambda fl_: fl_)

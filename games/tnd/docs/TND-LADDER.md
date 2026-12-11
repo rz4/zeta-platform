@@ -163,3 +163,12 @@ play shows, smaller. Outside the tutorial the word is 0 (the whole picture).
 - The pawn stands in front of him and is mostly hidden by him, as an enemy he faces is in play.
 - On a core before 116 the word means nothing: the whole picture, behind the page. tut2 wants build 116.
 - Tried first and left as a switch (TND_TUTLENS=pull): the lens pulled back and turned -- not the play's picture.
+
+## The black corners (TND_SKYCLEAR=1)
+**Said** (the tutorial on build 116): "theres black corners on the top of the window, i think i saw them too when doing
+uppercuts in gameplay".
+**Observed.** Both are one thing, and the game's, not the new core's: the sky is one triangle with its apex up (P21b);
+past its sloping sides the frame is the machine's clear, near black. A lens tipped up 70 in play: 15,544 near-black
+pixels, two corners. The half-size view shows twice as far each way, so the tutorial has them always.
+**Built.** The clear laid in the fog's own colour each frame (spec.CLEAR_SET, with the room light's level): the same
+frame, 1,462 near-black pixels (his clothes), the corners the sky's colour to the bit. build/dev/tut3.zol.
