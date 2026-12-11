@@ -109,7 +109,11 @@ module zvm #(
   wire imm_bad_addr = (imm < 0) || (imm >= DMEM_WORDS);
   wire tos_bad_addr = (tos < 0) || (tos >= DMEM_WORDS);
   wire imm_bad_sh   = (imm < 0) || (imm > 31);
-  wire jz_taken = (op == OP_JZ) && (sp != 0) && (tos == 32'd0);
+  // ISA GENERATION 3: jnz is jz with the test turned over; they share
+  // every wire of it
+  wire jc = (op == OP_JZ) || (op == OP_JNZ);
+  wire jc_cond = (tos == 32'd0) == (op == OP_JZ);
+  wire jz_taken = jc && (sp != 0) && jc_cond;
   // ISA GENERATION 2: the compare-and-branches pop both and jump on the
   // compare's failure (exactly `lt`/`eq` then `jz`); the unary ops and the
   // wide constant's halves are one cycle each
@@ -151,7 +155,7 @@ module zvm #(
   wire do_pop = (ex && ((op == OP_STORE  && !(imm_bad_addr || sp == 0)) ||
                         (op == OP_STOREI && !(sp < 2 || tos_bad_addr)) ||
                         (op == OP_DROP && sp != 0) ||
-                        (op == OP_JZ   && sp != 0) ||
+                        (jc && sp != 0) ||
                         (j2 && sp >= 2) ||
                         (binop && sp >= 2))) ||
                 (running && (vst == V_ST2));   // storei's second pop
@@ -178,9 +182,14 @@ module zvm #(
                    op == OP_STORE  && !(imm_bad_addr || sp == 0);
   wire st_storei = running && vst == V_EXEC && fuel != 0 && hit &&
                    op == OP_STOREI && !(sp < 2 || tos_bad_addr);
-  wire        a_we   = st_store || st_storei;
-  wire [13:0] a_addr = a_we ? (st_store ? imm[13:0] : tos[13:0]) : dread_addr;
-  wire [31:0] a_data = st_store ? tos : nos;
+  // ISA GENERATION 3: seti is a store whose value is in the instruction
+  // (iq[23:14]) and whose address cannot be bad; the stack is not touched.
+  // It rides port A and is sealed with the rest.
+  wire st_seti   = running && vst == V_EXEC && fuel != 0 && hit &&
+                   op == OP_SETI;
+  wire        a_we   = st_store || st_storei || st_seti;
+  wire [13:0] a_addr = a_we ? ((st_store || st_seti) ? imm[13:0] : tos[13:0]) : dread_addr;
+  wire [31:0] a_data = st_seti ? {22'd0, iq[23:14]} : st_store ? tos : nos;
   always @(posedge clk) begin
     if (a_we) dmem[a_addr] <= a_data;
     else dq <= dmem[a_addr];
@@ -329,11 +338,15 @@ module zvm #(
             OP_JMP:
               if (imm < 0 || imm >= IMEM_WORDS) `TRAP
               else pc <= imm[IMEM_BITS-1:0];
-            OP_JZ:
+            OP_ADDK:                 // tos + imm: `push` then `add`
+              if (sp == 0) `TRAP
+              else t0 <= tos + imm;
+            OP_SETI: ;               // (the write rides DMEM port A)
+            OP_JZ, OP_JNZ:
               if (sp == 0) `TRAP
               else begin
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
-                if (tos == 32'd0) begin
+                if (jc_cond) begin
                   if (imm < 0 || imm >= IMEM_WORDS) `TRAP
                   else pc <= imm[IMEM_BITS-1:0];
                 end

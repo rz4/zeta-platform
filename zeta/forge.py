@@ -985,6 +985,41 @@ def isa2(lines: list[str]) -> list[str]:
     return out
 
 
+def isa3(lines: list[str]) -> list[str]:
+    """ISA GENERATION 3 (spec.OPS, build 118): `push k / add` as addk, `push v / store a` (v 0..1,023) as seti,
+    `jz L / jmp T / L:` as jnz T. Exact: each computes the same words and makes the same stores in the same order
+    (so the same seal); a label is never crossed. After isa2, whose own idioms begin with a push. For carts that
+    ask for it: a cart built for a machine without the third set must not."""
+    out, i, n = [], 0, len(lines)
+
+    def num(t):
+        try:
+            return int(t[1], 0) if len(t) == 2 else None
+        except ValueError:
+            return None
+    while i < n:
+        t = [ln.split(";")[0].split() for ln in lines[i:i + 3]]
+        if len(t) >= 2 and t[0] and t[1] and t[0][0] == "push" and num(t[0]) is not None:
+            v = num(t[0])
+            if t[1] == ["add"] and -(1 << 23) <= v < (1 << 23):
+                out.append(f"addk {v}")
+                i += 2
+                continue
+            if t[1][0] == "store" and num(t[1]) is not None and 0 <= v <= spec.SETI_MAX \
+                    and 0 <= num(t[1]) < spec.DMEM_WORDS:
+                out.append(f"seti {spec.seti_word(num(t[1]), v)}")
+                i += 2
+                continue
+        if len(t) == 3 and t[0] and t[1] and t[0][0] == "jz" and len(t[0]) == 2 and t[1][0] == "jmp" and len(t[1]) == 2 \
+                and t[2] == [t[0][1] + ":"]:
+            out.append(f"jnz {t[1][1]}")
+            i += 2                      # (the label stays: others may jump to it)
+            continue
+        out.append(lines[i])
+        i += 1
+    return out
+
+
 def reach(lines: list[str]) -> list[str]:
     """A program without the instructions no path from word 0 reaches. Exact:
     every jump and call names its label (there is no computed one in either

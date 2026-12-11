@@ -2592,3 +2592,38 @@ FIVE BLOCKS BACK (307 -> 302): the face bin is 4 M10K where it was 9, as the led
 (`ap_core.qsf`) -- the seed that MISSED on build 116, the best here: slow 85C +1.087 / +0.291, slow 0C +1.117 /
 +0.287, fast 85C +5.550 / +0.130, fast 0C +5.805 / +0.108. A seed belongs to a build, not to the design.
 Core 0.117.0 packaged in `build/fit-117-s19` (run 48830414687). Not yet seen on glass.
+
+## 48. Three more instructions: addk, seti, jnz (2026-12-11)
+
+**Why.** TEAR NOT DEMON's game program is 32,657 of 32,768 words with the first of its pooled enemies in, and
+its data memory is as full. The program cannot simply be given more: it lives in the low half of the Pocket's
+SRAM and the tape is the other half. A 16-bit short form was counted and gains nothing (most immediates are
+fourteen-bit addresses: 104% of the present size). What the program does spell out, counted in the cart
+(cru1, 32,560 words, a jump's target never crossed):
+
+| the idiom | times | as one instruction | words back |
+|---|---|---|---|
+| `push k` `add` | 1,668 | `addk k` | 1,668 |
+| `push v` `store a`, v in 0..1,023 | 1,401 (of 1,916) | `seti` | 1,401 |
+| `jz next` `jmp far` | at most 308 | `jnz far` | at most 308 |
+| `push base` `add` `loadi` / `storei` | 591 / 379 | (an indexed load and store) | 970 more -- NOT TAKEN |
+
+**The law** (`spec.OPS`): `addk` 0x08, tos + imm, wrapping. `seti` 0x09: DMEM[imm & 0x3FFF] = (imm >> 14) &
+0x3FF -- a store, folded into the seal as one, the stack untouched; its address cannot be bad. `jnz` 0x36: jz
+with the test turned over. One instruction is one of the frame's 65,536, as ever, so a program that fuses
+spends fewer. `forge.isa3` rewrites a program's lines after `isa2`: the same words computed, the same stores in
+the same order, so THE SAME SEAL (`tests/test_isa3.py`: twelve random programs, memory and seal equal, each
+shorter). A cart that uses none of the three is the same cart: `tape.SAME_LAW` gains 118.
+
+**The silicon** (`zvm.v`): `addk` is one line beside `ori`; `jnz` shares every wire of `jz`'s (`jc`,
+`jc_cond`); `seti` rides DMEM's port A as a store does, its data the instruction's own ten bits. The indexed
+load was left out for a reason seen before a gate was written: it would put an adder between the stack's top
+and the data memory's address, the path a load's address already takes combinationally.
+
+**Witness.** `carts/witness/isa3.zol` (27 checks: addk at the immediate's ends and the word's; seti's value,
+the stack kept, the cell beside it; jnz both ways) -- green on the law; CROSS PASS on this build's simulated
+silicon, and isa2's still. The suite's claim "isa3". The whole suite and the fit: CI, this branch.
+
+**Not in this build, and why it was said to be.** The player was told 118 would also raise the sequencer's
+vertex cache to 3,832 (a note of 2026-11-27: "simulated, not fitted"). It already is 3,832 in this source
+(`zseq.v` `VB_CACHE`): fitted since. The note was old; nothing was there to do.

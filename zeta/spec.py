@@ -1887,7 +1887,7 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 117              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 118              # bumped per bitstream: word +7 of the
                                 # (116 = a view: spec.VIEW_TAG in CAM_ORTHO's
                                 #  unread space; a cart that asks for none
                                 #  is 115's cart, and tape.SAME_LAW says so)
@@ -2095,7 +2095,21 @@ OPS = {  # name: (code, takes_immediate)
     "maxi":  (0x1E, True),   # tos = max(tos, imm), signed
     "jnlt":  (0x34, True),   # b=pop; a=pop; if not a<b (signed): pc = imm  -- `lt` then `jz`
     "jne":   (0x35, True),   # b=pop; a=pop; if a != b: pc = imm            -- `eq` then `jz`
+    # ---- ISA GENERATION 3 (build 118; frontier 48: three more idioms, counted in TEAR NOT DEMON's full program of
+    # 32,560 words with 111 left -- `push k / add` 1,668 times, `push v / store a` with v under 1,024 1,401 times,
+    # `jz next / jmp far` some 300. A cart that uses none of them is the same cart, word for word) -------------
+    "addk":  (0x08, True),   # tos = tos + imm (wrapping)                    -- `push` then `add`
+    "seti":  (0x09, True),   # DMEM[imm & 0x3FFF] = (imm >> 14) & 0x3FF     -- `push v` then `store a`: a store,
+                             #                                                 sealed as one; the stack untouched
+    "jnz":   (0x36, True),   # if pop != 0: pc = imm                        -- `jz` over a `jmp`
 }
+SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
+
+
+def seti_word(addr: int, value: int) -> int:
+    """seti's immediate for DMEM[addr] = value"""
+    assert 0 <= addr < DMEM_WORDS and 0 <= value <= SETI_MAX
+    return value << SETI_SHIFT | addr
 CODE_TO_NAME = {c: n for n, (c, _) in OPS.items()}
 
 

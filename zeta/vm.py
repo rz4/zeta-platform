@@ -318,6 +318,13 @@ class VM:
                 elif op == 0x35:                                        # jne
                     b, a = pop(), pop()
                     if a != b: pc = imm
+                # ---- ISA generation 3 (spec.OPS) ----
+                elif op == 0x08: push((pop() + imm) & spec.WORD_MASK)   # addk
+                elif op == 0x09:                                        # seti: a store, and sealed as one
+                    a = word & 0x3FFF; v = (word >> spec.SETI_SHIFT) & spec.SETI_MAX; d[a] = v
+                    seal = ((((seal << 5) | (seal >> 27)) ^ a) + v) & M
+                elif op == 0x36:                                        # jnz
+                    if pop() != 0: pc = imm
                 elif op == 0x32:                                        # call
                     if len(rs) == spec.RSTACK_MAX:
                         raise Trap(f"return stack overflow at pc {pc - 1}")
