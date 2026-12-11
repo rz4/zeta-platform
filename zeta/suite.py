@@ -205,6 +205,7 @@ class Observed:
         self.mat_px = 0                 # spec.MAT_SRC: pixels the materials move
         self.dith_px = 0                # spec.FOG_DITHER: pixels the dither moves
         self.dith_plain = 0             # ...and frames fogged WITHOUT it (both sums seen)
+        self.dith_inv = 0               # ...and frames with the pattern turned over (FOG_DITHER_INV)
         self.mat_edge = 0               # ...outline pixels on an object that has one
         self.mat_seen: set = set()      # ...which materials had pixels
         self.view_s: set = set()        # read as none; the shrinks seen;
@@ -532,6 +533,7 @@ class Observed:
                 finally:
                     spec.DITHER_ON = True
                 self.dith_px = max(self.dith_px, int((off != here).any(axis=2).sum()))
+                self.dith_inv += bool(d[spec.FOG_RGB] & spec.FOG_DITHER_INV)
             elif d[spec.FOG_SHIFT]:
                 self.dith_plain += 1
             if spec.materials(d):
@@ -1343,7 +1345,7 @@ CLAIMS: list[Claim] = [
     # fog cut (the bit clear: both sums in one run), and the fogged ground
     # must go through the clipper.
     Claim("dither", "spec.FOG_DITHER: the fog's sum rounded by the pixel's place",
-          lambda o: o.dith_px > 10000 and o.dith_plain > 0 and o.clip_px > 2000,
+          lambda o: o.dith_px > 10000 and o.dith_plain > 0 and o.dith_inv > 0 and o.clip_px > 2000,
           "no pixel moves with the dither, or the fog is never shown cut, or "
           "its ground is not clipped",
           frames=40),

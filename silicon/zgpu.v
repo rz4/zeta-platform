@@ -108,6 +108,7 @@ module zgpu (
     // ---- FOG (spec.FOG_*): the z-buffer already knows the distance ----
     input  wire [14:0] fog_rgb,     // what distance fades toward, 555
     input  wire        fog_dither,  // spec.FOG_DITHER: the fog's sum rounded by the pixel's place
+    input  wire        fog_dinv,    // spec.FOG_DITHER_INV: ...by the pattern's complement
     input  wire [15:0] fog_near,    // where it begins
     input  wire [4:0]  fog_shift,   // 0 = off; else how fast it thickens
     input  wire        tex_we,      // the page's load port (one texel)
@@ -834,7 +835,7 @@ module zgpu (
     4'd8:  fg_by = 4'd3;   4'd9:  fg_by = 4'd11;  4'd10: fg_by = 4'd1;   4'd11: fg_by = 4'd9;
     4'd12: fg_by = 4'd15;  4'd13: fg_by = 4'd7;   4'd14: fg_by = 4'd13;  default: fg_by = 4'd5;
   endcase
-  wire [3:0] fg_b = fog_dither ? fg_by : 4'd0;
+  wire [3:0] fg_b = fog_dither ? (fg_by ^ {4{fog_dinv}}) : 4'd0;   // (15 - B is B's complement)
   wire signed [12:0] facc_10 = $signed({4'b0, wq_raw[14:10], fg_b})
                              + fmul_10;
   wire signed [12:0] facc_5  = $signed({4'b0, wq_raw[9:5], fg_b})

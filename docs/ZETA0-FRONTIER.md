@@ -2719,3 +2719,13 @@ sums); material still crosses. The suite's claim "dither".
 Neither missed path is the dither's (the fog's sum is where it was): they are the long paths every build since 116
 has carried, placed worse on a device with nothing free. Build 119 was refused for logic on one seed of three;
 this one misses timing on two. THE NEXT BUILD MAKES ROOM BEFORE IT ADDS ANYTHING (the sine table `zseq.sq`).
+
+## 51. The dither's pattern, turned over (2026-12-11)
+
+**The player**, of the palace dithered on build 120's glass: "i see some checkboarding on the floor with some of
+the lighting". Half way between two levels the ordered pattern is a checkerboard, and it stood still.
+
+**The law** (`spec.FOG_DITHER_INV`, bit 25 of `FOG_RGB`'s word): the pattern's complement, `15 - B`. The cart
+sets it on alternate frames; the machine counts nothing (a picture stays its registers' alone). **The silicon:**
+four exclusive-ors on the pattern's bits. **Witness:** `dither.zol` turns it over on odd frames while it dithers;
+CROSS PASS, 40 frames; the claim "dither" now wants a turned frame too.

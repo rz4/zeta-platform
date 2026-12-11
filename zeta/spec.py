@@ -1106,6 +1106,12 @@ FOG_RGB, FOG_NEAR, FOG_SHIFT = 12272, 12273, 12274
 # THE SILICON PAYS NOTHING FOR THE ADD: c5 * 16 has four low bits of zero,
 # and the pattern is written into them.
 FOG_DITHER = 1 << 24
+# ...AND TURNED OVER (build 121). The player, of the palace dithered on build 120's glass: "i see some
+# checkboarding on the floor with some of the lighting". Half way between two levels an ordered pattern IS a
+# checkerboard, and it stood still. With FOG_DITHER_INV also set the pattern is its complement (15 - B): a cart
+# that sets it on alternate frames shows each pixel both roundings in turn, and the eye has their mean. The
+# machine does not count frames for it -- the bit is the cart's to set, so a picture is still its registers' alone.
+FOG_DITHER_INV = 1 << 25
 FOG_BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
 DITHER_ON = True                # (the suite's switch: a machine without it)
 
@@ -1951,7 +1957,9 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 120              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 121              # bumped per bitstream: word +7 of the
+                                # (121 = 120 and the dither's pattern turned over:
+                                #  FOG_DITHER_INV, a bit beside it)
                                 # (120 = 119 and the fog dithered: FOG_DITHER,
                                 #  a bit over the fog's colour; a cart that
                                 #  leaves it clear is 119's cart)

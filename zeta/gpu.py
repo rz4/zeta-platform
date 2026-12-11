@@ -149,6 +149,8 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
         if f5[3]:
             # spec.FOG_DITHER: rounded by the pixel's place, not cut
             by = _BAYER[(yy & 3)[:, None], (xx & 3)[None, :]]
+            if f5[3] > 1:                       # spec.FOG_DITHER_INV: the pattern's complement
+                by = 15 - by
             return (c5 * (16 - t) + f5[ch] * t + by) >> 4
         return (c5 * (16 - t) + f5[ch] * t) >> 4
 
@@ -774,7 +776,7 @@ def fog_of(dmem):
     rgb = s32(dmem[spec.FOG_RGB])
     # (the colour's three levels, and a fourth word: spec.FOG_DITHER)
     return ([((rgb >> sh) & 0xFF) >> 3 for sh in (16, 8, 0)]
-            + [bool(spec.DITHER_ON and rgb & spec.FOG_DITHER)],
+            + [(1 + bool(rgb & spec.FOG_DITHER_INV)) if spec.DITHER_ON and rgb & spec.FOG_DITHER else 0],
             max(0, s32(dmem[spec.FOG_NEAR])), fsh)
 
 

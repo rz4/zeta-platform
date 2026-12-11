@@ -3,7 +3,8 @@
 
 A ground running into the fog and three cubes at three depths of it. The ground is cut by the lens, so its
 pixels come through the clipper. The fog's colour word carries FOG_DITHER for 32 frames and not for the next 32:
-both sums are on the glass in one run, and the cubes turn, so the pattern is laid over moving edges.
+both sums are on the glass in one run, and the cubes turn, so the pattern is laid over moving edges. While it is
+dithered the pattern is TURNED OVER on odd frames (FOG_DITHER_INV, build 121).
 
 A machine without the dither cuts the sum: rings on the ground. cross is the gate (the framebuffer changes).
 
@@ -73,6 +74,11 @@ store {spec.FOG_RGB}
 halt
 first:
 load 20
+load {spec.REG_FRAME}
+push 1
+and
+shl 25
+or
 store {spec.FOG_RGB}
 halt
 """]

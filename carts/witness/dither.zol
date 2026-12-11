@@ -87,5 +87,10 @@ store 12272
 halt
 first:
 load 20
+load 0
+push 1
+and
+shl 25
+or
 store 12272
 halt
