@@ -2533,3 +2533,48 @@ build: **seed 3 is kept** (`ap_core.qsf`), all corners: slow 85C +0.948 /
 +0.288, slow 0C +1.012 / +0.280, fast 85C +5.085 / +0.132, fast 0C
 +5.385 / +0.120. M10K 307 / 308, DSP 65 / 66. Core 0.116.0 packaged in
 `build/fit-116` (run 48675031491). Not yet seen on glass.
+
+## 47. Bands, not rows; and two pointers judged whole (2026-12-11)
+
+**Said.** The player brought a reading of the RTL made elsewhere (of
+commit bbd28dd, build 111) and asked that it be looked at. Checked
+against build 116's source and fit: its facts hold. He agreed to the
+first and third of its findings as build 117.
+
+**The face bin** (`zseq.v` `fbin`). An entry was a face's first and last
+ROW, nine bits each, and one question is ever asked of it: does this
+face reach this band. A band is `TH` = 32 rows, a power of two, so
+`hi < tile_y0` is `hi / 32 < band` and `lo > tile_y1` is `lo / 32 >
+band`, exactly. The entry holds the two BAND numbers, four bits each; a
+face that reaches nothing (rejected, or lo > hi -- now tested at the
+write) is the one pair no face has. 4,096 x 18 bits was NINE M10K in
+116's fit (two bits a block at that depth); 4,096 x 8 is four. Nothing a
+cart can see: the law has no bin. The reading said "even four blocks";
+the fit's own ledger says five.
+
+**Two pointers** (`zeta_top.v` `I_GRR2`, `I_WVR`). DMEM is 2^14 words
+and both loaders judged a pointer by its low fourteen bits: `GRADE_SRC =
+0x4000 + a` graded the glass from the table at a, and `WAV_SRC = 0x4000
++ a` loaded the page at a, where the law (`gpu.grade`, the cabinet's
+wave bank) judges the whole word and takes neither. Both now refuse any
+pointer with a bit above the fourteenth. No cart ever written does this;
+the law says what happens anyway.
+
+**Witness.** `carts/witness/stray.zol` (`gen_stray.py`): a scene whose
+grading pointer is one whole memory past a real curve, and a voice whose
+wave pointer goes one whole memory past a square's page after two
+frames. Observed on build 116's simulated silicon: CROSS FAIL at frame 2
+(800 samples) and GLASS FAIL (60,723 px). On this build's: both pass.
+The suite's claim "stray" (the law takes neither); `tape.SAME_LAW` gains
+116 and 117.
+
+**Not done here.** The outline's palette plane (three blocks, the
+owner's two bits copied a pixel: a lookup by owner would replace it, in
+the flush's own pipeline) and a sense of ADJACENCY between two owners
+(the flush already holds each pixel's owner, its left and the one
+above). Other pointers cut to fourteen bits before use (`dma_dst`, the
+far mover's `d_fm`, a mesh's pointer) have not been read against the law.
+
+The whole suite on this build's simulated silicon, both gates: SUITE
+PASS, 60 subsystems, 120 gate runs (every cart drawn through the narrow
+bin, bit-equal to the law). The fit: CI, four corners, this branch.

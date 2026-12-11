@@ -1916,7 +1916,12 @@ module zeta_top #(
       I_GRP: st <= I_GRR;
       I_GRR: st <= I_GRR2;
       I_GRR2:
-        if (dl_data == 32'd0 || dl_data[31]
+        // THE WHOLE POINTER IS JUDGED (build 117). Only its low fourteen
+        // bits were, and DMEM is exactly 2^14 words: a pointer of 0x4000
+        // + a was "inside" here and the table was loaded from a, where
+        // the law (gpu.grade: 0 < src <= DMEM_WORDS - GRADE_WORDS) leaves
+        // the glass ungraded. carts/witness/stray.zol is that cart.
+        if (dl_data == 32'd0 || dl_data[31] || (|dl_data[30:14])
             || dl_data[13:0] > (DMEM_WORDS[13:0] - GRADE_WORDS[13:0]))
           begin gr_on <= 1'b0; st <= I_WVC; end
         else begin
@@ -1933,7 +1938,10 @@ module zeta_top #(
       I_WVC: st <= I_WVC2;              // present WAV_SRC
       I_WVC2: st <= I_WVR;
       I_WVR:                            // 0 or negative: the whole bank
-        if (dl_data == 32'd0 || dl_data[31]) st <= I_FIN;
+        // (build 117: and a pointer past DMEM -- the law adds a page to
+        //  the WHOLE word and every voice keeps what it had; the low
+        //  fourteen bits alone named a page inside, and it was loaded)
+        if (dl_data == 32'd0 || dl_data[31] || (|dl_data[30:14])) st <= I_FIN;
         else begin w_src <= dl_data[13:0]; w_ch <= 4'd0; st <= I_WVN; end
       I_WVN: begin                      // this voice's page, or skip it
         w_i <= 6'd0;

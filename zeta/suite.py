@@ -1079,6 +1079,14 @@ CLAIMS: list[Claim] = [
           "shrink (or none) was never asked for, or nothing went through "
           "the clipper while a view was on",
           frames=90),
+    # TWO POINTERS ONE WHOLE MEMORY PAST A REAL TABLE (build 117). The law
+    # judges the whole word: the glass is ungraded and the voice keeps its
+    # page. The witness here is only that the LAW takes neither; the gates
+    # are what compare the silicon, which to build 116 took both.
+    Claim("stray", "a pointer past DMEM loads nothing: GRADE_SRC, WAV_SRC",
+          lambda o: o.grade_px == 0,
+          "the law itself graded the glass from a pointer past DMEM",
+          frames=8),
     # PITCH MOVED INSIDE A FRAME. Nothing in the law to switch off: an
     # event is an event. The claim is the list's SHAPE -- events that set
     # the step of voices reading a page, one of them on sample 0 frame

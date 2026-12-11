@@ -1887,7 +1887,7 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 116              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 117              # bumped per bitstream: word +7 of the
                                 # (116 = a view: spec.VIEW_TAG in CAM_ORTHO's
                                 #  unread space; a cart that asks for none
                                 #  is 115's cart, and tape.SAME_LAW says so)
