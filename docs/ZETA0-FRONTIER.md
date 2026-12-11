@@ -2514,3 +2514,22 @@ not run. Here: `view.zol` crossed 90 frames bit-equal; tape, ortho and
 map tests 38 passed; `tape.SAME_LAW` gains 115 (a cart that asks for no
 view is 115's cart). The fit: CI, four corners, dispatched on this
 branch.
+
+**Fitted** (CI, `fit.yml` on `exp/view-116`, 68d18ce; four runs):
+
+| seed | ALMs needed | result | worst setup (slow 85C) | worst hold (fast 0C) |
+|---|---|---|---|---|
+| 19 (the file's) | 17,944 | FAIL | -0.073 (`zgpu` `eacc` -> `ua_sel`, 2 paths) | met |
+| 19 again | 17,944 | FAIL, the same | -0.073 | met |
+| 3 | 17,952 | PASS | +0.948 | +0.120 |
+| 5 | 17,937 | PASS | +0.813 | +0.075 |
+
+The estimate was "of the order of 100 ALMs" on build 115's 18,030
+needed: MEASURED, 78 FEWER with seed 3 (final placement 18,091 against
+115's 18,124). The cost is inside the placement's noise; it was not a
+price. The path that missed is the rasteriser's, not the view's -- but
+the same source failed twice on seed 19, so a seed is part of this
+build: **seed 3 is kept** (`ap_core.qsf`), all corners: slow 85C +0.948 /
++0.288, slow 0C +1.012 / +0.280, fast 85C +5.085 / +0.132, fast 0C
++5.385 / +0.120. M10K 307 / 308, DSP 65 / 66. Core 0.116.0 packaged in
+`build/fit-116` (run 48675031491). Not yet seen on glass.

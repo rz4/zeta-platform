@@ -802,7 +802,9 @@ set_global_assignment -name VERILOG_FILE ../../pocket/card_apf.v
 set_global_assignment -name VERILOG_FILE ../../silicon/cram_burst.v
 set_global_assignment -name VERILOG_FILE ../../silicon/cram_fb.v
 
-set_global_assignment -name SEED 19
+# (build 116: seed 19 missed slow 85C setup by 0.073 ns on zgpu eacc -> ua_sel, twice;
+#  seeds 3 and 5 met every corner, 3 with the wider margins -- FRONTIER 46)
+set_global_assignment -name SEED 3
 set_global_assignment -name NUM_PARALLEL_PROCESSORS 4
 
 set_global_assignment -name VERILOG_FILE ../card_apf.v
