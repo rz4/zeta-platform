@@ -87,6 +87,10 @@ module zvm #(
   reg [31:0] fwd_d;                  // with the same cycle's push
   wire [31:0] below = fwd_v ? fwd_d : sq;
   reg [6:0]  sp;
+  // (build 119: SAID to be a logic memory. Read where it stands and written on the clock, it was left as
+  //  240 registers and their sixteen-way choice -- the map report's "uninferred due to asynchronous read
+  //  logic" -- on a device with no logic to spare; it is one logic memory, 32 x 20.)
+  (* ramstyle = "MLAB, no_rw_check" *)
   reg [IMEM_BITS-1:0] rstack [0:RSTACK_MAX-1];  // call/ret return addresses only;
   reg [4:0]  rsp;                      // resets every frame, like vm.py's rs
   reg [IMEM_BITS-1:0] pc;
@@ -122,7 +126,7 @@ module zvm #(
   wire j2_taken = j2 && (sp >= 2) && j2_cond;
   wire signed [31:0] imm_z = {8'd0, iq[23:0]};
   wire ret_taken = (op == OP_RET) && (rsp != 0);
-  wire [IMEM_BITS-1:0] rtgt = rstack[rsp - 1'b1];
+  wire [IMEM_BITS-1:0] rtgt = rstack[rsp[3:0] - 4'd1];
   // vm.py checks 0 <= pc < IMEM_WORDS after every step: running off the end
   // of IMEM this instruction is a trap (its effects still apply, as there)
   wire pc_over = (pc == IMEM_WORDS[IMEM_BITS-1:0] - 1'b1) &&

@@ -1233,7 +1233,11 @@ module zgpu (
     mat_b[mat_a] <= {mat_d[34:30], mat_d[19:15], mat_d[4:0]};
   end
   wire [1:0]  mat_s  = mat_on ? iq[13:12] : 2'd0;
-  wire [14:0] mat_qr = mat_r[cq[14:10]], mat_qg = mat_g[cq[9:5]], mat_qb = mat_b[cq[4:0]];
+  // KEPT, a wire of its own: read straight from cq, synthesis took cq for these memories' address register
+  // and left the band's colour memory (cmem) without its read register -- "uninferred due to asynchronous
+  // read logic", 10,304 x 15 as registers, and no fit at all (CI run 48864173832).
+  (* keep *) wire [14:0] mat_in = cq;
+  wire [14:0] mat_qr = mat_r[mat_in[14:10]], mat_qg = mat_g[mat_in[9:5]], mat_qb = mat_b[mat_in[4:0]];
   wire [4:0]  mat_cr = (mat_s == 2'd0) ? cq[14:10] : (mat_s == 2'd1) ? mat_qr[4:0]
                      : (mat_s == 2'd2) ? mat_qr[9:5] : mat_qr[14:10];
   wire [4:0]  mat_cg = (mat_s == 2'd0) ? cq[9:5]   : (mat_s == 2'd1) ? mat_qg[4:0]
