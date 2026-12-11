@@ -2662,10 +2662,30 @@ DMEM, and no object has a material: every cart before this.
 was two: COUNTED, 41,216 bits, six blocks stacked 4,096 deep where there were three); the table is three memories
 of 128 x 5 read where they stand at the flush (`mat_r`, `mat_g`, `mat_b`: MLAB), between the band's colour and
 the outline's mux; its loader five states of the frame machine (`I_MTP`..`I_MTC`), the grade's shape, run after
-the second sweep and before the cart meshes. NOT YET KNOWN: the logic and the timing of that read -- the fit.
+the second sweep and before the cart meshes. (That was the FIRST form, and it did not fit: below.)
 
 **Witness.** `carts/witness/material.zol`: a ground (material 1, sunk, cut by the lens), a cube flashed toward
 white and OUTLINED (2), a cube aglow (3), a cube with none; the three curves change places every 32 frames by one
 store. On the law 34,754 pixels are curved in a frame. CROSS PASS, 40 frames, on this build's simulated silicon;
 edgepal, cartmesh and graded still cross; GLASS PASS. The suite's claim "material" (the picture moves when the
 materials are switched off; all three named; one outlined; the clipper). `tape.SAME_LAW` gains 119.
+
+**The fit: refused twice, then met (the generations that did not fit, written down).**
+
+| round | what | result |
+|---|---|---|
+| 1 (`cd7272c`) | curves 128 x 5, the material in the address: twelve logic memories | REFUSED at placement on seeds 5, 3, 19: 18,810 / 18,811 / 18,848 ALMs of 18,480 (1,896 / 1,901 / 1,906 logic blocks of 1,848) |
+| 2 (`e450475`) | curves 32 x 15 a channel (three logic memories), the loader level by level | NO FIT AT ALL: read straight from `cq`, synthesis took `cq` for the curves' address register and left the band's colour memory `cmem` "uninferred due to asynchronous read logic" (run 48864173832) |
+| 2, twin (`exp/material-119-x0`) | 119 with NO lookup: the owner word, the plane, the loader | REFUSED: 1,852 logic blocks of 1,848. The device had no room for the widening alone |
+| 3 (`bf42047`) | round 2, the curves read through a kept wire; and ROOM MADE: the VM's return stack, 240 registers and a sixteen-way choice ("uninferred, asynchronous read" in every map report since it was written), SAID to be one logic memory | seed 5 refused by ONE logic block (1,849 of 1,848); seeds 3 and 19 fit and meet every corner |
+
+| seed | ALMs placed | ALMs needed | RAM blocks | memory ALMs | setup | hold |
+|---|---|---|---|---|---|---|
+| 3 | 18,174 | 18,283 | 305 / 308 | 590 | +0.632 | +0.041 |
+| **19 (kept)** | 18,158 | 18,276 | 305 / 308 | 590 | **+0.767** | **+0.119** |
+
+(Build 118, seed 5: 18,118 placed, 302 blocks, 550 memory ALMs, +0.640 / +0.124.) The plane's three blocks were
+counted right; the memory ALMs are the 40 of four logic memories (three curves and the return stack). The curve
+read costs the flush nothing at four corners. WHAT THIS SAYS OF THE DEVICE: it is full to the logic block -- one
+seed in three is refused -- and the next thing added must bring its own room. Known room, unspent: the sine table
+`zseq.sq` (257 x 16, still logic: "uninferred, asynchronous read").
