@@ -2627,3 +2627,14 @@ silicon, and isa2's still. The suite's claim "isa3". The whole suite and the fit
 **Not in this build, and why it was said to be.** The player was told 118 would also raise the sequencer's
 vertex cache to 3,832 (a note of 2026-11-27: "simulated, not fitted"). It already is 3,832 in this source
 (`zseq.v` `VB_CACHE`): fitted since. The note was old; nothing was there to do.
+
+**Fitted** (CI, `fit.yml` on `exp/isa3-118`, 028c88e; three runs, all four corners met in each):
+
+| seed | ALMs needed | worst setup | worst hold | M10K |
+|---|---|---|---|---|
+| 19 (117's) | 18,037 | +0.494 | +0.098 | 302 / 308 |
+| 5 | 18,008 | +0.640 | +0.124 | 302 / 308 |
+| 3 | 18,014 | +0.507 | +0.125 | 302 / 308 |
+
+The three instructions cost some 50 to 80 ALMs on 117's 17,956 and no block. **Seed 5 is kept** (`ap_core.qsf`).
+Core 0.118.0 packaged in `build/fit-118-s5` (run 48845838655). Not yet seen on glass; no cart uses the set yet.
