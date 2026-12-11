@@ -2578,3 +2578,17 @@ far mover's `d_fm`, a mesh's pointer) have not been read against the law.
 The whole suite on this build's simulated silicon, both gates: SUITE
 PASS, 60 subsystems, 120 gate runs (every cart drawn through the narrow
 bin, bit-equal to the law). The fit: CI, four corners, this branch.
+
+**Fitted** (CI, `fit.yml` on `exp/bin-117`, d373136; three runs, all four corners met in each):
+
+| seed | ALMs needed | worst setup (slow 0C / 85C) | worst hold (fast 0C) | M10K |
+|---|---|---|---|---|
+| 3 (116's) | 17,941 | +0.155 / +0.224 | +0.006 | 302 / 308 |
+| 5 | 17,963 | +0.585 / +0.593 | +0.072 | 302 / 308 |
+| 19 | 17,956 | +1.117 / +1.087 | +0.108 | 302 / 308 |
+
+FIVE BLOCKS BACK (307 -> 302): the face bin is 4 M10K where it was 9, as the ledger said; no logic paid for it
+(116 needed 17,952). Seed 3 met with six picoseconds of hold to spare, which is not a margin: **seed 19 is kept**
+(`ap_core.qsf`) -- the seed that MISSED on build 116, the best here: slow 85C +1.087 / +0.291, slow 0C +1.117 /
++0.287, fast 85C +5.550 / +0.130, fast 0C +5.805 / +0.108. A seed belongs to a build, not to the design.
+Core 0.117.0 packaged in `build/fit-117-s19` (run 48830414687). Not yet seen on glass.
