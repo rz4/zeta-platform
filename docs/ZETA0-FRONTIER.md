@@ -2689,3 +2689,21 @@ counted right; the memory ALMs are the 40 of four logic memories (three curves a
 read costs the flush nothing at four corners. WHAT THIS SAYS OF THE DEVICE: it is full to the logic block -- one
 seed in three is refused -- and the next thing added must bring its own room. Known room, unspent: the sine table
 `zseq.sq` (257 x 16, still logic: "uninferred, asynchronous read").
+
+## 50. The fog, dithered (2026-12-11)
+
+**The player**, of the palace on build 119's glass: "any way we can smooth the lighting and fog?" -- and, shown
+the three sums on the same scenes (cut; rounded by a 4 x 4 pattern; that and the thickness in 256ths), "lets try
+a dither everything". The third was not distinguishable from the second on his scenes and is not built.
+
+**The law** (`spec.FOG_DITHER`, bit 24 of `FOG_RGB`'s word): `out5 = (c5 * (16 - t) + f5 * t + B[y & 3][x & 3]) >> 4`,
+`B` the ordered pattern `spec.FOG_BAYER`. Unfogged (t = 0) and wholly fogged (t = 16) pixels are what they were;
+depth and owner are untouched, so nothing that reads the glass sees it. A cart that leaves the bit clear is
+build 119's cart (`tape.SAME_LAW` gains 120).
+
+**The silicon.** `c5 * 16` has four low bits of zero: the pattern is written into them (`zgpu` `fg_b`), and the
+fog's three adders are the adders they were. Four registers carry the walk cursor's low bits beside `s1_a`.
+
+**Witness.** `carts/witness/dither.zol`: a ground into the fog (cut by the lens), three turning cubes, the bit set
+for 32 frames and clear for 32. 18,473 pixels move with the pattern on the law. CROSS PASS, 40 frames (both
+sums); material still crosses. The suite's claim "dither".

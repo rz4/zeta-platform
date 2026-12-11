@@ -1090,6 +1090,24 @@ OVL_SRC, OVL_DST, OVL_LEN, OVL_GO = 12276, 12277, 12278, 12279
 # this does is settle live geometry INTO that distance, which is exactly
 # the seam a depth-composited room needs hidden.
 FOG_RGB, FOG_NEAR, FOG_SHIFT = 12272, 12273, 12274
+# ---- THE FOG, DITHERED (build 120, frontier 50) ---------------------------
+# The player, 2026-12-11, of the palace on build 119: "any way we can smooth
+# the lighting and fog?" -- and, shown the sheet, "lets try a dither
+# everything". The fog's sum is in sixteenths and was CUT to a level: sixteen
+# steps of thickness, each a visible ring where the room is dark. With
+# FOG_DITHER set in FOG_RGB's word (bit 24: over the colour, where every cart
+# before this one wrote nothing) the sum is rounded by a 4 x 4 ordered
+# pattern of the pixel's own place on the glass:
+#       out5 = (c5 * (16 - t) + f5 * t + B[y & 3][x & 3]) >> 4
+# No pixel leaves the range (31 * 16 + 15 is still 31); a pixel the fog does
+# not reach (t = 0) and one it has taken whole (t = 16) are what they were,
+# so the far plane still meets a clear laid in the fog's colour. Colour only:
+# depth, owner, and everything that reads them are untouched.
+# THE SILICON PAYS NOTHING FOR THE ADD: c5 * 16 has four low bits of zero,
+# and the pattern is written into them.
+FOG_DITHER = 1 << 24
+FOG_BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+DITHER_ON = True                # (the suite's switch: a machine without it)
 
 # ---- LOD: the far half of the same bargain -------------------------------
 # Fog makes distance uniform in colour. Interpolating colour across a face
@@ -1933,7 +1951,10 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 119              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 120              # bumped per bitstream: word +7 of the
+                                # (120 = 119 and the fog dithered: FOG_DITHER,
+                                #  a bit over the fog's colour; a cart that
+                                #  leaves it clear is 119's cart)
                                 # (116 = a view: spec.VIEW_TAG in CAM_ORTHO's
                                 #  unread space; a cart that asks for none
                                 #  is 115's cart, and tape.SAME_LAW says so)

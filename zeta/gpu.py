@@ -27,6 +27,7 @@ from .spec import s32, tdiv
 # else: the framebuffer is not the machine's then. The silicon has no such mode; the witness is every word of DMEM,
 # every frame, equal to a full paint (tests/test_measure.py).
 SENSE_ONLY = False
+_BAYER = np.array(spec.FOG_BAYER, dtype=np.int64)
 _SENSE_C = None                    # (the compiled fill, zeta/_sense.c: built on first use; False = none, numpy's then)
 
 
@@ -145,6 +146,10 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
         f5, near, sh = fog
         t = np.minimum(np.maximum((zpx - near) >> sh, 0), 16)
         # 16, not 15: the far plane must reach the fog colour exactly
+        if f5[3]:
+            # spec.FOG_DITHER: rounded by the pixel's place, not cut
+            by = _BAYER[(yy & 3)[:, None], (xx & 3)[None, :]]
+            return (c5 * (16 - t) + f5[ch] * t + by) >> 4
         return (c5 * (16 - t) + f5[ch] * t) >> 4
 
     def _put(ch, c5):
@@ -767,7 +772,9 @@ def fog_of(dmem):
     if not 0 < fsh <= 16:                  # 0 is OFF, and a shift wider
         return None                        # than the depth is a no-op
     rgb = s32(dmem[spec.FOG_RGB])
-    return ([((rgb >> sh) & 0xFF) >> 3 for sh in (16, 8, 0)],
+    # (the colour's three levels, and a fourth word: spec.FOG_DITHER)
+    return ([((rgb >> sh) & 0xFF) >> 3 for sh in (16, 8, 0)]
+            + [bool(spec.DITHER_ON and rgb & spec.FOG_DITHER)],
             max(0, s32(dmem[spec.FOG_NEAR])), fsh)
 
 

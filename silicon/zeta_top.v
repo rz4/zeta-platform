@@ -1135,6 +1135,7 @@ module zeta_top #(
     .t_blend(q_blend), .t_add(q_add), .t_oid(q_oid),
     .t_alpha(q_alpha), .t_page(q_page),
     .fog_rgb({f_rgb[23:19], f_rgb[15:11], f_rgb[7:3]}),
+    .fog_dither(f_rgb[24]),
     .edge_rgb({e_rgb[23:19], e_rgb[15:11], e_rgb[7:3]}),
     .edge_pal({e_pal1, e_pal0[30:16], e_pal0[14:0]}),
     .mat_on(mat_on), .mat_we(mat_we), .mat_a(mat_a), .mat_d(mat_d),

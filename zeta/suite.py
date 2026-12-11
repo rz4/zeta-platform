@@ -203,6 +203,8 @@ class Observed:
         self.ortho_hid = 0              # at the lens; depth still depth
         self.view_px = 0                # spec.VIEW: pixels that move with it
         self.mat_px = 0                 # spec.MAT_SRC: pixels the materials move
+        self.dith_px = 0                # spec.FOG_DITHER: pixels the dither moves
+        self.dith_plain = 0             # ...and frames fogged WITHOUT it (both sums seen)
         self.mat_edge = 0               # ...outline pixels on an object that has one
         self.mat_seen: set = set()      # ...which materials had pixels
         self.view_s: set = set()        # read as none; the shrinks seen;
@@ -521,6 +523,17 @@ class Observed:
                                        int((off != here).any(axis=2).sum()))
                 else:
                     self.view_plain += 1
+            if d[spec.FOG_SHIFT] and d[spec.FOG_RGB] & spec.FOG_DITHER:
+                from . import gpu as _gpu
+                here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                spec.DITHER_ON = False          # a machine that cuts the fog's sum
+                try:
+                    off = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                finally:
+                    spec.DITHER_ON = True
+                self.dith_px = max(self.dith_px, int((off != here).any(axis=2).sum()))
+            elif d[spec.FOG_SHIFT]:
+                self.dith_plain += 1
             if spec.materials(d):
                 from . import gpu as _gpu
                 here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
@@ -1325,6 +1338,15 @@ CLAIMS: list[Claim] = [
           "no pixel moves with the materials, or one of the three is never "
           "named, or none of their objects is outlined or clipped",
           frames=8),
+    # THE FOG, DITHERED (build 120). The pattern must MOVE the picture (a
+    # machine without it cuts the sum to rings), the cart must also show the
+    # fog cut (the bit clear: both sums in one run), and the fogged ground
+    # must go through the clipper.
+    Claim("dither", "spec.FOG_DITHER: the fog's sum rounded by the pixel's place",
+          lambda o: o.dith_px > 10000 and o.dith_plain > 0 and o.clip_px > 2000,
+          "no pixel moves with the dither, or the fog is never shown cut, or "
+          "its ground is not clipped",
+          frames=40),
     # ISA GENERATION 3 (build 118): addk, seti, jnz on their edges, the same
     # way; green or the failures in red; a machine without them traps.
     Claim("isa3", "the third instruction set: addk seti jnz",

@@ -107,6 +107,7 @@ module zgpu (
     input  wire        t_add,       // ...ADDITIVELY, if BLEND_ADD
     // ---- FOG (spec.FOG_*): the z-buffer already knows the distance ----
     input  wire [14:0] fog_rgb,     // what distance fades toward, 555
+    input  wire        fog_dither,  // spec.FOG_DITHER: the fog's sum rounded by the pixel's place
     input  wire [15:0] fog_near,    // where it begins
     input  wire [4:0]  fog_shift,   // 0 = off; else how fast it thickens
     input  wire        tex_we,      // the page's load port (one texel)
@@ -821,11 +822,24 @@ module zgpu (
   wire signed [12:0] fmul_10 = tmul(fdif_10, fg_t);
   wire signed [12:0] fmul_5  = tmul(fdif_5,  fg_t);
   wire signed [12:0] fmul_0  = tmul(fdif_0,  fg_t);
-  wire signed [12:0] facc_10 = ($signed({2'b0, wq_raw[14:10]}) <<< 4)
+  // THE DITHER (spec.FOG_DITHER, build 120): c5 * 16 has four low bits of
+  // zero, and the 4 x 4 ordered pattern of this pixel's place is WRITTEN INTO
+  // THEM -- the same adders, the same width, no new sum. s1_xy is the walk's
+  // cursor (its two low bits each way), riding beside s1_a.
+  reg  [3:0] s1_xy;                  // {py[1:0], px[1:0]}
+  reg  [3:0] fg_by;                  // spec.FOG_BAYER[y & 3][x & 3]
+  always @(*) case (s1_xy)
+    4'd0:  fg_by = 4'd0;   4'd1:  fg_by = 4'd8;   4'd2:  fg_by = 4'd2;   4'd3:  fg_by = 4'd10;
+    4'd4:  fg_by = 4'd12;  4'd5:  fg_by = 4'd4;   4'd6:  fg_by = 4'd14;  4'd7:  fg_by = 4'd6;
+    4'd8:  fg_by = 4'd3;   4'd9:  fg_by = 4'd11;  4'd10: fg_by = 4'd1;   4'd11: fg_by = 4'd9;
+    4'd12: fg_by = 4'd15;  4'd13: fg_by = 4'd7;   4'd14: fg_by = 4'd13;  default: fg_by = 4'd5;
+  endcase
+  wire [3:0] fg_b = fog_dither ? fg_by : 4'd0;
+  wire signed [12:0] facc_10 = $signed({4'b0, wq_raw[14:10], fg_b})
                              + fmul_10;
-  wire signed [12:0] facc_5  = ($signed({2'b0, wq_raw[9:5]}) <<< 4)
+  wire signed [12:0] facc_5  = $signed({4'b0, wq_raw[9:5], fg_b})
                              + fmul_5;
-  wire signed [12:0] facc_0  = ($signed({2'b0, wq_raw[4:0]}) <<< 4)
+  wire signed [12:0] facc_0  = $signed({4'b0, wq_raw[4:0], fg_b})
                              + fmul_0;
   wire [14:0] wq_fog = {facc_10[8:4], facc_5[8:4], facc_0[8:4]};
 
@@ -858,6 +872,7 @@ module zgpu (
                     || ((st == S_PUMP) && pump_we && !pump_word[15]));
     s1_pmp <= (st == S_PUMP);
     s1_a   <= (st == S_CLR) ? (clr + tile_base) : walk_addr;
+    s1_xy  <= {py[1:0], px[1:0]};
     s1_za  <= (st == S_CLR) ? clr : zwalk;
     s1_d   <= (st == S_CLR) ? (bpix ? blit_word[14:0] : clear555)
             : (st == S_PUMP) ? pump_word[14:0]
