@@ -207,4 +207,8 @@ needed".
 **Not in it.** The wall grind (wants a body at a wall), stepping between targets (one body).
 **Costs.** The plates: 1,330,840 words, 325 runs: THE BOOT'S LOADING 326 FRAMES, 5.4 s (was 3.7). The game 32,188
 words (580 left). The tutorial's plates are in a far region of their own (0x400000).
-**Not proved.** That play outside the tutorial is to the cell what it was (running: his tape, tut4 against tut6).
+**Play outside it.** First tried on his tape, tut4 against tut6: VOID -- tut6's boot is a hundred frames longer, so
+his presses fall elsewhere and the two part in the boot. Then a twin with the same boot (TND_TUTOFF=1: the plates and
+tables, without the tutorial's frame code) and one seeded session of 20,000 frames in the Forge, thumbs' holds, all
+three stances, pauses (games/tnd/measure/synthstep.py): all 208 named cells equal on every frame, floors 1 to 7
+played. A generated session, not his play: a tape recorded on tut6 would prove it on that.

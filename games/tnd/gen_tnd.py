@@ -4314,6 +4314,9 @@ TUTORIAL = LADDER and SETTINGS and os.environ.get("TND_TUTORIAL") == "1"
 # make sub menus as needed"): games/tnd/tutorial.py's groups and moves. A SCRIPT IS IN THE CRAM, a word a frame, brought by
 # the mover into KTUNE; each word carries its move's facts beside the pad (tutorial.py), so the game keeps no table.
 # SROW: bit 8 a group is open, bits 7..4 the group, bits 3..0 the move.
+# (TND_TUTOFF=1: the proof's twin -- the same cart, its plates and tables and boot, without the tutorial's frame code;
+#  the tutorial itself must not be opened in it)
+TUT_OFF = os.environ.get("TND_TUTOFF") == "1"
 if TUTORIAL:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import tutorial as _tu
@@ -6445,7 +6448,7 @@ if FILM:
         p.emit("load 1").load(SPENT).emit("and").store(SPENT)                  # (still held of it)
         p.load(SPENT).push(-1).emit("xor").emit("load 1").emit("and").store(spec.REG_PAD)
         p.mark(nb_)
-    if TUTORIAL:
+    if TUTORIAL and not TUT_OFF:
         tg_ = p.label("tutorial")
         p.load(FLM).emit(f"jz {tg_}_go", f"jmp {tg_}")
         p.mark(f"{tg_}_go")
@@ -14869,7 +14872,7 @@ for cam_, to_ in ((spec.CAM_YAW, ESA), (spec.CAM_PITCH, ESP)):
 for a_, b_ in zip(_xk, _xs):
     p.load(b_).store(a_)
 p.mark(xl_)
-if TUTORIAL:
+if TUTORIAL and not TUT_OFF:
     # TUTORIAL: its own lens, set -- side-on to him and the pawn, from where both are in the window (he and it begin at
     # 8.5 and 7.2 on the line, his blows carrying him toward -x)
     tl_ = p.label("tutlens")
@@ -18074,7 +18077,7 @@ if HUDPL:
         p.mark(L_BNJ)                                       # (TND_BIGNUM: the records' and the judgment's, one body)
         _bn_jaddr(p, HP_FAR + _L["jnum0"][0], ret_=True)
     p.mark(f"{hp_}_on")
-    if TUTORIAL:                                            # (TUTORIAL: its frame, his star at the move, the move's lines)
+    if TUTORIAL and not TUT_OFF:                                            # (TUTORIAL: its frame, his star at the move, the move's lines)
         p.load(MSET).push(4).emit("eq", f"jz {hp_}_nt")
         p.set(PB, 4)
         # (the panel: the groups', or the open group's; the star at his line; the foot; the playing move's lines)
@@ -18366,7 +18369,7 @@ if FILM:
     p.rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, _boot_alpha)
     p.addi(BFD, -1)
     p.mark(fo_)
-if TUTORIAL:
+if TUTORIAL and not TUT_OFF:
     tc_ = p.label("tutco")                                # (TUTORIAL: nothing of the compositor over its frame)
     p.load(MSET).push(4).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {tc_}")
     if _hp.TW_VIEW:
