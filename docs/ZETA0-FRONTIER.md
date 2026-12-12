@@ -2729,3 +2729,7 @@ the lighting". Half way between two levels the ordered pattern is a checkerboard
 sets it on alternate frames; the machine counts nothing (a picture stays its registers' alone). **The silicon:**
 four exclusive-ors on the pattern's bits. **Witness:** `dither.zol` turns it over on odd frames while it dithers;
 CROSS PASS, 40 frames; the claim "dither" now wants a turned frame too.
+
+**The fit.** Two seeds of four. Seed 5 (the file's, kept): 18,145 / 18,480 ALMs placed, **+0.568 / +0.077**. Seed
+19: +0.055 / +0.053. Seed 3 missed setup (-0.407 `cram1_dq -> cram_burst r_data`, -0.259 `zgpu v -> cacc`); seed 7
+missed (-0.542 `zgpu v -> crow`). None is the dither's path. The device is as full as build 120 left it.
