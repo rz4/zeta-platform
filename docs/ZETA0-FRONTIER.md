@@ -2758,3 +2758,7 @@ rest stays off; a down-right diagonal sets both; types 1, 2 and 4 bake nothing w
 comparisons each): 18,562 ALMs needed of 18,480 -- 1,871 LABs of 1,848. Cut to the first controller (the palace reads
 no other) and to the top three bits of each axis: every threshold is a multiple of 0x20, so the same decisions, exact,
 from a handful of LUTs. The same simulation passes.
+
+**The fit** (the second cut). Two seeds. Seed 19: every corner met, worst setup **+0.052** (slow 0C), hold +0.120 --
+kept, staged for the card as 0.122.0. Seed 5 (the file's): placed, missed setup (-0.201 slow 0C, -0.177 slow 85C).
+The device is as full as build 121 left it; the margin is as thin as 121's seed 19 (+0.055).
