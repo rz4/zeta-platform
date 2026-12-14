@@ -2733,3 +2733,23 @@ CROSS PASS, 40 frames; the claim "dither" now wants a turned frame too.
 **The fit.** Two seeds of four. Seed 5 (the file's, kept): 18,145 / 18,480 ALMs placed, **+0.568 / +0.077**. Seed
 19: +0.055 / +0.053. Seed 3 missed setup (-0.407 `cram1_dq -> cram_burst r_data`, -0.259 `zgpu v -> cacc`); seed 7
 missed (-0.542 `zgpu v -> crow`). None is the dither's path. The device is as full as build 120 left it.
+
+## 52. The stick, baked into the d-pad (2026-12-14)
+
+**The player**, docked: "do analogue, and the d pad becomes a bake of the use" -- asked which of three readings, he
+chose this one: the stick is read as d-pad presses; the game and its tapes stay as they are.
+
+**The core** (`pocket/template/core/core_top.v`, `zstick_bake`, one per controller): when the APF type field
+(`contN_key[31:28]`) says 3 -- a docked controller with analog support -- the left stick's two axes become the
+d-pad's four bits, OR'd with the d-pad's own. On at a half throw (0x40 out from 0x80), off only back inside a
+quarter (0x20), so a stick resting near the line does not chatter into a string of presses. Any other type bakes
+nothing: the Pocket's own buttons (1), a pad without sticks (2), the keyboard and mouse (4, 5), which pack other
+data into `joy`. Registered in `clk_74a`, where the bridge writes `key` and `joy`, so the bits reach the machine as
+the d-pad's always have.
+
+**The law** does not move: the machine sees pad bits, and the recorder takes the pad word after the bake, so a tape
+replays exactly; 121 is in `tape.SAME_LAW`. Supposed, not yet seen: centre 0x80 and up low (HID); Analogue's page
+states neither. The first docked tape will show it -- a stick pushed up must read as `PAD_UP`.
+
+**Simulated** (Verilator, the module alone): centre nothing; up on at 0x10, held at 0x50, off at 0x70; 0x50 from
+rest stays off; a down-right diagonal sets both; types 1, 2 and 4 bake nothing whatever `joy` says.

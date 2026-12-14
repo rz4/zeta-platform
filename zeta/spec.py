@@ -1957,7 +1957,9 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 121              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 122              # bumped per bitstream: word +7 of the
+                                # (122 = 121 and a docked analog stick baked into the
+                                #  d-pad's bits before the machine sees the pad: no law moved)
                                 # (121 = 120 and the dither's pattern turned over:
                                 #  FOG_DITHER_INV, a bit beside it)
                                 # (120 = 119 and the fog dithered: FOG_DITHER,
