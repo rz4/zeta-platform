@@ -2739,7 +2739,7 @@ missed (-0.542 `zgpu v -> crow`). None is the dither's path. The device is as fu
 **The player**, docked: "do analogue, and the d pad becomes a bake of the use" -- asked which of three readings, he
 chose this one: the stick is read as d-pad presses; the game and its tapes stay as they are.
 
-**The core** (`pocket/template/core/core_top.v`, `zstick_bake`, one per controller): when the APF type field
+**The core** (`pocket/template/core/core_top.v`, `zstick_bake`, the first controller's): when the APF type field
 (`contN_key[31:28]`) says 3 -- a docked controller with analog support -- the left stick's two axes become the
 d-pad's four bits, OR'd with the d-pad's own. On at a half throw (0x40 out from 0x80), off only back inside a
 quarter (0x20), so a stick resting near the line does not chatter into a string of presses. Any other type bakes
@@ -2753,3 +2753,8 @@ states neither. The first docked tape will show it -- a stick pushed up must rea
 
 **Simulated** (Verilator, the module alone): centre nothing; up on at 0x10, held at 0x50, off at 0x70; 0x50 from
 rest stays off; a down-right diagonal sets both; types 1, 2 and 4 bake nothing whatever `joy` says.
+
+**The fit that did not place** (seed 5, the first cut: a bake for each of the four controllers, eight 8-bit
+comparisons each): 18,562 ALMs needed of 18,480 -- 1,871 LABs of 1,848. Cut to the first controller (the palace reads
+no other) and to the top three bits of each axis: every threshold is a multiple of 0x20, so the same decisions, exact,
+from a handful of LUTs. The same simulation passes.

@@ -553,22 +553,20 @@ wire ce_dot = dot_ph[1] & ~dot_ph[2];
 // other data into joy) bakes nothing. Clocked in clk_74a, where cont*_key
 // and cont*_joy are written, so the bits cross into the machine exactly as
 // the d-pad's always have.
-wire [3:0] stick1, stick2, stick3, stick4;
+wire [3:0] stick1;
 zstick_bake zsb1 (.clk(clk_74a), .key(cont1_key), .joy(cont1_joy), .dir(stick1));
-zstick_bake zsb2 (.clk(clk_74a), .key(cont2_key), .joy(cont2_joy), .dir(stick2));
-zstick_bake zsb3 (.clk(clk_74a), .key(cont3_key), .joy(cont3_joy), .dir(stick3));
-zstick_bake zsb4 (.clk(clk_74a), .key(cont4_key), .joy(cont4_joy), .dir(stick4));
+// (player 1 only: the first fit of four, 18,562 ALMs needed of 18,480, did not place)
 
 wire [15:0] zeta_pad = {4'b0, cont1_key[14], cont1_key[15],
                         cont1_key[9:8], cont1_key[7:4], cont1_key[3:0] | stick1};
 // THE OTHER THREE (spec.REG_PAD2..4, frontier 38): the dock's controllers,
 // mapped as the first is. A port with nobody on it reads as no keys.
 wire [15:0] zeta_pad2 = {4'b0, cont2_key[14], cont2_key[15],
-                         cont2_key[9:8], cont2_key[7:4], cont2_key[3:0] | stick2};
+                         cont2_key[9:8], cont2_key[7:4], cont2_key[3:0]};
 wire [15:0] zeta_pad3 = {4'b0, cont3_key[14], cont3_key[15],
-                         cont3_key[9:8], cont3_key[7:4], cont3_key[3:0] | stick3};
+                         cont3_key[9:8], cont3_key[7:4], cont3_key[3:0]};
 wire [15:0] zeta_pad4 = {4'b0, cont4_key[14], cont4_key[15],
-                         cont4_key[9:8], cont4_key[7:4], cont4_key[3:0] | stick4};
+                         cont4_key[9:8], cont4_key[7:4], cont4_key[3:0]};
 
 wire [23:0] zeta_rgb;
 wire zeta_hs, zeta_vs, zeta_de;
@@ -811,7 +809,9 @@ endmodule
 // up} (APF bit order). Unsigned 8-bit axes, centre assumed 0x80, up assumed
 // low (HID). A direction comes on at a half throw (0x40 out from centre) and
 // goes off only back inside a quarter (0x20): the gap keeps a stick resting
-// near the line from chattering into a string of presses.
+// near the line from chattering into a string of presses. Every threshold is
+// a multiple of 0x20, so the top three bits of an axis decide it: a handful of
+// LUTs, not eight 8-bit comparators (the first fit did not place).
 module zstick_bake (
     input  wire        clk,
     input  wire [31:0] key,
@@ -819,16 +819,16 @@ module zstick_bake (
     output reg  [3:0]  dir
 );
     wire       analog = (key[31:28] == 4'h3);
-    wire [7:0] x = joy[7:0];
-    wire [7:0] y = joy[15:8];
+    wire [2:0] x = joy[7:5];
+    wire [2:0] y = joy[15:13];
     initial dir = 4'b0;
     always @(posedge clk) begin
         if (!analog) dir <= 4'b0;
         else begin
-            if (y <  8'h40) dir[0] <= 1'b1; else if (y >= 8'h60) dir[0] <= 1'b0;   // up
-            if (y >= 8'hC0) dir[1] <= 1'b1; else if (y <  8'hA0) dir[1] <= 1'b0;   // down
-            if (x <  8'h40) dir[2] <= 1'b1; else if (x >= 8'h60) dir[2] <= 1'b0;   // left
-            if (x >= 8'hC0) dir[3] <= 1'b1; else if (x <  8'hA0) dir[3] <= 1'b0;   // right
+            if (y <= 3'd1) dir[0] <= 1'b1; else if (y >= 3'd3) dir[0] <= 1'b0;   // up:    on < 0x40, off >= 0x60
+            if (y >= 3'd6) dir[1] <= 1'b1; else if (y <= 3'd4) dir[1] <= 1'b0;   // down:  on >= 0xC0, off < 0xA0
+            if (x <= 3'd1) dir[2] <= 1'b1; else if (x >= 3'd3) dir[2] <= 1'b0;   // left
+            if (x >= 3'd6) dir[3] <= 1'b1; else if (x <= 3'd4) dir[3] <= 1'b0;   // right
         end
     end
 endmodule
