@@ -2762,3 +2762,13 @@ from a handful of LUTs. The same simulation passes.
 **The fit** (the second cut). Two seeds. Seed 19: every corner met, worst setup **+0.052** (slow 0C), hold +0.120 --
 kept, staged for the card as 0.122.0. Seed 5 (the file's): placed, missed setup (-0.201 slow 0C, -0.177 slow 85C).
 The device is as full as build 121 left it; the margin is as thin as 121's seed 19 (+0.055).
+
+## 53. The stick's depth in the pad word (2026-12-15)
+
+The player, docked: "the tank and eunning turning speed is to fast for analogue stick play"; asked, proportional.
+Build 123 puts the stick's sideways depth in player 1's pad word's top four bits (bit 15 while the stick holds
+left or right, 14:12 how far out, 0..7); zero without a stick, so every older tape reads as before.
+**The generation that did not fit.** The first cut (5b158d3): six seeds, 1,851-1,860 LABs of 1,848 (18,363-18,410
+ALMs; build 122 was 17,961 and every LAB) -- the four bits, constant zero till then, brought back what synthesis had
+cut. **The second cut (9159273):** the dock's pads 2-4 not wired (REG_PAD2..4 read 0; nothing here reads them).
+Seed 19: 18,037 ALMs, every corner met, setup +0.385, hold +0.123 (staged); seed 5: +0.850 / +0.030; seed 11 missed.
