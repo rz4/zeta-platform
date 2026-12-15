@@ -671,7 +671,7 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     // is still arriving -- build 29 held them in reset and the segment
     // never landed.
     .clk(clk_zeta), .rst_n(reset_n_zeta), .core_en(cart_ready_eff),
-    .ce_in(ce_dot), .pad(zeta_pad), .pad_x({zeta_pad4, zeta_pad3, zeta_pad2}),
+    .ce_in(ce_dot), .pad(zeta_pad), .pad_x(48'b0),   // (build 123: pads 2-4 not wired -- room for the stick's depth; spec.REG_PAD2..4 read 0)
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data), .boot_busy(cl_busy),
     .boot_done(cart_ready),
