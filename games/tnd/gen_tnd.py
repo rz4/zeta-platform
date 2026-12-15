@@ -4358,12 +4358,17 @@ L = {k: p.label(k) for k in ("free", "noa", "jab", "walk", "idle",
                              "anim", "pj", "pi", "pd", "iw")}
 
 
+# TND_SINQ (docs/ZETA-N-BODIES.md H8): the quarter-wave sine as build 124's one instruction, `sinq QSIN`, where the
+# routine was called -- the same value to the bit, a word for a word; the routine's scratch (qs_a, qs_i) unwritten.
+SINQ = os.environ.get("TND_SINQ", "0") == "1"
+
+
 def sin_of(q, plus=0, cell=None):
     """push sin(angle + plus) in Q16.16, through the quarter wave"""
     q.load(YAW if cell is None else cell)
     if plus:
         q.push(plus).emit("add")
-    q.emit(f"call {L_SINE}")
+    q.emit(f"sinq {int(QSIN)}" if SINQ else f"call {L_SINE}")   # (TND_SINQ: build 124's instruction, the same value)
 
 
 # ---- THE BLOW, HEARD (sfx.meat_impact, on this machine's voices) -------------
@@ -24208,16 +24213,19 @@ p.emit("ret")
 qs = {k: cart.var("qs_" + k) for k in ("a", "i")}
 pos_l = p.label("qpos")
 p.mark(L_SINE)
-p.push(1023).emit("and", "dup").store(qs["a"])
-p.push(255).emit("and").store(qs["i"])
-p.load(qs["a"]).push(256).emit("and", f"jz {L_SINE}_q")
-p.push(256).load(qs["i"]).emit("sub").store(qs["i"])
-p.mark(f"{L_SINE}_q")
-p.push(int(QSIN)).load(qs["i"]).emit("add", "loadi")
-p.load(qs["a"]).push(512).emit("and", f"jz {pos_l}")
-p.push(0).emit("swap", "sub")
-p.mark(pos_l)
-p.emit("ret")
+if SINQ:
+    p.emit(f"sinq {int(QSIN)}", "ret")
+else:
+    p.push(1023).emit("and", "dup").store(qs["a"])
+    p.push(255).emit("and").store(qs["i"])
+    p.load(qs["a"]).push(256).emit("and", f"jz {L_SINE}_q")
+    p.push(256).load(qs["i"]).emit("sub").store(qs["i"])
+    p.mark(f"{L_SINE}_q")
+    p.push(int(QSIN)).load(qs["i"]).emit("add", "loadi")
+    p.load(qs["a"]).push(512).emit("and", f"jz {pos_l}")
+    p.push(0).emit("swap", "sub")
+    p.mark(pos_l)
+    p.emit("ret")
 
 def rot2(u, v, ang):
     """(u, v) <- rotated by the angle in cell `ang`: the GPU's own _rotv"""

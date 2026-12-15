@@ -2158,6 +2158,8 @@ OPS = {  # name: (code, takes_immediate)
     "seti":  (0x09, True),   # DMEM[imm & 0x3FFF] = (imm >> 14) & 0x3FF     -- `push v` then `store a`: a store,
                              #                                                 sealed as one; the stack untouched
     "jnz":   (0x36, True),   # if pop != 0: pc = imm                        -- `jz` over a `jmp`
+    # ---- ISA GENERATION 4 (build 124, zeta-platform exp/sinq-124; docs/ZETA-N-BODIES.md H8) ----
+    "sinq":  (0x0A, True),   # a=pop; i = a&255, or 256-(a&255) if a&256; v = DMEM[imm+i]; push (a&512 ? -v : v)
 }
 SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
 

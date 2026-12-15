@@ -155,6 +155,37 @@ than it seemed; the angle is the term.
 - **The cart, approximate**: an octant and a reciprocal table -- the cheapest, but a facing may differ by a unit in
   1,024 from today's: not bit-identical, so every tape's proof starts again.
 
+## H8, built: `sinq` (build 124, 2026-12-15; zeta-platform `exp/sinq-124`)
+
+**Observed.**
+- The law (spec, vm), the VM's Verilog (a `loadi` whose address is the table plus the folded index, its word negated
+  in the lower half-turn), `carts/witness/sinq.zol` (5,120 angles against the routine), `tests/test_sinq.py`: CI run
+  49677805244 green -- the law's tests, the witness, `zeta cross sinq` and `zeta cross isa3` bit-exact.
+- The game: `TND_SINQ=1` puts `sinq QSIN` where `sin_of` called the routine (a word for a word; the program 25 words
+  shorter). His tape 20261215-165141 on the city cart with and without it: 13,295 frames, every named cell the same
+  but the generator's stamp (`zeta same`, the routine's two scratch cells skipped).
+- The street (law, the middle's street, the same scenes as E1):
+
+| scene | instructions before | with `sinq` |
+|---|---|---|
+| nobody | 19,010 | 18,601 |
+| a pawn | +2,450 | +1,550 |
+| 4 pawns at 6 | +10,160 | +6,580 |
+| all seven at 6 | +18,790 | +12,531 |
+
+- What a pawn's ~1,640 are now (four pawns less nobody, by label): `yardai` 409, `bg` (the bisection's own body) 400,
+  listing 193, perception 136, floor 51, the rest. The sine has left the profile: it is no longer a call.
+
+**Supposed.** The VM's ceiling now admits about (65,536 - 18,600) / 1,550 = **30 pawns standing**; the clocks about
+40-50 (E1: ~10k a pawn, faces, unchanged by `sinq` but for ~1k of the VM's own); data memory none. So the walls
+in the street are, in order: **the slots (7, four of them pawns), data memory (0 free), then the clocks**. Bodies
+FIGHTING are not yet measured.
+
+- **The fit** (CI run 49673378905, four corners): 18,215 of 18,480 ALMs (+178 over core 123's 18,037), 305 of 308
+  M10K, 65 of 66 DSP; every corner positive, the thinnest the slow corner at 85C, setup +0.049 ns.
+
+**Not yet.** The card: core 124 and a `TND_SINQ=1` cart (a core-123 machine traps at the first `sinq`).
+
 ## The experiments, cheapest decisive first
 
 1. **E1, the envelope in the street** (law + simulated silicon, no build change): the city with 0, 2, 4, 7 bodies

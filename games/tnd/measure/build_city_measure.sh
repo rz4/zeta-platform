@@ -3,10 +3,12 @@
 # is third-party and never leaves his desk: ci/tnd-assets/assets/tnd/song*.npz are SILENT copies -- its sections, frame
 # counts and levels as they are, every sample zero -- so the cart is laid out as his (the synth's own tables would not
 # fit), and no body's price depends on what plays. Builds where the assets are (build/him/body-k, build/tiers,
-# assets/tnd), as CI lays them from ci/tnd-assets.        games/tnd/measure/build_city_measure.sh OUT.zol
+# assets/tnd), as CI lays them from ci/tnd-assets.        games/tnd/measure/build_city_measure.sh OUT.zol [TND_X=v ...]
 set -e
 cd "$(dirname "$0")/../../.."
 OUT="${1:-build/dev/city-measure.zol}"
+shift || true
+EXTRA=("$@")                                                # (switches to try on top: set after the clearing)
 for v in $(env | sed -n 's/^\(TND_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 for kv in $(grep -v '^#' games/tnd/definitive.txt) \
     TND_DLLEASE=16 TND_CRUVIEW=1 TND_TUTORIAL=1 TND_TUTLENS=view TND_EDGEPAL=1 TND_ROOMLIGHT=1 TND_HUDSTYLE=1 \
@@ -18,7 +20,7 @@ for kv in $(grep -v '^#' games/tnd/definitive.txt) \
     TND_FILMSAFE=1 TND_GROUND=1 \
     TND_TUTSLOT=512 TND_ROW_HORDE=hollow1cf TND_FORM_HORDE=stilt1cf TND_ROW_COMMON=sealed4c TND_FAR_COMMON=sealed4cf \
     TND_FORM_COMMON=devil4c TND_FORMFAR_COMMON=devil4cf TND_ROW_ELITE=thorn4c TND_FAR_ELITE=thorn4cf \
-    TND_FORM_ELITE=bloom4c TND_FORMFAR_ELITE=bloom4cf; do
+    TND_FORM_ELITE=bloom4c TND_FORMFAR_ELITE=bloom4cf "${EXTRA[@]}"; do
     export "$kv"
 done
 mkdir -p "$(dirname "$OUT")"
