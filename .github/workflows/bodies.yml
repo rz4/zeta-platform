@@ -1,0 +1,36 @@
+name: bodies
+
+# THE BODY BUDGET's experiments (docs/ZETA-N-BODIES.md), off his desk: the desktop cuts out under long simulations.
+# The box city's cart is built from ci/tnd-assets (his body, the enemies' pose files, a SILENT copy of the record's
+# layout -- the record itself never leaves his desk), then each experiment runs on the law and the simulated silicon.
+
+on:
+  push:
+    branches: [exp/body-budget]
+  workflow_dispatch:
+
+jobs:
+  street:
+    name: E1 -- the street's envelope
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    container:
+      image: ghcr.io/rz4/zeta-gates:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: lay the assets
+        run: |
+          mkdir -p build assets
+          cp -r ci/tnd-assets/build/. build/
+          cp -r ci/tnd-assets/assets/. assets/
+      - name: the box city's cart
+        run: bash games/tnd/measure/build_city_measure.sh build/dev/city-measure.zol 2>&1 | grep -E "citybox|citypage|the city, measured|Error|Traceback|full" || true; test -f build/dev/city-measure.zol
+      - name: E1 -- bodies in a street, law and simulated silicon
+        run: PYTHONPATH=. python3 games/tnd/measure/street_envelope.py build/dev/city-measure.zol street.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: street-envelope
+          path: street.json

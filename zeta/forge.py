@@ -25,6 +25,7 @@ and every limit in spec.py is checked in one place.
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 from . import spec
@@ -415,6 +416,9 @@ class Cart:
         borrowed reserve of the display list's tail (see __init__)."""
         res.check()
         w = res.words()
+        if os.environ.get("ZETA_DATALOG"):   # (a debug list of data placements: name and size, in order)
+            with open(os.environ["ZETA_DATALOG"], "a") as f_:
+                f_.write(f"{name} {len(w)} {borrow}\n")
         if borrow == "auto":            # the front if it fits, else the end,
             fits = [k for k in ("front", "end")       # else the ordinary pool
                     if self._borrow[k][0] + len(w) <= self._borrow[k][1]]
@@ -504,7 +508,7 @@ class Cart:
         # no offset can align a segment burst. See the roadmap.)
         at = 1 + sum(len(r.words()) for _, r in self._cram)
         if at + len(w) > spec.CRAM_WORDS:
-            raise ForgeError(f"{self.name}: CRAM segment full at {at}")
+            raise ForgeError(f"{self.name}: CRAM segment full at {at} ({name}: {len(w)} words, {spec.CRAM_WORDS - at} left)")
         sym = Sym(at, name or "cram", len(w))
         self._cram.append((sym, res))
         return sym
@@ -985,7 +989,42 @@ def isa2(lines: list[str]) -> list[str]:
     return out
 
 
-def reach(lines: list[str]) -> list[str]:
+def isa3(lines: list[str]) -> list[str]:
+    """ISA GENERATION 3 (spec.OPS, build 118): `push k / add` as addk, `push v / store a` (v 0..1,023) as seti,
+    `jz L / jmp T / L:` as jnz T. Exact: each computes the same words and makes the same stores in the same order
+    (so the same seal); a label is never crossed. After isa2, whose own idioms begin with a push. For carts that
+    ask for it: a cart built for a machine without the third set must not."""
+    out, i, n = [], 0, len(lines)
+
+    def num(t):
+        try:
+            return int(t[1], 0) if len(t) == 2 else None
+        except ValueError:
+            return None
+    while i < n:
+        t = [ln.split(";")[0].split() for ln in lines[i:i + 3]]
+        if len(t) >= 2 and t[0] and t[1] and t[0][0] == "push" and num(t[0]) is not None:
+            v = num(t[0])
+            if t[1] == ["add"] and -(1 << 23) <= v < (1 << 23):
+                out.append(f"addk {v}")
+                i += 2
+                continue
+            if t[1][0] == "store" and num(t[1]) is not None and 0 <= v <= spec.SETI_MAX \
+                    and 0 <= num(t[1]) < spec.DMEM_WORDS:
+                out.append(f"seti {spec.seti_word(num(t[1]), v)}")
+                i += 2
+                continue
+        if len(t) == 3 and t[0] and t[1] and t[0][0] == "jz" and len(t[0]) == 2 and t[1][0] == "jmp" and len(t[1]) == 2 \
+                and t[2] == [t[0][1] + ":"]:
+            out.append(f"jnz {t[1][1]}")
+            i += 2                      # (the label stays: others may jump to it)
+            continue
+        out.append(lines[i])
+        i += 1
+    return out
+
+
+def reach(lines: list[str], consts: dict | None = None) -> list[str]:
     """A program without the instructions no path from word 0 reaches. Exact:
     every jump and call names its label (there is no computed one in either
     instruction set), so what a walk from word 0 through every branch never
@@ -997,7 +1036,15 @@ def reach(lines: list[str]) -> list[str]:
     from a constant and read back, with no label, call or indirect store
     between (`push -1, store n, load n, push 0, jnlt on` goes on, never to
     `on`). The branch's own instructions stay; only what it cannot reach
-    goes. Anything the walk does not model forgets everything."""
+    goes. Anything the walk does not model forgets everything.
+
+    `consts`: cells THE PAGE KNOWS -- {address: value} the walk takes as known
+    wherever it would otherwise know nothing (word 0, a label, a jump, a call,
+    anything unmodelled). A page cut with them is right only while the cell
+    holds that value whenever the page runs; the cart's to keep (a page that
+    could see another value must leave before it reads one -- read the cell
+    with loadi, which the walk does not model)."""
+    known = dict(consts or {})
     flow = ("jmp", "jz", "jnlt", "jne", "call")
     ins, at, labelled = [], {}, set()
     for ln in lines:
@@ -1024,25 +1071,25 @@ def reach(lines: list[str]) -> list[str]:
     seen, todo = bytearray(len(ins)), [0]
     while todo:
         i = todo.pop()
-        cells, st = {}, []                       # what this straight line knows: cells, and the stack's top
+        cells, st = dict(known), []              # what this straight line knows: cells, and the stack's top
 
         def pop():
             return st.pop() if st else None
         while i < len(ins) and not seen[i]:
-            if i in labelled:                    # others arrive here: nothing is known
-                cells, st = {}, []
+            if i in labelled:                    # others arrive here: nothing is known (but the page's own)
+                cells, st = dict(known), []
             seen[i] = 1
             t = ins[i]
             op = t[0]
             if op == "jmp":
                 i = at[t[1]]
-                cells, st = {}, []
+                cells, st = dict(known), []
                 continue
             if op in ("ret", "halt"):
                 break
             if op == "call":
                 todo.append(at[t[1]])
-                cells, st = {}, []
+                cells, st = dict(known), []
             elif op in ("jz", "jnlt", "jne"):
                 if op == "jz":
                     v = pop()
@@ -1054,7 +1101,7 @@ def reach(lines: list[str]) -> list[str]:
                     todo.append(at[t[1]])
                 elif go:
                     i = at[t[1]]
-                    cells, st = {}, []
+                    cells, st = dict(known), []
                     continue
             elif op == "push":
                 st.append(None if num(t[1]) is None else s32(num(t[1])))
@@ -1063,7 +1110,7 @@ def reach(lines: list[str]) -> list[str]:
             elif op == "store":
                 v = pop()
                 if num(t[1]) is None:
-                    cells = {}
+                    cells = dict(known)
                 else:
                     cells.pop(num(t[1]), None)
                     if v is not None:
@@ -1079,8 +1126,8 @@ def reach(lines: list[str]) -> list[str]:
             elif op == "swap":
                 b, a = pop(), pop()
                 st += [b, a]
-            else:                                # (not modelled: forget everything)
-                cells, st = {}, []
+            else:                                # (not modelled: forget everything but the page's own)
+                cells, st = dict(known), []
             i += 1
     out, k = [], 0
     for ln in lines:

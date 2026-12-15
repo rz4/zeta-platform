@@ -925,6 +925,52 @@ EDGE_PAL_WORDS = 2
 EDGE_SEL_SHIFT = 30             # in the object's angles word
 OWNER_SEL_SHIFT = 10            # in the identity plane, over OWNER_EDGE
 
+# ---- A MATERIAL AT THE FLUSH (spec.MAT_SRC; build 119, frontier 49) -------
+# Every pixel is walked once on its way out of its band, a clock each, with
+# its colour and its owner in hand -- and until the outline nothing was
+# decided there. A cart can light a body only by what is baked in its
+# faces, and tint it only darker (OBJ_OTINT). So: an object names one of
+# three MATERIALS, and a material is a CURVE -- 32 levels a channel, the
+# grade's own shape -- that the object's pixels take as they leave the band.
+#
+#   MAT_SRC   0, or the DMEM address of MAT_WORDS words: material m (1..3),
+#             level i, at  +(m - 1) * 32 + i.  A word is 5:5:5 (R 14:10,
+#             G 9:5, B 4:0, what the framebuffer holds): what a channel AT
+#             level i becomes -- red's from the word's red, and so on; the
+#             three channels are looked up each at its own level.
+#   the object's material is flags bits 9:8 (OBJ_MAT_SHIFT) -- the page's
+#             bits -- and is read only for an object that is NOT textured
+#             (OBJ_TEX clear). 0 is none.
+#
+# WHOSE PIXEL: the owner's, as the identity plane has it at the flush --
+# the object that last wrote the pixel opaquely (a blended face over it
+# does not own it; the clear, a plate and a display-list triangle own
+# nothing). So what is counted for VIS is what is curved. The outline is
+# drawn after: an edge pixel is the edge's colour, uncurved. The table is
+# read once a frame, when DMEM is final and before anything is drawn.
+#   A pointer whose table would pass DMEM is no pointer (the whole word is
+# judged), and then no object has a material: every cart written before
+# this one, which left the cell nothing.
+#   The fog and the light are in the colour before the curve sees it; the
+# glass's grade (GRADE_SRC) and the compositor come after, at the scanout.
+MAT_SRC = 16282
+MAT_N = 3                       # materials 1..3
+MAT_WORDS = MAT_N * 32
+OBJ_MAT_SHIFT, OBJ_MAT_MASK = 8, 3
+OWNER_MAT_SHIFT = 12            # in the identity plane, over the outline's choice
+MAT_ON = True                   # (the suite's switch: a machine without it)
+
+
+def materials(dmem):
+    """The table's address, or 0: no material is read this frame (spec.MAT_SRC)."""
+    p = dmem[MAT_SRC] & 0xFFFFFFFF
+    return p if MAT_ON and 0 < p <= DMEM_WORDS - MAT_WORDS else 0
+
+
+def obj_material(flags: int) -> int:
+    """The material an object's flags name (0 none)."""
+    return 0 if flags & OBJ_TEX else (flags >> OBJ_MAT_SHIFT) & OBJ_MAT_MASK
+
 
 def edge_pal(dmem, sel: int) -> tuple[int, int, int]:
     """The outline colour `sel` names, as it is shown (spec.EDGE_PAL)."""
@@ -1044,6 +1090,30 @@ OVL_SRC, OVL_DST, OVL_LEN, OVL_GO = 12276, 12277, 12278, 12279
 # this does is settle live geometry INTO that distance, which is exactly
 # the seam a depth-composited room needs hidden.
 FOG_RGB, FOG_NEAR, FOG_SHIFT = 12272, 12273, 12274
+# ---- THE FOG, DITHERED (build 120, frontier 50) ---------------------------
+# The player, 2026-12-11, of the palace on build 119: "any way we can smooth
+# the lighting and fog?" -- and, shown the sheet, "lets try a dither
+# everything". The fog's sum is in sixteenths and was CUT to a level: sixteen
+# steps of thickness, each a visible ring where the room is dark. With
+# FOG_DITHER set in FOG_RGB's word (bit 24: over the colour, where every cart
+# before this one wrote nothing) the sum is rounded by a 4 x 4 ordered
+# pattern of the pixel's own place on the glass:
+#       out5 = (c5 * (16 - t) + f5 * t + B[y & 3][x & 3]) >> 4
+# No pixel leaves the range (31 * 16 + 15 is still 31); a pixel the fog does
+# not reach (t = 0) and one it has taken whole (t = 16) are what they were,
+# so the far plane still meets a clear laid in the fog's colour. Colour only:
+# depth, owner, and everything that reads them are untouched.
+# THE SILICON PAYS NOTHING FOR THE ADD: c5 * 16 has four low bits of zero,
+# and the pattern is written into them.
+FOG_DITHER = 1 << 24
+# ...AND TURNED OVER (build 121). The player, of the palace dithered on build 120's glass: "i see some
+# checkboarding on the floor with some of the lighting". Half way between two levels an ordered pattern IS a
+# checkerboard, and it stood still. With FOG_DITHER_INV also set the pattern is its complement (15 - B): a cart
+# that sets it on alternate frames shows each pixel both roundings in turn, and the eye has their mean. The
+# machine does not count frames for it -- the bit is the cart's to set, so a picture is still its registers' alone.
+FOG_DITHER_INV = 1 << 25
+FOG_BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+DITHER_ON = True                # (the suite's switch: a machine without it)
 
 # ---- LOD: the far half of the same bargain -------------------------------
 # Fog makes distance uniform in colour. Interpolating colour across a face
@@ -2081,7 +2151,21 @@ OPS = {  # name: (code, takes_immediate)
     "maxi":  (0x1E, True),   # tos = max(tos, imm), signed
     "jnlt":  (0x34, True),   # b=pop; a=pop; if not a<b (signed): pc = imm  -- `lt` then `jz`
     "jne":   (0x35, True),   # b=pop; a=pop; if a != b: pc = imm            -- `eq` then `jz`
+    # ---- ISA GENERATION 3 (build 118; frontier 48: three more idioms, counted in TEAR NOT DEMON's full program of
+    # 32,560 words with 111 left -- `push k / add` 1,668 times, `push v / store a` with v under 1,024 1,401 times,
+    # `jz next / jmp far` some 300. A cart that uses none of them is the same cart, word for word) -------------
+    "addk":  (0x08, True),   # tos = tos + imm (wrapping)                    -- `push` then `add`
+    "seti":  (0x09, True),   # DMEM[imm & 0x3FFF] = (imm >> 14) & 0x3FF     -- `push v` then `store a`: a store,
+                             #                                                 sealed as one; the stack untouched
+    "jnz":   (0x36, True),   # if pop != 0: pc = imm                        -- `jz` over a `jmp`
 }
+SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
+
+
+def seti_word(addr: int, value: int) -> int:
+    """seti's immediate for DMEM[addr] = value"""
+    assert 0 <= addr < DMEM_WORDS and 0 <= value <= SETI_MAX
+    return value << SETI_SHIFT | addr
 CODE_TO_NAME = {c: n for n, (c, _) in OPS.items()}
 
 

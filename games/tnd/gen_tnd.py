@@ -30,6 +30,7 @@
 import sys
 from pathlib import Path
 
+import math
 import numpy as np
 
 ROOT = next(p for p in Path(__file__).resolve().parents
@@ -429,6 +430,12 @@ def pose_span(V, S):
 # nobody drew, 14 words, which P14's save needed in a DMEM with none
 # left. The promise is PROVED below from the font, not counted by hand.
 DL_LEASE = 79                    # (P19: 78 for the HUD's words, + the pointer)
+# (2026-12-11, for THE KINDS' rows: the lease was the HUD's WORDS, drawn as triangles. With the HUD, the title, the
+#  judgment and the pause in plates -- HUDPL, HUDSTYLE, TUNEPAUSE -- what is still listed is the pointer and the
+#  stances' four dashes, nine triangles: on his two hours of tut6 never more (swarm/pool/dl_max.log). TND_DLLEASE
+#  names a smaller lease, and what it gives up is DMEM for the cart's tables; checked below, where the switches are
+#  known, that only those nine can be asked for. Unset: 79.)
+DL_LEASE = int(os.environ.get("TND_DLLEASE", DL_LEASE))
 
 # ---- P8's sizes, which the cart needs before anything is placed -------------
 # THE ATTRACT INTRO (P8, below) is a SECOND PROGRAM, paged in by the overlay
@@ -459,10 +466,13 @@ FONT_CH = "DCBASRETYXN0123456789" + ("FLO-" if os.environ.get("TND_LAYER") == "1
 assert len(INTRO_FONT_CH) <= len(FONT_CH)
 _digit = max(_rects(d) for d in "0123456789")
 _rank = max(_rects(r) for r in ("D", "C", "B", "A", "S", "SS", "SSS"))
-assert 1 + 2 * (_rank + _rects("X") + 2 * _digit + _rects("TND")) <= DL_LEASE, "the HUD"
-assert 2 * _rects("RETRY") <= DL_LEASE, "RETRY"
-assert 1 + 2 * (_rects("FLOOR") + 2 * _digit) <= DL_LEASE, "the palace's FLOOR"
-assert 2 * (_rects("BEST") + _rank) <= DL_LEASE, "the title's BEST"
+if DL_LEASE >= 79:
+    assert 1 + 2 * (_rank + _rects("X") + 2 * _digit + _rects("TND")) <= DL_LEASE, "the HUD"
+    assert 2 * _rects("RETRY") <= DL_LEASE, "RETRY"
+    assert 1 + 2 * (_rects("FLOOR") + 2 * _digit) <= DL_LEASE, "the palace's FLOOR"
+    assert 2 * (_rects("BEST") + _rank) <= DL_LEASE, "the title's BEST"
+else:
+    assert 1 + 2 * 4 * _rects("-") <= DL_LEASE, "the pointer and the stances' dashes"
 B_FRONT = spec.DL_STRIDE * (INTRO_TRIS - DL_LEASE)
 B_END = 2 * len(FONT_CH) + sum(len(t) + 1 for t in INTRO_STRS) + INTRO_RW + INTRO_CELLS
 cart = Cart("tnd", dl_lease=DL_LEASE, dl_borrow=(B_FRONT, B_END))
@@ -655,6 +665,16 @@ INTRO_PROG = cart.cram(Table([0] * (1 if NO_INTRO else SMALL_PAGE)), "intro_prog
 PAUSE_PROG = cart.cram(Table([0] * ((16384 if os.environ.get("TND_TUNEPAUSE") == "1" else 10240) if NO_INTRO else SMALL_PAGE)),
                        "pause_prog")      # (TUNEPAUSE: the tune page in it -- the CRAM has room since HUDPACK)   # (C3: L1 cut it to under 7,000; W0: 8,238)
 MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
+# CITYPAGE (the player, 2026-12-14: "Yes, page it" -- room for the city, his "this is a paging problem ... paging can be
+# very dynamic"): THE CITY HAS ITS OWN PAGE. The game's program is cut twice from the same body: once as it was (THE
+# FORGE'S PAGE: the title, the menus, the Forge, the Crucible, the tutorial -- and the city's run up to its first frame),
+# once knowing what a city run never sees (THE CITY'S PAGE: the city on, no film under the title, no menu open, no
+# Crucible, no record played back). reach() drops what each cannot reach. A city run begun, the Forge's page pages the
+# city's in at the top of a frame; the city's pages the Forge's back the frame it finds the title's film on or the city
+# off; the pause goes home to the page it came from. Code for the city alone is behind the page's own cell (city_page),
+# which the Forge's page knows is 0. TND_CITYPAGE=1.
+CITYPAGE = PALACE and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY", "TND_ARENAS"))
+CITY_PROG = cart.cram(Table([0] * PAGE), "city_prog") if CITYPAGE else None
 
 
 def page_len(g, which):
@@ -701,12 +721,13 @@ def _halves16(h):
     return [h[i] | h[i + 1] << 16 for i in range(0, len(h) - 1, 2)]
 
 
-def half_streams(V, S, h):
+def half_streams(V, S, h, sh=None):
     """one half of one pose as the cart mesh's two per-pose streams:
     (vertex words, colour words)"""
     mask, vids, tri = h
-    P = (np.round(to_zeta(V[vids]) * ONE).astype(np.int64) + (1 << CM_SHIFT >> 1)) >> CM_SHIFT
-    assert np.abs(P).max() < 32768, "a vertex does not fit 16 bits at CM_SHIFT"
+    sh = CM_SHIFT if sh is None else sh
+    P = (np.round(to_zeta(V[vids]) * ONE).astype(np.int64) + (1 << sh >> 1)) >> sh
+    assert np.abs(P).max() < 32768, "a vertex does not fit 16 bits at its shift"
     c = np.asarray(S[mask]).astype(np.int64) >> 3
     return _halves16(P.reshape(-1)), _halves16((c[:, 0] << 10) | (c[:, 1] << 5) | c[:, 2])
 
@@ -756,7 +777,13 @@ RIV_T = cart.var("rival_t") if L3 else None
 # single mesh, one face stream a size. TND_CROWD names who stands up the
 # street in the experiment's scenes ("elite:1,common:2,horde:4"); layer 4
 # has its own six, and they WALK (the guard, and the planted walk).
-TIER_FILE = {"elite": "440", "common": "300", "horde": "190"}
+# (2026-12-11: THE KINDS -- games/tnd/kinds.py is where a size is said now: its body's file, its kit, its pace, its
+#  fight; these tables are read from it, the same words)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kinds as _kinds                                                          # noqa: E402
+if os.environ.get("TND_GROWN") in ("1", "2"):    # (GROWN: the rows' fights with their bodies -- kinds.py, GROWN_FIGHT)
+    _kinds.KINDS = _kinds.grown()
+TIER_FILE = {n_: _kinds.KINDS[n_].body for n_ in ("elite", "common", "horde")}
 CROWD = [(k_.split(":")[0], int(k_.split(":")[1])) for k_ in
          filter(None, os.environ.get("TND_CROWD", "").split(","))] if L3 else []
 CROWD = [("elite", 1), ("common", 1), ("horde", 4)]
@@ -766,21 +793,91 @@ CROWD = [("elite", 1), ("common", 1), ("horde", 4)]
 # shot it drew nothing, and struck him: on his tape of P72 it landed 35 of 73 blows and never went down. Here
 # it is the elite's mesh (369) with every clip of the kit in a bank of its own, dark.
 CROWD = CROWD + [("double", 1)]
-TIER_FILE["double"] = TIER_FILE["elite"]
+TIER_FILE["double"] = _kinds.KINDS["double"].body
+assert TIER_FILE["double"] == TIER_FILE["elite"]
+# GROWN (games/tnd/kinds.py, "GROWN"): the four rows' bodies grown from these files -- a husk, a beast, a demon, J.
+GROWN = os.environ.get("TND_GROWN") in ("1", "2")
+if GROWN:
+    TIER_FILE = {n_: {"1": _kinds.GROWN, "2": _kinds.GROWN2}[os.environ["TND_GROWN"]][n_] for n_ in TIER_FILE}
+# BUILT BODIES (the player, 2026-12-12: "we want the demons to have transformations and different kits than the player";
+# "they can turn into any form of quadraped ... do all everything"): a row's body file named outright -- one of
+# swarm/bodies/demon.py's, a skinned body in a kit authored for it under his clips' names and lengths.
+# TND_ROW_<ROW>=<file stem>, TND_FAR_<ROW>=<file stem>; unset, as it was.
+for _r in list(TIER_FILE):
+    if os.environ.get("TND_ROW_" + _r.upper()):
+        TIER_FILE[_r] = os.environ["TND_ROW_" + _r.upper()]
+FAR_FILE = TIER_FILE["horde"]                    # (a far body is the pawn's: the husk's, grown)
+FAR_FILES = dict(_kinds.GROWN2_FAR) if os.environ.get("TND_GROWN") == "2" else {}      # (GROWN 2: far off, each row is itself)
+for _r in ("common", "elite", "double"):
+    if os.environ.get("TND_FAR_" + _r.upper()):
+        FAR_FILES[_r] = os.environ["TND_FAR_" + _r.upper()]
 # (a size's pace a frame, how near it comes, what it takes)
-TIER_IS = {"elite": (0.045, 2.4, 8), "common": (0.040, 2.1, 5), "horde": (0.030, 1.8, 3), "double": (0.045, 2.4, 12)}
-YARD_KIT = {"horde": ("guard2", "walk2", "special"),
-            "common": ("guard2", "walk2", "special", "jab", "cross"),
-            "elite": ("guard2", "walk2", "special", "jab", "cross", "lead_hook", "rear_hook", "lead_uppercut", "dodge_back"),
-            "double": ("guard2", "walk2", "special", "jab", "cross", "lead_hook", "rear_hook", "lead_uppercut", "rear_uppercut",
-                       "dodge_back")}
+TIER_IS = {n_: (k_.walk_pace, k_.stand, k_.health) for n_, k_ in _kinds.KINDS.items()}
+YARD_KIT = {n_: tuple(k_.clips) for n_, k_ in _kinds.KINDS.items()}
 YARD_KIT = {k_: v_ + REACTS for k_, v_ in YARD_KIT.items()}       # (P73: and every size is struck, goes down, gets up)
+# RELIGHT (2026-12-11; the player, shown a sheet of the elite's body under four lights -- swarm/gfx/shade_mock.png --
+# and asked which: "all"). A pose's face colours are BAKED (the archive's baker: a soft light from above, the darkest
+# face six tenths of the brightest); the machine draws a cart mesh flat and lights nothing. So the light is re-baked
+# here, where the bodies' poses are read: a face's own colour is taken as the brightest it is in any pose of its
+# file (an estimate of what the baker lit), and lit again by its normal in that pose --
+#   rim     a key from above and before it, and a second light from behind (mine, of the four: it reads from every side)
+#   key     the key alone, hard      bands   the key in three flat steps      ground   the key, darker toward the feet
+# The light stands with the BODY, as the baker's did. The enemies' bodies only; his own poses are as they were. The
+# same words of the cart, the same frame. TND_RELIGHT=rim|key|bands|ground; unset, the baker's.
+RELIGHT = os.environ.get("TND_RELIGHT", "")
+assert RELIGHT in ("", "rim", "key", "bands", "ground"), RELIGHT
+
+
+SMOOTH = float(os.environ.get("TND_SMOOTH", 0))
+
+
+def _relight(t_):
+    if not RELIGHT:
+        return t_
+    F_ = np.asarray(t_["F"])
+    _u = lambda v_: np.array(v_, float) / np.linalg.norm(v_)
+    alb_ = np.max([np.asarray(t_[k_]).astype(float).max(axis=0) for k_ in t_ if k_.startswith("S_")], axis=0)
+    out_ = dict(t_)
+    for k_ in [k2_ for k2_ in t_ if k2_.startswith("S_")]:
+        V_ = np.asarray(t_["V_" + k_[2:]], float)
+        a_, b_, c_ = V_[:, F_[:, 0]], V_[:, F_[:, 1]], V_[:, F_[:, 2]]
+        n_ = np.cross(b_ - a_, c_ - a_)
+        if SMOOTH:
+            # SMOOTH (the player, 2026-12-12, of the bodies: "less ploygonal??"): a face is lit by its corners' normals
+            # (each the sum of the faces about it, by area) more than by its own, so the light turns over a limb in
+            # steps a facet cannot see. The glass still draws flat faces; no face or clock more. TND_SMOOTH=<0..1>.
+            vn_ = np.zeros(V_.shape)
+            for j_ in range(3):
+                for f_i in range(V_.shape[0]):
+                    np.add.at(vn_[f_i], F_[:, j_], n_[f_i])
+            vn_ /= np.linalg.norm(vn_, axis=2, keepdims=True) + 1e-9
+            sm_ = vn_[:, F_[:, 0]] + vn_[:, F_[:, 1]] + vn_[:, F_[:, 2]]
+            sm_ /= np.linalg.norm(sm_, axis=2, keepdims=True) + 1e-9
+            n_ /= np.linalg.norm(n_, axis=2, keepdims=True) + 1e-9
+            n_ = (1 - SMOOTH) * n_ + SMOOTH * sm_
+        n_ /= np.linalg.norm(n_, axis=2, keepdims=True) + 1e-9
+        d_ = np.clip(n_ @ _u((0.55, -0.45, 0.70)), 0, 1)
+        if RELIGHT == "rim":
+            l_ = 0.26 + 0.80 * d_ + 0.55 * np.clip(n_ @ _u((-0.5, 0.6, 0.2)), 0, 1) ** 2
+        elif RELIGHT == "key":
+            l_ = 0.30 + 0.85 * d_
+        elif RELIGHT == "bands":
+            l_ = np.where(d_ > 0.55, 1.10, np.where(d_ > 0.12, 0.66, 0.30))
+        else:
+            l_ = (0.30 + 0.85 * d_) * (0.55 + 0.45 * np.clip((a_ + b_ + c_)[..., 2] / 3 / 1.4, 0, 1))
+        out_[k_] = np.clip(alb_[None] * l_[..., None], 0, 255).astype(np.asarray(t_[k_]).dtype)
+    return out_
+
+
 TIER, ENEMY = {}, []
+_PD = {}
 for name_, count_ in CROWD:
     if name_ == "rival" or name_ in TIER:
         continue
     t_ = np.load(ROOT / "build" / "tiers" / (f"clips_{TIER_FILE[name_]}.npz" if L4 else f"pose_{TIER_FILE[name_]}.npz"))
     tri_ = [(int(a), int(c), int(b)) if FLIP else (int(a), int(b), int(c)) for a, b, c in t_["F"]]
+    # (a Zeta object holds 256 vertices and 512 faces; past either it draws NOTHING and still fights -- thorn2 at 257)
+    assert int(t_["F"].max()) + 1 <= spec.MESH_NV_MAX and len(tri_) <= spec.MESH_NF_MAX, (name_, int(t_["F"].max()) + 1, len(tri_))
     h_ = (np.ones(len(tri_), bool), np.arange(int(t_["F"].max()) + 1), tri_)
     fs_ = cart.cram(Table([a | b << 10 | c << 20 for a, b, c in tri_]), f"{name_}_faces")
     clips_ = (("guard2", "walk2") + (("special",) if L8 else ())) if L4 else ("idle",)   # (P41: the haymaker is theirs)
@@ -792,28 +889,78 @@ for name_, count_ in CROWD:
     clips_ = clips_ + FALLS
     t_ = dict(t_, **np.load(ROOT / "build" / "tiers" / f"falls_{TIER_FILE[name_]}.npz"))
     assert len(t_["V_getup_prone"]) == len(t_["V_getup"])
-    ps_ = [half_streams(V_, S_, h_) for c_ in clips_ for V_, S_ in zip(t_["V_" + c_], t_["S_" + c_])]
+    t_ = _relight(t_)
+    # (A BODY LARGER THAN A MAN -- the player, 2026-12-12: "you can also make them scaled up to be a bit larger" -- reaches past
+    #  the two units sixteen bits hold at CM_SHIFT: such a row's streams are at one shift more, said in its own descriptor)
+    _shift_of = lambda t2_, cl_: CM_SHIFT + int(max(float(np.abs(to_zeta(np.asarray(V_))).max()) for c_ in cl_ for V_ in t2_["V_" + c_]) * ONE >= (32767 << CM_SHIFT))
+    sh_ = _shift_of(t_, clips_)
+    # A SECOND FORM (the player, 2026-12-12: "they can turn into any form of quadraped"): the same faces in another body
+    # file's poses of the row's KIT (not its reactions: those are the first form's), in a bank of its own beside the
+    # first; which a body is drawn from is the cart's to say (THE DEVIL: one left standing as a round ended).
+    # TND_FORM_<ROW>=<file stem>, TND_FORMFAR_<ROW>=<file stem>.
+    _fm = os.environ.get("TND_FORM_" + name_.upper())
+    if _fm:
+        tb_ = _relight(dict(np.load(ROOT / "build" / "tiers" / f"clips_{_fm}.npz")))
+        assert np.array_equal(np.asarray(tb_["F"]), np.asarray(t_["F"])), "a form is the same faces"
+        # (a form file may hold the passage alone: the body has no second kit, and is itself again after it)
+        _fkit = tuple(_kinds.KINDS[name_].clips) if all("V_" + c_ in tb_ for c_ in _kinds.KINDS[name_].clips) else ()
+        assert all(len(tb_["V_" + c_]) == len(t_["V_" + c_]) for c_ in _fkit)
+        # THE PASSAGE (TND_TURN=1): the form's file may hold a clip "turn", the first form becoming it; its poses stand
+        # after the kit's in the form's bank, and the cart draws them once, as the body seals.
+        _fk = _fkit + (("turn",) if os.environ.get("TND_TURN") == "1" and "V_turn" in tb_ else ())
+        sh_ = max(sh_, _shift_of(tb_, _fk))
+    ps_ = [half_streams(V_, S_, h_, sh_) for c_ in clips_ for V_, S_ in zip(t_["V_" + c_], t_["S_" + c_])]
     TIER[name_] = dict(nv=len(h_[1]), nf=len(tri_), faces=int(fs_), lv=len(ps_[0][0]), span=len(ps_[0][0]) + len(ps_[0][1]),
                        bank=int(cart.cram(Table([x for st in ps_ for part in st for x in part]), f"{name_}_poses")),
                        n=len(t_["V_" + clips_[0]]), walk=len(t_["V_" + clips_[0]]),
                        atk=sum(len(t_["V_" + c_]) for c_ in clips_[:2]), natk=len(t_["V_" + clips_[-1]]),
-                       pace=int(TIER_IS[name_][0] * ONE), stand=TIER_IS[name_][1], hp=TIER_IS[name_][2])
+                       pace=int(TIER_IS[name_][0] * ONE), stand=TIER_IS[name_][1], hp=TIER_IS[name_][2], sh=sh_)
+    if _fm:
+        pb_ = [half_streams(V_, S_, h_, sh_) for c_ in _fk for V_, S_ in zip(tb_["V_" + c_], tb_["S_" + c_])]
+        TIER[name_]["form"] = dict(n=len(pb_) - (len(tb_["V_turn"]) if "turn" in _fk else 0), turn=len(tb_["V_turn"]) if "turn" in _fk else 0, bank=int(cart.cram(Table([x for st in pb_ for part in st for x in part]), f"{name_}_form_poses")))
     TIER[name_]["cb"] = {c_: sum(len(t_["V_" + c2_]) for c2_ in clips_[:i_]) for i_, c_ in enumerate(clips_)}
-    if YARD and TIER_FILE[name_] != "190":
+    if os.environ.get("TND_POSEDUMP"):               # (for the measures: every pose of every bank, as it was before it was packed)
+        _PD[name_] = dict(bank=TIER[name_]["bank"], span=TIER[name_]["span"], V=np.concatenate([np.asarray(t_["V_" + c_], np.float32) for c_ in clips_]),
+                          clip=np.array([c_ for c_ in clips_ for _ in t_["V_" + c_]]), F=np.asarray(t_["F"]))
+        if _fm:
+            _PD[name_ + "_form"] = dict(bank=TIER[name_]["form"]["bank"], span=TIER[name_]["span"], V=np.concatenate([np.asarray(tb_["V_" + c_], np.float32) for c_ in _fk]),
+                                        clip=np.array([c_ for c_ in _fk for _ in tb_["V_" + c_]]), F=np.asarray(t_["F"]))
+    print(f"pose bank: {name_}: {TIER[name_]['span']} words a pose, {sum(len(t_['V_' + c_]) for c_ in clips_)} poses of {len(clips_)} clips, "
+          f"{TIER[name_]['span'] * sum(len(t_['V_' + c_]) for c_ in clips_)} words; his whole kit in this size would be "
+          f"{TIER[name_]['span'] * sum(len(t_[k_]) for k_ in t_ if k_.startswith('V_'))}")
+    if YARD and name_ != "horde":
         # P78: FAR OFF, A BODY IS THE HORDE'S MESH IN ITS OWN CLIPS. Measured (experiments/streams): a body costs
         # the frame by its FACES -- about 73 clocks each, the same at twenty units as at two -- and the frame's
         # store of 2,048 faces is what keeps bodies out of the fight. So each larger size has a second bank: its
         # whole kit, pose for pose, on the 150-face body.
-        f_ = dict(np.load(ROOT / "build" / "tiers" / "clips_190.npz"), **np.load(ROOT / "build" / "tiers" / "react_190.npz"))
-        f_ = dict(f_, **np.load(ROOT / "build" / "tiers" / "falls_190.npz"))
+        _ff = FAR_FILES.get(name_, FAR_FILE)
+        f_ = dict(np.load(ROOT / "build" / "tiers" / f"clips_{_ff}.npz"), **np.load(ROOT / "build" / "tiers" / f"react_{_ff}.npz"))
+        f_ = _relight(dict(f_, **np.load(ROOT / "build" / "tiers" / f"falls_{_ff}.npz")))
         assert all(len(f_["V_" + c_]) == len(t_["V_" + c_]) for c_ in clips_)
         trf_ = [(int(a), int(c), int(b)) if FLIP else (int(a), int(b), int(c)) for a, b, c in f_["F"]]
         hf_ = (np.ones(len(trf_), bool), np.arange(int(f_["F"].max()) + 1), trf_)
-        pf_ = [half_streams(V_, S_, hf_) for c_ in clips_ for V_, S_ in zip(f_["V_" + c_], f_["S_" + c_])]
+        shf_ = _shift_of(f_, clips_)
+        _fmf = os.environ.get("TND_FORMFAR_" + name_.upper())
+        if _fmf:
+            fb_ = _relight(dict(np.load(ROOT / "build" / "tiers" / f"clips_{_fmf}.npz")))
+            assert np.array_equal(np.asarray(fb_["F"]), np.asarray(f_["F"]))
+            _ffk = (tuple(_kinds.KINDS[name_].clips) if TIER[name_]["form"]["n"] else ()) + (("turn",) if TIER[name_]["form"]["turn"] else ())
+            shf_ = max(shf_, _shift_of(fb_, _ffk))
+        pf_ = [half_streams(V_, S_, hf_, shf_) for c_ in clips_ for V_, S_ in zip(f_["V_" + c_], f_["S_" + c_])]
+        if os.environ.get("TND_POSEDUMP"):
+            _PD[name_ + "_far"] = dict(bank=0, span=len(pf_[0][0]) + len(pf_[0][1]), V=np.concatenate([np.asarray(f_["V_" + c_], np.float32) for c_ in clips_]),
+                                       clip=np.array([c_ for c_ in clips_ for _ in f_["V_" + c_]]), F=np.asarray(f_["F"]))
         TIER[name_]["far"] = dict(
             nv=len(hf_[1]), nf=len(trf_), lv=len(pf_[0][0]), span=len(pf_[0][0]) + len(pf_[0][1]),
             faces=int(cart.cram(Table([a | b << 10 | c << 20 for a, b, c in trf_]), f"{name_}_far_faces")),
-            bank=int(cart.cram(Table([x for st in pf_ for part in st for x in part]), f"{name_}_far_poses")))
+            bank=int(cart.cram(Table([x for st in pf_ for part in st for x in part]), f"{name_}_far_poses")), sh=shf_)
+        if _fmf:
+            pfb_ = [half_streams(V_, S_, hf_, shf_) for c_ in _ffk for V_, S_ in zip(fb_["V_" + c_], fb_["S_" + c_])]
+            assert not TIER[name_]["form"]["turn"] or len(fb_["V_turn"]) == TIER[name_]["form"]["turn"]
+            if os.environ.get("TND_POSEDUMP"):
+                _PD[name_ + "_far_form"] = dict(bank=0, span=len(pfb_[0][0]) + len(pfb_[0][1]), V=np.concatenate([np.asarray(fb_["V_" + c_], np.float32) for c_ in _ffk]),
+                                                clip=np.array([c_ for c_ in _ffk for _ in fb_["V_" + c_]]), F=np.asarray(f_["F"]))
+            TIER[name_]["far"]["form"] = dict(n=len(pfb_) - TIER[name_]["form"]["turn"], turn=TIER[name_]["form"]["turn"], bank=int(cart.cram(Table([x for st in pfb_ for part in st for x in part]), f"{name_}_far_form_poses")))
 _slot = 0
 for name_, count_ in CROWD:
     for _ in range(0 if name_ == "rival" else count_):
@@ -821,10 +968,10 @@ for name_, count_ in CROWD:
         e_ = dict(T=T_, phase=(_slot * 13) % T_["n"], k=_slot,
                   dx=int(((_slot % 4) - 1.5) * 1.5 * ONE), dz=-int((4.5 + 1.6 * (_slot // 4)) * ONE),
                   desc=int(cart.data(Table([T_["nv"] | T_["nf"] << 16, T_["bank"], T_["faces"],
-                                            T_["bank"] + T_["lv"], CM_SHIFT]), f"enemy{_slot}")))
+                                            T_["bank"] + T_["lv"], T_["sh"]]), f"enemy{_slot}")))
         if "far" in T_:
             F_ = T_["far"]
-            e_["far"] = int(cart.data(Table([F_["nv"] | F_["nf"] << 16, F_["bank"], F_["faces"], F_["bank"] + F_["lv"], CM_SHIFT]),
+            e_["far"] = int(cart.data(Table([F_["nv"] | F_["nf"] << 16, F_["bank"], F_["faces"], F_["bank"] + F_["lv"], F_["sh"]]),
                                       f"enemy{_slot}_far"))
         # where it is, where it was (the street's own slide wants both, x then z); its
         # heading; 0 gone / 1 up / 2 down; what it can still take; frames it is held by
@@ -1530,7 +1677,7 @@ PIECE_FAR, PIECE_NV = {}, {}      # (a piece's descriptor: its plain form in dat
 TOWN_NEAR = 24.0                 # (a piece whose middle is nearer the lens than this is listed before the rest)
 
 
-def _town_cart(m_, name_, plain_=False):
+def _town_cart(m_, name_, plain_=False, borrow_=None, words_=False):
     """a lit piece (piece_light's mesh) as a cart mesh at the resting light: its descriptor's place. plain_: as a
     mesh of data memory, flat, at the same colours"""
     rest_ = [0] * spec.DMEM_WORDS
@@ -1564,7 +1711,9 @@ def _town_cart(m_, name_, plain_=False):
     vw_ = _halves16(v16_)
     bank_ = int(cart.cram(Table(vw_ + _halves16(cs_)), name_ + "_far"))
     fa_ = int(cart.cram(Table(fs_), name_ + "_faces"))
-    d_ = int(cart.data(Table([len(vs_) | len(fs_) << 16, bank_, fa_, bank_ + len(vw_), sh_]), name_))
+    if words_:                                   # (its five words, for a table that is not data memory's own)
+        return [len(vs_) | len(fs_) << 16, bank_, fa_, bank_ + len(vw_), sh_]
+    d_ = int(cart.data(Table([len(vs_) | len(fs_) << 16, bank_, fa_, bank_ + len(vw_), sh_]), name_, borrow=borrow_))
     PIECE_NV[d_] = (len(vs_), len(fs_))
     return d_
 
@@ -1611,8 +1760,13 @@ _title = {v for v in range(CS * CS) if CITY.plaza[v] == 0}
 for _ in range(3):
     _title |= {n + CSTEP[k] for n in _title for k in range(4) if SIDES[n][k]}
 YARD_KINDS = {canon(SIDES[n])[0] for n in _title}
+# (CITYSEAM, the player of city9: "there are many places wherre the walls are missing rendering but the collision works"
+#  -- the crossroads and the plaza's two-street corner were carried as nothing: no kind of the first plaza's. In the
+#  whole city they stand at 7 and 12 nodes: built, as cart meshes, their plain forms the nearest kind's -- data memory
+#  has none to spare -- and their descriptors where nothing's five words stood)
+_CZ_ALL = os.environ.get("TND_CITYSEAM") == "1" and os.environ.get("TND_CITY") == "1"
 for kd in KINDS:
-    if LAYER == 13 and kd not in YARD_KINDS:
+    if LAYER == 13 and kd not in YARD_KINDS and not _CZ_ALL:
         PIECE_M.append(int(cart.data(Mesh([0.0, 0.0, 0.0], []), "piece_" + "".join(map(str, kd)))))
         continue
     _pb = piece_build(kd)
@@ -1626,10 +1780,38 @@ for kd in KINDS:
         # (and each piece's PLAIN form, in data memory: its fronts and their caps, no walk, no lantern
         # -- what is drawn of a piece the frame's store has no room for)
         PIECE_M.append(_town_cart(piece_light(_pb), "piece_" + "".join(map(str, kd))))
+        if LAYER == 13 and kd not in YARD_KINDS:                 # (_CZ_ALL: no plain form of its own -- the nearest's)
+            continue
         PIECE_FAR[PIECE_M[-1]] = _town_cart(piece_light(_pb), "piece_" + "".join(map(str, kd)) + "_plain", True)
         continue
     PIECE_M.append(int(cart.data(piece_light(_pb) if BASE else ms[0],
                                  "piece_" + "".join(map(str, kd)))))
+# CITYLOOK (the player, 2026-12-14: "spruce up the city, make it feel like a real city"; asked, "District looks, Taller,
+# varied blocks, Lights and air, you can change the objects aready there, this is a futureistic space city in the TND lore.
+# look at the lore as much as you can"). The lore (TND-DIRECTION 5, TND-TREE-OF-BLOOD's visual language): neon Gothic
+# posthuman -- blackened stone and obsidian, bone, tarnished silver; neon a fundamental, not an accent; luminous
+# inscriptions; monumental silhouettes; "different environments should possess distinct chromatic identities". THE
+# CITY'S PIECES: the town's own, in a palette that takes a district's light -- obsidian and blackened stone, bone at the
+# curb, every shopfront, lit window and lamp WHITE: the neon. Each node is drawn in its district's light (an object's
+# tint, which only darkens: white becomes the district's neon, the stone its cast). Their descriptors are not data
+# memory's: the city's blocks carry them, where its alleys' mouths were.
+CITYLOOK = TOWN_CART and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY"))
+CZ_DESC = {}
+if CITYLOOK:
+    _cz_keep = (TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK)
+    TOWN = ((44, 44, 50), (58, 58, 64), (36, 36, 42), (70, 70, 76), (50, 50, 56))          # (blackened stone, obsidian)
+    SHOPS = ((250, 250, 250), (26, 26, 30), (60, 60, 66), (26, 26, 30), (46, 46, 50))      # (the sign: neon; glass; shutter)
+    WIN_LIT, WIN_DARK = (236, 236, 236), (14, 14, 18)
+    CURB_C, LAMP_C, SIDEWALK = (150, 146, 138), (255, 255, 255), (40, 40, 46)                # (bone at the curb; the lamp)
+    try:
+        for kd in KINDS:
+            CZ_DESC[kd] = _town_cart(piece_light(piece_build(kd)), "city_" + "".join(map(str, kd)), words_=True)
+    finally:
+        TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK = _cz_keep
+    # (each district's light: R G B levels of 31 -- crimson, magenta, ultraviolet, cyan, acid green, bone, electric
+    #  blue -- and its air, darker, for the fog)
+    CZ_LIGHT = [(31, 7, 9), (31, 8, 26), (17, 9, 31), (7, 28, 31), (15, 31, 9), (31, 29, 23), (9, 17, 31)]
+    CZ_AIR = [0x4A1016, 0x3E1036, 0x221446, 0x0C2C38, 0x16320E, 0x34302A, 0x0E1C46]
 # THE ORIGIN IS THE FIRST DISTRICT'S PLAZA: its centre (the corner its four
 # nodes share) is world (0, 0), where the crossroads' square was -- so the
 # fight begins in an open square half again as wide, the ring of three
@@ -1670,6 +1852,58 @@ for n in range(CS * CS):
     hop = side_to(n, _cp[n]) if _cp[n] >= 0 else 0
     CMAP_W.append(w | yaw << 8 | KINDS.index(kd) << 18 | CITY.district[n] << 23 | hop << 27
                   | _pl_hop[n] << 29)
+# CITYBOX (the player, 2026-12-15: "the map itself is a puzzle box, 1 seed is a possible game setup"; "some places
+# have higher enemy difficulty"; hot places "risks you choose to take"; "64x64"; "lets just try this out"): THE CITY'S
+# PAGE WALKS A BIGGER CITY. games/tnd/citybox.py: the same maze 64 x 64, its run START to the CORE, hotspots off the
+# run opened into plazas with their danger, calm plazas wherever a node would have none near. The Forge keeps CITY
+# (its arenas are CITY's plazas); the city's blocks are cut from CITY2, each a 16 x 16 window of it about its plaza --
+# what is off the map is a word with no sides. Default off; needs the city's own page. TND_CITYBOX=1.
+CITYBOX = all(os.environ.get(k_) == "1" for k_ in ("TND_CITYBOX", "TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY", "TND_ARENAS"))
+CITY2 = SIDES2 = CMAP2_W = None
+if CITYBOX:
+    import importlib.util as _ilu2                            # noqa: E402
+    _cb = _ilu2.spec_from_file_location("tnd_citybox", Path(__file__).with_name("citybox.py"))
+    citybox = _ilu2.module_from_spec(_cb)
+    _cb.loader.exec_module(citybox)
+    CITY2 = citybox.generate(int(os.environ.get("TND_CITYBOX_SIZE", 64)), int(os.environ.get("TND_CITYBOX_SEED", CITY_SEED)))
+    _S2 = CITY2.size
+
+    def _sides2(n):
+        x, y = CITY2.xy(n)
+        out = []
+        for dx, dy, _ in city.DIRS:
+            m = (x + dx) + (y + dy) * _S2
+            if not (0 <= x + dx < _S2 and 0 <= y + dy < _S2) or m not in CITY2.adj[n]:
+                out.append(CLOSED)
+            elif CITY2.plaza[n] >= 0 and CITY2.plaza[n] == CITY2.plaza[m]:
+                out.append(OPEN)
+            else:
+                out.append(ARMS)
+        return tuple(out)
+    SIDES2 = [_sides2(n) for n in range(_S2 * _S2)]
+    CZ_SEC, CZ_DOORS = citybox.sectors(CITY2)
+    print(f"citybox: {len(set(CZ_SEC))} sectors, {len(CZ_DOORS)} doors (Terminal Limit's cut)")
+    assert {canon(s)[0] for s in SIDES2} <= set(KINDS), "the box city has a piece the town never built"
+    CMAP2_W = []
+    for n in range(_S2 * _S2):
+        kd, q = canon(SIDES2[n])
+        CMAP2_W.append(sum(s << (2 * k) for k, s in enumerate(SIDES2[n])) | ((1024 - 256 * q) & 1023) << 8
+                       | KINDS.index(kd) << 18 | CITY2.district[n] << 23 | (CITY2.plaza[n] + 1) << 26
+                       | int(frozenset((n, n + _S2)) in CZ_DOORS) << 8 | int(frozenset((n, n + 1)) in CZ_DOORS) << 9)
+    # (CITYBOX's MAP, the player of city16: "i cant read the map well"; RE's status screen as the model, and "more
+    #  couryards but not make them look so obvious in the map". A byte a node -- north, east, its district, a plaza's --
+    #  four a word: the name's page paints from it, at boot, two images in the far memory: the city at eight pixels a
+    #  node (the pause shows a window of it about him) and at four (L/R: the whole)
+    _czmb = []
+    for n in range(_S2 * _S2):
+        x_, y_ = CITY2.xy(n)
+        nb_ = int(y_ + 1 < _S2 and n + _S2 in CITY2.adj[n]) | int(x_ + 1 < _S2 and n + 1 in CITY2.adj[n]) << 1
+        _czmb.append(nb_ | CITY2.district[n] << 2 | int(CITY2.plaza[n] >= 0) << 5)
+    CZ_MAPC = cart.cram(Table([sum(_czmb[4 * i_ + j_] << 8 * j_ for j_ in range(4)) for i_ in range(len(_czmb) // 4)]), "city_box_streets")
+    CZ_MAPFAR, CZ_OVFAR = 0x800000, 0x840000          # (the two images: 512 x 512, 256 x 256 -- nothing else is there)
+    CZ_MAPZO = int(36.0 * ONE)                         # (the sector map's camera: no perspective, this depth -- its mark)
+    print(f"citybox: {_S2}x{_S2}, run {len(CITY2.route)} nodes, {len(CITY2.plazas)} plazas ({len(CITY2.hot)} hot), "
+          f"their danger {sorted(__import__('collections').Counter(CITY2.plaza_danger).items())}")
 # START: the dead end at one end of the longest street, facing out of it
 _sx, _sy = CITY.xy(CITY.start)
 START_X = int(round(-(_sy * TILE - OYA) * ONE))
@@ -1683,6 +1917,7 @@ START_YAW = int(round(np.arctan2(_fdy, _fdx) * 1024 / (2 * np.pi))) & 1023   # f
 # past it -- the gate's own wall stands there instead. Clearing district
 # k - 1 opens gate k (its bits OR'd back in).
 GATES = sorted((k, e) for e, k in CITY.gates.items())
+_CMAP_OPEN = list(CMAP_W)                 # (THE CITY RUN: the map with every gate open -- its courtyards are left by the black)
 NDIST = CITY.districts()
 GT_W = []
 for k, (a, b) in GATES:
@@ -1700,7 +1935,25 @@ for k, (a, b) in GATES:
              0 if ia == ib else 256]
 XR = 0
 GT_N = 7
-CMAP = cart.data(Table(CMAP_W), "city_map")
+# ARENAS (the player, 2026-12-13: "start work on different arenas, these are essentially different types of arenas
+# that will be woven into the city. on the forge every 10 levels transitions to a new arena"): see THE FORGE'S
+# ARENAS below the plaza's tiles. Under it the map, the bound, the mouths and the town's rows are one block, declared there.
+ARENAS = PALACE and os.environ.get("TND_ARENAS") == "1"
+# THE CITY RUN (TND_CITY=1, over ARENAS; the player, 2026-12-13: "build me the city. the point is just to get to the other
+# end by fighting a random set of enemies at each courtyard before proceeding"): see THE CITY RUN at the floor's end.
+CITYRUN = ARENAS and os.environ.get("TND_CITY") == "1"
+# CITYSEAM (the player, 2026-12-14: "the city needs to be fixed, I should be able to traverse it with the map and go through
+# all the alleys, right now its not seemless and things jump to random places or roads arent as the map suggests"; asked:
+# "Open fights", streets "Empty for now"): see THE CITY, SEAMLESS, after the arenas' block. TND_CITYSEAM=1.
+CITYSEAM = CITYRUN and os.environ.get("TND_CITYSEAM") == "1"
+# (the player, 2026-12-14, of city10: "i think a while back we made the roads more narrow, can we make them not narrow
+#  again?" -- THE CITY'S STREETS WIDE: every street its town piece, 9.4 wall to wall, his width the town's, no mouths
+#  at the plazas. The Forge's alleys (A2, his) as they are. TND_CITYNARROW=1: the alleys as they were.)
+CZ_WIDE = CITYSEAM and os.environ.get("TND_CITYNARROW") != "1"
+CITY_EXIT = 27.0                      # (out of a courtyard: this far down a street, either way from the middle)
+CITY_IN = 12.0                        # (CITYSEAM: in a courtyard -- inside its plaza, this near its middle either way)
+CITY_BLINK = 10                       # (the cut's black: D1's count -- 16ths of black, (n + 1) * 2 at most 16)
+CMAP = cart.data(Table(CMAP_W), "city_map") if not ARENAS else None
 # P42: THE LAB (the player: "an empty white room, with a green and white
 # checker board, grey walls: tall, checker board white and grey. Then
 # having one stationary clone of the player to fight. think about it as
@@ -1813,14 +2066,16 @@ ALLEY_NPL = sum(1 for k_ in ALLEY_NODES if _open[k_] == 0)
 NARROW = ALLEYS and os.environ.get("TND_NARROW") != "0"
 _narrow = ({k_ for k_ in _open if _open[k_] > 0} | (_seen - set(_open))) if NARROW else set()
 _pn = {}
+_PN_BORROW = False                    # (ARENAS: a narrow kind only another plaza needs -- its five words borrowed)
+_PLAIN_ALT = {(1, 1, 1, 1): (0, 1, 1, 1), (1, 1, 2, 2): (0, 1, 2, 2)}   # (kinds with no plain form: the nearest's)
 
 def _piece_n(kd_):
     if kd_ not in _pn:
         pb_ = piece_narrow(kd_)
-        d_ = _town_cart(piece_light(pb_), "alley_" + "".join(map(str, kd_)))
+        d_ = _town_cart(piece_light(pb_), "alley_" + "".join(map(str, kd_)), borrow_="auto" if _PN_BORROW else None)
         # (its plain form -- drawn only when the frame's store has no room, in the fog -- is the wide piece's:
         # data memory has no 200 words a kind to spare)
-        PIECE_FAR[d_] = PIECE_FAR[PIECE_M[KINDS.index(kd_)]]
+        PIECE_FAR[d_] = PIECE_FAR.get(PIECE_M[KINDS.index(kd_)]) or PIECE_FAR[PIECE_M[KINDS.index(_PLAIN_ALT.get(kd_, kd_))]]
         _pn[kd_] = d_
     return _pn[kd_]
 _rects = []
@@ -1829,7 +2084,7 @@ for (cx_, cz_) in ALLEY_NODES:
     #  over the shared edge -- a point ON it, the start's own line between the plaza's nodes, was in neither)
     _rects += [int(round((cx_ - HT + m_[0]) * ONE)), int(round((cx_ + HT - m_[2]) * ONE)),
                int(round((cz_ - HT + m_[3]) * ONE)), int(round((cz_ + HT - m_[1]) * ONE))]
-ALLEY_T = cart.data(Table([w_ & 0xFFFFFFFF for w_ in _rects]), "alley_bound") if ALLEYS else None
+ALLEY_T = cart.data(Table([w_ & 0xFFFFFFFF for w_ in _rects]), "alley_bound") if ALLEYS and not ARENAS else None
 # (the player, 2026-12-08: "looks at the walls that are at the entrances of the narrow streets" -- a plaza's square is
 #  open on the side a street leaves it, to its edge and as wide as the plaza, but the narrow street's mouth is a wall
 #  there from its own front out to the plaza's: a body came right up to it, half inside. MOUTH: two boxes a mouth, on
@@ -1854,7 +2109,7 @@ for (cx_, cz_) in (ALLEY_NODES if MOUTH else ()):
             a0_, a1_ = (b_ - LAB_EDGE, b_ + 0.1) if dz_ > 0 else (b_ - 0.1, b_ + LAB_EDGE)
             for l0_, l1_ in ((cx_ - HT - 0.1, cx_ - w_), (cx_ + w_, cx_ + HT + 0.1)):
                 _mouth.append((l0_, l1_, a0_, a1_))
-MOUTH_T = cart.data(Table([int(round(v_ * ONE)) & 0xFFFFFFFF for b_ in _mouth for v_ in b_]), "alley_mouth") if _mouth else None
+MOUTH_T = cart.data(Table([int(round(v_ * ONE)) & 0xFFFFFFFF for b_ in _mouth for v_ in b_]), "alley_mouth") if _mouth and not ARENAS else None
 if MOUTH:
     print(f"mouths: {len(_mouth) // 2} narrow streets' mouths on the plaza, {len(_mouth)} boxes")
 for n_ in range(CS * CS):
@@ -1865,6 +2120,156 @@ for n_ in range(CS * CS):
         m_ = _piece_n(KINDS[(w_ >> 18) & 31]) if (cx_, cz_) in _narrow and TOWN_CART else PIECE_M[(w_ >> 18) & 31]
         LAB_TILES.append(((int(round(cx_ * ONE)), int(round(cz_ * ONE))), m_, (w_ >> 8) & 1023,
                           spec.OBJ_CULL | (spec.OBJ_CART if TOWN_CART else spec.OBJ_LIT)))
+# THE FORGE'S ARENAS (TND_ARENAS=1). Each decade of floors is fought on another district's plaza of the same city: floors
+# 1-10 here, 11-20 on the next, and round again. The city does not move -- the plaza does: the map is turned under the
+# origin (a node's word is the word of the node as far from THAT plaza as it is from this one) so every rule written
+# about the origin (his start, the marks, the floor, the lens, the town's cut) holds as it is, and what changes is the
+# block: the map, the bound, the mouths, the town's rows -- one run of data memory, a copy of each arena in the cart's
+# CRAM, one move of the mover (spec.DMA_*) when the floor asks for another (a frame's check against the arena's own
+# number, the map's word 1: nodes (0, 0) and (1, 0) are no arena's, asserted). Its fog's colour is the map's word 0.
+# The plazas: the generator's (city.plazas), in TND_ARENA_ORDER; only those whose narrow streets the cart already has
+# pieces for (no data memory for a new kind's).
+if ARENAS:
+    # (the player, of city1: "geometry needs fixing" -- invisible walls, holes. The plazas were turned under the FIRST
+    #  plaza's node (7, 13), three rows from the grid's edge: past row 15 the map is nobody's, so in every other plaza the
+    #  streets on that side -- straight before his start -- ran one block into a wall with nothing drawn past it; and a
+    #  turned row met an unrelated one (swarm/arenas/edges.py: 3-5 open sides cut a plaza). Turned under the grid's
+    #  MIDDLE (7, 7), none is. The world's frame is the same -- the origin is the plaza's middle -- only the node a place
+    #  is read from moves, so the rules about the origin hold as they were.)
+    PX0, PY0 = 7, 7
+    OXA, OYA = PX0 * TILE + HT, PY0 * TILE + HT
+    _nd = {(OYA - (n_ // CS) * TILE, (n_ % CS) * TILE - OXA): n_ for n_ in range(CS * CS)}
+    _AR_ORDER = [int(x_) for x_ in os.environ.get("TND_ARENA_ORDER", "0,1,2,6,5").split(",")]       # (the Forge's decades)
+    _CY_ORDER = list(range(len(CITY2.anchors if CITYBOX else CITY.plazas))) if CITYRUN else []                                       # (THE CITY's courtyards)
+    _AR_FOG = {0: 0x6A2420, 1: 0x5A3A14, 2: 0x48183E, 6: 0x283444, 5: 0x1C3626, 3: 0x3C2818, 4: 0x22304A}   # (dusk, sodium,
+    #  neon, steel, fluorescent; rust, night blue)
+    assert _AR_ORDER[0] == 0 and ALLEYS and NARROW and TOWN_CART
+    _NAL, _NT, _NM = len(ALLEY_NODES), len(LAB_TILES), len(_mouth)
+    _FARROW = [int(1000 * ONE), int(1000 * ONE), LAB_TILES[0][1], PIECE_FAR[LAB_TILES[0][1]], 0]   # (a row never in sight)
+
+    def _arena(k_, idx_, open_=False, box_=False):
+        """plaza k_ turned under the origin -> (map words, bound rects, mouth boxes, town rows); idx_ its block's number
+        (box_: CITYBOX -- plaza k_ of CITY2, its block the 16 x 16 window of it about the plaza; off the map, no sides)"""
+        if box_:
+            px_, py_ = CITY2.anchors[k_]                 # (an anchor: the window's middle, nothing in the streets)
+            S2_ = CITY2.size
+            src_ = []
+            for n_ in range(CS * CS):
+                x_, y_ = n_ % CS + px_ - PX0, n_ // CS + py_ - PY0
+                src_.append(x_ + y_ * S2_ if 0 <= x_ < S2_ and 0 <= y_ < S2_ else -1)
+            sd_ = [SIDES2[s_] if s_ >= 0 else (CLOSED,) * 4 for s_ in src_]
+            mp_ = [CMAP2_W[s_] if s_ >= 0 else 0 for s_ in src_]
+            pl_ = [CITY2.plaza[s_] if s_ >= 0 else -1 for s_ in src_]
+        else:
+            px_, py_ = CITY.plazas[k_]
+            dx_, dy_ = px_ - PX0, py_ - PY0
+            src_ = [((n_ % CS + dx_) % CS) + ((n_ // CS + dy_) % CS) * CS for n_ in range(CS * CS)]
+            sd_ = [SIDES[s_] for s_ in src_]
+            mp_ = [(_CMAP_OPEN if open_ else CMAP_W)[s_] for s_ in src_]
+            pl_ = [CITY.plaza[s_] for s_ in src_]
+        op_ = {q_: 0 for q_, n_ in _nd.items() if (box_ or pl_[n_] >= 0) and max(abs(q_[0]), abs(q_[1])) < TILE}
+        assert len(op_) == 4, (k_, op_)
+        qq_ = list(op_)
+        while qq_:
+            q_ = qq_.pop(0)
+            for si_, (sx_, sz_) in enumerate(_step):
+                nq_ = (q_[0] + sx_, q_[1] + sz_)
+                if sd_[_nd[q_]][si_] != CLOSED and nq_ in _nd and nq_ not in op_ and op_[q_] < ALLEY_DEPTH:
+                    op_[nq_] = op_[q_] + 1
+                    qq_.append(nq_)
+        nodes_ = sorted(op_, key=lambda q_: (op_[q_] > 0, q_))[:_NAL]
+        op_ = {q_: op_[q_] for q_ in nodes_}
+        se_ = set(op_)
+        for q_ in nodes_:
+            for si_, (sx_, sz_) in enumerate(_step):
+                if sd_[_nd[q_]][si_] != CLOSED and (q_[0] + sx_, q_[1] + sz_) in _nd:
+                    se_.add((q_[0] + sx_, q_[1] + sz_))
+        na_ = {q_ for q_ in op_ if op_[q_] > 0} | (se_ - set(op_))
+        rc_ = []
+        for (cx_, cz_) in nodes_:
+            m_ = [-0.0625 if (cx_ + sx_, cz_ + sz_) in op_ else LAB_EDGE for sx_, sz_ in _step]
+            rc_ += [int(round((cx_ - HT + m_[0]) * ONE)), int(round((cx_ + HT - m_[2]) * ONE)),
+                    int(round((cz_ - HT + m_[3]) * ONE)), int(round((cz_ + HT - m_[1]) * ONE))]
+        rc_ += [0] * (4 * _NAL - len(rc_))                                 # (an empty square: nothing is inside it)
+        mo_ = []
+        for (cx_, cz_) in (nodes_ if MOUTH else ()):
+            if op_[(cx_, cz_)] != 0:
+                continue
+            for sx_, sz_ in _step:
+                nb_ = (cx_ + sx_, cz_ + sz_)
+                if nb_ not in op_ or op_[nb_] == 0 or nb_ not in na_:
+                    continue
+                w_ = FAC_N - LAB_EDGE
+                if sx_:
+                    b_ = cx_ + HT * (1 if sx_ > 0 else -1)
+                    a0_, a1_ = (b_ - LAB_EDGE, b_ + 0.1) if sx_ > 0 else (b_ - 0.1, b_ + LAB_EDGE)
+                    mo_ += [(a0_, a1_, l0_, l1_) for l0_, l1_ in ((cz_ - HT - 0.1, cz_ - w_), (cz_ + w_, cz_ + HT + 0.1))]
+                else:
+                    b_ = cz_ + HT * (1 if sz_ > 0 else -1)
+                    a0_, a1_ = (b_ - LAB_EDGE, b_ + 0.1) if sz_ > 0 else (b_ - 0.1, b_ + LAB_EDGE)
+                    mo_ += [(l0_, l1_, a0_, a1_) for l0_, l1_ in ((cx_ - HT - 0.1, cx_ - w_), (cx_ + w_, cx_ + HT + 0.1))]
+        if len(mo_) > _NM:                                                # (no slots for more: a street's mouth is open)
+            print(f"arenas: plaza {k_} has {len(mo_) // 2} mouths, {_NM // 2} kept")
+            mo_ = mo_[:_NM]
+        mo_ += [(0.0, 0.0, 0.0, 0.0)] * (_NM - len(mo_))
+        tl_ = []
+        for n_ in range(CS * CS):
+            cx_, cz_ = OYA - (n_ // CS) * TILE, (n_ % CS) * TILE - OXA
+            if max(abs(cx_), abs(cz_)) < 2 * TILE or (cx_, cz_) in se_:
+                w_ = mp_[n_]
+                kd_ = KINDS[(w_ >> 18) & 31]
+                m_ = _piece_n(kd_) if (cx_, cz_) in na_ and not box_ else PIECE_M[(w_ >> 18) & 31]
+                if m_ not in PIECE_FAR:                            # (a kind the first plaza never shows has no plain form --
+                    PIECE_FAR[m_] = PIECE_FAR[PIECE_M[KINDS.index(_PLAIN_ALT[kd_])]]   # no data memory for one: the nearest's)
+                tl_.append((max(abs(cx_), abs(cz_)), [int(round(cx_ * ONE)), int(round(cz_ * ONE)), m_, PIECE_FAR[m_], (w_ >> 8) & (1020 if box_ else 1023)]))
+        tl_ = [r_ for _, r_ in sorted(tl_, key=lambda t_: t_[0])[:_NT]] if k_ or box_ else [r_ for _, r_ in tl_]
+        tl_ += [_FARROW] * (_NT - len(tl_))
+        for far_ in (0, 1):                                                # (the corner's two words are the arena's)
+            fx_, fz_ = OYA - (far_ // CS) * TILE, (far_ % CS) * TILE - OXA
+            assert max(abs(fx_), abs(fz_)) > 5 * TILE
+        mp_ = list(mp_)
+        mp_[0], mp_[1] = (_AR_FOG.get(k_, 0x221446) if box_ else _AR_FOG[k_]), idx_
+        return mp_, rc_, [int(round(v_ * ONE)) for b_ in mo_ for v_ in b_], [w_ for r_ in tl_ for w_ in r_]
+
+    _AR = [_arena(0, 0)]
+    _PN_BORROW = True
+    _AR += [_arena(k_, i_ + 1) for i_, k_ in enumerate(_AR_ORDER[1:])]
+    CY_BASE = 8                                                        # (a city block's number: 8 + its courtyard)
+    _ARC = [_arena(k_, CY_BASE + i_, True, CITYBOX) for i_, k_ in enumerate(_CY_ORDER)]
+    if CITYRUN and not CITYBOX:
+        # (THE CITY RUN: the next courtyard's way in, kept in this one's map -- words 2, 3, 4: where he comes in and his
+        #  heading, in the next one's own frame -- the street the city's shortest way from this plaza to that one
+        #  enters it by; the move that brings the next one lands after the frame that reads this)
+        def _roll(k_, n_):
+            px_, py_ = CITY.plazas[k_]
+            nx_, ny_ = (n_ % CS - (px_ - PX0)) % CS, (n_ // CS - (py_ - PY0)) % CS
+            return OYA - ny_ * TILE, nx_ * TILE - OXA
+        for i_, k_ in enumerate(_CY_ORDER[:-1]):
+            nk_ = _CY_ORDER[i_ + 1]
+            src_ = {v_ for v_ in range(CS * CS) if CITY.plaza[v_] == k_}
+            dst_ = {v_ for v_ in range(CS * CS) if CITY.plaza[v_] == nk_}
+            prev_, q_ = {v_: None for v_ in src_}, list(src_)
+            while q_:
+                v_ = q_.pop(0)
+                if v_ in dst_:
+                    break
+                for m_ in CITY.adj[v_]:
+                    if m_ not in prev_:
+                        prev_[m_] = v_
+                        q_.append(m_)
+            assert v_ in dst_
+            e_ = prev_[v_]                                                 # (the street's node before the plaza)
+            (ex_, ez_), (qx_, qz_) = _roll(nk_, e_), _roll(nk_, v_)
+            assert any(r_[0] <= int(ex_ * ONE) <= r_[1] and r_[2] <= int(ez_ * ONE) <= r_[3]
+                       for r_ in (_ARC[i_ + 1][1][4 * j_:4 * j_ + 4] for j_ in range(_NAL))), (nk_, "its way in is not opened")
+            yw_ = int(round(np.arctan2(-(qx_ - ex_), qz_ - ez_) * 1024 / (2 * np.pi))) & 1023
+            _ARC[i_][0][2:5] = [int(round(ex_ * ONE)), int(round(ez_ * ONE)), yw_]
+            print(f"city: courtyard {i_} (plaza {k_}) -> {i_ + 1} (plaza {nk_}): {len(prev_)} nodes searched, in at ({ex_}, {ez_}) facing {yw_}")
+        for far_ in range(2, 5):
+            fx_, fz_ = OYA - (far_ // CS) * TILE, (far_ % CS) * TILE - OXA
+            assert max(abs(fx_), abs(fz_)) > 5 * TILE
+    if not (_AR[0][1] == _rects and _AR[0][3] == [w_ for (tx_, tz_), m_, yaw_, *_ in LAB_TILES for w_ in (tx_, tz_, m_, PIECE_FAR[m_], yaw_)]):
+        print("arenas: the first plaza's tables differ from the palace's (turned under the middle)")
 # (P103, the player: "the boxer backflip has a weird artifact lokks like black on the bottom border". The
 # town's ground rides the lens and is cut for the town's own lens -- 2.15 up, looking 7 degrees down. The
 # palace's lens is the lab's: in a flip it is five units up and looks down 35, and the glass's bottom
@@ -1913,6 +2318,8 @@ PARK_RUN, PARK_TAP, PARK_LONG, PARK_FLIP = 0.161, 3.71, 5.96, 7.7   # a frame; a
 PARK_TAU = (0.70, 0.78, 0.86, 0.94)
 PARK_K, PARK_RW, PARK_NS, PARK_SW = 56, 16, 8, 10                   # rows, their words; slots, theirs
 PARK_AHEAD, PARK_NEAR, PARK_GAP0 = 36.0, 12.0, 3.0
+if ARENAS:                                          # (ARENAS: the plaza's boxes are walls to a body wherever he is)
+    PARK_NEAR = 40.0
 PARK_INVALID = 0x7FFFFFFF
 STILL, SLIDES, RISES, ORB = 0, 1, 2, 3
 ENTRY, LAST = 1, 2
@@ -1920,6 +2327,8 @@ ENTRY, LAST = 1, 2
 # hall, and whether it is mirrored (the north lane's chimneys and ledges open toward the middle)
 PARK_LANES = ((0.0, False), (12.0, True), (-12.0, False))
 PARK_NEARX = 7.0                                    # (the window: a row this near him across the lanes, too)
+if ARENAS:
+    PARK_NEARX = 40.0
 _G, _R, _Y, _K = (60, 190, 110), (214, 58, 54), (236, 196, 64), (40, 40, 44)
 
 def _bx(gap=0.0, gt=0.0, ln=3.0, v0=-2.0, v1=2.0, top=0.8, tt=0.0, motion=STILL, role=0, adv=True, amp=0.0):
@@ -2056,6 +2465,233 @@ for _nm, _top, _ in PARK_STATIONS:
 PARK_CW = len(_cols) // PARK_KINDS
 _cols += _halves16([((c_ >> 19 & 31) << 10) | ((c_ >> 11 & 31) << 5) | (c_ >> 3 & 31)
                     for c_ in [rgb((255, 214, 40))] * 2 + [rgb((214, 150, 20))] * (len(_ref.f) - 2)])
+# THE COURTYARDS (ARENAS; the player, 2026-12-13: "i was thinking of different cour yards in the city with obstacles like
+# this but all still fitting a city theme"). Each arena's furniture in the plaza's own frame (u east, v north: he starts
+# at (0, -8.5) facing north; the marks are an arc eight from the middle, north of it; the streets leave the plaza's
+# sides at +-8). A thing is a park row: its BOX is what stops a body and what he stands on (a wall to him unless he is
+# above its top less a step -- the park's rule), its MESH its own cart mesh (the row's five words). Eight at most
+# (PARK_K), none within a body's reach of a mark or his start, none in a mouth. His reach: a tap 1.28 up, a flip 3.07.
+if ARENAS:
+    def _bxr(b_, r_, x0_, x1_, y0_, y1_, z0_, z1_, col_, top_=True):     # (r_: its length along v, not u)
+        if r_:
+            x0_, x1_, y0_, y1_ = y0_, y1_, x0_, x1_
+        b_.box(x0_, x1_, y0_, y1_, z0_, z1_, col_, top=top_)
+
+    _ASPH, _CONC, _DARK, _GLASS = (36, 34, 38), (138, 136, 128), (26, 26, 30), (34, 42, 54)
+
+    def _fp(r_, w_, d_):                                                 # (its footprint: along u, along v)
+        return (d_, w_) if r_ else (w_, d_)
+
+    def _car(r_, paint_):
+        b_ = Build()
+        _bxr(b_, r_, -2.05, 2.05, -0.82, 0.82, 0.0, 0.3, _DARK, False)
+        _bxr(b_, r_, -2.1, 2.1, -0.85, 0.85, 0.3, 0.85, paint_)
+        _bxr(b_, r_, -1.05, 0.85, -0.74, 0.74, 0.85, 1.25, _GLASS)
+        return (b_, *_fp(r_, 4.2, 1.7), 1.25)
+
+    def _van(r_, paint_):
+        b_ = Build()
+        _bxr(b_, r_, -3.1, 3.1, -1.05, 1.05, 0.0, 0.35, _DARK, False)
+        _bxr(b_, r_, -3.1, 1.5, -1.1, 1.1, 0.35, 2.6, paint_)
+        _bxr(b_, r_, 1.5, 3.1, -1.05, 1.05, 0.35, 1.5, paint_)
+        _bxr(b_, r_, 1.55, 2.6, -0.95, 0.95, 1.5, 2.0, _GLASS)
+        return (b_, *_fp(r_, 6.2, 2.2), 2.6)
+
+    def _dumpster():
+        b_ = Build()
+        b_.box(-1.0, 1.0, -0.65, 0.65, 0.1, 1.15, (36, 70, 50))
+        b_.box(-1.05, 1.05, -0.7, 0.7, 1.15, 1.25, (24, 46, 34))
+        return b_, 2.1, 1.4, 1.25
+
+    def _container(r_, col_, high_=False):
+        b_ = Build()
+        _bxr(b_, r_, -3.05, 3.05, -1.2, 1.2, 0.0, 2.6, col_)
+        _bxr(b_, r_, 2.95, 3.1, -1.1, 1.1, 0.1, 2.5, tuple(int(c_ * 0.7) for c_ in col_))      # (its doors)
+        if high_:
+            _bxr(b_, r_, -3.05, 3.05, -1.2, 1.2, 2.6, 5.2, high_)
+        return (b_, *_fp(r_, 6.1, 2.4), 5.2 if high_ else 2.6)
+
+    def _barrier(r_):
+        b_ = Build()
+        _bxr(b_, r_, -1.5, 1.5, -0.45, 0.45, 0.0, 0.25, _CONC)
+        _bxr(b_, r_, -1.5, 1.5, -0.3, 0.3, 0.25, 0.85, _CONC)
+        return (b_, *_fp(r_, 3.0, 0.9), 0.85)
+
+    def _pallets():
+        b_ = Build()
+        b_.box(-0.8, 0.8, -0.8, 0.8, 0.0, 0.6, (118, 88, 54))
+        b_.box(-0.7, 0.75, -0.75, 0.7, 0.6, 1.2, (104, 78, 48))
+        return b_, 1.6, 1.6, 1.2
+
+    def _stall(r_, cloth_):
+        b_ = Build()
+        _bxr(b_, r_, -1.2, 1.2, -0.7, 0.7, 0.0, 0.95, (82, 56, 38))
+        for px_ in (-1.15, 1.05):
+            _bxr(b_, r_, px_, px_ + 0.1, 0.55, 0.65, 0.95, 2.2, _DARK, False)
+        _bxr(b_, r_, -1.4, 1.4, -0.9, 0.9, 2.2, 2.32, cloth_)
+        return (b_, *_fp(r_, 2.4, 1.4), 0.95)
+
+    def _tree():
+        b_ = Build()
+        b_.box(-0.8, 0.8, -0.8, 0.8, 0.0, 0.6, (112, 110, 102))
+        b_.box(-0.12, 0.12, -0.12, 0.12, 0.6, 2.0, (60, 42, 30), top=False)
+        b_.box(-0.95, 0.95, -0.95, 0.95, 2.0, 3.4, (40, 74, 44))
+        return b_, 1.6, 1.6, 0.6
+
+    def _lamp():
+        b_ = Build()
+        b_.box(-0.1, 0.1, -0.1, 0.1, 0.0, 4.5, (40, 40, 44), top=False)
+        b_.box(-0.32, 0.32, -0.32, 0.32, 4.5, 4.75, (250, 214, 130))
+        return b_, 0.5, 0.5, 4.75
+
+    def _kiosk(r_, awn_):
+        b_ = Build()
+        _bxr(b_, r_, -1.0, 1.0, -0.9, 0.9, 0.0, 2.2, (58, 40, 32))
+        _bxr(b_, r_, -1.2, 1.2, -1.15, 1.1, 2.2, 2.36, awn_)
+        return (b_, *_fp(r_, 2.0, 1.8), 2.36)
+
+    def _booth():
+        b_ = Build()
+        b_.box(-0.5, 0.5, -0.5, 0.5, 0.0, 2.3, (150, 34, 30))
+        b_.box(-0.42, 0.42, -0.52, -0.5, 0.4, 2.0, _GLASS, top=False, sides=((0, -1),))
+        return b_, 1.0, 1.0, 2.3
+
+    def _fountain():
+        b_ = Build()
+        for x0_, x1_, y0_, y1_ in ((-2.0, 2.0, -2.0, -1.6), (-2.0, 2.0, 1.6, 2.0), (-2.0, -1.6, -1.6, 1.6), (1.6, 2.0, -1.6, 1.6)):
+            b_.box(x0_, x1_, y0_, y1_, 0.0, 0.6, _CONC)
+        b_.flat(-1.6, 1.6, -1.6, 1.6, 0.45, (30, 58, 70))
+        b_.box(-0.3, 0.3, -0.3, 0.3, 0.45, 1.9, (124, 122, 116))
+        return b_, 4.0, 4.0, 0.6
+
+    _RED, _BLUE, _WHITE, _BLACK = (122, 32, 30), (44, 62, 92), (176, 174, 166), (30, 30, 34)
+    _AR_BOX = {
+        0: [],                                                                       # THE RING: the plaza, open, as it was
+        1: [(-12.0, -9.0, _car(1, _RED)), (-12.0, -3.0, _car(1, _BLUE)), (-12.0, 9.0, _car(1, _WHITE)),      # THE LOT:
+            (12.0, -9.0, _van(1, _WHITE)), (12.0, -1.5, _car(1, _BLACK)), (-3.0, -12.5, _barrier(0)),         # the parked,
+            (3.5, -12.5, _barrier(0)), (0.0, 12.5, _lamp())],                                                 # a lamp
+        2: [(-10.0, -5.0, _stall(1, (160, 40, 120))), (-10.0, 1.0, _stall(1, (40, 130, 150))),              # THE MARKET:
+            (10.0, -5.0, _stall(1, (170, 150, 40))), (10.0, 1.0, _stall(1, (150, 50, 60))),                  # stalls, crates,
+            (-5.0, -12.5, _pallets()), (4.5, -12.0, _pallets()), (11.5, 10.0, _van(1, (90, 30, 80))),         # the van, a tree
+            (-11.0, 11.0, _tree())],
+        6: [(-11.0, -6.0, _container(1, (130, 60, 36))), (11.0, -6.0, _container(1, (38, 70, 104), (150, 120, 40))),   # THE YARD:
+            (-10.0, 10.0, _container(0, (50, 96, 60))), (-3.0, -12.5, _barrier(0)), (3.5, -12.5, _barrier(0)),          # the boxes,
+            (13.0, 12.0, _pallets()), (13.0, 1.5, _dumpster()), (5.0, 12.5, _barrier(0))],                              # one stacked
+        5: [(0.0, -13.0, _fountain()), (-11.0, -11.0, _tree()), (11.0, -11.0, _tree()), (-11.0, 11.0, _tree()),   # THE SQUARE:
+            (11.0, 11.0, _tree()), (-12.5, 0.0, _lamp()), (12.5, 0.0, _lamp()), (0.0, 12.5, _kiosk(0, (40, 120, 70)))],
+        3: [(-12.5, -12.0, _dumpster()), (-12.5, -14.2, _dumpster()), (12.0, -6.0, _van(1, (96, 92, 84))),          # THE DOCK:
+            (-6.0, -12.5, _pallets()), (6.5, -12.0, _pallets()), (12.5, 10.0, _barrier(1)),                       # the bins,
+            (-9.5, 11.5, _container(0, (110, 54, 40))), (5.0, 12.5, _booth())],                                   # the van
+        4: [(0.0, 12.5, _kiosk(0, (150, 120, 40))), (-5.0, 12.5, _booth()), (-12.5, -5.0, _lamp()),               # THE STOP:
+            (12.5, -5.0, _lamp()), (-12.0, 5.0, _car(1, (60, 80, 70))), (12.0, 5.0, _car(1, (110, 100, 90))),      # the kiosk,
+            (-11.0, -11.0, _tree()), (11.0, -11.0, _tree())]}                                                      # the parked
+    _AR_BOX = {k_: [(u_ - w_ / 2, u_ + w_ / 2, v_ - d_ / 2, v_ + d_ / 2, top_, b_) for u_, v_, (b_, w_, d_, top_) in l_]
+               for k_, l_ in _AR_BOX.items()}               # (u0 u1 v0 v1 top, its mesh)
+    _marks_uv = [(8.0 * float(np.cos(np.radians(a_))), 8.0 * float(np.sin(np.radians(a_)))) for a_ in (90, 20, 55, 125, 160, 37, 143)]
+    _NBOXD = len(_AR_BOX)                          # (CITYBOX: its plazas take the seven courtyards' things in turn)
+    _AR_KEEP = {}                                  # (CITYBOX: which of its design's things a plaza keeps)
+    if CITYBOX:
+        # (the box city's streets leave its plazas where the seven designs never had one: a thing standing in the lane
+        #  from a plaza's node out to a street of it is taken away -- the player of city16 would have met a container)
+        _LN = CITY_LANE + 0.8
+
+        def _court_keep(c_):                     # (courtyard c_'s design, and which of its things stand clear)
+            qx_, qy_ = CITY2.plazas[c_]
+            lanes_ = []
+            for i_ in (0, 1):
+                for j_ in (0, 1):
+                    uc_, vc_ = -8.0 + 16 * i_, -8.0 + 16 * j_
+                    sd_ = SIDES2[(qx_ + i_) + (qy_ + j_) * CITY2.size]
+                    for si_, (a0_, a1_, b0_, b1_) in enumerate(((uc_ - _LN, uc_ + _LN, vc_, 16.0), (uc_, 16.0, vc_ - _LN, vc_ + _LN),
+                                                                 (uc_ - _LN, uc_ + _LN, -16.0, vc_), (-16.0, uc_, vc_ - _LN, vc_ + _LN))):
+                        if sd_[si_] == ARMS:
+                            lanes_.append((a0_, a1_, b0_, b1_))
+            d_ = c_ % _NBOXD
+            return d_, [i_ for i_, (u0_, u1_, v0_, v1_, _, _) in enumerate(_AR_BOX[d_])
+                        if not any(u0_ < a1_ and a0_ < u1_ and v0_ < b1_ and b0_ < v1_ for a0_, a1_, b0_, b1_ in lanes_)]
+        # (each block's rows: the things of the courtyards in its window, nearest first, three each at most, moved to
+        #  where each stands from the anchor -- the window's middle -- to eight in all)
+        for k_ in _CY_ORDER:
+            ax_, ay_ = CITY2.anchors[k_]
+            near_ = sorted((c_ for c_, (qx_, qy_) in enumerate(CITY2.plazas)
+                            if 1 <= qx_ - ax_ + PX0 <= CS - 3 and 1 <= qy_ - ay_ + PY0 <= CS - 3),
+                           key=lambda c_: abs(CITY2.plazas[c_][0] - ax_) + abs(CITY2.plazas[c_][1] - ay_))
+            rows_, pairs_ = [], []
+            for c_ in near_:
+                d_, keep_ = _court_keep(c_)
+                du_, dv_ = (CITY2.plazas[c_][0] - ax_) * TILE, (CITY2.plazas[c_][1] - ay_) * TILE
+                for i_ in keep_[:3]:
+                    if len(rows_) < PARK_K:
+                        u0_, u1_, v0_, v1_, top_, b_ = _AR_BOX[d_][i_]
+                        rows_.append((u0_ + du_, u1_ + du_, v0_ + dv_, v1_ + dv_, top_, b_))
+                        pairs_.append((d_, i_))
+            _AR_KEEP[k_] = pairs_
+            _AR_BOX[("b", k_)] = rows_                                       # (its own key: the Forge's stay as they are)
+        print("citybox: things a block", [len(_AR_KEEP[k_]) for k_ in _CY_ORDER])
+    for k_ in sorted(set(_AR_ORDER) | set(_CY_ORDER)) if not CITYBOX else sorted(k_ for k_ in _AR_BOX if isinstance(k_, int)):
+        assert len(_AR_BOX[k_]) <= 8                                       # (the palace's rows: PARK_K, below)
+        for u0_, u1_, v0_, v1_, _, _ in _AR_BOX[k_]:
+            for mu_, mv_ in _marks_uv + [(0.0, -8.5)]:                       # (a body's reach clear of every box)
+                assert max(u0_ - mu_, mu_ - u1_, v0_ - mv_, mv_ - v1_) > 1.0, (k_, mu_, mv_)
+            for su_, sv_ in ((-8.0, 16.0), (8.0, 16.0), (-8.0, -16.0), (8.0, -16.0), (16.0, -8.0), (16.0, 8.0), (-16.0, -8.0), (-16.0, 8.0)):
+                assert max(u0_ - su_, su_ - u1_, v0_ - sv_, sv_ - v1_) > 2.6, (k_, u0_, v0_, "a mouth")
+            assert max(abs(u0_), abs(u1_), abs(v0_), abs(v1_)) < 16.0 - LAB_EDGE, (k_, "past the plaza")
+
+    def _thing_desc(b_, name_):                                          # (a thing's cart mesh: its five words)
+        v16_ = [(c_ + (1 << PARK_SHIFT >> 1)) >> PARK_SHIFT for v_ in b_.v for c_ in v_]
+        assert len(b_.v) < 1024 and max(abs(c_) for c_ in v16_) < 32768, name_
+        vw_ = _halves16(v16_)
+        # (the player, of city1: "obstacles look wrong" -- they were the only things in the courtyard at FULL light: the
+        #  town's cart meshes are stored at the light AT REST (amb 13 + dif 20 of 32, _town_cart), the things were not, and
+        #  stood out against it. Now nearer the rest: a face's level by its lean to the light from above)
+        def _rest(c_, f_):
+            a_, bb_, cc_ = (np.array(b_.v[i_], float) for i_ in f_[:3])
+            n_ = np.cross(bb_ - a_, cc_ - a_)
+            n_ = n_ / (np.linalg.norm(n_) or 1.0)
+            lv_ = min(32, 20 + 12 * abs(float(n_[1])))     # (from above: a top whole, a side at 20 of 32 -- its shade() already
+            #  darkens a side by its lean, so not the town's 13: that put a car's flank near black)
+            return tuple(min(255, int(((c_ >> s_) & 255) * lv_ / 32)) for s_ in (16, 8, 0))
+        cs_ = [((r_ >> 3) << 10) | ((g_ >> 3) << 5) | (bl_ >> 3) for r_, g_, bl_ in (_rest(f_[3], f_) for f_ in b_.f)]
+        bank_ = int(cart.cram(Table(vw_ + _halves16(cs_)), name_ + "_v"))
+        fa_ = int(cart.cram(Table([a_ | bb_ << 10 | c_ << 20 for a_, bb_, c_, _ in b_.f]), name_ + "_f"))
+        return [len(b_.v) | len(b_.f) << 16, bank_, fa_, bank_ + len(vw_), PARK_SHIFT]
+    _AR_DESC = {k_: [_thing_desc(t_[5], f"court{k_}_{i_}") for i_, t_ in enumerate(_AR_BOX[k_])] for k_ in sorted(set(_AR_ORDER) | set(_CY_ORDER)) if k_ < _NBOXD}
+    _AR_DESC0 = dict(_AR_DESC)
+    for k_ in _CY_ORDER:
+        if k_ in _AR_KEEP:
+            _AR_DESC[("b", k_)] = [_AR_DESC0[d_][i_] for d_, i_ in _AR_KEEP[k_]]
+    if CITYBOX:
+        # THE SECTOR MAP'S PIECES (Terminal Limit's MAP tab: a sector and the sectors a door from it, as blocks, shaded
+        # by face -- its _shaded_box -- doors small cubes, him a blinking one). A node is a block a unit across, two
+        # apart, with an arm to each street; a plaza's node fills its square. White: the object's tint makes it a
+        # sector's light. Nine kinds as the town's (turned by the node's own yaw), a door, him -- 55 words of
+        # descriptors, then the tints (a district's light near, dimmed a door away), for the pause to bring in.
+        _mpw = (250, 250, 250)
+        _mpd = []
+        for kd_ in KINDS:
+            b_ = Build()
+            hz_ = 0.7
+            if OPEN in kd_:
+                b_.box(-1.0, 1.0, -1.0, 1.0, 0.0, hz_, _mpw)
+            else:
+                b_.box(-0.5, 0.5, -0.5, 0.5, 0.0, hz_, _mpw)
+            for k_, sd_ in enumerate(kd_):
+                if sd_ == ARMS:
+                    x0_, x1_, y0_, y1_ = ((-0.5, 0.5, 0.5, 1.0), (0.5, 1.0, -0.5, 0.5), (-0.5, 0.5, -1.0, -0.5), (-1.0, -0.5, -0.5, 0.5))[k_]
+                    b_.box(x0_, x1_, y0_, y1_, 0.0, hz_, _mpw)
+            _mpd += _thing_desc(b_, "map_" + "".join(map(str, kd_)))
+        for nm_, (hw_, hh_) in (("door", (0.22, 1.0)), ("him", (0.35, 1.6))):
+            b_ = Build()
+            b_.box(-hw_, hw_, -hw_, hw_, 0.0, hh_, _mpw)
+            _mpd += _thing_desc(b_, "map_" + nm_)
+        _t5 = lambda r_, g_, bl_: spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | int(r_) << 27 | int(g_) << 22 | int(bl_) << 17
+        _mpt = [_t5(*l_) for l_ in CZ_LIGHT] + [_t5(*(v_ * 0.45 for v_ in l_)) for l_ in CZ_LIGHT]
+        _mpt += [_t5(9, 18, 31), _t5(31, 6, 6)]                          # (a door: blue, as Terminal Limit's; him: red)
+        CZ_MPD = cart.cram(Table(_mpd), "city_sector_map")
+        CZ_MPT = _mpt                                                    # (the tints: in the pause's program)
+    print("courtyards: vertices", {k_: sum(len(t_[5].v) for t_ in _AR_BOX[k_]) for k_ in _AR_DESC},
+          "faces", {k_: sum(len(t_[5].f) for t_ in _AR_BOX[k_]) for k_ in _AR_DESC})
+
 PARK_CSRC = cart.cram(Table(_cols), "park_colours")
 _tpl, _verts, PARK_KSTART, PARK_KCNT = [], [], [], []
 for _nm, _top, _boxes in PARK_STATIONS:
@@ -2098,7 +2734,219 @@ for r_, b_ in enumerate(YARD_BOXES):            # (the room: a row a box, writte
     w_[R_DESC:R_DESC + 5] = [PARK_NV | PARK_NF << 16, int(PARK_VSRC) + PARK_VW * r_, int(PARK_FSRC),
                              int(PARK_CSRC) + PARK_CW * (PARK_KINDS if b_["motion"] == ORB else b_["kind"]), PARK_SHIFT]
     _rows0[r_ * PARK_RW:(r_ + 1) * PARK_RW] = w_
-PARK_ROWS = cart.data(Table(_rows0), "park_rows")
+if ARENAS:                                       # THE ARENAS' BLOCK: the map, the bound, the mouths, the town, the boxes
+    def _ar_rows(k_):
+        rw_ = list(_rows0) if k_ == 0 else [0] * (PARK_K * PARK_RW)
+        if k_ == 0:
+            return rw_
+        for r_ in range(PARK_K):
+            rw_[r_ * PARK_RW + R_Z0] = PARK_INVALID
+        for r_, (u0_, u1_, v0_, v1_, top_, _) in enumerate(_AR_BOX[k_]):
+            w_ = [0] * PARK_RW
+            (w_[R_X0], _), (w_[R_X1], _) = lab_xz(0, v1_), lab_xz(0, v0_)
+            (_, w_[R_Z0]), (_, w_[R_Z1]) = lab_xz(u0_, 0), lab_xz(u1_, 0)
+            w_[R_LO] = w_[R_TOP] = _q(top_)
+            w_[R_INFO] = STILL | YK << 4
+            w_[R_DESC:R_DESC + 5] = _AR_DESC[k_][r_]                     # (its own mesh)
+            rw_[r_ * PARK_RW:(r_ + 1) * PARK_RW] = w_
+        return rw_
+    _AR_W = [[w_ & 0xFFFFFFFF for part_ in a_ for w_ in part_] + [w_ & 0xFFFFFFFF for w_ in _ar_rows(k_)] for a_, k_ in zip(_AR, _AR_ORDER)]
+    _CY_W = [[w_ & 0xFFFFFFFF for part_ in a_ for w_ in part_] + [w_ & 0xFFFFFFFF for w_ in _ar_rows(("b", k_) if CITYBOX else k_)] for a_, k_ in zip(_ARC, _CY_ORDER)]
+    AR_LEN = len(_AR_W[0])
+    assert all(len(a_) == AR_LEN for a_ in _AR_W + _CY_W) and AR_LEN <= spec.DMA_MAX
+    if CITYSEAM:
+        # THE CITY, SEAMLESS. The courtyards were seven windows, each its plaza and the streets two nodes out, and any
+        # street 27 out was a cut to the next one's way in: most of each way between them (3 to 11 nodes) was never
+        # walked, and a street led wherever the run went next. Now the city is one place. Every rule is still written
+        # about the origin (THE CITY IS TURNED, NOT LEFT), and the turning is made unseen: the block is the NEAREST
+        # plaza's (nearer at all, to be changed), and when another is, at a frame's end, the next block comes in and
+        # everything that has a place in the world is moved by the way from one plaza to the other -- the same city
+        # under him either side of it. What is drawn is no longer the block's rows: twelve rows about him, the 4 x 4
+        # nodes round the corner he is nearest less their corners, made from the map when he crosses half a node. HIS
+        # bound (and the lens's) is the map itself -- the city's own test on every node, an alley's width where the
+        # piece is an alley's; a body's is still its courtyard's squares. A courtyard's fight begins when he stands in
+        # its plaza and it is not cleared; a fight he walks away from is not his (the floor given back, nobody left);
+        # the far end cleared, the judgment. The town's last eight rows in the city's blocks: the kinds' pieces, the
+        # plazas' places, and the run's cells (never moved by the block's coming: two moves, around them).
+        CZ_ROWS = 12
+        _smo = CS * CS + 4 * _NAL + 4 * _NM + 5 * CZ_ROWS                  # (the table's offset in a block)
+        assert _smo + len(KINDS) + (0 if CITYBOX else len(CITY.plazas)) + 13 <= CS * CS + 4 * _NAL + 4 * _NM + 5 * _NT
+        assert _CY_ORDER == list(range(len(CITY2.anchors if CITYBOX else CITY.plazas)))
+        _smk = []
+        for k_, kd_ in enumerate(KINDS):
+            if 2 not in kd_ and kd_ in _pn and not CZ_WIDE:
+                d_, nw_ = _pn[kd_], 1
+            else:
+                d_, nw_ = PIECE_M[k_], 0
+            f_ = PIECE_FAR.get(d_) or PIECE_FAR[PIECE_M[KINDS.index(_PLAIN_ALT[kd_])]]
+            assert d_ < 1 << 14 and f_ < 1 << 14
+            _smk.append(d_ | f_ << 14 | nw_ << 28)
+        CZ_NARROW = sum(1 << k_ for k_, w_ in enumerate(_smk) if w_ >> 28)
+        # (the player, 2026-12-14, of city8: "can we make it so its seemeless no white falsh and it just feels like one
+        #  continuous city? staring at the furthest point and the goal is to reach the furthest point"): THE RUN IS THE
+        #  CITY'S LONGEST WAY -- he wakes at one end (the city's start, the dead end at one end of its longest street)
+        #  and the run is over when he stands at the other (the node farthest from it by the streets).
+        _CZC = CITY2 if CITYBOX else CITY          # (the city the page walks: CITYBOX's, or the Forge's own)
+        def _cz_far(s_):
+            dd_, q_ = {s_: 0}, [s_]
+            while q_:
+                v_ = q_.pop(0)
+                for w_ in _CZC.adj[v_]:
+                    if w_ not in dd_:
+                        dd_[w_] = dd_[v_] + 1
+                        q_.append(w_)
+            return dd_
+        _czd = _cz_far(_CZC.start)
+        CZ_GOALN = max(_czd, key=_czd.get)
+        CZ_LONG = _czd[CZ_GOALN]
+        _sx_, _sy_ = _CZC.xy(_CZC.start)
+        _CZP = CITY2.anchors if CITYBOX else CITY.plazas   # (the blocks' places: CITYBOX's anchors, or the plazas)
+        CZ_SK = min((k_ for k_, (px_, py_) in enumerate(_CZP)
+                     if 1 - PX0 <= _sx_ - px_ <= CS - 2 - PX0 and 1 - PY0 <= _sy_ - py_ <= CS - 2 - PY0),
+                    key=lambda k_: abs(2 * _sx_ - 2 * _CZP[k_][0] - 1) + abs(2 * _sy_ - 2 * _CZP[k_][1] - 1))
+        _pkx_, _pky_ = _CZP[CZ_SK]
+        CZ_START = (int(round((OYA - (_sy_ - _pky_ + PY0) * TILE) * ONE)), int(round(((_sx_ - _pkx_ + PX0) * TILE - OXA) * ONE)))
+        _sk_ = next(k_ for k_ in range(4) if (SIDES2 if CITYBOX else SIDES)[_CZC.start][k_])
+        CZ_SYAW = int(round(np.arctan2(city.DIRS[_sk_][1], city.DIRS[_sk_][0]) * 1024 / (2 * np.pi))) & 1023
+        CZ_GOAL = tuple(2 * c_ for c_ in _CZC.xy(CZ_GOALN))
+        print(f"cityseam: the run from {_CZC.xy(_CZC.start)} (plaza {CZ_SK}'s block) to {_CZC.xy(CZ_GOALN)}, {CZ_LONG} nodes")
+        if CITYBOX:                              # (CITYBOX: each plaza's air its district's; the places 8 bits a way, and
+            _czd7 = [CITY2.district[px_ + py_ * CITY2.size] for px_, py_ in CITY2.anchors]        #  table in data memory,
+            _czair = [CZ_AIR[d_] for d_ in _czd7]                                                  #  a word a plaza: x, y,
+            _smp = []                                                                              #  its floor, district;
+            _czstep = int(os.environ.get("TND_CITYBOX_STEP", 3))                                  #  bit 30 cleared. Its
+            # (GANGS, the player of city18: "7 visible at time but the streets containing alot more": an anchor's word
+            #  carries the size of a street gang about it -- 6 and three for each step of the mean danger there)
+            _czgk = float(os.environ.get("TND_GANG_K", 7.0))          # (city21's "alot more": 18 and seven a step)
+            _czgang = [min(250, int(18 + _czgk * round(np.mean([CITY2.danger[x_ + y_ * CITY2.size]
+                                                        for y_ in range(max(0, ay_ - 6), min(64, ay_ + 8))
+                                                        for x_ in range(max(0, ax_ - 6), min(64, ax_ + 8))]))))
+                       for ax_, ay_ in CITY2.anchors]
+            print("citybox: gangs", _czgang)
+            CZ_PW = [px_ | py_ << 6 | dg_ << 16 | d_ << 24
+                     for (px_, py_), dg_, d_ in zip(CITY2.anchors, _czgang, _czd7)]
+            assert len(CITY2.anchors) <= 32                                                         #  NOT in data memory:
+            #  each block carries its own plaza's word, CZ_OWN; the nearest is found by the program, a plaza at a time,
+            #  and the best one's word kept, CZ_BW; cleared, CZ_CLR's bit)
+
+        else:
+            _czair = CZ_AIR if CITYLOOK else [_AR_FOG[k_] for k_ in range(len(CITY.plazas))]
+            _smp = [px_ | py_ << 4 | _czair[k_] << 8 for k_, (px_, py_) in enumerate(CITY.plazas)]   # (its place; its fog)
+        # (a plaza can be a node's block only if the node is in its turned map a node in from the edge -- so the node
+        #  past him is always in it: the city's corner (0, 0) is not in its nearest plaza's at all. Every node has one)
+        for v_ in range(_CZC.size ** 2):
+            tx_, ty_ = _CZC.xy(v_)
+            assert any(1 - PX0 <= tx_ - px_ <= CS - 2 - PX0 and 1 - PY0 <= ty_ - py_ <= CS - 2 - PY0
+                       for px_, py_ in _CZP), v_
+        for b_ in _CY_W:
+            b_[_smo:_smo + len(_smk)] = _smk
+            b_[_smo + len(_smk):_smo + len(_smk) + len(_smp)] = _smp
+        if CITYLOOK:
+            # (CITYLOOK: the city's pieces' descriptors -- eight where the alleys' mouths were (the wide city has none),
+            #  the ninth after the frame's scratch -- and each district's light; and each block's air its district's)
+            assert len(KINDS) == 9 and 4 * _NM >= 40
+            _czm = CS * CS + 4 * _NAL
+            _cz_dslot = [_czm + 5 * i_ for i_ in range(8)] + [_smo + len(_smk) + len(_smp) + 9]
+            _cz_tint = _smo + len(_smk) + len(_smp) + 9 + 5
+            assert _cz_tint + len(CZ_LIGHT) <= CS * CS + 4 * _NAL + 4 * _NM + 5 * _NT
+            if CITYBOX:
+                _cz_own = _cz_tint + len(CZ_LIGHT)
+                assert _cz_own + 10 <= CS * CS + 4 * _NAL + 4 * _NM + 5 * _NT
+                for i_, b_ in enumerate(_CY_W):
+                    b_[_cz_own] = CZ_PW[_CY_ORDER[i_]]
+                    b_[_cz_own + 1:_cz_own + 9] = [0] * 8          # (the search's cells, the pause's view: near; the fight's)
+                    # (THE SEALS, the player of city20: "the ring on the couryard is off" -- it stood at the block's middle,
+                    #  an anchor now, nothing: the courtyards in this window nearest its middle, four at most, a byte
+                    #  each -- the corner their nodes share, x then y in the window -- for a seal each)
+                    ax_, ay_ = CITY2.anchors[_CY_ORDER[i_]]
+                    cs_ = sorted(((abs(qx_ - ax_) + abs(qy_ - ay_), qx_ - ax_ + PX0, qy_ - ay_ + PY0) for qx_, qy_ in CITY2.plazas
+                                  if 1 <= qx_ - ax_ + PX0 <= CS - 2 and 1 <= qy_ - ay_ + PY0 <= CS - 2))[:4]
+                    b_[_cz_own + 9] = sum((wx_ | wy_ << 4) << 8 * j_ for j_, (_, wx_, wy_) in enumerate(cs_))
+            for i_, b_ in enumerate(_CY_W):
+                for k_, kd_ in enumerate(KINDS):
+                    b_[_cz_dslot[k_]:_cz_dslot[k_] + 5] = CZ_DESC[kd_]
+                b_[_cz_tint:_cz_tint + len(CZ_LIGHT)] = [r_ << 27 | g_ << 22 | bl_ << 17 | spec.OBJ_OTINT for r_, g_, bl_ in CZ_LIGHT]
+                b_[0] = _czair[_CY_ORDER[i_]] if CITYBOX else CZ_AIR[_CY_ORDER[i_]]
+    AR_BLK = cart.data(Table(_AR_W[0]), "arena_block")
+    AR_CRAM = cart.cram(Table([w_ for a_ in _AR_W for w_ in a_]), "arena_blocks")
+    if CITYSEAM and CITYLOOK:                    # (the kinds' table: the city's pieces, where its blocks carry them)
+        for b_ in _CY_W:
+            for k_ in range(len(KINDS)):
+                b_[_smo + k_] = (int(AR_BLK) + _cz_dslot[k_]) | (b_[_smo + k_] & ~0x3FFF & 0xFFFFFFFF)
+    CY_CRAM = cart.cram(Table([w_ for a_ in _CY_W for w_ in a_]), "city_blocks") if CITYRUN else None
+    CY_N = len(_CY_ORDER)
+    # (THE CITY's mode, his choice on the ladder: a word at the display list's top -- no film's image lays it, so the
+    #  title's film after a city run replays in the city's courtyards)
+    CITYF = int(cart.tail_top(Table([1 if CITYSEAM and os.environ.get("TND_CITYPAGE") == "1" else 0]), "city_on")) if CITYRUN else None
+    CMAP = int(AR_BLK)
+    if CITYBOX:                                  # (CITYBOX: the block's own plaza's word, and the best one's)
+        CZ_OWN, CZ_BW = CMAP + _cz_own, CMAP + _cz_own + 1
+        CZ_WD, CZ_SB, CZ_WP = CMAP + _cz_own + 2, CMAP + _cz_own + 3, CMAP + _cz_own + 4   # (the search's: a word, its third, where)
+        CZ_FID, CZ_FX, CZ_FZ = CMAP + _cz_own + 6, CMAP + _cz_own + 7, CMAP + _cz_own + 8  # (the courtyard he stands in; its middle)
+        CZ_SEALS = CMAP + _cz_own + 9                                                         # (the window's courtyards: seals)
+    ALLEY_T = CMAP + CS * CS
+
+    def _sm_load(g_):
+        """( src -- ) a city block in, all but its fog (CITYSEAM)"""
+        g_.push(1).emit("add").store(spec.DMA_SRC).push(int(AR_BLK) + 1).store(spec.DMA_DST)
+        g_.push(AR_LEN - 1).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+    MOUTH_T = ALLEY_T + 4 * _NAL if _NM else None
+    AR_TOWN = ALLEY_T + 4 * _NAL + 4 * _NM
+    PARK_ROWS = AR_TOWN + 5 * _NT
+    AR_FOG, AR_IDX, AR_N = CMAP, CMAP + 1, len(_AR_ORDER)
+    if CITYSEAM:
+        CZ_KT = AR_TOWN + 5 * CZ_ROWS
+        assert CZ_KT == CMAP + _smo
+        CZ_PT = CZ_KT + len(KINDS)
+        _NPB = len(_smp)                         # (the plaza table's words in a block: none with CITYBOX's)
+        # (the frame's own scratch, in the block's rows after the tables -- the block's coming writes over them, at a
+        #  frame's end; the RUN'S cells past the frame -- the fight on, the courtyards cleared, his corner, the turn asked
+        #  -- in the display list's tail: the music's frame takes the second mover every frame, so the block comes in by
+        #  ONE move, all of it but its fog)
+        (CZ_I, CZ_P, CZ_T, CZ_A, CZ_C, CZ_TX, CZ_TY, CZ_DB, CZ_KB) = range(CZ_PT + _NPB, CZ_PT + _NPB + 9)
+        CZ_PLM, CZ_PLS = (63, 6) if CITYBOX else (15, 4)            # (a plaza's place: x, then y, this many bits each)
+        assert CZ_KB < AR_TOWN + 5 * _NT
+        from zeta.forge import Sym as _Sym
+        _tr = cart._spill[1]
+        assert _tr[0] + 4 <= _tr[1], "the display list's tail is full"
+        _czr = _Sym(_tr[0], "city_run", 4)
+        _tr[0] += 4
+        cart._data.append((_czr, Table([0] * 4)))
+        CZ_FON, CZ_CLR, CZ_ANC, CZ_RB = (int(_czr) + k_ for k_ in range(4))
+        if CITYBOX:                              # (CITYBOX: the plazas' words, where the run's cells are)
+            assert all(x_ % 2 == 0 and y_ % 2 == 0 for x_, y_ in CITY2.anchors)
+            _czh = [x_ // 2 | (y_ // 2) << 5 for x_, y_ in CITY2.anchors]           # (three places a word: each half its
+            _czpk = [sum(h_ << 10 * j_ for j_, h_ in enumerate(_czh[i_:i_ + 3])) for i_ in range(0, len(_czh), 3)]   # x, y)
+            CZ_PT = int(cart.data(Table(_czpk), "city_box_plazas", borrow="auto"))   # (read-only: a borrowed constant)
+            # (the courtyards' dangers, four bits each, eight a word -- read-only; and the second word of their cleared
+            #  bits, the tail's last: 64 courtyards at most, numbered from 1 in the map's words)
+            assert len(CITY2.plazas) <= 63
+            _czdg = CITY2.plaza_danger + [0] * (-len(CITY2.plaza_danger) % 8)
+            CZ_DGT = int(cart.data(Table([sum(_czdg[i_ + j_] << 4 * j_ for j_ in range(8)) for i_ in range(0, len(_czdg), 8)]),
+                                   "city_box_danger", borrow="front"))
+            assert _tr[0] + 1 <= _tr[1], "the display list's tail is full"
+            _cl2 = _Sym(_tr[0], "city_cleared2", 1)
+            _tr[0] += 1
+            cart._data.append((_cl2, Table([0])))
+            CZ_CLR2 = int(_cl2)
+        if CITYPAGE:
+            assert _tr[0] + 2 <= _tr[1], "the display list's tail is full"
+            _pgc = _Sym(_tr[0], "city_page", 2)
+            _tr[0] += 2
+            cart._data.append((_pgc, Table([0, 0])))
+            PAGEC = int(_pgc)
+            CZ_CD = PAGEC + 1                            # (PATROL: frames until the streets may send another)
+            assert _tr[0] + 7 <= _tr[1], "the display list's tail is full"
+            _pts = _Sym(_tr[0], "patrol_scratch", 7)
+            _tr[0] += 7
+            cart._data.append((_pts, Table([0] * 7)))
+            CZ_DR, CZ_DRV = int(_pts) + 5, int(_pts) + 6         # (CITYDRIFT: the walker's way, N E S W; and whether it walks)
+            CZ_W1, CZ_ST, CZ_SN, CZ_NX, CZ_NY = (int(_pts) + k_ for k_ in range(5))
+        print(f"cityseam: {len(KINDS)} kinds ({bin(CZ_NARROW)} alleys), the run's cells at {CZ_FON}")
+        CZ_TINT = CMAP + _cz_tint if CITYLOOK else None
+    print(f"arenas: {AR_N} plazas {_AR_ORDER}, a block of {AR_LEN} words; opened {[sum(1 for i_ in range(_NAL) if a_[1][4 * i_ + 1]) for a_ in _AR]}; boxes {[len(_AR_BOX[k_]) for k_ in _AR_ORDER]}")
+else:
+    PARK_ROWS = cart.data(Table(_rows0), "park_rows")
 # THE WINDOW: the nearest rows' bounds, as the tests read them -- raw, then out by a body's reach (0.35), the top,
 # the row; an empty slot's x0 and X0 are past everything, so its first test fails
 S_X0, S_X1, S_Z0, S_Z1, S_XX0, S_XX1, S_ZZ0, S_ZZ1, S_TOP, S_ID = range(PARK_SW)
@@ -2447,7 +3295,11 @@ def park_draw(g_):
         h.push(3).emit("and").push(ORB).emit("eq").load(LABT).push(12).emit("mul").push(1023).emit("and", "mul")
     g_.object(NOBJ, lambda h: h.load(PARK_RA).push(R_DESC).emit("add"), x_, y_, lambda h: h.load(PARK_T0),
               ang_, spec.OBJ_CART | spec.OBJ_CULL)
-    g_.addi(YCF, PARK_NF)
+    if ARENAS:                                                 # (a courtyard's thing: its own faces)
+        _rf(g_, R_DESC)
+        g_.emit("shr 16").load(YCF).emit("add").store(YCF)
+    else:
+        g_.addi(YCF, PARK_NF)
     g_.mark(f"{dl_}_nx")
     g_.load(PARK_RA).push(PARK_RW).emit("add").store(PARK_RA)
     g_.addi(PARK_RI, 1)
@@ -2910,6 +3762,16 @@ def ground_mesh():
         prev = cur
     g_ = 32 / LIT_AMB0
     lc = rgb(tuple(min(255, int(c_ * g_)) for c_ in shade(ASPHALT, (0, 0, 1))))
+    if os.environ.get("TND_GROUND") == "1":
+        # THE GROUND IS DRAWN AGAIN (2026-12-11; the player, of dith1: "the alleys floors have a harder red, also some
+        # times a the floor shows a stronger red square on the bottom corners"). Under ROOMLIGHT the ground is listed
+        # without OBJ_LIT (the room's tint lights it) but its mesh kept the LIT layout -- a block of vertex words the
+        # machine then read as faces -- and it has drawn NOTHING since: on his tape it owns no pixel, and where no
+        # floor piece lies (the alleys; the glass's lower corners, past a piece's edge) the frame is the clear's, which
+        # SKYCLEAR laid in the fog's colour. Here it is the flat mesh the flags say it is.
+        # (its colour the plaza's own floor's -- P120's obsidian -- so a piece's edge against it is not a line)
+        gc = rgb(shade(_PFC, (0, 0, 1))) if PALACE else lc
+        return Mesh([int(round(c * ONE)) for p_ in V for c in p_], [(a_, b_, c_, gc) for a_, b_, c_, _ in F])
     return Mesh([int(round(c * ONE)) for p_ in V for c in p_],
                 [(a_, b_, c_, lc) for a_, b_, c_, _ in F], colors=[0] * len(V))
     return Mesh([int(round(c * ONE)) for p_ in V for c in p_], F)
@@ -3344,7 +4206,70 @@ cart.boot(spec.FOG_NEAR, int((1.5 if PALACE else FOG_FROM) * 512))   # P20b: the
 cart.boot(spec.FOG_SHIFT, 9 if PALACE else 10)                   # from 2, full at 2 + 32 = 34 (the
                                                 # crossroads' was 15 to 47)
 
+# ZNAME (the player, 2026-12-14: "can you also add the zeta boot movie at the start" -- and, told the film would not
+# take city4 the old way (the game shelved whole behind it: 49,152 words of CRAM, 3,763 free): "this is a paging
+# problem, i think in layers. paging can be very dynamic"). THE MACHINE'S NAME AS A PAGE: Z1's short film
+# (carts/system/gen_face.py, FACE_SHORT -- the white out of black, Z Xi T on their chord, the A turning, the fade to
+# black) is a program of its own in the cart's CRAM. The game's first frame (REG_FRAME 0, and never again) pages it
+# in, with its cells, over the bottom of the pool; it plays; it puts back the pool's words and the registers it
+# touched as the cart booted them, and pages the game in -- which then runs its first frame as it always did. The
+# game is never copied: its program comes back from MAIN_PROG, the pause's own way home. TND_ZNAME=1.
+ZNAME = PALACE and os.environ.get("TND_ZNAME") == "1"
+ZNLOAD = False
+if ZNAME:
+    os.environ["FACE_SHORT"] = "1"
+    _zs = _ilu.spec_from_file_location("gen_face_zn", ROOT / "carts" / "system" / "gen_face.py")
+    ZF = _ilu.module_from_spec(_zs)
+    _zs.loader.exec_module(ZF)
+    assert ZF.SHORT and ZF.OFF > 0
+    ZN_LO = cart._lo                             # (the pool's bottom: the film's cells, put back from ZN_KEEP)
+    # ZNLOAD (the player, 2026-12-14, of the 353 black frames after the name: "Load during film"): the name's page runs
+    # the boot's own HUD loader (_hud_step) under its film, one run a frame as the game would; the game's first frame
+    # finds the runs that are left. The loader's buffers are the bottom of the state region (OUT, IN, then five cells),
+    # so the name's cells go above them. TND_ZNLOAD=1.
+    ZNLOAD = os.environ.get("TND_ZNLOAD") == "1"
+    if ZNLOAD:
+        ZN_LO = cart._lo + 2 * spec.DMA_MAX + 16
+    ZN_AT = {"fr": 0, "tmp": 1, "tmp2": 2, "tw": 3, "rd": 4, "rf": 5}
+    _zimg = [0] * 8
+    ZN_AT["grade"] = len(_zimg); _zimg += [0] * spec.GRADE_WORDS
+    ZN_AT["thresh"] = len(_zimg); _zimg += [0x0A0A0C, 0x0A0A0C] + [0xFFFFFF] * 30
+    ZN_AT["fade"] = len(_zimg)
+    _zimg += [w for k_ in range(8) for w in [0x0A0A0C, 0x0A0A0C] + [((0xFF * (7 - k_) // 7) * 0x010101)] * 30]
+    ZN_AT["bell"] = len(_zimg); _zimg += ZF.bell_page()
+    ZN_AT["atri"] = len(_zimg); _zimg += ZF.a_tri().words()
+    _asp = [int(2 * 1024 * (1 - (1 - i_ / (ZF.ASP_N - 1)) ** 2)) % 1024 for i_ in range(ZF.ASP_N)]
+    _asp[-1] = 0
+    ZN_AT["aspin"] = len(_zimg); _zimg += _asp
+    if CITYBOX:                                  # (CITYBOX's map painter: its cells, and each district's two inks --
+        _c5 = lambda r_, g_, b_: int(r_) << 10 | int(g_) << 5 | int(b_)          #  a street's, and its field's -- 5:5:5)
+        ZN_AT["mp"] = len(_zimg); _zimg += [0] * 20
+        ZN_AT["mlit"] = len(_zimg); _zimg += [_c5(*(v_ * 0.62 + 2 for v_ in l_)) for l_ in CZ_LIGHT]
+        ZN_AT["mfld"] = len(_zimg); _zimg += [_c5(*(v_ * 0.16 + 1 for v_ in l_)) for l_ in CZ_LIGHT]
+        CZ_MBG = _c5(2, 3, 6)                                                      # (a block: the dark between)
+    ZN_N = len(_zimg)
+    assert ZN_N <= spec.DMA_MAX
+    ZN_DATA = cart.cram(Table([spec.s32(int(v)) & spec.WORD_MASK for v in _zimg]), "zname_data")
+    _ZN_KEEP_T = Table([0] * ZN_N)
+    ZN_KEEP = cart.cram(_ZN_KEEP_T, "zname_keep")         # (the pool's words as the cart boots them: the end)
+    ZN_DLN = 1 + spec.DL_STRIDE * sum(2 * len(s_) for s_ in ZF.GLYPHS)
+    _ZN_DLK_T = Table([0] * ZN_DLN)
+    ZN_DLK = cart.cram(_ZN_DLK_T, "zname_dl_keep")     # (the display list's words the name drew over)
+    ZN_PAGE = (1664 if ZNLOAD else 1536) + (1024 if CITYBOX else 0)   # (ZNLOAD: the loader's 126 words; CITYBOX: the painter)
+    _ZN_PROG_T = Table([0] * ZN_PAGE)
+    ZN_PROG = cart.cram(_ZN_PROG_T, "zname_prog")
+    print(f"zname: {ZN_N} cells at {ZN_LO}, {ZN_DLN} display-list words, a page of {ZN_PAGE}")
+
 p = cart.program()
+if ZNAME:                                        # (the very first words of the game: its first frame pages the name in)
+    p.load(spec.REG_FRAME).emit("jz zname_go", "jmp zname_no")
+    p.mark("zname_go")
+    p.set(spec.DMA_SRC, int(ZN_DATA)).set(spec.DMA_DST, ZN_LO).set(spec.DMA_LEN, ZN_N).set(spec.DMA_GO, 1)
+    p.set(spec.OVL_SRC, int(ZN_PROG)).set(spec.OVL_DST, 0).set(spec.OVL_LEN, ZN_PAGE).set(spec.OVL_GO, 1)
+    p.set(spec.CO_BASE, 1)
+    p.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
+    p.emit("halt")
+    p.mark("zname_no")
 P_GAME = p
 L_SINE, L_ROT, L_FK = p.label("sine"), p.label("rot"), p.label("fk")
 L_RSQRT = p.label("rsqrt")
@@ -3499,6 +4424,23 @@ RANK_AT = (0, 60, 150, 300, 520, 800, 1200)
 # A, never S -- so the record's surge, chorus and climax were never heard. Each threshold is three fifths of the
 # game's (a reading: the palace pays only the way, never the volume, and a floor's bodies are few).
 RANK_AT = (0, 36, 90, 180, 312, 480, 720)
+# HARDER (the player, 2026-12-12: "we can make the game harder, in think its just making scaling with the ranking system
+# so we dont reach SSS as quicky, and the movement of enemies to be a a bit more diverse"). THREE THINGS, MINE, for his
+# judgement -- his words can be read as the meter's scale or as the fight scaling with the rank, so both:
+#   THE TOP IS DEARER    D, C, B where they were; A at 200, S at 390, SS at 640, SSS at 1,000 (it was 720)
+#   THEY ANSWER HIS RANK a body's tell and its wait between strings are a sixteenth shorter for each rank he holds
+#                        (at SSS five eighths of what they are at D)
+#   EACH KIND WAITS ITS OWN WAY   (below, "HARDER: THE WAYS THEY WAIT")
+# Not under his title film. TND_HARDER=1.
+HARDER = os.environ.get("TND_HARDER") in ("1", "2") and os.environ.get("TND_LAYER") == "15"
+# HARDER 2 -- A BLOW TAKEN COSTS MORE THE HIGHER HE STANDS. Observed (swarm/bodies/sss.py, meter_open.npz: his 17.5
+# minutes of play on flip7): he earns some 900 to 1,300 points a minute in a stance against 450 of cooling, so the
+# thresholds alone only moved SSS from 0.8 minutes to 1.3 and he held it 63% of the play. A stance struck kept 70% of
+# its meter at any rank; now 70% to A, 65% at S, 60% at SS, 55% at SSS (the same play, modelled: SSS first at 2.4
+# minutes, held a tenth of it, SS seven tenths). Mine, for his judgement. TND_HARDER=2.
+HARDER_KEEP = os.environ.get("TND_HARDER") == "2" and HARDER
+if HARDER:
+    RANK_AT = (0, 36, 90, 200, 390, 640, 1000)
 RANK_RGB = (0x96919A, 0xAA8C78, 0x8C96AA, 0x96AA82, 0xC8A05A, 0xCD6E3C, 0xB92828)
 SY = {k: cart.var("s_" + k) for k in ("pts", "combo", "idle", "rp", "rank",
                                        "best", "cnt", "src", "dst", "dx", "n",
@@ -3546,6 +4488,8 @@ FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
 FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
 HUDPL = False                                                 # (P127: the HUD in plates -- the film's boot carries it)
 BEST = False
+TITLEBLANK = False
+TITLEMOVE = False
 # (the body rows, the glass's detail, and VI-1's switches: read before the film's keeping, which keeps the glass too)
 BODY_ROWS = PALACE and os.environ.get("TND_ROWS") != "0"      # (proved on his tapes, 2026-12-04: TND_ROWS=0 the copies)
 PERC_ON = PALACE and BODY_ROWS and os.environ.get("TND_PERC") != "0"        # (V1: the glass's detail -- see the object list)
@@ -3987,6 +4931,24 @@ if EDGE_ONE:
 # he leans through a crowd rather than passing through it or being walled -- and the first frame they touch is heard, a
 # soft thud. Not while he is down, nor in a frozen frame. TND_TOUCH=0: as before.
 TOUCH_ON = PALACE and os.environ.get("TND_TOUCH") != "0"
+# SOLID (the player, 2026-12-13: "do you think we can have the bodies have collision between them with the player too so that
+# we dont just walk through them?"). Observed on his tape of turn2: two standing bodies within 0.3 of each other 4.5% of the
+# play, within 0.5 10.4% -- nothing kept them apart (the shove below is the old scene's three) -- and he leant through any
+# body (the touch: a sixteenth of the line a frame). Now each pair of standing bodies within SOLID_BB is pushed apart by half
+# of how far it is inside the other, a frame, shared; and HE STOPS AGAINST A BODY: within SOLID_PB he is put out to its edge
+# (nine tenths of it him, a tenth the body). A flip over a head is as it was (the touch's height test); his blows reach 1.4
+# and more. Not under his title film. ALTERS HIS MOTION: he no longer passes through a crowd. TND_SOLID=1.
+SOLID = TOUCH_ON and os.environ.get("TND_SOLID") == "1"
+SOLID_BB, SOLID_PB = (float(x_) for x_ in os.environ.get("TND_SOLID_R", "0.7,0.8").split(","))
+# EASE (the player, 2026-12-13: "any way to make their movement look less arcady?"): the bodies' walk had no weight --
+# a body's place was moved down a line at its pace, and the pace, the way and the stop were all changed in a frame.
+# Under EASE a body KEEPS ITS SPEED: the step it takes is the last one (where it is less where it was, no new cell)
+# moved EASE_K of the way to the step it wants, so it gathers, slows, and comes round in an arc; it STRIDES BY ITS
+# SPEED and stops ON A FOOT (both down, the stride's 8th or 24th pose); far from him (EASE_FAR) it FACES WHERE IT
+# GOES, near him it turns to him, and every turn eases in (a quarter of what is left, E_TURN at most). Not under the
+# title's film: played by the rules it was played under.
+EASE = os.environ.get("TND_EASE") == "1" and os.environ.get("TND_LAYER") == "15"
+EASE_K, EASE_FAR = (float(x_) for x_ in os.environ.get("TND_EASE_K", "0.2,4.0").split(","))
 BIGNUM = False                                     # (TND_BIGNUM: set with the HUD's plates, below)
 if FILM:
     _film = np.load(FILMF, allow_pickle=True)
@@ -4031,6 +4993,13 @@ if FILM:
     # Three places in the far memory: the title's, the run's best so far, the floor being played.
     # (games/tnd/measure/floor_again.py: a floor so taken plays again the same, 12 of 12.) TND_BEST=0: without.
     BEST = PALACE and os.environ.get("TND_BEST") != "0"
+    # TITLEBLANK (the player, 2026-12-13: "can you make the title flim blank, and only show after play?" -- asked which
+    # film after play: "Last run's best floor"). The title is TND and START on black until he has played: the cut stretch
+    # (assets/tnd/title_film.npz) still runs beneath, unseen and unheard, and a card's film is not shown at the boot. EVERY
+    # run that kept a floor gives the title that floor -- not only a run past the record; the card is written only for a
+    # run past the record, as it was (so a card's film is still his best record's, for the desk). REPLAY plays the title's.
+    # TND_TITLEBLANK=1.
+    TITLEBLANK = BEST and os.environ.get("TND_TITLEBLANK") == "1"
     BF_FAR, BF_RUNS_AT, BF_RUNS, BF_FRAMES = 0x200000, 0x3000, 512, 1800
     if BEST:
         # (above the mirror: what the title's film is, kept across every image moved in)
@@ -4083,6 +5052,25 @@ if FILM:
             g_.set(spec.SD_SLOT, BF_SLOT).load(j_cell).push(1).emit("add", "shl 10").store(spec.SD_OFF)
             g_.set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 1024).set(spec.SD_GO, way_)
         L_BFLUSH = "best_flush"
+        # FILMSAFE (2026-12-11; found on his card after dith1's first session: of the film's twelve blocks the Pocket had
+        # written the first, the fifth and the ninth, and the head -- games/tnd/docs/TND-LADDER.md, "THE FILM THE CARD
+        # HALF KEPT"). The law's card is done in SD_LATENCY frames whatever is asked; the Pocket's takes as long as it
+        # takes, holds ONE request behind the one in flight, and a third is lost. A block was asked every six frames.
+        # While every build's state lay in the same words nobody saw it; a build that moved its cells played a film
+        # whose state was two builds', and trapped under the title. So: (1) a block is asked FILM_GAP frames after the
+        # last, and its wait is the longest the law has (15); (2) the head carries the SUM of the twelve blocks as they
+        # were sent, the reader sums what the card gives back, and a film that is not the film that was written is no
+        # film -- the title's own plays. A head without the sum (every film before this) is refused the same way.
+        FILMSAFE = os.environ.get("TND_FILMSAFE") == "1"
+        FILM_GAP = 45
+        if FILMSAFE:
+            BWG, BWK, BRK, BRX, BKI = (_above("best_" + k_, [0]) for k_ in ("gap", "wsum", "rsum", "rwant", "sum_i"))
+
+            def _best_sum(g_, acc_, tag_):
+                """( -- ) acc_ = acc_ * 33 + w for the stage's 1,024 words, in order"""
+                g_.set(BKI, 0).mark(tag_)
+                g_.load(acc_).push(33).emit("mul").load(BKI).push(int(BST)).emit("add", "loadi", "add").store(acc_)
+                g_.addi(BKI, 1).load(BKI).push(1024).emit("lt", f"jz {tag_}_e", f"jmp {tag_}").mark(f"{tag_}_e")
         BHF = cart.var("best_held")                # (a frame the world was held: the music's frame, and nothing of the pad's)
     BFD, BFO = _above("boot_fade", [0]), _above("boot_faded", [0])
     # D1 (TND-DIRECTION 13, the player: "black is passing loading zones or into menus"): INTO A MENU AND OUT, BLACK.
@@ -4105,6 +5093,72 @@ if FILM:
     if HUDPL:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import hud_plates as _hp
+        if CITYRUN:
+            # THE CITY'S MAP (the player, 2026-12-13: "some navigational tool in pause menu"; asked: the city map). The real
+            # city, a node eight pixels: its streets (every gate open), the courtyards in their own light, the way between
+            # them; in the pause, on the COMBO number's plate, with him and the next courtyard marked live (below).
+            # (CITYBOX: the box city, two pixels a node -- the same 128 across; its plazas in their danger's heat)
+            _CMC = CITY2 if CITYBOX else CITY
+            _CMS = _CMC.size
+            CMAP_PX = 2 if CITYBOX else 8
+            _im = np.zeros((_CMS * CMAP_PX, _CMS * CMAP_PX, 4), np.uint8)
+            def _cpx(n_):                                    # (a node's middle on the map: north up)
+                return (n_ % _CMS) * CMAP_PX + CMAP_PX // 2, (_CMS - 1 - n_ // _CMS) * CMAP_PX + CMAP_PX // 2
+            def _seg(a_, b_, col_, w_):
+                (x0_, y0_), (x1_, y1_) = _cpx(a_), _cpx(b_)
+                for t_ in np.linspace(0, 1, 2 * CMAP_PX + 1):
+                    x_, y_ = int(round(x0_ + (x1_ - x0_) * t_)), int(round(y0_ + (y1_ - y0_) * t_))
+                    _im[max(0, y_ - w_ // 2):y_ + (w_ + 1) // 2, max(0, x_ - w_ // 2):x_ + (w_ + 1) // 2] = (*col_, 255)
+            for n_ in (() if CITYBOX else range(_CMS * _CMS)):   # (the streets -- CITYBOX: none; a maze two pixels a node
+                for m_ in _CMC.adj[n_]:                      #  packs so badly the boot's loader near spent a frame on it)
+                    if m_ > n_:
+                        _seg(n_, m_, (58, 56, 64), 2 if not CITYBOX else 1)
+            _CYL = {}
+            for i_, k_ in enumerate(_CY_ORDER):              # (the courtyards: their four nodes in their light)
+                if CITYBOX:
+                    t_ = CITY2.plaza_danger[k_] / 11.0
+                    col_ = (int(90 + 165 * t_), int(150 - 120 * t_), int(170 - 150 * t_))
+                else:
+                    fc_ = _AR_FOG[k_]
+                    col_ = tuple(min(255, int(((fc_ >> sh_) & 255) * 2.4) + 30) for sh_ in (16, 8, 0))
+                px_, py_ = _CMC.plazas[k_]
+                h_ = CMAP_PX // 2
+                for v_ in (px_ + py_ * _CMS, px_ + 1 + py_ * _CMS, px_ + (py_ + 1) * _CMS, px_ + 1 + (py_ + 1) * _CMS):
+                    cx_, cy_ = _cpx(v_)
+                    _im[cy_ - h_:cy_ + h_, cx_ - h_:cx_ + h_] = (*col_, 255)
+                _CYL[i_] = (px_ * CMAP_PX + CMAP_PX, (_CMS - 1 - py_) * CMAP_PX)       # (its middle: the corner its nodes share)
+            for i_, k_ in enumerate([] if CITYSEAM else _CY_ORDER[:-1]):   # (the way on: the city's shortest, as the run's way in)
+                src_ = {v_ for v_ in range(CS * CS) if CITY.plaza[v_] == k_}
+                dst_ = {v_ for v_ in range(CS * CS) if CITY.plaza[v_] == _CY_ORDER[i_ + 1]}
+                prev_, q_ = {v_: None for v_ in src_}, list(src_)
+                while q_:
+                    v_ = q_.pop(0)
+                    if v_ in dst_:
+                        break
+                    for m_ in CITY.adj[v_]:
+                        if m_ not in prev_:
+                            prev_[m_] = v_
+                            q_.append(m_)
+                while prev_[v_] is not None:
+                    _seg(prev_[v_], v_, (200, 186, 160), 1)
+                    v_ = prev_[v_]
+            if CITYSEAM:                                    # (seamless: the run's way, the city's longest, faint; its ends)
+                _pv_, _q_ = {_CMC.start: None}, [_CMC.start]
+                while _q_:
+                    v_ = _q_.pop(0)
+                    for m_ in _CMC.adj[v_]:
+                        if m_ not in _pv_:
+                            _pv_[m_] = v_
+                            _q_.append(m_)
+                v_ = CZ_GOALN
+                while _pv_[v_] is not None:
+                    _seg(_pv_[v_], v_, (120, 112, 100), 1)
+                    v_ = _pv_[v_]
+                cx_, cy_ = _cpx(_CMC.start)
+                _im[cy_ - 2:cy_ + 2, cx_ - 2:cx_ + 2] = (200, 186, 160, 255)
+                CZ_GOALPX = _cpx(CZ_GOALN)
+            _hp.EXTRA = [] if CITYBOX else [("city_map", _im)]   # (CITYBOX: painted at boot instead)
+            CY_MAPAT = None if CITYBOX else cart.data(Table([x_ | y_ << 10 for x_, y_ in (_CYL[i_] for i_ in range(len(_CY_ORDER)))]), "city_map_at", borrow="auto")
         _hw, HP_LAY = _hp.images()
         HP_RUNS = -(-len(_hw) // spec.DMA_MAX)
         # HUDPACK (2026-12-10, room for the ladder's art: the CRAM had 5,684 words): THE PLATES PACKED. Their words are
@@ -4340,7 +5394,19 @@ def _cru_cells(g_, tag_):
 if TUTORIAL:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import tutorial as _tu
-    TUT_CRAM = cart.cram(Table(_tu.words()[0]), "tutorial_scripts")
+    # TUTPACK (2026-12-14, room for THE CITY's page; the player: "Yes, tutorial to card" -- and it was not the card that
+    # was needed: of the table's 65,536 words, 6,041 are its scripts, each in a slot of 512 for 37 moves of 128 places).
+    # THE SCRIPTS PACKED: move d (its group's first move's number, and its row) at d * TUT_W, TUT_W the longest script's
+    # words and one -- the same words, read the same frame; the group's first move's number by comparison (no table).
+    _tw0 = _tu.words()[0]
+    TUT_SIZES = [len(m_) for _, m_ in _tu.GROUPS]
+    _tlen = [max([k_ + 1 for k_ in range(_tu.SLOT) if _tw0[(g_ * _tu.ROWS + r_) * _tu.SLOT + k_]] + [0])
+             for g_, n_ in enumerate(TUT_SIZES) for r_ in range(n_)]
+    TUT_W = max(_tlen) + 1
+    _tpk = [w_ for g_, n_ in enumerate(TUT_SIZES) for r_ in range(n_)
+            for w_ in _tw0[(g_ * _tu.ROWS + r_) * _tu.SLOT:(g_ * _tu.ROWS + r_) * _tu.SLOT + TUT_W]]
+    TUT_CRAM = cart.cram(Table(_tpk), "tutorial_scripts")
+    print(f"tutorial: {len(_tlen)} scripts packed at {TUT_W} words, {len(_tpk)} words (were {len(_tw0)})")
 if NOBLEED:
     SPENT = int(_above("pad_spent", [0]))
     for sym_, t_ in cart._data:                    # (the title opens on THE FORGE: THE CITY, above it, is shut)
@@ -4696,6 +5762,22 @@ def aim_floor_y(g):
 
 
 ROOM2 = PALACE and os.environ.get("TND_ROOM2") == "1"
+# STICKTURN (the player, 2026-12-14, docked: "the tank and eunning turning speed is to fast for analogue stick play";
+# asked, "Proportional"): build 123 puts the stick's sideways depth in the pad word's top bits -- bit 15 while the stick
+# holds left or right, 14:12 how far out (0..7). The run's turn and the tank's are then as far as it is pushed: the
+# step times ((depth + 1) / 8) squared -- under half a push, gentle; a full push, as ever. The d-pad's: as ever (bit
+# 15 clear). TND_STICKTURN=1.
+STICKTURN = PALACE and os.environ.get("TND_STICKTURN") == "1"
+
+
+def stick_scale(g_):
+    """( step -- step' ): the turn's step as deep as the stick is pushed (STICKTURN; the d-pad's untouched)"""
+    if not STICKTURN:
+        return
+    t_ = g_.label("stickturn")
+    g_.emit("load 1").push(0x8000).emit("and", f"jz {t_}")
+    g_.emit("load 1", "shr 12").push(7).emit("and").push(1).emit("add", "dup", "mul", "mul", "shr 6")
+    g_.mark(t_)
 _PT = {}
 def park_turn(also_head, _pt_body=False):
     """P69 (the player: "make the running left right thurning while running smoother, use the laser in the gun for
@@ -4726,11 +5808,15 @@ def park_turn(also_head, _pt_body=False):
     p.set(W["dg"], 0)
     held(spec.PAD_LEFT)
     p.emit(f"jz {tl}_r")
-    knob(p, "runturn").emit("shl 8").store(W["dg"]).emit(f"jmp {tl}_t")
+    knob(p, "runturn").emit("shl 8")
+    stick_scale(p)
+    p.store(W["dg"]).emit(f"jmp {tl}_t")
     p.mark(f"{tl}_r")
     held(spec.PAD_RIGHT)
     p.emit(f"jz {tl}_t")
-    knob(p, "runturn").emit("shl 8", "neg").store(W["dg"])
+    knob(p, "runturn").emit("shl 8")
+    stick_scale(p)
+    p.emit("neg").store(W["dg"])
     p.mark(f"{tl}_t")
     if WALLJ:                                  # (K19: in the run's air, a flip or a wall jump's throw turns sharper)
         if FILM:
@@ -5299,13 +6385,9 @@ EVX, EVZ, EY, EVY, ETL = (cart.var("lab_" + k, len(ENEMY)) for k in ("evx", "evz
 Y_FREE, Y_TELL, Y_BLOW, Y_DODGE = range(4)
 YMOVE = {n_: i_ for i_, n_ in enumerate(PMN)}
 Y_DODGE_MV = 9
-YARD_TIERS = {  # pace a frame; the tell's frames; the wait after a string; dodges of 256; its blows' weight; strings
-    "horde": (0.045, 40, 90, 0, 0.8, [["special"]] * 4),
-    "common": (0.058, 26, 60, 0, 1.0, [["jab", "cross"], ["jab", "jab", "cross"], ["special"], ["cross"]]),
-    "elite": (0.068, 18, 40, 100, 1.15, [["jab", "cross", "lead_hook"], ["jab", "jab", "rear_hook"], ["lead_uppercut", "cross"],
-                                         ["lead_hook", "special"]]),
-    "double": (0.076, 12, 26, 170, 1.25, [["jab", "cross", "lead_hook", "special"], ["jab", "jab", "cross", "rear_uppercut"],
-                                         ["lead_hook", "rear_hook", "lead_uppercut"], ["cross", "lead_uppercut", "special"]])}
+# pace a frame; the tell's frames; the wait after a string; dodges of 256; its blows' weight; strings (kinds.py)
+YARD_TIERS = {n_: (k_.pace, k_.tell, k_.wait, k_.dodge, k_.blow, [list(st_) for st_ in k_.strings])
+              for n_, k_ in ((n2_, _kinds.KINDS[n2_]) for n2_ in _kinds.ORDER)}
 # (P72, the player, the fight on glass: "remove gun, from them" -- the double's fourth string was the gun's,
 # drawn from four units to twelve; nobody shoots him now)
 Y_AGGRO2, Y_LEASH2 = int(7.5 ** 2 * ONE), int(24.0 ** 2 * ONE)     # (7.5: from where he begins, nobody is awake)
@@ -5319,6 +6401,52 @@ _yd = {"jab": 5, "cross": 8, "lead_hook": 12, "rear_hook": 12, "special": 26, "l
        "gun_charged": 10}
 YR2 = cart.data(Table([int(_yr[m_] ** 2 * ONE) for m_ in PMN]), "yard_reach2")
 YDM = cart.data(Table([_yd[m_] for m_ in PMN]), "yard_worth")
+# FIT (the player, 2026-12-12, of the built demons' four faults -- reach, reactions, hit zones, the rank's pace -- "can you
+# work on those four points next"). A BODY'S OWN MEASURES, taken from its body file where the cart is built:
+#   REACH   a move lands as far as the body reaches in its clip (the furthest it is before itself, and 0.95 for the one it
+#           strikes: his jab is 0.65 before him and lands at 1.6), not less than his move's of that name, 3.2 at the most
+#   HEIGHT  its stance's height against a man's: where his fist or his round met it is judged on a man's scale (a
+#           crawler's skull is its head, not its legs), and the spots he aims at stand at its own heights
+# A row a body, one for the Devil's form, one for the title's film (his own numbers: it is played as it was played).
+# TND_FIT=1.
+FIT = PALACE and os.environ.get("TND_FIT") == "1"
+if FIT:
+    _fit_files = [TIER_FILE[next(n_ for n_, T_ in TIER.items() if T_ is e_["T"])] for e_ in ENEMY]
+    _fit_kc = next((e_["k"] for e_ in ENEMY if "form" in e_["T"]), None)
+    _fit_files.append(os.environ.get("TND_FORM_COMMON") if _fit_kc is not None else _fit_files[0])
+    _man_h = float(np.load(ROOT / "build" / "tiers" / "clips_300.npz")["V_guard2"][0][:, 2].max())
+    _fit_rf, _fit_zn, _fit_zs = [], [], []
+    for f_ in _fit_files:
+        z_ = np.load(ROOT / "build" / "tiers" / f"clips_{f_}.npz")
+        rs_ = [max(_yr[m_], min(3.2, float(np.asarray(z_["V_" + m_])[:, :, 0].max()) + 0.95)) / _yr[m_]
+               for m_ in PMN if ("V_" + m_) in z_.files and not m_.startswith("gun")]
+        rf_ = float(np.mean(rs_)) if rs_ else 1.0                        # (its moves' reach against his, taken together)
+        h_ = float(np.asarray(z_["V_guard2"][0])[:, 2].max()) / _man_h
+        rf_, h_ = (1.0 if abs(rf_ - 1) < 0.03 else rf_), (1.0 if abs(h_ - 1) < 0.05 else h_)
+        _fit_rf.append(int(rf_ ** 2 * ONE)); _fit_zn.append(int(ONE / h_)); _fit_zs.append(int(h_ * ONE))
+        print(f"fit: {f_}: its reach {rf_:.2f} of his move's, its height {h_:.2f} of a man's")
+    # (the data memory has not a word free: the three are ROUTINES -- a row in, its number out -- in the program)
+    _fit_tabs = {"reach": _fit_rf, "zn": _fit_zn, "zs": _fit_zs}
+
+    def fit_val(g_, n_):
+        """( row -- its number ), written out where it is asked (the pause's and the title's programs have not the fight's routines)"""
+        lb_ = g_.label("fit" + n_)
+        for r_, v_ in enumerate(_fit_tabs[n_]):
+            if v_ != ONE:
+                g_.emit("dup").push(r_).emit("eq", f"jz {lb_}_{r_}", "drop").push32(v_).emit(f"jmp {lb_}").mark(f"{lb_}_{r_}")
+        g_.emit("drop").push32(ONE).mark(lb_)
+        return g_
+
+    FIT_P = int(_above("fit_pose", [0]))
+
+    def fit_row(g_, k_):
+        """( -- row ) the body's row of the FIT tables: k_ a cell or a number"""
+        g_.push(k_) if type(k_) is int else g_.load(k_)
+        if _fit_kc is not None and DEVIL:
+            g_.emit("dup").push(_fit_kc).emit("eq").push(DEVIL_AT - 1).load(DVL + _fit_kc).emit("lt", "and").push(len(ENEMY) - _fit_kc).emit("mul", "add")
+        if FILM:
+            g_.load(OLDF).emit("push 0", "eq", "mul").load(OLDF).emit("push 0", "eq", "push 1", "xor").push(len(ENEMY) + 1).emit("mul", "add")
+        return g_
 Y_TIERS = list(YARD_TIERS)                     # (their order: the rows of what follows)
 _scr = []
 for t_ in Y_TIERS:                             # a string a word: its moves a nibble each, the low first; then 15s
@@ -5351,7 +6479,7 @@ YHURTC = cart.data(Table([_ycl.index(c_) for c_ in ("hurt_hi", "hurt_lo", "hurt_
 # P98: STRUCK WHERE IT LIES, it bucks -- six poses, by how it lies (on its back; on its face)
 YJOLT = cart.var("yard_jolt", len(ENEMY))
 YJOLTC = cart.data(Table([_ycl.index(c_) for c_ in ("jolt_back", "jolt_back", "jolt_prone", "jolt_prone")]), "yard_jolt_clip")
-assert len(TIER["horde"]["cb"]) and all(len(np.load(ROOT / "build" / "tiers" / "falls_190.npz")["V_" + c_]) == 6 for c_ in ("jolt_back", "jolt_prone"))
+assert len(TIER["horde"]["cb"]) and all(len(np.load(ROOT / "build" / "tiers" / f"falls_{FAR_FILE}.npz")["V_" + c_]) == 6 for c_ in ("jolt_back", "jolt_prone"))
 YSHP = cart.var("yard_shot_side")
 # P98: HIS HEEL (below): a jab or a cross thrown over a body that lies before him is the stomp
 YGND, YGNQ, YSX, YSZ = cart.var("yard_stomp"), cart.var("yard_stomp_ask"), cart.var("yard_stomp_x"), cart.var("yard_stomp_z")
@@ -5433,9 +6561,11 @@ RL_DIM = int(os.environ.get("TND_RL_DIM", "20"))
 RL_SLOW = int(os.environ.get("TND_RL_SLOW", "4"))
 if ROOMLIGHT:
     RLG, RLW = (int(_above_or_data("roomlight_" + k_, [v_])) for k_, v_ in (("g", RL_DIM), ("w", 0)))
+    if os.environ.get("TND_MAT", ""):
+        MAT_CS = int(_above_or_data("mat_clear", [0]))      # (THE ROOM'S MATERIAL: the fog's colour while the clear's is made)
     RLB = int(_above_or_data("roomlight_b", [RL_DIM]))
 if DISMEMBER:
-    _pt = np.load(ROOT / "build" / "tiers" / "clips_190.npz")
+    _pt = np.load(ROOT / "build" / "tiers" / f"clips_{FAR_FILE}.npz")
     _pV, _pS, _pF = np.asarray(_pt["V_guard2"][0], float), np.asarray(_pt["S_guard2"][0]), np.asarray(_pt["F"])
     _par = list(range(len(_pV)))
 
@@ -5449,7 +6579,12 @@ if DISMEMBER:
             _par[_pfind(int(i_))] = _pfind(int(f_[0]))
     _proot = np.array([_pfind(i_) for i_ in range(len(_pV))])
     _shells = sorted(set(_proot.tolist()))
-    _sc = {s_: _pV[_proot == s_].mean(0) for s_ in _shells}             # (archive: x ahead, y left, z up)
+    # (GROWN: which part a shell is, is said by where it lies in the pawn's own standing body -- the husk is that
+    #  body moved, its shells the same seventeen -- and the part is cut from the body the cart draws)
+    _pV0 = (np.asarray(_pt["V_ref"][0], float) if "V_ref" in _pt.files      # (a built body says where its parts are in a man's stance)
+            else np.asarray(np.load(ROOT / "build" / "tiers" / "clips_190.npz")["V_guard2"][0], float) if GROWN else _pV)
+    assert len(_pV0) == len(_pV)
+    _sc = {s_: _pV0[_proot == s_].mean(0) for s_ in _shells}            # (archive: x ahead, y left, z up)
     _top = max(_shells, key=lambda s_: _sc[s_][2])
 
     def _part_of(s_):
@@ -5464,7 +6599,10 @@ if DISMEMBER:
             return 3 if y_ > 0 else 1
         return 5
     _pp = {s_: _part_of(s_) for s_ in _shells}
-    assert sorted(list(_pp.values()).count(k_) for k_ in range(7)) == [1, 2, 2, 3, 3, 3, 3], _pp
+    if "V_ref" in _pt.files:                     # (a built body: its shells are its parts', however many pieces each)
+        assert sorted(set(_pp.values())) == list(range(7)), _pp
+    else:
+        assert sorted(list(_pp.values()).count(k_) for k_ in range(7)) == [1, 2, 2, 3, 3, 3, 3], _pp
     _chest = _pV[np.isin(_proot, [s_ for s_ in _shells if _pp[s_] == 5])].mean(0)
     _head = _pV[np.isin(_proot, [s_ for s_ in _shells if _pp[s_] == 0])].mean(0)
     PART_WORDS = []
@@ -5591,7 +6729,7 @@ YRYK, YRYR = cart.var("yard_ray_k"), cart.var("yard_ray_rec")      # P126: the r
 # are at SSS, the floor's critical stance (1..3)
 MPT, MRK = cart.var("yard_stance_pts", 3), cart.var("yard_stance_rank", 3)
 NSSS, CRITM, MRI, MRJ = cart.var("yard_sss"), cart.var("yard_crit"), cart.var("yard_mr_i"), cart.var("yard_mr_j")
-M_CAP = int(1.5 * 720 * 16)             # a stance's meter fills to half again past SSS
+M_CAP = int(1.5 * RANK_AT[-1] * 16)             # a stance's meter fills to half again past SSS
 M_BLEED = 2                             # ...and cools 2/16 of a point a frame, used or not (tuned on his P124
                                         # session: tank and run each at SSS a quarter of the fighting)
 DMGX_T = cart.data(Table([4, 6, 8, 12]), "yard_sss_dmg")      # x/4: none, one, two, all three at SSS
@@ -5667,6 +6805,12 @@ YFAR = cart.var("yard_far", len(ENEMY))            # P78: drawn as its far body 
 # (from HIM: past the first it goes far; inside the second, near again. Those at his sides, fighting him, are
 # at 1.35 and whole; those that wait their turn in the arc, at 3, are far bodies -- and so more of them fit)
 Y_FAR_OUT, Y_FAR_IN = 2.9, 2.6
+# FLOW: THE FAR LINE, PAST WHERE THEY WAIT. Observed on his tape of turn2 (flow_read.py): the sealed changed between its
+# body and its far body 164 times in 6.7 minutes in sight, the thorn 172 in 6.2, J 389 in 14.2 -- HARDER's rings
+# (2.3, 3.0, 3.4, 3.6) stand them on the line (2.6 in, 2.9 out). TND_FARLINE=out,in moves it; unset, as it was.
+if os.environ.get("TND_FARLINE"):
+    Y_FAR_OUT, Y_FAR_IN = (float(x_) for x_ in os.environ["TND_FARLINE"].split(","))
+    assert Y_FAR_IN < Y_FAR_OUT
 L_YPOSE = p.label("yardpose")
 Y_HS, Y_DOWN_HS, Y_STOP_MOST = 16, 60, 14          # he reels sixteen frames; down and up, sixty; the hitstop's most
 # a size's row: its pace, its tell, its wait, its dodges of 256, its blows' weight, its strings, its faces
@@ -5692,6 +6836,145 @@ YTPW = 7
 # MADE each frame from the double's own (so the floors harden it, and a run begins it again, as they do his).
 # Not under the cut film, nor for a Tyrant stood by a cart without this. TND_TYRANT=1; unset, as it was.
 TYRANT = PALACE and os.environ.get("TND_TYRANT") == "1"
+# THE POOL, ITS FIRST PIECE (the player, 2026-12-11: "the enemies computational resources, ie the available rendering and
+# behavior throughput should come from a common pool ... the perfect rival uses all the resources to be the only enemy
+# for the player, from there the pool can be fractalized to give larger sets of enemies"; mine, of it: the pool is
+# CONSERVED through a fight -- what the fallen held, the standing inherit). INHERITANCE: the most that stood this
+# floor against those standing now; at half or fewer each standing body takes the row of the size above its own, at a
+# quarter or fewer the row two above (the double's is the top) -- its PACE, its TELL, its WAIT and its blows' WEIGHT.
+# Not its strings nor its dodge (a size's bank holds the poses of its own kit: 772), nor its faces. The Tyrant's row
+# is his phase's, as it was. Nothing under the cut film. TND_INHERIT=1; unset, as it was.
+INHERIT = PALACE and BODY_ROWS and os.environ.get("TND_INHERIT") == "1"
+if INHERIT:
+    INH_N, INH_N0, INH_P, INH_S = (cart.var("inherit_" + k_) for k_ in ("up", "most", "rise", "from"))
+    INH_ROW = cart.var("inherit_row", YTPW)
+# J (games/tnd/docs/TND-LADDER.md, "J"; the player, 2026-12-11: "Jester exists already in the latent space of the whole
+# system", and, of whether J may betray the seed: "Yes, i consent"; of what he would least like done back to him:
+# "commitment i suppose"; then "Get J working throught the stack for the next plug"). THE TYRANT'S STRINGS ARE MADE
+# FROM HIS OWN HANDS. What crosses is a SEED, not his tape ("repetition is not resurrection"):
+#   THE SEED   for each of his seven fists' moves, how many of it he throws in a row (a mean of sixteenths, a quarter
+#              the newest run) and what he went to next -- taken from his own swings as he fights (anim 2 begun, f_mv);
+#              sixteen words above the mirror, so no film's state moves them
+#   THE CARD   the seed is written at his death into the film's file (slot 6, words 32..47: the head uses 0..15, the
+#              blocks begin at 1,024), and read at the boot when the film's read is done; a sum, or it is no seed
+#   THE ROW    at a floor's start, if there is a seed, four strings are composed IN THE FILM'S STATE (so a floor
+#              filmed plays again by the strings it was fought with): the jab's, the cross's and the lead hook's are
+#              his run of that move and then what he goes to; the FOURTH is the betrayal -- the rear hook's run cut
+#              in half and ended with the haymaker (or the rear uppercut, if the haymaker is what he does)
+#   THE SEAM   the frame he changes move straight from another (within a second) the Tyrant's wait is over
+#   THE GLASS  the Tyrant names material 2, which is the room's own curve: the one body the room lights
+# Not built: J moving while time is slowed (he consented; the fight's skip is one jump over every body).
+# Needs TND_TYRANT, TND_BEST, TND_MAT; not under the cut film. TND_J=1.
+# J, THE SECOND (his notes of the same night, games/tnd/docs/TND-J.md, and his canon, TND-TREE-OF-BLOOD.md XVI: "J
+# must be permitted to reflect, oppose, complement, diverge, align and refrain"; "His Seed is ancestry, not
+# obedience"; "J's differences must emerge through permitted transformations, present conditions and inherited
+# experience rather than arbitrary exceptions"). TND_J=2 -- the first's fixed fourth string and its strike at his
+# change of move are NOT in it. What is:
+#   THE ROW     at a floor's start the seed's fourteen (a run and a next for each move) are laid IN THE FILM'S STATE
+#               (j_row): what J chooses by all floor is then the floor's own, and a floor filmed plays again the same
+#   SHOWN       a bit a move, in the film's state, set when Z begins it; nothing at a floor's start
+#   THE CHOICE  when the Tyrant would take a string, he MAKES one. Its move is Z's own of this moment (REFLECTION) on
+#               the even choices; on the odd, the lowest move Z has NOT shown this floor (COMPLEMENT -- and where Z
+#               never threw it in his life, DIVERGENCE). Its length is Z's run of that move. It ends on what Z goes
+#               to from that move -- unless Z has shown that this floor: then on the lowest he has not
+#   RESTRAINT   alone with Z (nobody else stands), J takes no side while Z has begun no swing for two seconds. Z may
+#               attack; the tick he does, so may J. Nothing ends the floor but Z's choice
+#   THE GLASS   material 2 is J's and MOVES with the pool's rise: the room's curve while the room is full (one body,
+#               sunk in it); plain at half; at a quarter the curve that parts his two greys -- the lozenges
+# It needs TND_INHERIT (the standing count and the rise) and TND_GROWN (the body of two greys).
+J_LEVEL = int(os.environ.get("TND_J", "0") or 0) if PALACE else 0
+J_ON, J2 = J_LEVEL >= 1, J_LEVEL >= 2
+if J2:
+    assert INHERIT and GROWN
+    JROW = int(cart.var("j_row", 15))                      # (0: there is a seed; 1..7 a run each; 8..14 a next each)
+    JMASK = int(cart.var("j_shown"))
+    JBIT = int(cart.data(Table([1 << k_ for k_ in range(8)]), "j_bits", borrow="auto"))
+    JK = int(_above("j_k", [0]))
+    JRISE = int(_above("j_rise_was", [9]))
+# THE GARDEN DEALS THE RUN (the player, 2026-12-12, handing over his garden.py: "use this for something";
+# games/tnd/garden/deal.py says what and why). At his death, and at the boot when a seed is read, the seed's
+# fourteen words are his Garden's INSCRIPTION: their nibbles summed, the deck of seventy-eight walked by that sum's
+# digits, ten cards seated -- garden.py's walk_trace, done here a card a frame with no deck but the ten drawn. A
+# card's seal (garden_card_seals: his card_seal of each) is the seat's atom; a floor takes the next seat, round
+# again after ten, INTO THE FILM'S STATE at its start (garden_seat), and it leans J for that floor:
+#   1 LIF, 8 IMG  he opens only with Z's own move      2 KNO, 7 DAE  only with what Z has not shown
+#   5 WND, 9 TER  his string always ends where Z has not been      6 ATN  he takes no side unless Z has swung
+#   4 SEL  his body stays the room's      3 BLD  as he is      (0 SPR: no card's seal; not dealt)
+# games/tnd/garden/deal.py proves the cart's ten are garden.py's. TND_GARDEN=1, with TND_J=2.
+GARDEN = J2 and os.environ.get("TND_GARDEN") == "1"
+if GARDEN:
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "garden"))
+    import deal as _deal                                                         # noqa: E402
+    GSEAL_T = int(cart.data(Table(list(_deal.CARD_SEALS)), "garden_card_seals", borrow="auto"))
+    GNOW = int(cart.var("garden_seat"))
+    GSEATS, GDR, GDIG = int(_above("garden_seats", [0] * 10)), int(_above("garden_drawn", [0] * 10)), int(_above("garden_digits", [0] * 4))
+    GST, GDT, GPOS, GI, GND, GDI, GDC, GCNT, GJ, GV = (int(_above("garden_" + k_, [0])) for k_ in (
+        "state", "total", "pos", "i", "digits_n", "digit_i", "card", "count", "j", "v"))
+
+    def _gin(g_, *atoms_):
+        """( -- 1|0 ) this floor's seat is one of these atoms"""
+        for i_, a_ in enumerate(atoms_):
+            g_.load(GNOW).push(a_).emit("eq")
+            if i_:
+                g_.emit("or")
+# THE DEVIL (his canon, TND-TREE-OF-BLOOD: "The Devil is not defined by horns, appearance, species or simple moral
+# wickedness. The Devil is the creature that has become sealed against grief"; a Devil "should communicate accumulated
+# pressure and restraint rather than mere size or ugliness"; his tears are golden. And his rule of the floors, P114:
+# "Killing the tyrant ends the round, but the enemies that weren't killed remain"). MINE, for his judgement: no body is
+# made a Devil; a body BECOMES one. A body Z leaves on its feet as a round ends (DEVIL_AT of them; one) seals: the
+# floor's whole is put onto what it has, and again each round it is left after (what was not faced, accumulated), and
+# the glass draws it through material 3, Citrinitas -- its lights gold, its darks as they were. (devil1, at two rounds
+# and twice the whole: none sealed in 30,000 frames of a tape's pads.) Nothing else of its fight changes. Put down, it is stood again as it was grown.
+# Needs TND_MAT=room (core 0.119.0) and the body rows. TND_DEVIL=1; unset, nothing.
+DEVIL = PALACE and BODY_ROWS and os.environ.get("TND_DEVIL") in ("1", "2", "3")
+if DEVIL:
+    assert os.environ.get("TND_MAT") == "room" and TYRANT
+    DEVIL_AT = int(os.environ.get("TND_DEVIL_AT", 1))
+    # THE DEVIL CRIES (the canon: "He is not incapable of pain. He is incapable of releasing it"; "When that seal
+    # finally opens, the Devil cries"; "Blood atones. Tears irrigate"; "The Witness completes the event"; "The story
+    # does not require suffering to be inflicted in order to produce transformation. Its concern is what becomes
+    # possible when already-existing suffering is finally acknowledged and released"; "Do not treat endless violence
+    # as the solution to the condition that produced violence"; "Disagreement has ceased to require destruction").
+    # MINE: a sealed body is opened by being WITNESSED, not struck. DEVIL_WIT ticks in which it has a side before
+    # him, within DEVIL_NEAR -- it fights him the while ("The Witness does not stand outside history in perfect
+    # innocence") -- and he begins no swing of his fists and does not strike it (either, and the count is nothing
+    # again): the seal opens. (devil3 counted any body near him as he stood: three cried together, untouched.) What it held
+    # irrigates Z (DEVIL_GIFT of his health a round it was left, to his whole); it is drawn as it was grown, goes to
+    # its mark and takes no side again this run; the rounds pass it over and its place is nobody's new. Struck down
+    # instead, it gives nothing. devil_left: the rounds in its low byte, the witness's ticks above; -1, it has cried.
+    # Needs TND_J=2 (the ticks since his swing are J's). TND_DEVIL=3.
+    # ...AND, the player the same hour, of that: "the game still needs to be hyperviolent". So the witness's way is
+    # the third level and not the cart's; THE SECOND IS THE TEAR AT THE KILL: a sealed body BROKEN -- its health gone
+    # under his blows, more of them for all it held -- cries as it goes down: what it held irrigates Z (the same
+    # gift), the floor keeps three stains of it, and the frame stops and shakes as for the heaviest blow. ("Violence
+    # leaves residue. The room remembers"; "Their resources may be released.") TND_DEVIL=2.
+    DEVIL_TEAR = os.environ.get("TND_DEVIL") in ("2", "3")
+    DEVIL_CRY = os.environ.get("TND_DEVIL") == "3"
+    DEVIL_WIT, DEVIL_GIFT, DEVIL_NEAR = (int(os.environ.get("TND_DEVIL_" + k_, v_)) for k_, v_ in (("WIT", 150), ("GIFT", 20), ("NEAR", 3)))
+    DVL = int(cart.var("devil_left", len(ENEMY)))
+# THE PASSAGE (2026-12-13; mine, for his judgement): the round a body seals it is drawn BECOMING the Devil -- the
+# form file's clip "turn", a pose a frame of the fight -- where it was one frame the sealed and the next the Devil.
+# The poses left ride above the rounds in devil_left (the witness's ticks' place: not with TND_DEVIL=3). It fights
+# on beneath the drawing. TND_TURN=1, and a form file that holds the clip.
+DEVIL_TURN = max([T_["form"].get("turn", 0) for T_ in TIER.values() if "form" in T_] or [0]) if DEVIL and not DEVIL_CRY else 0
+if J_ON:
+    assert TYRANT and BEST and FILM and os.environ.get("TND_MAT") == "room"
+    J_MAGIC, J_OFF, J_NEED = 0x4A5A0001, 32, 6
+    JSEED = int(_above("j_seed", [0] * 16))
+    JDIRTY, JRUNS, JRD, JI, JA, JW, JM, JS2, JCUR, JN, JT, JPA, JPF, JSEAM = (
+        int(_above("j_" + k_, [v_])) for k_, v_ in (("dirty", 0), ("runs", 0), ("read", 1), ("i", 0), ("a", 0), ("w", 0), ("m", 0),
+                                                    ("s", 0), ("cur", 0), ("n", 0), ("t", 0), ("pa", 0), ("pf", 0), ("seam", 0)))
+    JPK = int(cart.var("j_seen"))                                            # (in the film's state: see THE ROW)
+    JSCR = int(cart.var("j_strings", 4)) if not J2 else JROW                 # (the first's four strings; the second's row)
+
+    def _j_sum(g_):
+        """( -- sum ) the seed's fourteen words and the magic"""
+        g_.set(JI, 1).set(JA, J_MAGIC & 0xFFFFFF)
+        lb_ = g_.label("jsum")
+        g_.mark(lb_)
+        g_.load(JA).push(JSEED).load(JI).emit("add", "loadi", "add").store(JA)
+        g_.addi(JI, 1).load(JI).push(15).emit("lt", f"jz {lb_}_e", f"jmp {lb_}").mark(f"{lb_}_e")
+        g_.load(JA)
 if TYRANT:
     assert BODY_ROWS and Y_TIERS.index("double") == 3 and ENEMY[-1]["k"] == 6
     TYPH, TYT, TYFL = cart.var("tyrant_phase"), cart.var("tyrant_third"), cart.var("tyrant_least")
@@ -5843,6 +7126,55 @@ def _grade(gr, gg, gb, lift=0.0):
 
 GRADES = [cart.data(Table(_grade(*k)), f"grade{i}") for i, k in enumerate(
     ((1.0, 1.22, 1.16), (1.08, 1.5, 1.4)) + (((1.45, 2.2, 2.0),) if L2 else ()))]   # (the third: time, slowed)
+# THE LOOK (2026-12-11; the player, of the graphics: "just try to make the graphics better, do things with shaders?").
+# The machine has no shader a cart can write; what it has for every pixel, free, is the glass's curve (GRADE_SRC) --
+# and the fight has shown the glass UNGRADED since the grades were put out (below: only time, slowed, sinks it).
+# A curve for the fight's own frames, of four tried on real frames (swarm/gfx/grade_mock.png):
+#   cold      the blacks sunk by an S, the shadows a little blue, the reds kept -- mine, of the four
+#   contrast  the S alone      ember  the S, warm      lifted  the blacks raised, a print's
+# Thirty-two words. Time slowed keeps its own. Not under his title film. TND_LOOK=cold|contrast|ember|lifted.
+LOOK = os.environ.get("TND_LOOK", "") if PALACE else ""
+assert LOOK in ("", "cold", "contrast", "ember", "lifted"), LOOK
+if LOOK:
+    _ls = lambda t_: t_ * t_ * (3 - 2 * t_)
+    _lf = {"contrast": lambda t_, c_: 0.25 * t_ + 0.75 * _ls(t_),
+           "cold": lambda t_, c_: (0.25 * t_ + 0.75 * _ls(t_)) * (1, 0.96, 0.92)[c_] + (0.0, 0.015, 0.05)[c_] * (1 - t_) ** 2,
+           "ember": lambda t_, c_: (0.2 * t_ + 0.8 * _ls(t_)) ** (0.85, 1.0, 1.2)[c_] * (1.08, 0.97, 0.9)[c_],
+           "lifted": lambda t_, c_: 0.06 + 0.94 * (0.4 * t_ + 0.6 * _ls(t_)) ** 0.9}[LOOK]
+    _lv = lambda i_, c_: max(0, min(255, int(round(255 * _lf(i_ / 31, c_)))))
+    if os.environ.get("TND_MAT", "") == "":      # (as a MATERIAL, below, the glass's table is not carried)
+        LOOK_T = cart.data(Table([_lv(i_, 0) << 16 | _lv(i_, 1) << 8 | _lv(i_, 2) for i_ in range(32)]), "look_curve")
+# THE ROOM'S MATERIAL (spec.MAT_SRC, build 119; the player, 2026-12-11, of materials at the flush: "yes"). THE LOOK
+# as a curve on the glass took his own body down with the room (look1: "his own, old-lit, body very dark"). As a
+# MATERIAL it is the room's alone: every object the room's light tints (_RLF: the floor, the town) names material 1,
+# and the bodies, his and theirs, name none and leave the band as they were drawn. Materials 2 and 3 are the identity
+# (nothing names them yet). Needs core 0.119.0: on an older core the pointer is a cell nobody reads and the bits
+# are the page's of an untextured object -- nothing. Not under his title film. TND_MAT=room, with TND_LOOK=<curve>.
+# THE FOG, DITHERED (spec.FOG_DITHER, build 120; the player, 2026-12-11, of mat2 on build 119's glass: "any way we can
+# smooth the lighting and fog?" and, shown the sheet, "lets try a dither everything"). The room's light already writes
+# the fog's colour every frame (ROOMLIGHT); the bit goes over it there, and not under his title film (that path
+# leaves the fog as it was). On a core before 120 the bit is over the colour's 24 and nobody reads it. TND_DITHER=1.
+DITHER = PALACE and os.environ.get("TND_DITHER") in ("1", "flip")
+DITHER_FLIP = PALACE and os.environ.get("TND_DITHER") == "flip"     # (spec.FOG_DITHER_INV, build 121)
+MAT = os.environ.get("TND_MAT", "") if PALACE else ""
+assert MAT in ("", "room"), MAT
+if MAT:
+    assert LOOK, "TND_MAT=room takes its curve from TND_LOOK"
+    _m5 = lambda i_, c_: _lv(i_, c_) >> 3
+    MAT_T = cart.data(Table([_m5(i_, 0) << 10 | _m5(i_, 1) << 5 | _m5(i_, 2) for i_ in range(32)]
+                            + ([_m5(i_, 0) << 10 | _m5(i_, 1) << 5 | _m5(i_, 2) for i_ in range(32)]
+                               if J_ON else [i_ << 10 | i_ << 5 | i_ for i_ in range(32)])
+                            + ([min(31, int(round(i_ * 1.15 + 2))) << 10 | int(round(i_ * 0.86)) << 5 | int(round(i_ * 0.22))
+                                for i_ in range(32)] if os.environ.get("TND_DEVIL") in ("1", "2", "3")       # (THE DEVIL: Citrinitas)
+                               else [i_ << 10 | i_ << 5 | i_ for i_ in range(32)])), "mat_curves", borrow="auto")
+    if J2:
+        # (J, THE GLASS: material 2 at a rise of nothing, one, two -- the room's; plain; the curve that PARTS his two
+        #  greys about J_PART, so the lozenges are there only when the pool has come to him)
+        J_PART = int(os.environ.get("TND_J_PART", 13))
+        _jp = lambda i_: max(0, min(31, int(round(2 + 27 * (lambda t_: t_ * t_ * (3 - 2 * t_))(max(0.0, min(1.0, (i_ - (J_PART - 2.5)) / 5.0)))))))
+        J_CURVES = cart.data(Table([_m5(i_, 0) << 10 | _m5(i_, 1) << 5 | _m5(i_, 2) for i_ in range(32)]
+                                   + [i_ << 10 | i_ << 5 | i_ for i_ in range(32)]
+                                   + [_jp(i_) << 10 | _jp(i_) << 5 | _jp(i_) for i_ in range(32)]), "j_curves", borrow="auto")
 # the outline: bone-white, on what the jab would take. (P47, the lab -- the player: "the outline and the diamond are
 # too much ui, just a red outline would be good": red, and it is the whole of the lock's mark)
 cart.boot(spec.EDGE_RGB, EDGE_BLACK if EDGE_PALM else 0xE01818 if LAB else 0xFFF4D8)
@@ -6063,67 +7395,74 @@ for i_ in range(8):
     p.set(int(PRC) + i_, 0)
 p.push32(PREC_MAGIC).store(int(PRC)).set(int(PRC) + 1, PREC_VER)
 p.mark(pc_)
+def _hud_step(p, L_HALT, paint=True):
+    """one frame of the HUD's plates going out to the far memory (P127/HUDPACK): the boot's, and (ZNLOAD) the
+    machine's name's page, which runs the same frames while its film plays"""
+    hl_ = p.label("hudload")
+    p.load(HLD).emit(f"jz {hl_}")
+    p.addi(HLD, -1)
+    if paint:
+        for k_ in range(3):                            # (nothing of the game's is laid yet: three entries hidden, the fourth black)
+            p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
+        p.set(spec.CO_BASE, 4).rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
+    if HUDPACK:
+        # (HUDPACK: OUT the run laid out, IN the packed run the mover brought; their state past both, in the film's
+        #  state region -- the boot image lays all of it again after. A WHOLE run a frame, a repeat laid four words at
+        #  a time (half a run a frame, one word at a time, made the boot's loading twice as long: 7 s with the
+        #  tutorial's plates))
+        OUT_, IN_ = FILM_LO, FILM_LO + spec.DMA_MAX
+        SI_, SO_, SN_, SV_, SP_ = (FILM_LO + 2 * spec.DMA_MAX + k_ for k_ in range(5))
+        assert SP_ < FILM_LO + FILM_N
+        p.load(HLD).push(HP_RUNS).emit("eq", f"jz {hl_}_x")
+        p.push32(int(HP_CRAM)).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, HP_L0).set(spec.DMA_GO, 1)
+        p.push32(int(HP_CRAM) + HP_L0).store(SP_).emit(f"jmp {L_HALT}")
+        p.mark(f"{hl_}_x")
+        p.set(SI_, IN_ + 1).set(SO_, OUT_)
+        p.mark(f"{hl_}_l")
+        p.load(SO_).push(OUT_ + spec.DMA_MAX).emit("lt", f"jz {hl_}_d")
+        p.load(SI_).emit("loadi")
+        p.addi(SI_, 1)
+        p.emit("dup").push(0).emit("lt", f"jz {hl_}_lit")
+        p.emit("dup", "shr 16").push(0x7FFF).emit("and").store(SN_).push(0xFFFF).emit("and").store(SV_)
+        p.mark(f"{hl_}_q")                                                      # (four at a time while four are left)
+        p.push(3).load(SN_).emit("lt", f"jz {hl_}_r")
+        p.load(SV_).load(SO_).emit("storei")
+        for k_ in (1, 2, 3):
+            p.load(SV_).load(SO_).push(k_).emit("add", "storei")
+        p.load(SO_).push(4).emit("add").store(SO_).load(SN_).push(4).emit("sub").store(SN_).emit(f"jmp {hl_}_q")
+        p.mark(f"{hl_}_r")                                                      # (the last of it, one at a time)
+        p.load(SN_).emit(f"jz {hl_}_l")
+        p.load(SV_).load(SO_).emit("storei")
+        p.addi(SO_, 1).addi(SN_, -1).emit(f"jmp {hl_}_r")
+        p.mark(f"{hl_}_lit")
+        p.load(SO_).emit("storei")
+        p.addi(SO_, 1).emit(f"jmp {hl_}_l")
+        p.mark(f"{hl_}_d")                                                      # (the run out)
+        p.push(HP_RUNS - 1).load(HLD).emit("sub")
+        if HP_MAIN != HP_RUNS:                                                  # (the tutorial's runs: to their own region)
+            p.emit("dup").push(HP_MAIN).emit("lt").push(1).emit("xor").push32(TP_FAR - HP_FAR - HP_MAIN * spec.DMA_MAX).emit("mul", "swap")
+            p.push(spec.DMA_MAX).emit("mul", "add").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+        else:
+            p.push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+        p.load(IN_).emit(f"jz {L_HALT}")
+        p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+        p.load(SP_).load(IN_).emit("add").store(SP_).emit(f"jmp {L_HALT}")
+    else:
+        p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
+        p.set(spec.DMA_DST, FILM_LO).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
+        p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, FILM_LO).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+        p.emit(f"jmp {L_HALT}")
+    p.mark(hl_)
+
+
 if FILM:
     L_HALT = p.label("halt")
     fh_ = p.label("film")
     SA_ = spec.PAD_START | spec.PAD_A
     if HUDPL:                                                                   # (P127: the HUD's plates go out first)
-        hl_ = p.label("hudload")
-        p.load(HLD).emit(f"jz {hl_}")
-        p.addi(HLD, -1)
-        for k_ in range(3):                                # (nothing of the game's is laid yet: three entries hidden, the fourth black)
-            p.set(spec.CO_BASE + 1 + k_ * spec.CO_STRIDE + 2, 0)
-        p.set(spec.CO_BASE, 4).rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
-        if HUDPACK:
-            # (HUDPACK: OUT the run laid out, IN the packed run the mover brought; their state past both, in the film's
-            #  state region -- the boot image lays all of it again after. A WHOLE run a frame, a repeat laid four words at
-            #  a time (half a run a frame, one word at a time, made the boot's loading twice as long: 7 s with the
-            #  tutorial's plates))
-            OUT_, IN_ = FILM_LO, FILM_LO + spec.DMA_MAX
-            SI_, SO_, SN_, SV_, SP_ = (FILM_LO + 2 * spec.DMA_MAX + k_ for k_ in range(5))
-            assert SP_ < FILM_LO + FILM_N
-            p.load(HLD).push(HP_RUNS).emit("eq", f"jz {hl_}_x")
-            p.push32(int(HP_CRAM)).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, HP_L0).set(spec.DMA_GO, 1)
-            p.push32(int(HP_CRAM) + HP_L0).store(SP_).emit(f"jmp {L_HALT}")
-            p.mark(f"{hl_}_x")
-            p.set(SI_, IN_ + 1).set(SO_, OUT_)
-            p.mark(f"{hl_}_l")
-            p.load(SO_).push(OUT_ + spec.DMA_MAX).emit("lt", f"jz {hl_}_d")
-            p.load(SI_).emit("loadi")
-            p.addi(SI_, 1)
-            p.emit("dup").push(0).emit("lt", f"jz {hl_}_lit")
-            p.emit("dup", "shr 16").push(0x7FFF).emit("and").store(SN_).push(0xFFFF).emit("and").store(SV_)
-            p.mark(f"{hl_}_q")                                                      # (four at a time while four are left)
-            p.push(3).load(SN_).emit("lt", f"jz {hl_}_r")
-            p.load(SV_).load(SO_).emit("storei")
-            for k_ in (1, 2, 3):
-                p.load(SV_).load(SO_).push(k_).emit("add", "storei")
-            p.load(SO_).push(4).emit("add").store(SO_).load(SN_).push(4).emit("sub").store(SN_).emit(f"jmp {hl_}_q")
-            p.mark(f"{hl_}_r")                                                      # (the last of it, one at a time)
-            p.load(SN_).emit(f"jz {hl_}_l")
-            p.load(SV_).load(SO_).emit("storei")
-            p.addi(SO_, 1).addi(SN_, -1).emit(f"jmp {hl_}_r")
-            p.mark(f"{hl_}_lit")
-            p.load(SO_).emit("storei")
-            p.addi(SO_, 1).emit(f"jmp {hl_}_l")
-            p.mark(f"{hl_}_d")                                                      # (the run out)
-            p.push(HP_RUNS - 1).load(HLD).emit("sub")
-            if HP_MAIN != HP_RUNS:                                                  # (the tutorial's runs: to their own region)
-                p.emit("dup").push(HP_MAIN).emit("lt").push(1).emit("xor").push32(TP_FAR - HP_FAR - HP_MAIN * spec.DMA_MAX).emit("mul", "swap")
-                p.push(spec.DMA_MAX).emit("mul", "add").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
-            else:
-                p.push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
-            p.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
-            p.load(IN_).emit(f"jz {L_HALT}")
-            p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
-            p.load(SP_).load(IN_).emit("add").store(SP_).emit(f"jmp {L_HALT}")
-        else:
-            p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
-            p.set(spec.DMA_DST, FILM_LO).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
-            p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
-            p.set(spec.FAR_DMEM, FILM_LO).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
-            p.emit(f"jmp {L_HALT}")
-        p.mark(hl_)
+        _hud_step(p, L_HALT)
     if BEST:
         # B2: THE CARD'S FILM, read before the title (best_read: 1 its head asked, 2 its head judged, 3 a block
         # asked of the card, 4 that block put in the far memory; nothing: done). The glass is black as it was.
@@ -6140,6 +7479,8 @@ if FILM:
         p.load(int(BST)).push32(BF_MAGIC).emit("eq").load(int(BST) + 1).push(BF_VER).emit("eq", "and")
         p.load(int(BST) + 2).push32(BF_STAMP).emit("eq", "and")
         p.push(59).load(int(BST) + 3).emit("lt", "and").load(int(BST) + 3).push(BF_FRAMES + 1).emit("lt", "and", f"jz {br_}_no")
+        if FILMSAFE:
+            p.load(int(BST) + 4).store(BRX).set(BRK, 0)
         p.load(int(BST) + 3).store(BLEN).set(BSLOT, 0).set(BRJ, 0).set(BRD, 3).emit(f"jmp {L_HALT}")
         p.mark(f"{br_}_no")
         p.set(BRD, 0).emit(f"jmp {br_}")
@@ -6149,14 +7490,18 @@ if FILM:
         _best_sd(p, BRJ, spec.SD_READ)
         p.set(BRD, 4).emit(f"jmp {L_HALT}")
         p.mark(f"{br_}_done")
+        if FILMSAFE:                                   # (what the card gave back is what was written, or it is no film)
+            p.load(BRK).load(BRX).emit("eq", f"jz {br_}_no")
         # (B3, the player: "the signils on the ground are corrputed now random noise as pixels" -- the seal's page is
         # loaded from the first state that stands (S1), and with the card's film that state is HIS FLOOR'S, where
         # those 680 words are the music's buffer. So the page's own words are brought from the boot's image and
         # loaded here, a frame standing for the paint, before the film is)
         p.push(7777002).store(spec.DMA_SRC).push(7777001).store(spec.DMA_DST).set(spec.DMA_LEN, spec.TEX_WORDS).set(spec.DMA_GO, 1)
-        p.set(BHAVE, 1).set(BRD, 5).emit(f"jmp {L_HALT}")
+        p.set(BHAVE, 0 if TITLEBLANK else 1).set(BRD, 5).emit(f"jmp {L_HALT}")      # (TITLEBLANK: read, not shown)
         p.mark(f"{br_}_4")
         p.load(BRD).push(4).emit("eq", f"jz {br_}_5")
+        if FILMSAFE:
+            _best_sum(p, BRK, f"{br_}_k")
         _best_far(p, BRJ, f"{br_}_f")
         p.set(spec.FAR_DMEM, int(BST)).set(spec.FAR_LEN, 1024).set(spec.FAR_GO, spec.FAR_STORE)
         p.addi(BRJ, 1).set(BRD, 3).emit(f"jmp {L_HALT}")
@@ -6166,6 +7511,100 @@ if FILM:
         p.mark(f"{br_}_6")
         p.set(spec.TEX_SRC, 0).set(TEXOK, 2).set(BRD, 0)
         p.mark(br_)
+        if J_ON:                                   # (J: THE SEED, read when the film's read is done and the card is free)
+            jr_ = p.label("jread")
+            p.load(JRD).emit(f"jz {jr_}")
+            p.load(BRD).load(spec.SD_GO).load(spec.FAR_GO).emit("or", "or", f"jz {jr_}_f", f"jmp {jr_}")
+            p.mark(f"{jr_}_f")
+            p.load(JRD).push(1).emit("eq", f"jz {jr_}_2")
+            p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, J_OFF).set(spec.SD_DST, JSEED).set(spec.SD_LEN, 16).set(spec.SD_GO, spec.SD_READ)
+            p.set(JRD, 2).emit(f"jmp {jr_}")
+            p.mark(f"{jr_}_2")
+            p.set(JRD, 0)
+            p.load(JSEED).push32(J_MAGIC).emit("eq")
+            _j_sum(p)
+            p.load(JSEED + 15).emit("eq", "and", f"jz {jr_}_no")
+            if GARDEN:
+                p.set(GST, 1)                      # (THE GARDEN: a seed read is dealt)
+            p.emit(f"jmp {jr_}")
+            p.mark(f"{jr_}_no")                    # (not a seed: nothing)
+            p.set(JI, 0).mark(f"{jr_}_z")
+            p.push(0).push(JSEED).load(JI).emit("add", "storei")
+            p.addi(JI, 1).load(JI).push(16).emit("lt", f"jz {jr_}", f"jmp {jr_}_z")
+            p.mark(jr_)
+        if J_ON and GARDEN:
+            gd = p.label("garden")
+            p.load(GST).emit(f"jz {gd}")
+            p.load(GST).push(1).emit("eq", f"jz {gd}_d")
+            p.set(GDT, 0).set(GI, 0)                              # (the inscription's total: the payload's nibbles)
+            p.mark(f"{gd}_w")
+            p.push(JSEED + 1).load(GI).emit("add", "loadi").store(GV).set(GJ, 0)
+            p.mark(f"{gd}_n")
+            p.load(GDT).load(GV).push(15).emit("and", "add").store(GDT)
+            p.load(GV).emit("shr 4").store(GV)
+            p.addi(GJ, 1).load(GJ).push(8).emit("lt", f"jz {gd}_ne", f"jmp {gd}_n")
+            p.mark(f"{gd}_ne")
+            p.addi(GI, 1).load(GI).push(14).emit("lt", f"jz {gd}_we", f"jmp {gd}_w")
+            p.mark(f"{gd}_we")
+            p.load(GDT).store(GV).set(GND, 0)                     # (its decimal digits, the first first)
+            for dv_, dn_ in ((1000, "k"), (100, "h"), (10, "t")):     # (labels by letter: the L1 check reads a label's digits too)
+                p.set(GDC, 0)
+                p.mark(f"{gd}_s{dn_}")
+                # (a thousand is written 125 << 3: the palace's L1 check reads every number in a line as an address,
+                #  and one of the three is the word the dead names share)
+                _dv = (lambda: p.push(dv_ >> 3).emit("shl 3")) if dv_ == 1000 else (lambda: p.push(dv_))
+                p.load(GV)
+                _dv()
+                p.emit("lt", f"jz {gd}_t{dn_}", f"jmp {gd}_u{dn_}")
+                p.mark(f"{gd}_t{dn_}")
+                p.load(GV)
+                _dv()
+                p.emit("sub").store(GV).addi(GDC, 1).emit(f"jmp {gd}_s{dn_}")
+                p.mark(f"{gd}_u{dn_}")
+                p.load(GDC).load(GND).emit("or", f"jz {gd}_z{dn_}")
+                p.load(GDC).push(GDIG).load(GND).emit("add", "storei").addi(GND, 1)
+                p.mark(f"{gd}_z{dn_}")
+            p.load(GV).push(GDIG).load(GND).emit("add", "storei").addi(GND, 1)
+            p.load(GDT).store(GPOS)                               # (where the walk enters: the total, of 78)
+            p.mark(f"{gd}_m")
+            p.load(GPOS).push(78).emit("lt", f"jz {gd}_m1", f"jmp {gd}_m2")
+            p.mark(f"{gd}_m1")
+            p.load(GPOS).push(78).emit("sub").store(GPOS).emit(f"jmp {gd}_m")
+            p.mark(f"{gd}_m2")
+            p.set(GI, 0).set(GDI, 0).set(GST, 2).emit(f"jmp {gd}")
+            p.mark(f"{gd}_d")
+            p.load(GST).push(2).emit("eq", f"jz {gd}")
+            p.set(GDC, 0).set(GCNT, 0)                            # (the card at GPOS of those not yet drawn)
+            p.mark(f"{gd}_c")
+            p.set(GJ, 0)
+            p.mark(f"{gd}_j")
+            p.load(GJ).load(GI).emit("lt", f"jz {gd}_free")
+            p.push(GDR).load(GJ).emit("add", "loadi").load(GDC).emit("eq", f"jz {gd}_jn")
+            p.addi(GDC, 1).emit(f"jmp {gd}_c")
+            p.mark(f"{gd}_jn")
+            p.addi(GJ, 1).emit(f"jmp {gd}_j")
+            p.mark(f"{gd}_free")
+            p.load(GCNT).load(GPOS).emit("eq", f"jz {gd}_nx", f"jmp {gd}_got")
+            p.mark(f"{gd}_nx")
+            p.addi(GCNT, 1).addi(GDC, 1).emit(f"jmp {gd}_c")
+            p.mark(f"{gd}_got")
+            p.load(GDC).push(GDR).load(GI).emit("add", "storei")
+            p.push(GSEAL_T).load(GDC).emit("add", "loadi").push(GSEATS).load(GI).emit("add", "storei")
+            p.addi(GI, 1)
+            p.load(GI).push(10).emit("lt", f"jz {gd}_done")
+            p.load(GPOS).push(GDIG).load(GDI).emit("add", "loadi", "add").store(GPOS)
+            p.addi(GDI, 1).load(GDI).load(GND).emit("lt", f"jz {gd}_dz", f"jmp {gd}_dk")
+            p.mark(f"{gd}_dz")
+            p.set(GDI, 0)
+            p.mark(f"{gd}_dk")
+            p.push(78).load(GI).emit("sub").store(GV)
+            p.mark(f"{gd}_r")
+            p.load(GPOS).load(GV).emit("lt", f"jz {gd}_r1", f"jmp {gd}")
+            p.mark(f"{gd}_r1")
+            p.load(GPOS).load(GV).emit("sub").store(GPOS).emit(f"jmp {gd}_r")
+            p.mark(f"{gd}_done")
+            p.set(GST, 3)
+            p.mark(gd)
     p.load(FLM).emit(f"jz {fh_}")
     p.load(FLM).push(3).emit("eq", f"jz {fh_}_mv")
     if PALACE and HUDPL:
@@ -6319,6 +7758,20 @@ if FILM:
             p.set(MSUB, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
             p.mark(f"{mn_}_top")
             p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+            if CITYRUN:                                            # (THE CITY: his run through the courtyards, at once)
+                p.load(MSEL).emit(f"jz {mn_}_cty", f"jmp {mn_}_ncty")
+                p.mark(f"{mn_}_cty")
+                if SETTINGS:
+                    p.load(SETW).emit("shr 12").push(1).emit("and").store(CINE)
+                if NOBLEED:
+                    p.emit("load 1").store(SPENT)
+                p.set(CITYF, 1).set(MSUB, 0).set(MSEL, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
+                p.mark(f"{mn_}_ncty")
+                if CITYPAGE:                                       # (on the city's page: the mode off, and the frame over --
+                    p.load(PAGEC).emit(f"jz {mn_}_pf")             #  its code knows the city on; the Forge's page takes the
+                    p.set(CITYF, 0).set(FRP, 0).emit("halt")       #  choice, the press made fresh again for it)
+                    p.mark(f"{mn_}_pf")
+                p.set(CITYF, 0)                                    # (anything else chosen: not the city)
             p.load(MSEL).push(1).emit("eq", f"jz {mn_}_c")
             p.set(MSUB, 1).set(MSEL, 0).emit(f"jmp {mn_}")
             p.mark(f"{mn_}_c")
@@ -6557,7 +8010,10 @@ if FILM:
         p.mark(f"{tg_}_on")
         p.addi(KPV, 1)
         p.mark(f"{tg_}_rq")                                                                     # (the next word asked for)
-        p.load(SROW).push(255).emit("and", f"shl {_tu.SLOT.bit_length() - 1}").load(KPV).push(1).emit("sub", "maxi 0", "add")
+        p.load(SROW).push(15).emit("and")                                                       # (its move's number: the row,
+        for g_ in range(len(TUT_SIZES) - 1):                                                    #  and each group before it)
+            p.push(g_).load(SROW).emit("shr 4").push(15).emit("and", "lt").push(TUT_SIZES[g_]).emit("mul", "add")
+        p.push(TUT_W).emit("mul").load(KPV).push(1).emit("sub", "maxi 0", "add")
         p.push32(int(TUT_CRAM)).emit("add").store(spec.DMA_SRC).set(spec.DMA_DST, int(KTUNE)).set(spec.DMA_LEN, 1).set(spec.DMA_GO, 1)
         p.mark(tg_)
     if CRUVIEW:
@@ -6683,8 +8139,15 @@ if FILM:
         p.mark(f"{bw_}_p")
         p.load(spec.SD_GO).load(spec.FAR_GO).emit("or", f"jz {bw_}_free", f"jmp {bw_}")
         p.mark(f"{bw_}_free")
+        _SAVE = spec.sd_go(spec.SD_SAVE, 15) if FILMSAFE else spec.SD_SAVE
+        if FILMSAFE:                                   # (the card's own time: nothing of the film's is asked for FILM_GAP frames)
+            p.load(BWG).emit(f"jz {bw_}_g")
+            p.addi(BWG, -1).emit(f"jmp {bw_}")
+            p.mark(f"{bw_}_g")
         p.load(BWS).push(1).emit("eq", f"jz {bw_}_2")
-        p.set(int(BST), 0).set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, spec.SD_SAVE)
+        if FILMSAFE:
+            p.set(BWK, 0).set(BWG, FILM_GAP)
+        p.set(int(BST), 0).set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, _SAVE)
         p.set(BWS, 2).set(BWJ, 0).emit(f"jmp {bw_}")
         p.mark(f"{bw_}_2")
         p.load(BWS).push(2).emit("eq", f"jz {bw_}_3")
@@ -6694,15 +8157,35 @@ if FILM:
         p.set(BCAN, 1).set(BWS, 3).emit(f"jmp {bw_}")
         p.mark(f"{bw_}_head")
         p.push32(BF_MAGIC).store(int(BST)).set(int(BST) + 1, BF_VER).push32(BF_STAMP).store(int(BST) + 2).load(BLEN).store(int(BST) + 3)
-        p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, spec.SD_SAVE)
+        if FILMSAFE:
+            p.load(BWK).store(int(BST) + 4)
+        p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, 0).set(spec.SD_DST, int(BST)).set(spec.SD_LEN, 16).set(spec.SD_GO, _SAVE)
         p.set(BWS, 0).emit(f"jmp {bw_}")
         p.mark(f"{bw_}_3")
         p.set(BWS, 2)
         p.load(BCAN).emit(f"jz {bw_}")                                           # (the stage was lost: again)
         p.set(BCAN, 0)
-        _best_sd(p, BWJ, spec.SD_SAVE)
+        if FILMSAFE:
+            _best_sum(p, BWK, f"{bw_}_k")
+            p.set(BWG, FILM_GAP)
+        _best_sd(p, BWJ, _SAVE)
         p.addi(BWJ, 1)
         p.mark(bw_)
+        if J_ON:                                   # (J: THE SEED, kept at his death -- once, when the card and the film are free)
+            jw_ = p.label("jwrite")
+            p.load(JDIRTY).load(F["dead"]).emit("push 0", "eq", "push 1", "xor", "and", f"jz {jw_}")
+            p.load(JSEED).push32(J_MAGIC).emit("eq", f"jz {jw_}")
+            p.load(BWS).load(FLM).load(spec.SD_GO).load(spec.FAR_GO).emit("or", "or", "or", f"jz {jw_}_f", f"jmp {jw_}")
+            p.mark(f"{jw_}_f")
+            _j_sum(p)
+            p.store(JSEED + 15)
+            p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, J_OFF).set(spec.SD_DST, JSEED).set(spec.SD_LEN, 16)
+            p.set(spec.SD_GO, spec.sd_go(spec.SD_SAVE, 15)).set(JDIRTY, 0)
+            if GARDEN:
+                p.set(GST, 1)                      # (THE GARDEN: the seed kept at his death is dealt for the next run)
+            if FILMSAFE:
+                p.set(BWG, FILM_GAP)
+            p.mark(jw_)
 p.set(PZF, 0)                                 # (P1: the game's own frame, not the pause's)
 if HQ:
     # S1: THE SEAL'S PAGE IS LOADED ONCE. It was copied into the GPU's page before every paint from 680 words of
@@ -6870,6 +8353,17 @@ p.mark(f"{gr_}_2")
 p.emit("drop").push(int(GRADES[1]))
 p.mark(gr_)
 p.emit("drop").push(0)                    # but time slowed still sinks the glass)
+if MAT:                                   # (THE ROOM'S MATERIAL: the curve is the room's, not the glass's)
+    p.push(int(MAT_T))
+    if FILM:
+        p.load(OLDF).emit("push 0", "eq", "mul")
+    p.store(spec.MAT_SRC)
+elif LOOK:                                # (THE LOOK: the fight's own curve)
+    p.emit("drop").push(int(LOOK_T))
+    if FILM:
+        p.load(OLDF).emit(f"jz {gr_}_lk")
+        p.emit("drop").push(0)
+        p.mark(f"{gr_}_lk")
 p.load(SLOWON).emit(f"jz {gr_}_s")
 p.emit("drop").push(int(GRADES[2]))
 p.mark(f"{gr_}_s")
@@ -7282,6 +8776,55 @@ p.store(spec.FOG_RGB)
 p.mark(du_)
 du_ = p.label("labfog")
 p.push32((PAL_FOG if PAL_NEON else 0x6A2420) if PALACE else 0xE6E6E2).store(spec.FOG_RGB)      # (P101: the palace's is the town's dusk)
+if ARENAS:                                       # (ARENAS: the floor's arena -- its decade's, round the order -- asked of the
+    ar_ = p.label("arenaask")                    #  mover when the block holds another and the mover is nobody's)
+    if CITYRUN:                                  # (THE CITY: a courtyard a floor, to the last -- its blocks numbered from 8)
+        p.load(CITYF).emit(f"jz {ar_}_fg")
+        if CITYSEAM:                             # (seamless: the first courtyard's; then the nearest plaza's, by the rebase)
+            p.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {ar_}_c0", f"jmp {ar_}")
+            p.mark(f"{ar_}_c0")
+            p.push(CY_BASE + CZ_SK).emit(f"jmp {ar_}_w")
+        else:
+            p.load(YFLR).push(1).emit("sub", "maxi 0", f"mini {CY_N - 1}").push(CY_BASE).emit("add", f"jmp {ar_}_w")
+        p.mark(f"{ar_}_fg")
+    p.load(YFLR).push(1).emit("sub", "maxi 0").push(6554).emit("mulq")
+    p.emit("dup").push(65536 // AR_N + 1).emit("mulq").push(AR_N).emit("mul", "sub")
+    p.mark(f"{ar_}_w")
+    if FILM:                                     # (the cut stretch: played where it was played)
+        if CITYPAGE:                             # (CITYDRIFT: not on the city's page -- its title is the city's)
+            p.load(PAGEC).emit(f"jz {ar_}_oz", f"jmp {ar_}_on")
+            p.mark(f"{ar_}_oz")
+        p.load(OLDF).emit("push 0", "eq", "mul")
+        if CITYPAGE:
+            p.mark(f"{ar_}_on")
+    p.emit("dup").load(AR_IDX).emit("eq", f"jz {ar_}_ask", "drop", f"jmp {ar_}")
+    p.mark(f"{ar_}_ask")
+    p.load(spec.DMA_GO).load(spec.FAR_GO).emit("or", f"jz {ar_}_go", "drop", f"jmp {ar_}")
+    p.mark(f"{ar_}_go")
+    if CITYRUN:                                  # (a city block: from the city's run of them)
+        p.emit("dup").push(CY_BASE - 1).emit("swap", "lt", f"jz {ar_}_fs")
+        p.push(CY_BASE).emit("sub").push(AR_LEN).emit("mul").push32(int(CY_CRAM)).emit("add")
+        if CITYSEAM:
+            _sm_load(p)
+            # (the run's first block: he wakes at the city's start, facing out of it; the run's cells new)
+            p.push32(CZ_START[0]).emit("dup").store(PX).store(AR["ox"]).push32(CZ_START[1]).emit("dup").store(PZ).store(AR["oz"])
+            p.set(YAW, CZ_SYAW).set(CY, CZ_SYAW).set(HEAD, CZ_SYAW).set(F["vx"], 0).set(F["vz"], 0)
+            p.set(CZ_FON, 0).set(CZ_CLR, 0).set(CZ_RB, 0).push(-1).store(CZ_ANC)
+            if CITYBOX:
+                p.set(CZ_CLR2, 0)
+            if CITYLOOK:
+                p.set(CZ_DR, _sk_)
+            for e_ in ENEMY:                             # (nobody: the title's bodies stood across his first street)
+                p.set(e_["st"], 0)
+            p.emit(f"jmp {ar_}")
+        else:
+            p.emit(f"jmp {ar_}_s")
+        p.mark(f"{ar_}_fs")
+    p.push(AR_LEN).emit("mul").push32(int(AR_CRAM)).emit("add")
+    p.mark(f"{ar_}_s")
+    p.store(spec.DMA_SRC)
+    p.push(int(AR_BLK)).store(spec.DMA_DST).push(AR_LEN).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+    p.mark(ar_)
 # P22: THE LIGHT, each frame. The town's own dark is the light knob's
 # level, a notch darker a district toward the core (to 3 of 32); what
 # burns stays at full (DIF takes up what AMB gives away). The lanterns
@@ -7643,6 +9186,14 @@ def yard_ai_emit():
             p.push(i_).emit("add")
         p.emit("loadi")
 
+    def _by_rank():                                        # ( frames -- frames ) HARDER: a sixteenth less a rank he holds
+        if not HARDER:
+            return
+        p.push(16).load(SY["rank"])
+        if FILM:
+            p.load(OLDF).emit("push 0", "eq", "mul")
+        p.emit("sub", "mul", "shr 4")
+
     def step_and_keep():                                   # (YP: where it would be, where it was) -> its record
         keep_in_arena(YP, int(YP) + 1, int(YP) + 2, int(YP) + 3)
         for o_ in range(4):
@@ -7651,6 +9202,21 @@ def yard_ai_emit():
     F_YAW, F_ST, F_STUN, F_FL, F_PH, F_WALK = 4, 5, 7, 8, 9, 11
     p.emit(f"jmp {ya}_over")
     p.mark(ya)
+    if DEVIL and DEVIL_TEAR:                           # THE TEAR AT THE KILL: sealed, and nothing left in it
+        dk_ = p.label("deviltear")
+        p.push(DEVIL_AT - 1).push(DVL).load(YK).emit("add", "loadi", "lt")
+        ef(6)
+        p.push(1).emit("lt", "and", f"jz {dk_}")
+        p.push(DVL).load(YK).emit("add", "loadi").push(255).emit("and").push(DEVIL_GIFT).emit("mul").load(PHP).emit("add", "mini 140").store(PHP)
+        p.push(0).push(DVL).load(YK).emit("add", "storei")
+        p.load(YAB).store(STB).emit(f"call {L_STAIN}_w", f"call {L_STAIN}_w", f"call {L_STAIN}_w")
+        p.load(F["stop"]).emit("maxi 8").store(F["stop"]).set(F["shake"], 16)
+        p.mark(dk_)
+    if DEVIL_TURN:                                     # THE PASSAGE: a pose a frame of the fight, while any is left
+        dt_ = p.label("devilturn")
+        p.push(DVL).load(YK).emit("add", "loadi", "shr 8", f"jz {dt_}")
+        p.push(DVL).load(YK).emit("add", "loadi").push(256).emit("sub").push(DVL).load(YK).emit("add", "storei")
+        p.mark(dt_)
     aset(YTEL, 0)                                      # (P109: unlit, unless it is telling this frame)
     af(YSTT)                                           # (P115: stung, it is silver while the sting lasts)
     p.emit(f"jz {ya}_ns0")
@@ -7743,6 +9309,35 @@ def yard_ai_emit():
     ef(1)
     p.emit("sub").store(W["qz"])
     p.load(W["qx"]).emit("dup", "mulq").load(W["qz"]).emit("dup", "mulq", "add").store(YD2)
+    if DEVIL and DEVIL_CRY:
+        dv_ = p.label("devilcry")
+        assert J2, "TND_DEVIL=2 reads J's ticks since Z's swing"
+        p.push(DVL).load(YK).emit("add", "loadi").push(0).emit("lt", f"jz {dv_}_a", f"jmp {ya}_sleep")     # (cried: to its mark)
+        p.mark(f"{dv_}_a")
+        p.push(DEVIL_AT - 1).push(DVL).load(YK).emit("add", "loadi").push(255).emit("and", "lt", f"jz {dv_}")
+        af(YJOLT)                                  # (struck, or a swing of his begun within the second: it is all to do again)
+        p.emit("push 0", "eq").push(59).load(JPK).emit("shr 12").push(255).emit("and", "lt", "and")
+        p.load(YFIGHT).emit("and").load(F["dead"]).emit("push 0", "eq", "and")
+        if FILM:
+            p.load(OLDF).emit("push 0", "eq", "and")
+        p.emit(f"jz {dv_}_r")
+        af(YENG)                                   # (counted while it has a side before him, in reach: it fights him the while)
+        p.emit("push 0", "eq", "push 1", "xor").load(YD2).push32(int(DEVIL_NEAR ** 2 * ONE)).emit("lt", "and", f"jz {dv_}")
+        p.push(DVL).load(YK).emit("add", "loadi").push(256).emit("add", "dup").push(DVL).load(YK).emit("add", "storei")
+        p.emit("shr 8").push(DEVIL_WIT).emit("lt", f"jz {dv_}_t", f"jmp {dv_}")
+        p.mark(f"{dv_}_t")                         # THE TEAR: what it held, to him; and it is as it was grown
+        p.push(DVL).load(YK).emit("add", "loadi").push(255).emit("and").push(DEVIL_GIFT).emit("mul").load(PHP).emit("add", "mini 140").store(PHP)
+        p.push(-1).push(DVL).load(YK).emit("add", "storei")
+        aset(YACT, Y_FREE)
+        aset(YENG, 0)
+        ef(0)
+        p.store(int(SPK))
+        ef(1)
+        p.store(int(SPK) + 2).set(int(SPK) + 1, int(1.5 * ONE)).set(int(SPK) + 3, SPARK_FOR)
+        p.emit(f"jmp {ya}_sleep")
+        p.mark(f"{dv_}_r")
+        p.push(DVL).load(YK).emit("add", "loadi").push(255).emit("and").push(DVL).load(YK).emit("add", "storei")
+        p.mark(dv_)
     p.load(YFIGHT).load(F["dead"]).push(0).emit("eq", "and", f"jz {ya}_sleep")
     p.load(YD2).push32(Y_AGGRO2).emit("lt", f"jz {ya}_a0")
     aset(YAWK, 1)
@@ -7816,8 +9411,46 @@ def yard_ai_emit():
         # for him only, where the player stands stirs it: a sixteenth of a unit is a new choice)
         p.load(YK).push(ENEMY[-1]["k"]).emit("eq").load(PX).emit("shr 12", "mul", "add")
     p.emit("shr 2").push(3).emit("and")
+    if J2:
+        # J, THE CHOICE: the Tyrant with a row MAKES his string (the note above J_LEVEL).
+        p.load(YK).push(ENEMY[-1]["k"]).emit("eq").load(JROW).emit("and", f"jz {ya}_jn")
+        p.store(JI)                                            # (which choice this is: its low bit says mirror or complement)
+        p.set(JK, 0).mark(f"{ya}_jl")                          # (JK: the lowest move not shown this floor; 7: none)
+        p.load(JMASK).push(JBIT).load(JK).emit("add", "loadi", "and", f"jz {ya}_jf")
+        p.addi(JK, 1).load(JK).push(7).emit("lt", f"jz {ya}_jf", f"jmp {ya}_jl")
+        p.mark(f"{ya}_jf")
+        p.load(JPK).emit("shr 25").push(15).emit("and", "mini 6").store(JM)      # (REFLECTION: his move of this moment)
+        p.load(JI).push(1).emit("and")
+        if GARDEN:                                 # (KNO, DAE: only what he has not shown; LIF, IMG: only his own)
+            _gin(p, 2, 7)
+            p.emit("or")
+            _gin(p, 1, 8)
+            p.emit("push 1", "xor", "and")
+        p.load(JK).push(7).emit("lt", "and", f"jz {ya}_jm")
+        p.load(JK).store(JM)                                   # (COMPLEMENT: what he has not shown)
+        p.mark(f"{ya}_jm")
+        p.push(JROW + 1).load(JM).emit("add", "loadi").store(JA)
+        p.push(JROW + 8).load(JM).emit("add", "loadi").store(JS2)
+        p.load(JMASK).push(JBIT).load(JS2).emit("add", "loadi", "and", "push 0", "eq", "push 1", "xor")
+        if GARDEN:                                 # (WND, TER: always)
+            _gin(p, 5, 9)
+            p.emit("or")
+        p.load(JK).push(7).emit("lt", "and", f"jz {ya}_je")
+        p.load(JK).store(JS2)                                  # (it ends where he has not been this floor)
+        p.mark(f"{ya}_je")
+        p.push32(0xFFFFFFF).store(JW)
+        p.load(JS2).load(JM).emit("eq", f"jz {ya}_js", f"jmp {ya}_jr")
+        p.mark(f"{ya}_js")
+        p.load(JW).emit("shl 4").load(JS2).emit("or").push32(0xFFFFFFF).emit("and").store(JW)
+        p.mark(f"{ya}_jr")
+        p.load(JW).emit("shl 4").load(JM).emit("or").push32(0xFFFFFFF).emit("and").store(JW)
+        p.addi(JA, -1).load(JA).push(1).emit("lt", f"jz {ya}_jr")
+        p.load(JW).emit(f"jmp {ya}_jd")
+        p.mark(f"{ya}_jn")
     tp(5)
     p.emit("add", "loadi")
+    if J2:
+        p.mark(f"{ya}_jd")
     as_(YSP)
     aset(YACT, Y_TELL)
     aset(YTM, 0)
@@ -7831,6 +9464,16 @@ def yard_ai_emit():
     af(YCD)
     p.emit(f"jz {ya}_rdy", f"jmp {ya}_nodo")
     p.mark(f"{ya}_rdy")
+    if J2:
+        # J, RESTRAINT: with a row, alone with him, and no swing of his begun for two seconds: no side is taken.
+        p.load(YK).push(ENEMY[-1]["k"]).emit("eq").load(JROW).emit("and")
+        p.load(INH_N).push(2).emit("lt")
+        if GARDEN:                                 # (ATN: whoever else stands)
+            _gin(p, 6)
+            p.emit("or")
+        p.emit("and").push(119).load(JPK).emit("shr 12").push(255).emit("and", "lt", "and")
+        p.emit(f"jz {ya}_jgo", f"jmp {ya}_nodo")
+        p.mark(f"{ya}_jgo")
     af(YSEEN)                                              # (VI-1: a side is TAKEN as before -- the waiting stand
     p.emit(f"jz {ya}_nodo")                                # behind the two who fight, hidden by them; they step up)
     if SURGE_ON:                                           # (VI-4: in a surge, any frame)
@@ -7873,7 +9516,24 @@ def yard_ai_emit():
     af(YSEEN)
     p.load(YCF).push(TIER["horde"]["nf"])              # (P78: where it would wait, it is a far body)
     p.emit("add").push(spec.CM_FMAX - PLAYER_NF - 24 + 1).emit("lt", "or", f"jz {ya}_wide")
-    p.push(int(YOF)).load(YK).emit("add", "loadi").push(int(Y_ARC * ONE)).store(YRAD).emit(f"jmp {ya}_at")
+    if HARDER:
+        # HARDER: THE WAYS THEY WAIT. The arc was one ring three units out, each body still at its bearing. Now a row
+        # has its own ring and its own way along it (a triangle of the fight's frames about its bearing):
+        #   the common (the sealed)  LOOMS: 2.3 out, still            the elite (the thorn)  PACES: 3.4 out, a tenth of a
+        #   turn either way, four seconds across and back             the pawns (the husks)  SCUTTLE: 3.6 out, a
+        #   twentieth of a turn either way, a second and a half       the double (J)  as he was
+        _hw = {"horde": (3.6, 45, 90), "common": (2.3, 0, 0), "elite": (3.4, 110, 34), "double": (Y_ARC, 0, 0)}
+        HW_T = cart.data(Table([w_ for e_ in ENEMY for w_ in (int(_hw[_ytier(e_)][0] * ONE), _hw[_ytier(e_)][1], _hw[_ytier(e_)][2])]), "harder_ways", borrow="auto")
+        p.push(int(YOF)).load(YK).emit("add", "loadi")
+        frame_of(p).push(int(HW_T) + 2).load(YK).push(3).emit("mul", "add", "loadi", "mul", "shr 4").load(YK).push(97).emit("mul", "add")
+        p.push(511).emit("and").push(256).emit("sub", "abs").push(128).emit("sub")
+        p.push(int(HW_T) + 1).load(YK).push(3).emit("mul", "add", "loadi", "mul", "shr 7")
+        if FILM:
+            p.load(OLDF).emit("push 0", "eq", "mul")
+        p.emit("add").push(1023).emit("and")
+        p.push(int(HW_T)).load(YK).push(3).emit("mul", "add", "loadi").store(YRAD).emit(f"jmp {ya}_at")
+    else:
+        p.push(int(YOF)).load(YK).emit("add", "loadi").push(int(Y_ARC * ONE)).store(YRAD).emit(f"jmp {ya}_at")
     p.mark(f"{ya}_wide")
     p.push(int(YOF) + len(ENEMY)).load(YK).emit("add", "loadi").push(int(Y_WIDE * ONE)).store(YRAD)
     p.mark(f"{ya}_at")
@@ -7895,7 +9555,7 @@ def yard_ai_emit():
     p.emit("sub").store(W["qz"])
     p.mark(f"{ya}_walk")
     p.load(W["qx"]).emit("dup", "mulq").load(W["qz"]).emit("dup", "mulq", "add")
-    p.push(int(0.3 ** 2 * ONE)).emit("swap", "lt", f"jz {ya}_ret")              # (0.09 < how far: not there yet)
+    p.push(int(0.3 ** 2 * ONE)).emit("swap", "lt", f"jz {ya}_ret" if not EASE else f"jz {ya}_near")   # (0.09 < how far: not there yet)
     p.emit(f"call {L_YAW}")
     p.load(F["brg"]).store(YBR)
     for o_ in (0, 1):
@@ -7953,6 +9613,12 @@ def yard_ai_emit():
             p.addi(PRS, 1)
             p.mark(f"{ya}_pn")
         if WATCH_ON:                                       # (VI-2: where on his glass)
+            if HARDER:                                     # (HARDER: a kind that paces or scuttles does not hold still in his sight)
+                p.push(int(HW_T) + 1).load(YK).push(3).emit("mul", "add", "loadi")
+                if FILM:
+                    p.load(OLDF).emit("push 0", "eq", "mul")
+                p.emit(f"jz {ya}_hw0", f"jmp {ya}_v1")
+                p.mark(f"{ya}_hw0")
             af(YGV)
             p.push(3).emit("eq", f"jz {ya}_v2")
             p.set(YRAD, 0).emit(f"jmp {ya}_vn")            # (in the middle of his view: it holds)
@@ -7977,6 +9643,64 @@ def yard_ai_emit():
     p.load(YRAD).emit("mulq")
     ef(1)
     p.emit("add").store(int(YP) + 1)
+    if EASE:
+        if FILM:
+            p.load(OLDF).emit(f"jz {ya}_ez", f"jmp {ya}_eo")
+        p.emit(f"jmp {ya}_ez")
+        # (there: what it wants is to stand; its speed runs down)
+        p.mark(f"{ya}_near")
+        if FILM:
+            p.load(OLDF).emit(f"jz {ya}_nr", f"jmp {ya}_ret")
+            p.mark(f"{ya}_nr")
+        for o_ in (0, 1):
+            ef(o_)
+            p.emit("dup").store(int(YP) + o_).store(int(YP) + 2 + o_)
+        ef(F_YAW)
+        p.store(YBR)
+        p.mark(f"{ya}_ez")
+        _ec = int(0.3 * ONE)                               # (the last step, at most this a frame: a stale one is no speed)
+        for o_ in (0, 1):
+            ef(o_)
+            ef(2 + o_)
+            p.emit("sub", f"mini {_ec}", "neg", f"mini {_ec}", "neg", "dup")
+            p.load(int(YP) + o_).load(int(YP) + 2 + o_).emit("sub", "swap", "sub").push(int(EASE_K * ONE)).emit("mulq", "add")
+            p.load(int(YP) + 2 + o_).emit("add").store(int(YP) + o_)
+        step_and_keep()
+        p.load(YGL).emit(f"jz {ya}_eg")
+        p.set(YGL, 0).emit("ret")
+        p.mark(f"{ya}_eg")
+        ef(0)                                              # its stride by the step it took
+        ef(2)
+        p.emit("sub", "abs")
+        ef(1)
+        ef(3)
+        p.emit("sub", "abs", "add").push(int(0.8 * ONE)).emit("mulq").push(E_LEGS).emit("mul", "dup")
+        p.push(ONE // 4).emit("swap", "lt", f"jz {ya}_es")                       # (a quarter-pose a frame and more: walking)
+        ef(F_PH)
+        p.emit("add")
+        es(F_PH)
+        p.emit(f"jmp {ya}_ef")
+        p.mark(f"{ya}_es")
+        p.emit("drop")                                     # (slower: to the next foot down, and there it stands)
+        ef(F_PH)
+        p.emit("shr 16").push(8).emit("add").push(15).emit("and", f"jz {ya}_ret")
+        ef(F_PH)
+        p.push(ONE // 2).emit("add")
+        es(F_PH)
+        p.mark(f"{ya}_ef")
+        p.push(1)
+        es(F_WALK)
+        p.push32(int(EASE_FAR ** 2 * ONE)).load(YD2).emit("lt", f"jz {ya}_ret")  # (far from him: it faces its way)
+        p.load(YBR)
+        ef(F_YAW)
+        p.emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "shr 2", f"mini {E_TURN}", "neg", f"mini {E_TURN}", "neg")
+        ef(F_YAW)
+        p.emit("add").push(1023).emit("and")
+        es(F_YAW)
+        p.push(2)
+        es(F_WALK)
+        p.emit("ret")
+        p.mark(f"{ya}_eo")
     step_and_keep()
     p.load(YGL).emit(f"jz {ya}_gw")
     p.set(YGL, 0).emit("ret")
@@ -7995,6 +9719,7 @@ def yard_ai_emit():
     as_(YTM)
     p.load(YTT)
     tp(1)
+    _by_rank()
     af(YDZ)                                                # (dazed, its tell is twice as long)
     p.emit(f"jz {ya}_t1")
     p.emit("shl 1")
@@ -8029,7 +9754,11 @@ def yard_ai_emit():
     p.load(YTT)
     row(PMT, YMV, "endact")
     p.emit("lt", f"jz {ya}_adv")
-    p.load(YD2).push(int(YR2)).load(YMV).emit("add", "loadi", "lt", f"jz {ya}_adv")
+    if FIT:
+        p.load(YD2).push(int(YR2)).load(YMV).emit("add", "loadi")
+        fit_val(fit_row(p, YK), "reach").emit("mulq", "lt", f"jz {ya}_adv")
+    else:
+        p.load(YD2).push(int(YR2)).load(YMV).emit("add", "loadi", "lt", f"jz {ya}_adv")
     p.emit(f"call {L_YAW}")
     p.load(F["brg"])
     ef(F_YAW)
@@ -8060,6 +9789,9 @@ def yard_ai_emit():
     # (P94: and it costs him the meter, as a demon's does: 45% kept, the combo and the last five gone)
     p.load(SY["pts"]).push(int(round(0.45 * ONE))).emit("mulq").store(SY["pts"])
     for i_ in range(3):                                    # (P126: each stance keeps 70%)
+        if HARDER_KEEP:
+            p.load(int(MPT) + i_).push(int(0.7 * ONE)).load(int(MRK) + i_).push(3).emit("sub", "maxi 0").push(int(0.05 * ONE)).emit("mul", "sub", "mulq").store(int(MPT) + i_)
+            continue
         p.load(int(MPT) + i_).push(int(0.7 * ONE)).emit("mulq").store(int(MPT) + i_)
     p.set(SY["combo"], 0).set(YLST, 0)
     for i_ in range(5):
@@ -8117,6 +9849,7 @@ def yard_ai_emit():
     aset(YENG, 0)
     aset(YTM, 0)
     tp(2)
+    _by_rank()
     as_(YCD)
     p.emit("ret")
     p.mark(f"{ya}_more")
@@ -8153,6 +9886,9 @@ def yard_ai_emit():
 def yard_ai(e_):
     p.set(YK, e_["k"]).push(int(e_["pos"])).store(YAB).push(int(YTP) + YTPW * Y_TIERS.index(_ytier(e_))).store(YTB)
     p.emit(f"call {L_YAI}")
+
+FLOWK = int(_above("flow_tell_pose", [0] * 6)) if PALACE and EPOSE and os.environ.get("TND_FLOW") == "1" else None      # (TND_FLOW=1; the last six cells above the mirror)
+
 
 def yard_pose_emit():
     """P73: ( -- pose | -1 ) what the fight has a body doing, as a pose of its own bank (YK which body, YAB its
@@ -8211,10 +9947,32 @@ def yard_pose_emit():
         p.load(EPT)
         row(PMT, EPM, "start")
         p.emit("lt", f"jz {yp}_ea")
+        if FLOWK is not None:
+            # FLOW (the player, 2026-12-13: "work on fluidity of everything"). Observed on his tape of turn2
+            # (swarm/bodies/flow_read.py): a tell cut short left the body at its clip's first poses and the blow began
+            # at the wind-up's -- the husks went from pose 1 to pose 13 in a frame 51 times in 15 minutes, half their
+            # height. THE BLOW COMES UP FROM WHERE THE TELL LEFT IT, two poses a frame, to the wind-up's pose, and
+            # is held there as it was. (The demons: not J, the seventh. Not under the title's film.)
+            p.load(YK).push(6).emit("lt")
+            if FILM:
+                p.load(OLDF).emit("push 0", "eq", "and")
+            p.emit(f"jz {yp}_fo")
+            p.push(FLOWK).load(YK).emit("add", "loadi").load(EPT).emit("shl 1", "add").store(EPK)      # (two poses a frame: three was a fifth of a husk's height a frame, measured)
+            p.push(int(EPW)).load(EPM).emit("add", "loadi").load(EPK).emit("lt", f"jz {yp}_fa")
+            p.push(int(EPW)).load(EPM).emit("add", "loadi").store(EPK)
+            p.mark(f"{yp}_fa")
+            p.load(EPT).load(EPK).emit("lt", f"jz {yp}_ek")
+            p.load(EPK).store(EPT)
+            p.emit(f"jmp {yp}_ek")
+            p.mark(f"{yp}_fo")
         p.load(EPT).push(int(EPW)).load(EPM).emit("add", "loadi", "lt", f"jz {yp}_ek")   # (before its wind-up's pose: that)
         p.push(int(EPW)).load(EPM).emit("add", "loadi").store(EPT)
         p.emit(f"jmp {yp}_ek")
         p.mark(f"{yp}_ea")
+        if FLOWK is not None:                                  # (its wind-up done: the next of its string begins from nothing)
+            p.load(YK).push(6).emit("lt", f"jz {yp}_fz")
+            p.push(0).push(FLOWK).load(YK).emit("add", "storei")
+            p.mark(f"{yp}_fz")
         row(PMT, EPM, "endact")
         p.push(1).emit("sub").store(EPK)                                             # (its last live frame)
         p.load(EPT).load(EPK).emit("sub").push(1 + EPOSE_HOLD).emit("sub", "shl 1", "maxi 0").load(EPK).emit("add").store(EPU)
@@ -8234,6 +9992,10 @@ def yard_pose_emit():
         p.push(int(EPW)).load(EPM).emit("add", "loadi").load(EPT).emit("lt", f"jz {yp}_tk")
         p.push(int(EPW)).load(EPM).emit("add", "loadi").store(EPT)
         p.mark(f"{yp}_tk")
+        if FLOWK is not None:                                  # (where its tell has it: the blow begins from there)
+            p.load(YK).push(6).emit("lt", f"jz {yp}_ft")
+            p.load(EPT).push(FLOWK).load(YK).emit("add", "storei")
+            p.mark(f"{yp}_ft")
         p.load(YCBP).load(EPM).emit("add", "loadi").load(EPT).emit("add", "ret")
         p.mark(f"{yp}_nt")
     p.load(YTT).push(Y_DODGE).emit("eq", f"jz {yp}_no")
@@ -8242,6 +10004,32 @@ def yard_pose_emit():
     p.mark(f"{yp}_no")
     p.push(-1).emit("ret")
     p.mark(f"{yp}_over")
+
+def _form_off(e_, B_):
+    """( pose -- [how far its bank is from the first form's] pose ): THE DEVIL's form, for a pose of the kit while it is sealed"""
+    if "form" not in B_ or not DEVIL:
+        return
+    if FIT:
+        # FIT: THE DEVIL DOES NOT FLINCH (the canon: "Every injury is retained"; "He is not incapable of pain. He is
+        # incapable of releasing it"; and the fault: its reactions were the sealed's, a man standing up in its place).
+        # Struck -- the hurts and the shots, not the falls -- it is drawn in its stance; put down, it falls as the
+        # sealed it was.
+        cb_ = e_["T"]["cb"]; a0_, a1_ = cb_["hurt_hi"], cb_["down"]; b0_, b1_ = cb_["hurt_hook"], cb_["jolt_back"]
+        assert a0_ < a1_ and b0_ < b1_
+        p.store(FIT_P)
+        p.push(a0_ - 1).load(FIT_P).emit("lt").load(FIT_P).push(a1_).emit("lt", "and")
+        p.push(b0_ - 1).load(FIT_P).emit("lt").load(FIT_P).push(b1_).emit("lt", "and", "or")
+        p.push(DEVIL_AT - 1).load(DVL + e_["k"]).emit("lt", "and", "push 0", "eq").load(FIT_P).emit("mul")
+    ft_ = p.label("formturn")
+    if DEVIL_TURN and B_["form"].get("turn"):      # (THE PASSAGE: whatever it does, it is drawn becoming)
+        p.load(DVL + e_["k"]).emit("shr 8", f"jz {ft_}")
+        p.emit("drop").push(B_["form"]["bank"] - B_["bank"])
+        p.push(B_["form"]["n"] + B_["form"]["turn"]).load(DVL + e_["k"]).emit("shr 8", f"mini {B_['form']['turn']}", "sub", f"jmp {ft_}_e")   # (a shorter passage waits on its first pose)
+        p.mark(ft_)
+    p.emit("dup").push(B_["form"]["n"]).emit("lt").push(DEVIL_AT - 1).load(DVL + e_["k"]).emit("lt", "and")
+    p.push(B_["form"]["bank"] - B_["bank"]).emit("mul", "swap")
+    p.mark(f"{ft_}_e")
+
 
 def yard_pose(e_):
     """( its guard's or its walk's pose -- its pose )"""
@@ -8742,6 +10530,10 @@ p.mark(wh)
 del p._out[_wh0:]
 pf_ = p.label("floor")
 YARRS = cart.data(Table([int(a_) for a_ in (EVX, EVZ, EY, EVY, ETL, YACT, YTM, YCD, YAWK, YHIT, YDZ, YHB, YOUT, YFALL, YJOLT)]), "palace_arrays")
+if CITYLOOK:                                     # (CITYDRIFT: the title's walker has no floors -- nobody, and no light)
+    p.load(PAGEC).emit(f"jz {pf_}_dz")
+    p.load(CZ_DRV).emit(f"jz {pf_}_dz", f"jmp {pf_}")
+    p.mark(f"{pf_}_dz")
 # P114 (the player: "DMC3 chessboard ... Killing the tyrant ends the round, but the enemies that weren't
 # killed remain"; asked, "Tyrant every round"): THE TYRANT -- his double, the shadow man -- IS IN EVERY ROUND,
 # AND ONLY HIS GOING ENDS IT. Who else is left stays where they are, as they are; the next floor's new
@@ -8783,6 +10575,91 @@ if LASTBLOW:                                                     # (feel-1: gone
 else:
     p.load(ENEMY[-1]["st"]).emit(f"jz {pf_}_go", f"jmp {pf_}")   # (the Tyrant is still on the board)
 p.mark(f"{pf_}_go")
+if CITYRUN:
+    # THE CITY RUN: the courtyard cleared, the next is down a street -- the floor does not turn until he is deep in one,
+    # CITY_EXIT out from the plaza's middle either way (the fog over its end); then black, and he comes in to the next by
+    # the street the city's way enters it. Out of the last, the run is over: dark, and the judgment.
+    cx_ = p.label("cityexit")
+    p.load(CITYF).emit(f"jz {cx_}_ok")
+    if not CITYSEAM:                             # (seamless: the run's first fight too is a courtyard's, when he is in one)
+        p.load(YFLR).emit(f"jz {cx_}_ok")
+    if FILM:
+        p.load(OLDF).emit(f"jz {cx_}_f", f"jmp {cx_}_ok")
+        p.mark(f"{cx_}_f")
+    if CITYSEAM:
+        # (seamless: the fight that was on is over -- its courtyard cleared, and the far end's ends the run; the floor
+        #  turns again only in a courtyard not cleared, him in its plaza, CITY_IN of its middle)
+        p.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {cx_}_w")
+        if CITYBOX:
+            # CITYBOX (the player, of city17: "make courtyards more prevalent and have them look organically placed"): A
+            # COURTYARD IS WHERE HE STANDS, not the block's middle. The map's word of his node names it (bits 26-31, its
+            # number from 1); its cleared bit is one of 64 in two words. The fight that was on (CZ_FON: its number) is
+            # over -- its bit set. One not cleared he stands in begins, its middle kept (its four nodes' shared corner:
+            # the side his node opens to the square is the way to it) for the floor's bodies to stand about.
+            def _czbit(cell_, tag_):             # ( -- bit ) CZ_KB: its word's address; courtyard number in cell_
+                p.load(cell_).push(33).emit("lt", f"jz {tag_}_hi")
+                p.load(cell_).push(1).emit("sub").store(CZ_C).push(CZ_CLR).store(CZ_KB).emit(f"jmp {tag_}_go")
+                p.mark(f"{tag_}_hi")
+                p.load(cell_).push(33).emit("sub").store(CZ_C).push(CZ_CLR2).store(CZ_KB)
+                p.mark(f"{tag_}_go")
+                p.push(1)
+                p.mark(f"{tag_}_b")
+                p.load(CZ_C).emit(f"jz {tag_}_e", "shl 1")
+                p.addi(CZ_C, -1).emit(f"jmp {tag_}_b")
+                p.mark(f"{tag_}_e")
+            p.load(CZ_FON).emit(f"jz {cx_}_nf")
+            _czbit(CZ_FON, f"{cx_}_cb")
+            p.load(CZ_KB).emit("loadi", "or").load(CZ_KB).emit("storei")
+            p.set(CZ_FON, 0)
+            p.mark(f"{cx_}_nf")
+            p.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").store(CZ_TX)          # (his node)
+            p.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").store(CZ_TY)
+            p.load(CZ_TY).emit("shl 4").load(CZ_TX).emit("add").push(int(CMAP)).emit("add", "loadi").store(CZ_DB)
+            p.load(CZ_DB).emit("shr 26", "push 63", "and").store(CZ_FID).load(CZ_FID).emit(f"jz {cx_}_w")   # (no courtyard; shr keeps the sign)
+            _czbit(CZ_FID, f"{cx_}_ub")
+            p.load(CZ_KB).emit("loadi", "and", f"jz {cx_}_un", f"jmp {cx_}_w")
+            p.mark(f"{cx_}_un")
+            # (its middle: east of his node's if his east side opens into it, else west; north likewise)
+            p.load(CZ_TX).emit(f"shl {TSH}").push32(int(OXA * ONE)).emit("sub")
+            p.push32(int(HT * ONE)).load(CZ_DB).emit("shr 2").push(3).emit("and").push(2).emit("eq", f"jz {cx_}_mw")
+            p.emit("add", f"jmp {cx_}_mz")
+            p.mark(f"{cx_}_mw")
+            p.emit("sub")
+            p.mark(f"{cx_}_mz")
+            p.store(CZ_FZ)
+            p.push32(int(OYA * ONE)).load(CZ_TY).emit(f"shl {TSH}", "sub")
+            p.push32(int(HT * ONE)).load(CZ_DB).push(3).emit("and").push(2).emit("eq", f"jz {cx_}_ms")
+            p.emit("sub", f"jmp {cx_}_mx")
+            p.mark(f"{cx_}_ms")
+            p.emit("add")
+            p.mark(f"{cx_}_mx")
+            p.store(CZ_FX).emit(f"jmp {cx_}_ok")
+        else:
+            p.load(CZ_FON).emit(f"jz {cx_}_nf")
+            p.set(CZ_FON, 0)
+            if True:
+                p.load(CZ_CLR).push(int(BIT) - CY_BASE).load(AR_IDX).emit("add", "loadi", "or").store(CZ_CLR)
+            p.mark(f"{cx_}_nf")
+            if True:
+                p.load(CZ_CLR).push(int(BIT) - CY_BASE).load(AR_IDX).emit("add", "loadi", "and", f"jz {cx_}_un", f"jmp {cx_}_w")
+            p.mark(f"{cx_}_un")
+            p.load(PX).emit("abs").push32(int(CITY_IN * ONE)).emit("lt").load(PZ).emit("abs").push32(int(CITY_IN * ONE))
+            p.emit("lt", "and", f"jz {cx_}_w", f"jmp {cx_}_ok")
+    else:
+        p.load(PX).emit("abs").load(PZ).emit("abs")
+        p.emit("over", "over", "lt", f"jz {cx_}_m", "swap")
+        p.mark(f"{cx_}_m")
+        p.emit("drop").push32(int(CITY_EXIT * ONE)).emit("swap", "lt", f"jz {cx_}_w")      # (CITY_EXIT < the farther: out)
+        p.load(YFLR).push(CY_N).emit("lt", f"jz {cx_}_end", f"jmp {cx_}_ok")
+    p.mark(f"{cx_}_end")
+    p.load(F["dead"]).emit(f"jz {cx_}_d", f"jmp {pf_}")
+    p.mark(f"{cx_}_d")
+    p.set(F["dead"], (DEATH_LEN if DEATHANIM else 30) - 2).emit(f"jmp {pf_}")       # (the far end: dark, the judgment)
+    p.mark(f"{cx_}_w")
+    if LASTBLOW:                                 # (waiting: the beat is spent, not begun again)
+        p.set(LB_T, 1)
+    p.emit(f"jmp {pf_}")
+    p.mark(f"{cx_}_ok")
 p.load(YFLR).store(CRUT)                                         # (C1: the floor it was: 0, a run's first)
 if BEST:
     # THE BEST RUN'S FILM: a floor is over. If it was kept and paid more than any of this run's, it is the
@@ -8806,6 +10683,41 @@ if BEST:
     p.set(BSN, 4)
     p.mark(bh_)
 p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
+if ARENAS:                                       # (ARENAS: a decade's first floor is another plaza -- he wakes at its start)
+    an_ = p.label("arenanew")
+    if FILM:
+        p.load(OLDF).emit(f"jz {an_}_f", f"jmp {an_}")
+        p.mark(f"{an_}_f")
+    if CITYRUN:                                  # (THE CITY: every floor past the first is the next courtyard -- he
+        p.load(CITYF).emit(f"jz {an_}_fg")       #  comes in by its street; nobody is left)
+        if CITYSEAM:                             # (seamless: he is in it already -- the fight is on; at the run's first, its cells)
+            if CITYBOX:                          # (CITYBOX: the courtyard's floor is its danger's -- some places are harder:
+                p.load(CZ_FID).push(1).emit("sub", "dup", "shr 3").push(CZ_DGT).emit("add", "loadi", "swap")   #  1 + this
+                p.push(7).emit("and").store(CZ_C)                                                          #  a step of it)
+                p.mark(f"{an_}_dg")
+                p.load(CZ_C).emit(f"jz {an_}_dge", "shr 4")
+                p.addi(CZ_C, -1).emit(f"jmp {an_}_dg")
+                p.mark(f"{an_}_dge")
+                p.push(15).emit("and").push(_czstep).emit("mul").push(1).emit("add").store(YFLR)
+                p.load(CZ_FID).store(CZ_FON).set(YFL, 0).emit(f"jmp {an_}")    # (the fight on: its courtyard's number)
+            else:
+                p.set(CZ_FON, 1).set(YFL, 0).emit(f"jmp {an_}")                 # (no white light: one city)
+        p.load(YFLR).push(1).emit("eq", f"jz {an_}_c", f"jmp {an_}")
+        p.mark(f"{an_}_c")
+        p.load(CMAP + 2).store(PX).load(CMAP + 3).store(PZ).load(CMAP + 4).emit("dup").store(YAW).emit("dup").store(CY).store(HEAD)
+        for e_ in ENEMY:
+            p.set(e_["st"], 0)
+        if FILM:                                 # (out of black: the loading zone's -- and, the player: "keep the blackout but
+            p.set(BKO, CITY_BLINK)               #  make it seem almost subliminal": three frames whole black, six to clear;
+        p.set(YFL, 0)                            #  the courtyard's tables are read two frames on. No white light: the cut is it)
+        p.load(PX).store(AR["ox"]).load(PZ).store(AR["oz"]).set(F["vx"], 0).set(F["vz"], 0)
+        p.emit(f"jmp {an_}")
+        p.mark(f"{an_}_fg")
+    p.load(YFLR).push(1).emit("sub", "dup").push(6554).emit("mulq").push(10).emit("mul", "sub").push(0).emit("eq")
+    p.load(YFLR).push(1).emit("eq", "push 0", "eq", "and", f"jz {an_}")
+    p.push32(LAB_START[0]).store(PX).push32(LAB_START[1]).store(PZ).set(YAW, LAB_YAW).set(CY, LAB_YAW).set(HEAD, LAB_YAW)
+    p.load(PX).store(AR["ox"]).load(PZ).store(AR["oz"]).set(F["vx"], 0).set(F["vz"], 0)
+    p.mark(an_)
 for i_ in range(FR_N):                                           # (V2: the light washes the pieces away)
     p.set(int(FRP_) + i_ * FR_W + 7, 0)
 sl_ = p.label("stainwash")                                       # (B1: and the stains)
@@ -8877,10 +10789,18 @@ p.mark(f"{pf_}_nh")
 # (P126, the player: "The game can progress a bit more evenly in difficulty": one more body every SECOND
 #  floor, to six -- on his P124 session floor 7, the first with all of them, cost him 262 of his health)
 p.set(YBJ, 0).load(YFLR).push(1).emit("add", "shr 1", "mini 6").store(YRQ)
+if CITYRUN:                                                      # (THE CITY: a random set -- three to six beside the Tyrant)
+    rq_ = p.label("cityrq")
+    p.load(CITYF).emit(f"jz {rq_}")
+    p.load(spec.REG_FRAME).push32(0x9E3779B1).emit("mul", "shr 16").push(3).emit("and").push(3).emit("add").store(YRQ)
+    p.mark(rq_)
 if JUDGE_ON:                                                     # (F1: every fifth floor, the Tyrant alone)
     jd_ = p.label("judge")
     p.load(YCRU).emit(f"jz {jd_}_p", f"jmp {jd_}")
     p.mark(f"{jd_}_p")
+    if CITYRUN:                                                  # (not in the city: every courtyard its random set)
+        p.load(CITYF).emit(f"jz {jd_}_k", f"jmp {jd_}")
+        p.mark(f"{jd_}_k")
     p.load(YFLR).push(1).emit("eq", f"jz {jd_}_c")
     p.set(YJC, 0)
     p.mark(f"{jd_}_c")
@@ -8889,7 +10809,27 @@ if JUDGE_ON:                                                     # (F1: every fi
     p.mark(jd_)
 p.mark(f"{pf_}_s")
 p.push(int(YORD)).load(YBJ).emit("add", "loadi", "dup").store(YK).push(int(YREC)).emit("add", "loadi").store(YAB)
-p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr", f"jmp {pf_}_nx")
+if DEVIL:
+    # THE DEVIL: a body left standing as a round ends is counted; at DEVIL_AT it seals -- whole, twice over
+    p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr")
+    p.load(YK).push(ENEMY[-1]["k"]).emit("eq", f"jz {pf_}_dv", f"jmp {pf_}_nx")
+    p.mark(f"{pf_}_dv")
+    p.load(YAB).push(5).emit("add", "loadi").push(1).emit("eq", f"jz {pf_}_nx")       # (on its feet: one lying is not counted)
+    p.push(0).load(YAB).push(6).emit("add", "loadi", "lt", f"jz {pf_}_nx")
+    p.push(DVL).load(YK).emit("add", "loadi").push(0).emit("lt", f"jz {pf_}_dc", f"jmp {pf_}_nx")     # (it has cried: passed over)
+    p.mark(f"{pf_}_dc")
+    p.push(DVL).load(YK).emit("add", "loadi").push(255).emit("and").push(1).emit("add")
+    if DEVIL_TURN:                             # (THE PASSAGE: the round it seals, its poses to come ride above the count)
+        p.emit("dup").push(DEVIL_AT).emit("eq").push(DEVIL_TURN << 8).emit("mul", "add")
+    p.emit("dup").push(DVL).load(YK).emit("add", "storei")
+    p.push(DEVIL_AT).emit("lt", f"jz {pf_}_dw", f"jmp {pf_}_nx")
+    p.mark(f"{pf_}_dw")                        # (sealed, and each round after: this floor's whole again, onto what it has)
+    p.push(int(YHPF)).load(YK).emit("add", "loadi").load(YFLR).push(3).emit("sub", "maxi 0")
+    p.push(int(YHPF)).load(YK).emit("add", "loadi", "mul", "shr 2", "add")
+    p.load(YAB).push(6).emit("add", "loadi", "add").load(YAB).push(6).emit("add", "storei")
+    p.emit(f"jmp {pf_}_nx")
+else:
+    p.load(YAB).push(5).emit("add", "loadi", f"jz {pf_}_fr", f"jmp {pf_}_nx")
 p.mark(f"{pf_}_fr")
 p.load(YCRU).emit(f"jz {pf_}_pw")                                # (C3: in the Crucible, whom he chose -- all)
 p.push(int(BIT_T)).load(YK).emit("add", "loadi").load(CMASK).emit("and", f"jz {pf_}_nx", f"jmp {pf_}_st")
@@ -8897,18 +10837,32 @@ p.mark(f"{pf_}_pw")
 p.load(YK).push(ENEMY[-1]["k"]).emit("eq", f"jz {pf_}_qq", f"jmp {pf_}_st")
 p.mark(f"{pf_}_qq")
 p.load(YRQ).emit(f"jz {pf_}_nx")
+if CITYRUN:                                                      # (...and which: three in four a body, the frame's hash and its slot)
+    p.load(CITYF).emit(f"jz {pf_}_ck")
+    p.load(spec.REG_FRAME).load(YK).push(7919).emit("mul", "add").push32(0x85EBCA6B).emit("mul", "shr 20").push(3).emit("and", f"jz {pf_}_nx")
+    p.mark(f"{pf_}_ck")
 p.addi(YRQ, -1)
 p.mark(f"{pf_}_st")
+if DEVIL:
+    p.push(0).push(DVL).load(YK).emit("add", "storei")           # (stood anew: as it was grown)
 # (its place and where it was: its mark; standing; facing south; whole; not held; every array of its cleared)
 # P110 (the player: "enemies should not spawn right next to you"): a mark within PAL_CLEAR of him stands
 # its body at the mark's other side of the room's middle instead -- the arc's radius is eight, so that is
 # sixteen from the mark and at least ten from him
 p.push(int(YMK)).load(YK).emit("shl 1", "add", "loadi").store(YSPX)
 p.push(int(YMK) + 1).load(YK).emit("shl 1", "add", "loadi").store(YSPZ)
+if CITYBOX:                                      # (CITYBOX: about the courtyard he fights in, not the block's middle)
+    p.load(PAGEC).emit(f"jz {pf_}_cbo")
+    p.load(YSPX).load(CZ_FX).emit("add").store(YSPX).load(YSPZ).load(CZ_FZ).emit("add").store(YSPZ)
+    p.mark(f"{pf_}_cbo")
 p.load(YSPX).load(PX).emit("sub", "dup", "mulq").load(YSPZ).load(PZ).emit("sub", "dup", "mulq", "add")
 p.push32(int(PAL_CLEAR ** 2 * ONE)).emit("lt", f"jz {pf_}_far")
 for c_, m_ in ((YSPX, PAL_MID[0]), (YSPZ, PAL_MID[1])):
     p.push32(2 * m_).load(c_).emit("sub").store(c_)
+if CITYBOX:
+    p.load(PAGEC).emit(f"jz {pf_}_cbr")
+    p.load(YSPX).load(CZ_FX).emit("shl 1", "add").store(YSPX).load(YSPZ).load(CZ_FZ).emit("shl 1", "add").store(YSPZ)
+    p.mark(f"{pf_}_cbr")
 p.mark(f"{pf_}_far")
 for o_ in (0, 2):
     p.load(YSPX).load(YAB).push(o_).emit("add", "storei")
@@ -8924,6 +10878,63 @@ if TYRANT:                                 # (K6: the Tyrant's whole is doubled,
         p.load(OLDF).emit(f"jz {pf_}_ty0", f"jmp {pf_}_ty1")
         p.mark(f"{pf_}_ty0")
     p.emit("shl 1", "dup").push(ONE // 3 + 1).emit("mulq").store(TYT)
+    if J2:
+        # J, THE SECOND: THE ROW, laid from the seed (a run one to five, two where he has thrown none; a next, or
+        # the move after it of the first four). No seed: word 0 nothing, and he is the Tyrant he was.
+        jc_ = p.label("jrow")
+        p.set(JROW, 0).set(JPK, 0).set(JMASK, 0)
+        if GARDEN:                                 # (THE GARDEN: this floor's seat, if the run has been dealt)
+            p.set(GNOW, 0)
+            p.load(GST).push(3).emit("eq", f"jz {jc_}_gx")
+            p.load(YFLR).push(1).emit("sub", "maxi 0").store(GV)
+            p.mark(f"{jc_}_gm")
+            p.load(GV).push(10).emit("lt", f"jz {jc_}_gs", f"jmp {jc_}_gt")
+            p.mark(f"{jc_}_gs")
+            p.load(GV).push(10).emit("sub").store(GV).emit(f"jmp {jc_}_gm")
+            p.mark(f"{jc_}_gt")
+            p.push(GSEATS).load(GV).emit("add", "loadi").store(GNOW)
+            p.mark(f"{jc_}_gx")
+        p.load(JSEED).push32(J_MAGIC).emit("eq", f"jz {jc_}")
+        p.set(JROW, 1)
+        for i_ in range(7):
+            p.load(JSEED + 1 + i_).emit(f"jz {jc_}_d{i_}")
+            p.load(JSEED + 1 + i_).push(8).emit("add", "shr 4", "maxi 1", "mini 5").store(JROW + 1 + i_)
+            p.load(JSEED + 8 + i_).emit("mini 6").store(JROW + 8 + i_).emit(f"jmp {jc_}_g{i_}")
+            p.mark(f"{jc_}_d{i_}")
+            p.set(JROW + 1 + i_, 2).set(JROW + 8 + i_, (i_ + 1) & 3)
+            p.mark(f"{jc_}_g{i_}")
+        p.mark(jc_)
+    elif J_ON:
+        # J: THE ROW. No seed: no strings (word 0 nothing), and he is the Tyrant he was.
+        jc_ = p.label("jrow")
+        p.set(JSCR, 0).set(JPK, 0)
+        p.load(JSEED).push32(J_MAGIC).emit("eq", f"jz {jc_}")
+        for i_ in range(4):
+            # (n: his run of move i, a sixteenth's mean rounded, one to five -- two where he has thrown none;
+            #  s: what he went to, or the next move round)
+            p.load(JSEED + 1 + i_).emit(f"jz {jc_}_d{i_}")
+            p.load(JSEED + 1 + i_).push(8).emit("add", "shr 4", "maxi 1", "mini 5").store(JA)
+            p.load(JSEED + 8 + i_).emit("mini 6").store(JS2).emit(f"jmp {jc_}_g{i_}")
+            p.mark(f"{jc_}_d{i_}")
+            p.set(JA, 2).set(JS2, (i_ + 1) & 3)
+            p.mark(f"{jc_}_g{i_}")
+            if i_ == 3:                            # (THE BETRAYAL: half the run, and the blow he does not end on)
+                p.load(JA).push(1).emit("add", "shr 1").store(JA)
+                p.load(JS2).push(YMOVE["special"]).emit("eq", f"jz {jc_}_b")
+                p.set(JS2, YMOVE["rear_uppercut"]).emit(f"jmp {jc_}_b2")
+                p.mark(f"{jc_}_b")
+                p.set(JS2, YMOVE["special"])
+                p.mark(f"{jc_}_b2")
+            p.push32(0xFFFFFFF).store(JW)
+            p.load(JS2).push(i_).emit("eq", f"jz {jc_}_s{i_}", f"jmp {jc_}_r{i_}")
+            p.mark(f"{jc_}_s{i_}")
+            p.load(JW).emit("shl 4").load(JS2).emit("or").push32(0xFFFFFFF).emit("and").store(JW)
+            p.mark(f"{jc_}_r{i_}")
+            p.load(JW).emit("shl 4").push(i_).emit("or").push32(0xFFFFFFF).emit("and").store(JW)
+            p.addi(JA, -1).load(JA).emit(f"jz {jc_}_e{i_}", f"jmp {jc_}_r{i_}")
+            p.mark(f"{jc_}_e{i_}")
+            p.load(JW).store(JSCR + i_)
+        p.mark(jc_)
     p.mark(f"{pf_}_ty1")
 p.load(YAB).push(6).emit("add", "storei")
 p.set(YBR, 0)
@@ -8962,6 +10973,89 @@ if BODY_ROWS:
     def ast(arr):                                              # ( v -- )
         a_at(p, arr).emit("storei")
         return p
+    if J_ON:
+        # J: THE SEED AND THE SEAM. j_seen (in the film's state) is what was seen of him last tick: his frame of the
+        # swing, anim, ticks since a swing, how many of this move, which move.
+        jt_ = p.label("jtick")
+        if FILM:
+            p.load(OLDF).emit(f"jz {jt_}_on", f"jmp {jt_}_x")
+            p.mark(f"{jt_}_on")
+        p.load(JPK).push(255).emit("and").store(JPF).load(JPK).emit("shr 8").push(15).emit("and").store(JPA)
+        p.load(JPK).emit("shr 12").push(255).emit("and").store(JT).load(JPK).emit("shr 20").push(31).emit("and").store(JN)
+        p.load(JPK).emit("shr 25").push(15).emit("and").store(JCUR)
+        p.set(JSEAM, 0)
+        p.load(JT).emit("push 1", "add", "mini 255").store(JT)
+        p.load(ANIM).push(2).emit("eq")
+        p.load(JPA).push(2).emit("eq", "push 1", "xor").load(AF).push(255).emit("and").load(JPF).emit("lt", "or", "and")
+        p.load(F["mv"]).push(7).emit("lt", "and")
+        p.load(ANIM).push(15).emit("and").store(JPA).load(AF).push(255).emit("and").store(JPF)
+        p.emit(f"jz {jt_}_p")                                  # (no swing of his fists begun)
+        if J2:                                                 # (SHOWN: this move, this floor)
+            p.load(JMASK).push(JBIT).load(F["mv"]).emit("add", "loadi", "or").store(JMASK)
+        p.load(F["mv"]).load(JCUR).emit("eq").load(JT).push(60).emit("lt", "and").load(JN).emit("push 0", "eq", "push 1", "xor", "and")
+        p.emit(f"jz {jt_}_new")
+        p.load(JN).emit("push 1", "add", "mini 31").store(JN).emit(f"jmp {jt_}_t")
+        p.mark(f"{jt_}_new")
+        p.load(JN).emit(f"jz {jt_}_1st")
+        p.load(JT).push(60).emit("lt").store(JSEAM)            # (THE SEAM: he went straight from one move to another)
+        p.load(FLM).emit(f"jz {jt_}_k", f"jmp {jt_}_1st")      # (a film playing: nothing of the seed is touched)
+        p.mark(f"{jt_}_k")
+        p.push(JSEED + 1).load(JCUR).emit("add").store(JI)
+        p.load(JI).emit("loadi", f"jz {jt_}_i0")
+        p.load(JI).emit("loadi", "dup", "shr 2", "sub").load(JN).emit("mini 12", "shl 2", "add").load(JI).emit("storei", f"jmp {jt_}_i1")
+        p.mark(f"{jt_}_i0")
+        p.load(JN).emit("mini 12", "shl 4").load(JI).emit("storei")
+        p.mark(f"{jt_}_i1")
+        p.load(JSEAM).emit(f"jz {jt_}_ns")
+        p.load(F["mv"]).push(JSEED + 8).load(JCUR).emit("add", "storei")
+        p.mark(f"{jt_}_ns")
+        p.set(JDIRTY, 1).load(JRUNS).emit("push 1", "add", "mini 255").store(JRUNS)
+        p.load(JRUNS).push(J_NEED).emit("lt", f"jz {jt_}_m", f"jmp {jt_}_1st")
+        p.mark(f"{jt_}_m")
+        p.push32(J_MAGIC).store(JSEED)                         # (enough of him seen: it is a seed)
+        p.mark(f"{jt_}_1st")
+        p.load(F["mv"]).store(JCUR).set(JN, 1)
+        p.mark(f"{jt_}_t")
+        p.set(JT, 0)
+        p.mark(f"{jt_}_p")
+        p.load(JPF).load(JPA).emit("shl 8", "or").load(JT).emit("shl 12", "or").load(JN).emit("shl 20", "or")
+        p.load(JCUR).emit("shl 25", "or").store(JPK)
+        if not J2:
+            p.load(JSEAM).load(JSCR).emit("push 0", "eq", "push 1", "xor", "and", f"jz {jt_}_x")
+            p.set(int(YCD) + ENEMY[-1]["k"], 0)                # (...and the Tyrant's wait is over)
+        p.mark(f"{jt_}_x")
+        if J2:
+            # THE GLASS: material 2 by the pool's rise (the table's second row rewritten when the rise changes)
+            jg_ = p.label("jglass")
+            _jrise = (lambda: (p.load(INH_P), _gin(p, 4), p.emit("push 1", "xor", "mul"))) if GARDEN else (lambda: p.load(INH_P))
+            _jrise()                               # (SEL: sealed -- the room's, whatever the pool has come to)
+            p.load(JRISE).emit("eq", f"jz {jg_}_c", f"jmp {jg_}")
+            p.mark(f"{jg_}_c")
+            _jrise()
+            p.store(JRISE).set(JI, 0)
+            p.mark(f"{jg_}_l")
+            p.push(int(J_CURVES)).load(JRISE).emit("mini 2", "shl 5", "add").load(JI).emit("add", "loadi")
+            p.push(int(MAT_T) + 32).load(JI).emit("add", "storei")
+            p.addi(JI, 1).load(JI).push(32).emit("lt", f"jz {jg_}", f"jmp {jg_}_l")
+            p.mark(jg_)
+    if INHERIT:                                                # (the pool: last frame's count, to this frame's rise)
+        p.load(INH_N).emit(f"jz {ea}_i0")
+        p.load(INH_N0).load(INH_N).emit("lt", f"jz {ea}_i1")
+        p.load(INH_N).store(INH_N0).emit(f"jmp {ea}_i1")
+        p.mark(f"{ea}_i0")
+        p.set(INH_N0, 0)
+        p.mark(f"{ea}_i1")
+        p.load(INH_N).emit("shl 1").load(INH_N0).push(1).emit("add", "lt")
+        p.load(INH_N).emit("shl 2").load(INH_N0).push(1).emit("add", "lt", "add")
+        p.load(INH_N).emit(f"jz {ea}_i3", f"jmp {ea}_i4")      # (nobody stood last frame: a floor's first -- no rise)
+        p.mark(f"{ea}_i3")
+        p.emit("drop").push(0)
+        p.mark(f"{ea}_i4")
+        if FILM:
+            p.load(OLDF).emit(f"jz {ea}_i2")
+            p.emit("drop").push(0)
+            p.mark(f"{ea}_i2")
+        p.store(INH_P).set(INH_N, 0)
     p.set(ER_K, 0)
     p.mark(f"{ea}_l")
     p.push(int(YREC)).load(ER_K).emit("add", "loadi").store(ER_R)
@@ -9074,6 +11168,18 @@ if BODY_ROWS:
     r_st(p, "yaw")
     p.mark(f"{ea}_ai")
     p.load(ER_K).store(YK).load(ER_R).store(YAB).push(int(ROW_TB)).load(ER_K).emit("add", "loadi").store(YTB)
+    if INHERIT:
+        r_ld(p, "st").emit(f"jz {ea}_ih")
+        r_ld(p, "hp").push(1).emit("lt", f"jz {ea}_ic", f"jmp {ea}_ih")
+        p.mark(f"{ea}_ic")
+        p.addi(INH_N, 1)
+        p.load(INH_P).emit(f"jz {ea}_ih")
+        _top = int(YTP) + 3 * YTPW
+        p.load(YTB).load(INH_P).push(YTPW).emit("mul", "add", f"mini {_top}").store(INH_S)
+        for o_ in range(YTPW):
+            (p.load(INH_S) if o_ in (0, 1, 2, 4) else p.load(YTB)).push(o_).emit("add", "loadi").store(int(INH_ROW) + o_)
+        p.push(int(INH_ROW)).store(YTB)
+        p.mark(f"{ea}_ih")
     if TYRANT:
         # K6: THE TYRANT'S PHASE, each frame, from what he has left against the third of his whole (tyrant_third: kept
         # when he was stood; nothing under the cut film, or stood by a cart without this -- then he is as he was).
@@ -9118,7 +11224,23 @@ if BODY_ROWS:
                 p.emit(f"jmp {ty_}_e")
                 p.mark(f"{ty_}_p{typ_}")
         p.mark(f"{ty_}_e")
+        if J_ON and not J2:                        # (J: with a seed composed, the row's strings are his)
+            p.load(JSCR).emit(f"jz {ty_}_j")
+            p.set(int(TYROW) + 5, JSCR)
+            p.mark(f"{ty_}_j")
         p.load(int(YTP) + 3 * YTPW + 6).store(int(TYROW) + 6).push(int(TYROW)).store(YTB)
+        if INHERIT:
+            # (the player, 2026-12-11, asked whether the Tyrant should inherit: "inheritance". His row is the top one
+            #  already, so what he takes is the pack's BEATS -- mine, of his word: at a rise of one his wait between
+            #  strings is three quarters, at two a half)
+            p.load(INH_P).emit(f"jz {ty_}_ih")
+            p.load(int(TYROW) + 2).load(INH_P).push(1).emit("eq", f"jz {ty_}_i2")
+            p.emit("dup", "shr 2", "sub", f"jmp {ty_}_is")
+            p.mark(f"{ty_}_i2")
+            p.emit("shr 1")
+            p.mark(f"{ty_}_is")
+            p.store(int(TYROW) + 2)
+            p.mark(f"{ty_}_ih")
         p.mark(ty_)
     p.emit(f"call {L_YAI}")
     p.addi(ER_K, 1).load(ER_K).push(len(ENEMY)).emit("lt", f"jz {ea}_e", f"jmp {ea}_l")
@@ -9195,9 +11317,22 @@ for e_ in ([] if BODY_ROWS else ENEMY):
     p.load(e_["stun"]).emit(f"jz {ea}_free")
     p.addi(e_["stun"], -1).emit(f"jmp {ea}")
     p.mark(f"{ea}_free")
+    if EASE:                                                       # (EASE: walking far from him, it faces its way)
+        p.load(e_["walk"]).push(2).emit("eq")
+        if FILM:
+            p.load(OLDF).emit("push 0", "eq", "and")
+        p.emit(f"jz {ea}_ew", f"jmp {ea}")
+        p.mark(f"{ea}_ew")
     p.load(PX).load(ex_).emit("sub").store(W["qx"]).load(PZ).load(ez_).emit("sub").store(W["qz"])
     p.emit(f"call {L_YAW}")
     p.load(F["brg"]).load(e_["yaw"]).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    if EASE:                                                       # (...and every turn eases in)
+        p.emit("dup", "shr 2")
+        if FILM:
+            p.load(OLDF).emit(f"jz {ea}_eq", "drop", f"jmp {ea}_eo")
+            p.mark(f"{ea}_eq")
+        p.emit("swap", "drop")
+        p.mark(f"{ea}_eo")
     p.emit("dup").push(E_TURN).emit("swap", "lt", f"jz {ea}_t1")
     p.emit("drop").push(E_TURN)
     p.mark(f"{ea}_t1")
@@ -10103,7 +12238,9 @@ p.mark(f"{tk}_go")
 # turn's first frame is 1, its second 2, and so on up to the tank's own:
 # a tap is a degree or two, a hold sweeps as fast as ever.
 at_ = p.label("aimturn")
-knob(p, "turn").store(W["dg"])
+knob(p, "turn")
+stick_scale(p)
+p.store(W["dg"])
 p.load(AIMED).emit(f"jz {at_}")
 held(spec.PAD_LEFT | spec.PAD_RIGHT)
 p.emit(f"jz {at_}_z")
@@ -12220,8 +14357,11 @@ if BEST:
     # had his old film's place empty until he passed a record set carts ago. Now a run that passes the record, OR
     # ends while the title has no film of THIS cart, gives the title its best floor: "the last strong memory")
     p.load(BBST).emit(f"jz {re_}_b")
-    p.load(PNEW).load(BHAVE).emit("push 1", "xor", "or", f"jz {re_}_b")
+    if not TITLEBLANK:
+        p.load(PNEW).load(BHAVE).emit("push 1", "xor", "or", f"jz {re_}_b")
     p.set(BHAVE, 1).load(BBST).push(1).emit("sub").store(BSLOT).load(BBLEN).store(BLEN)
+    if TITLEBLANK:                                 # (TITLEBLANK: every run's best floor is the title's; the card only a record's)
+        p.load(PNEW).emit(f"jz {re_}_b")
     p.set(BWS, 1)                                  # (B2: and it is owed to the card)
     p.mark(f"{re_}_b")
 for o_, c_ in ((3, YBRK), (5, YMCB), (6, YRT)):
@@ -12275,7 +14415,12 @@ for c, v in RETRY_CELLS:
 p.set(WHOP, -1)
 p.set(YFLR, 0)
 p.push32(LAB_START[0]).store(PX).push32(LAB_START[1]).store(PZ).set(YAW, LAB_YAW).set(CY, LAB_YAW).set(HEAD, LAB_YAW)
-for k in range(0 if L8 else len(GATES)):        # (P19: and every gate shut again)
+if CITYSEAM:                                     # (the player, of city9: "when I reach the end the city starts back at a
+    rt_ = p.label("cityretry")                   #  random arena" -- the retry stood him in the block he was in. Now its
+    p.load(CITYF).emit(f"jz {rt_}")              #  first block is asked again: the city's start, the run's cells new)
+    p.set(AR_IDX, 0)
+    p.mark(rt_)
+for k in range(0 if L8 or ARENAS else len(GATES)):    # (P19: and every gate shut again; not in an arena's turned map -- its gates are its own)
     for half in (0, 2):
         a_, bit_ = GT_W[k * GT_N + half], GT_W[k * GT_N + half + 1]
         p.load(int(CMAP) + a_).push32(~bit_ & 0xFFFFFFFF).emit("and").store(int(CMAP) + a_)
@@ -12579,7 +14724,64 @@ p.addi(RIV_T, 1).load(RIV_T).push(2 * NPOSE["idle"]).emit("lt", f"jz {rv_}_w", f
 p.mark(f"{rv_}_w")
 p.set(RIV_T, 0)
 p.mark(rv_)
-for e_ in ENEMY:                         # each of the crowd: its own place in its size's idle
+# ROOM6 (2026-12-11, for THE KINDS -- games/tnd/kinds.py): THE BODIES' POSES THROUGH ONE LOOP, a slot's row of a table
+# (row_pose_rows: its record, its walk's first pose, its size's row of clips, its far mesh if it has one and that
+# bank's span, start and split, its own bank's, its descriptor). It was seven copies with a size's numbers written
+# into each: a slot WAS its size. Now what a slot is, is twelve words of data, and the program is shorter. The same
+# poses to the same descriptors; two cells of its own (the slot, its row). TND_ROOM6=1; unset, the copies.
+ROOM6 = PALACE and BODY_ROWS and os.environ.get("TND_ROOM6") == "1"
+if DL_LEASE < 79:                # (the smaller lease: every word but the dashes is a plate's, or cut)
+    assert PALACE and FILM and HUDPL and _hp.HUDSTYLE and TUNEPAUSE and not (LAB and PLATS), "TND_DLLEASE wants the plates' HUD"
+if ROOM6:
+    assert YARD and PERC_ON and not any(e_.get("rival") for e_ in ENEMY)
+    P6W = 12
+    P6K, P6R = cart.var("row_pose_k"), cart.var("row_pose_row")
+    ROW_POSE = cart.data(Table([w_ for e_ in ENEMY for w_ in (
+        int(e_["pos"]), e_["T"]["walk"], int(YCB) + YCBW * Y_TIERS.index(_ytier(e_)),
+        *((1, e_["T"]["far"]["span"], e_["T"]["far"]["bank"], e_["T"]["far"]["lv"], e_["far"]) if "far" in e_ else (0, 0, 0, 0, 0)),
+        e_["T"]["span"], e_["T"]["bank"], e_["T"]["lv"], e_["desc"])]), "row_pose_rows")
+    assert all(int(e_[c_]) == int(e_["pos"]) + REC_OFF[c_] for e_ in ENEMY for c_ in ("ph", "clk", "walk"))
+    _p6 = p.label("rowpose")
+
+    def _r6(i_):
+        p.load(P6R)
+        if i_:
+            p.push(i_).emit("add")
+        return p.emit("loadi")
+    p.set(P6K, 0)
+    p.mark(f"{_p6}_l")
+    p.push(int(ROW_POSE)).load(P6K).push(P6W).emit("mul", "add").store(P6R)
+    _r6(0).push(REC_OFF["clk"]).emit("add", "loadi", "shr 1")
+    _r6(0).push(REC_OFF["walk"]).emit("add", "loadi", f"jz {_p6}_g")
+    p.emit("drop")
+    _r6(0).push(REC_OFF["ph"]).emit("add", "loadi", "shr 16").push(31).emit("and")
+    _r6(1).emit("add")
+    p.mark(f"{_p6}_g")
+    p.load(P6K).store(YK)
+    _r6(0).store(YAB)
+    _r6(2).store(YCBP)
+    p.emit(f"call {L_YPOSE}", "dup").push(0).emit("lt", f"jz {_p6}_q")
+    p.emit("drop", f"jmp {_p6}_d")
+    p.mark(f"{_p6}_q")
+    p.emit("swap", "drop")
+    p.mark(f"{_p6}_d")
+    _r6(3).emit(f"jz {_p6}_n")
+    p.push(int(YFAR)).load(P6K).emit("add", "loadi", f"jz {_p6}_n")
+    p.emit("dup")
+    _r6(4).emit("mul")
+    _r6(5).emit("add", "dup")
+    _r6(7).push(1).emit("add", "storei")
+    _r6(6).emit("add")
+    _r6(7).push(3).emit("add", "storei")
+    p.mark(f"{_p6}_n")
+    _r6(8).emit("mul")
+    _r6(9).emit("add", "dup")
+    _r6(11).push(1).emit("add", "storei")
+    _r6(10).emit("add")
+    _r6(11).push(3).emit("add", "storei")
+    p.addi(P6K, 1).load(P6K).push(len(ENEMY)).emit("lt", f"jz {_p6}_e", f"jmp {_p6}_l")
+    p.mark(f"{_p6}_e")
+for e_ in ([] if ROOM6 else ENEMY):      # each of the crowd: its own place in its size's idle
     en_ = p.label("enemy")
     if e_.get("rival"):                  # (P42: the clone: the player's own idle, through the rival's descriptors)
         p.load(e_["clk"]).emit("shr 1").push(base["idle"]).emit("add")
@@ -12611,12 +14813,18 @@ for e_ in ENEMY:                         # each of the crowd: its own place in i
             # time" -- a body listed far by distance and drawn whole by his silhouette was drawn in its whole mesh's
             # LAST near pose: only the far mesh's was written. Far, both are written now)
             p.emit("dup")
+        _form_off(e_, F_)
         p.push(F_["span"]).emit("mul").push(F_["bank"]).emit("add")
+        if "form" in F_ and DEVIL:
+            p.emit("add")
         p.emit("dup").store(e_["far"] + 1).push(F_["lv"]).emit("add").store(e_["far"] + 3)
         if not PERC_ON:
             p.emit(f"jmp {en_}_fr")
         p.mark(f"{en_}_nr")
+    _form_off(e_, e_["T"])
     p.push(e_["T"]["span"]).emit("mul").push(e_["T"]["bank"]).emit("add")
+    if "form" in e_["T"] and DEVIL:
+        p.emit("add")
     p.emit("dup").store(e_["desc"] + 1).push(e_["T"]["lv"]).emit("add").store(e_["desc"] + 3)
     if YARD and "far" in e_:
         p.mark(f"{en_}_fr")
@@ -12737,6 +14945,9 @@ if ARMGUN:                                         # (K24: the arm's way -- his 
 ab = p.label("aim")
 p.push(int(SPOTY)).load(SPOT).emit("add", "loadi").store(TGTY)
 p.push(-1).load(TSEL).emit("lt").load(TSEL).push(NE).emit("lt", "and", f"jz {ab}_ne")
+if FIT:
+    p.load(TGTY)
+    fit_val(fit_row(p, TSEL), "zs").emit("mulq").store(TGTY)
 p.push(int(EY)).load(TSEL).emit("add", "loadi").load(TGTY).emit("add").store(TGTY)
 # P98: WHAT HE HAS CHOSEN LIES ON THE FLOOR, AND THE GUN GOES DOWN TO IT. The spots are a standing body's --
 # a head 1.6 up -- and with it down the sight, the round and his waist all went to the air over it. The spot
@@ -13147,6 +15358,9 @@ if BODY_ROWS:
     p.set(HITZ, 1)
     p.load(F["fy"])
     a_at(p, EY).emit("loadi", "sub").store(LS2)
+    if FIT:
+        p.load(LS2)
+        fit_val(fit_row(p, ER_K), "zn").emit("mulq").store(LS2)
     p.load(LS2).push(ZONE_HEAD).emit("lt", f"jz {fn_}_zh")
     p.load(LS2).push(ZONE_LEGS).emit("lt", f"jz {fn_}_zz")
     p.set(HITZ, 2).load(W["stop"]).push(2).emit("mul").store(W["stop"])
@@ -13243,6 +15457,8 @@ for e_ in ([] if BODY_ROWS else ENEMY):
     # air, mostly): held twice as long, and its rise is over.
     p.set(HITZ, 1)
     p.load(F["fy"]).load(int(EY) + e_["k"]).emit("sub").store(LS2)
+    if FIT:
+        fit_val(p.load(LS2).push(e_["k"]), "zn").emit("mulq").store(LS2)
     p.load(LS2).push(ZONE_HEAD).emit("lt", f"jz {fn_}_zh")
     p.load(LS2).push(ZONE_LEGS).emit("lt", f"jz {fn_}_zz")
     p.set(HITZ, 2).load(W["stop"]).push(2).emit("mul").store(W["stop"])
@@ -15367,6 +17583,9 @@ def _shv_sub():
     p.mark(L_SHV)
     for k, d in ((0, "dx"), (1, "dz")):
         at("b", k); p.emit("loadi"); at("a", k); p.emit("loadi", "sub"); p.store(SH[d])
+    if CITYLOOK:                         # (the player, of city12: "game froze on me" -- bodies far apart in the city's
+        for d in ("dx", "dz"):           #  streets: the square of their way wrapped. Apart on either axis: untouched)
+            p.load(SH[d]).emit("abs").push(int(0.9 * ONE)).emit("lt", f"jz {sk}")
     p.load(SH["dx"]).load(SH["dx"]).emit("mulq")
     p.load(SH["dz"]).load(SH["dz"]).emit("mulq", "add")
     p.push(SHOVE2).emit("lt", f"jz {sk}")
@@ -15377,6 +17596,46 @@ def _shv_sub():
     p.push(1).emit("ret")           # P15: ...and says so (1: they touched)
     p.mark(sk)
     p.push(0).emit("ret")
+
+
+if SOLID:
+    # ( -- touched ): SV a, b (pointers: x then z), wa, wb. Inside R the two are moved apart along the line between them by the
+    # part of it that is inside, times wa for a and wb for b ((R - d) / d of the line: a table of sixteen by d^2/R^2 -- there
+    # is no divider); two on one spot are parted on x.
+    _k = [min(3.0, 1.0 / np.sqrt((i_ + 0.5) / 16) - 1.0) for i_ in range(16)]
+    SOL_K = cart.data(Table([int(k_ * ONE) for k_ in _k]), "solid_k", borrow="auto")
+    L_SOL = {r_: p.label("sol") for r_ in (SOLID_BB, SOLID_PB)}
+
+
+def _sol_sub(R_):
+    sk = p.label("solx")
+    def at(ptr, k):
+        p.load(SV[ptr])
+        if k:
+            p.push(k).emit("add")
+    p.mark(L_SOL[R_])
+    for k, d in ((0, "dx"), (1, "dz")):
+        at("b", k); p.emit("loadi"); at("a", k); p.emit("loadi", "sub"); p.store(SH[d])
+    if CITYLOOK:                         # (as the shove: apart on either axis, untouched -- the square wrapped, and its
+        for d in ("dx", "dz"):           #  table was read 19,357 words below the memory: the city12 freeze)
+            p.load(SH[d]).emit("abs").push(int(R_ * ONE)).emit("lt", f"jz {sk}_far")
+    p.load(SH["dx"]).load(SH["dx"]).emit("mulq").load(SH["dz"]).load(SH["dz"]).emit("mulq", "add")
+    p.emit("dup").push(int(R_ * R_ * ONE)).emit("lt", f"jz {sk}")
+    p.emit("dup").push(7).emit("lt", f"jz {sk}_ok")
+    p.push(int(0.02 * ONE)).store(SH["dx"])
+    p.mark(f"{sk}_ok")
+    p.push(int(16 / (R_ * R_) * ONE)).emit("mulq", "shr 16", "mini 15").push(int(SOL_K)).emit("add", "loadi")
+    p.emit("dup").load(SH["dx"]).emit("mulq").store(SH["dx"]).load(SH["dz"]).emit("mulq").store(SH["dz"])
+    for ptr, w, sgn in (("a", "wa", "sub"), ("b", "wb", "add")):
+        for k, d in ((0, "dx"), (1, "dz")):
+            at(ptr, k); p.emit("loadi").load(SH[d]).load(SV[w]).emit("mulq", sgn)
+            at(ptr, k); p.emit("storei")
+    p.push(1).emit("ret")
+    p.mark(sk)
+    p.emit("drop").push(0).emit("ret")
+    if CITYLOOK:
+        p.mark(f"{sk}_far")
+        p.push(0).emit("ret")
 
 
 def if_standing(ds, body):
@@ -15441,8 +17700,12 @@ if TOUCH_ON:
     if SHOVEWALL:                         # (where the body stood before the shove: its wall keeps it)
         p.load(ER_R).emit("loadi").store(TCH_OLD).load(ER_R).push(1).emit("add", "loadi").store(int(TCH_OLD) + 1)
     p.load(ER_R).store(SV["a"]).push(int(PX)).store(SV["b"])
-    p.push(int(ONE * 3 / 64)).store(SV["wa"]).push(int(ONE / 64)).store(SV["wb"])
-    p.emit(f"call {L_SHV}", f"jz {tc_}_n")
+    if SOLID:                             # (SOLID: he is put out to its edge, nine tenths his, a tenth the body's)
+        p.push(int(ONE / 10)).store(SV["wa"]).push(int(ONE * 9 / 10)).store(SV["wb"])
+        p.emit(f"call {L_SOL[SOLID_PB]}", f"jz {tc_}_n")
+    else:
+        p.push(int(ONE * 3 / 64)).store(SV["wa"]).push(int(ONE / 64)).store(SV["wb"])
+        p.emit(f"call {L_SHV}", f"jz {tc_}_n")
     if SHOVEWALL:
         # (the player, 2026-12-08: "still got the tyrant in the wall" -- "i punched him out". His tape 20261208-152941:
         #  the shove keeps HIM in the street (keep_in_arena below) but moved the body it met unchecked, 3/64 a frame;
@@ -15458,6 +17721,22 @@ if TOUCH_ON:
     p.set(TCH_SND, 1)
     p.mark(f"{tc_}_q")
     p.load(TCH_NOW).store(TCH_WAS)
+    if SOLID:                             # SOLID: the standing bodies, each pair (not in a frozen frame, nor the title's film)
+        so_ = p.label("solid")
+        if FILM:
+            p.load(OLDF).emit(f"jz {so_}_nf", f"jmp {so_}_end")
+            p.mark(f"{so_}_nf")
+        p.load(F["skip"]).load(F["stop"]).emit("or", f"jz {so_}_go", f"jmp {so_}_end")
+        p.mark(f"{so_}_go")
+        p.push(int(ONE / 4)).store(SV["wa"]).push(int(ONE / 4)).store(SV["wb"])
+        for i_, a_ in enumerate(ENEMY):
+            for b_ in ENEMY[i_ + 1:]:
+                pr_ = p.label("solp")
+                p.load(a_["st"]).push(1).emit("eq").load(b_["st"]).push(1).emit("eq", "and", f"jz {pr_}")
+                p.push(int(a_["pos"])).store(SV["a"]).push(int(b_["pos"])).store(SV["b"])
+                p.emit(f"call {L_SOL[SOLID_BB]}", "drop")
+                p.mark(pr_)
+        p.mark(f"{so_}_end")
 keep_in_arena(PX, PZ, AR["ox"], AR["oz"])          # a shove cannot either
 
 # THE FLASH (tear.py t.flash): the struck body goes blood-red for the
@@ -15606,6 +17885,10 @@ q.addi(I_T, 1)
 pz = Program(cart)
 pz.label = p_main.label
 pc_ = pz.label("pz")
+if PALACE and os.environ.get("TND_MENUCLEAN") == "1":
+    # (MENUCLEAN: and nothing of the fight's glass is on the pause's -- time slowed left its curve on the glass (the
+    #  game's program sets GRADE_SRC, the pause's did not clear it), and the room's material its own)
+    pz.set(spec.GRADE_SRC, 0).set(spec.MAT_SRC, 0)
 PZ_NEW = PALACE and HUDPL                                    # (P1: the pause in the HUD's lettering, three lines)
 PZ_BOX = (54, 84, 265, 198)                                  # (its box on the glass: what the dim leaves clear)
 if TUNEPAUSE:
@@ -15674,6 +17957,8 @@ pz.load(PV).push(spec.PAD_A).emit("and", f"jz {pc_}_af", f"jmp {pc_}_dr")
 pz.mark(f"{pc_}_af")
 pz.load(P_CUR).store(W["head"])
 pz.mark(f"{pc_}_go")
+if CITYBOX:                                       # (CITYBOX's sector map: the perspective camera and the fog back)
+    pz.set(spec.CAM_ORTHO, 0).push32(int((1.5 if PALACE else FOG_FROM) * 512)).store(spec.FOG_NEAR)
 pz.load(W["head"]).emit(f"jz {pc_}_res")
 if TUNEPAUSE:                                                 # (TUNE: its page)
     pz.load(W["head"]).push(3).emit("eq", f"jz {pc_}_nt")
@@ -15687,9 +17972,18 @@ if PZ_NEW:
         pz.set(c, v)
     pz.set(WHOP, -1).set(YFLR, 0)
     pz.push32(LAB_START[0]).store(PX).push32(LAB_START[1]).store(PZ).set(YAW, LAB_YAW).set(CY, LAB_YAW).set(HEAD, LAB_YAW)
+    if CITYSEAM:                                 # (the city's retry: from the city's start -- its first block asked again)
+        pz.load(CITYF).emit(f"jz {pc_}_rc")
+        pz.set(AR_IDX, 0)
+        pz.mark(f"{pc_}_rc")
     pz.emit(f"jmp {pc_}_res")
     pz.mark(f"{pc_}_qt")
 # QUIT: the retry's reset, the wave back, the title (its attract clock fresh)
+if FILM and TITLEBLANK:                          # (TITLEBLANK: a run quit is a run played -- its best floor so far is the title's)
+    qf_ = pz.label("quitfilm")
+    pz.load(BBST).emit(f"jz {qf_}")
+    pz.set(BHAVE, 1).load(BBST).push(1).emit("sub").store(BSLOT).load(BBLEN).store(BLEN)
+    pz.mark(qf_)
 for c, v in RETRY_CELLS:
     pz.set(c, v)
 # (the three are marked gone, and the fight's own wave respawn fetches the
@@ -15715,8 +18009,18 @@ if NOBLEED:
     pz.emit("load 1").store(SPENT)
 pz.set(spec.DMA_SRC, int(END_MAIN)).set(spec.DMA_DST, END_LO)
 pz.set(spec.DMA_LEN, B_END).set(spec.DMA_GO, 1)
-pz.set(spec.OVL_SRC, int(MAIN_PROG)).set(spec.OVL_DST, 0)
+if CITYPAGE:                                     # (CITYPAGE: home to the page it came from)
+    hm_ = pz.label("pausehome")
+    pz.load(PAGEC).emit(f"jz {hm_}_m")
+    pz.push(int(CITY_PROG)).store(spec.OVL_SRC)
+    page_len(pz, "CITY")
+    pz.emit(f"jmp {hm_}")
+    pz.mark(f"{hm_}_m")
+pz.set(spec.OVL_SRC, int(MAIN_PROG))
 page_len(pz, "MAIN")
+if CITYPAGE:
+    pz.mark(hm_)
+pz.set(spec.OVL_DST, 0)
 pz.set(spec.OVL_GO, 1)
 pz.set(spec.DL_BASE, 0).emit(f"jmp {L_MUSIC}")
 pz.mark(f"{pc_}_dr")
@@ -15787,7 +18091,8 @@ if PZ_NEW:
         pz.push32(HP_FAR + _PL["pz_art"][0]).store(_PB + 1)
         pz.push32((_pay << 16) | _pax).store(_PB + 2).push32((_hp.PA_H << 16) | _hp.PA_W).store(_PB + 3).set(_PB + 4, 0)   # (push32: 134 rows sets bit 23)
         pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 5)
-        pz.push32((_hp.PS_AT[1] << 16) | _hp.PS_AT[0]).store(_PB + 6).push((_hp.PS_H << 16) | _hp.PS_W).store(_PB + 7).set(_PB + 8, 0)
+        _psat = (44, 150) if CITYBOX else _hp.PS_AT          # (CITYBOX: under the art -- the map is the right half)
+        pz.push32((_psat[1] << 16) | _psat[0]).store(_PB + 6).push((_hp.PS_H << 16) | _hp.PS_W).store(_PB + 7).set(_PB + 8, 0)
         if TUNEPAUSE and SETTINGS:                         # (the dev's TUNER: the four lines' blocks)
             pz.load(SETW).emit("shr 14").push(1).emit("and", f"jz {pc_}_p3")
             pz.load(P_CUR).push(_PL["pauset1"][0] - _PL["pauset0"][0]).emit("mul").push32(HP_FAR + _PL["pauset0"][0]).emit("add").store(_PB + 5)
@@ -15802,6 +18107,237 @@ if PZ_NEW:
                 pz.load(c_).emit("mini 99").push(_hp.JN_W * _hp.JN_H).emit("mul").push32(HP_FAR + _PL["jnum0"][0]).emit("add").store(_PB + o_)
             pz.push32(((_pay + ry_ - 3) << 16) | (_pax + _hp.PA_W - 6 - _hp.JN_W)).store(_PB + o_ + 1)
             pz.push((_hp.JN_H << 16) | _hp.JN_W).store(_PB + o_ + 2).set(_PB + o_ + 3, 0)
+        if CITYRUN:
+            # (THE CITY: the map on the fourth plate; him a dot where he stands -- his courtyard's middle and his place in it,
+            #  half a pixel a unit -- and the next courtyard blinking. The compositor's entries: the pause lays none.)
+            cm_ = f"{pc_}_cmap"
+            if CITYBOX:
+                # CITYBOX'S MAP (the player, of city16: "i cant read the map well"; RE's status screen): the right of the
+                # pause a window of the city painted at eight pixels a node (the name's page painted it at boot), about
+                # him; L or R, the whole at four. Him a red dot; the far end blinking white when it is in the window.
+                MX_, MY_, MW_, MH_ = 148, 8, 164, 272
+                OX_, OY_ = 32, 16
+                CZ_MV = CMAP + _cz_own + 5                   # (the view: 0 near, 1 the whole -- the block's, the pause's)
+                _gpx, _gpy = (CZ_GOAL[0] // 2) * 8 + 4, (63 - CZ_GOAL[1] // 2) * 8 + 4
+                pz.load(CITYF).emit(f"jz {cm_}")
+                for b_ in (spec.PAD_L, spec.PAD_R):
+                    pz.emit("load 1").push(b_).emit("and", f"jz {cm_}_t{b_}")
+                    pz.load(PV).push(b_).emit("and", f"jz {cm_}_f{b_}", f"jmp {cm_}_t{b_}")
+                    pz.mark(f"{cm_}_f{b_}")
+                    pz.load(CZ_MV).push(1).emit("xor").store(CZ_MV)
+                    pz.mark(f"{cm_}_t{b_}")
+                # (his place on the eight-pixel city: x east, y south from its top)
+                pz.load(PZ).push32(int(OXA * ONE)).emit("add", "shr 17").push(4 - 8 * PX0).emit("add")
+                pz.load(CZ_OWN).push(63).emit("and", "shl 3", "add").store(W["qx"])
+                pz.push(508 + 8 * PY0).push32(int(OYA * ONE)).load(PX).emit("sub", "shr 17", "sub")
+                pz.load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 3", "sub").store(W["qz"])
+                _co = spec.CO_BASE + 1
+
+                def _dot(o_, xs_, ys_, r_, rgb_):    # ( -- ) a square of 2r_ + 1 at (xs_(), ys_())
+                    xs_(); pz.emit("dup").push(r_).emit("sub", "swap").push(r_).emit("add", "shl 10", "or").store(_co + o_)
+                    ys_(); pz.emit("dup").push(r_).emit("sub", "swap").push(r_).emit("add", "shl 10", "or").store(_co + o_ + 1)
+                    pz.push32(rgb_).store(_co + o_ + 2)
+                pz.load(CZ_MV).emit(f"jz {cm_}_near")
+                pz.set(spec.CAM_ORTHO, 0)
+                # (the whole: its own place; the pause's art and lines not laid under it)
+                pz.push32(CZ_OVFAR).store(_PB + 13).push32((OY_ << 16) | OX_).store(_PB + 14)
+                pz.push32((256 << 16) | 256).store(_PB + 15).set(_PB + 16, 256)
+                pz.set(_PB + 3, 0).set(_PB + 7, 0).set(_PB + 11, 0)
+                _dot(0, lambda: pz.load(W["qx"]).emit("shr 1").push(OX_).emit("add"),
+                     lambda: pz.load(W["qz"]).emit("shr 1").push(OY_).emit("add"), 2, (15 << 24) | 0xF8242C)
+                pz.load(spec.REG_FRAME).emit("shr 4").push(1).emit("and", f"jz {cm_}_nn")
+                _dot(3, lambda: pz.push(OX_ + _gpx // 2), lambda: pz.push(OY_ + _gpy // 2), 2, (12 << 24) | 0xE8D8C0)
+                pz.set(spec.CO_BASE, 2).emit(f"jmp {cm_}")
+                pz.mark(f"{cm_}_near")
+                # THE SECTOR MAP (the player, of city19: "having the maps work like they do in the most developed non
+                # zeta terminal limit"; asked, the map only, the city seamless). Terminal Limit's MAP tab: his sector
+                # and the sectors a door from it, blocks seen from above at an angle, in no perspective (spec.CAM_ORTHO),
+                # doors small blue cubes, him a blinking red one. Searched each frame from his node in the block's
+                # window: the streets without a door first, then a door further. The game's own long list holds it --
+                # the pause emptied it -- and its last sixteen objects' words hold the pieces, the tints, the marks.
+                # (the list from the game's 40th object on: the pause's frame still lists the world's few -- 23 -- from
+                #  its first, then lets them be; the pieces' descriptors where the town's rows are, rebuilt after; the
+                #  marks after the list)
+                assert OL_AT != spec.OL_BASE and OL_LONG >= 96
+                OLB_ = OL_AT + spec.OL_STRIDE * 40
+                MAXO_ = 50
+                DESC_ = AR_TOWN
+                assert len(_mpd) <= 5 * CZ_ROWS
+                VIS_ = OL_AT + 1 + spec.OL_STRIDE * 92
+                assert VIS_ + 8 <= OL_AT + 1 + spec.OL_STRIDE * OL_LONG
+                CI_, CN_, CW_, CS_, CX_, CR_, CT_, CPH_, CD_, CA_, CB_ = (W[k_] for k_ in ("bx", "bz", "c", "s", "x", "y", "z", "oy", "qy", "dc", "dg"))
+                TXH_, TYH_ = W["qx"], W["qz"]
+                sm_ = f"{cm_}_sm"
+                pz.load(spec.DMA_GO).emit(f"jz {sm_}_dma", f"jmp {sm_}_nd")              # (the pieces in, when the mover is free)
+                pz.mark(f"{sm_}_dma")
+                pz.set(spec.DMA_SRC, int(CZ_MPD)).set(spec.DMA_DST, DESC_).set(spec.DMA_LEN, len(_mpd)).set(spec.DMA_GO, 1)
+                pz.push(-1).store(CZ_ANC)                # (the town's rows made again when the game comes back)
+                pz.mark(f"{sm_}_nd")
+                for i_ in range(8):
+                    pz.set(VIS_ + i_, 0)
+                pz.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").store(TXH_)
+                pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").store(TYH_)
+
+                def _bit(tag_):                  # ( -- bit ) of node CS_ in the marks; CT_ its word's address
+                    pz.load(CS_).emit("shr 5").push(VIS_).emit("add").store(CT_)
+                    pz.load(CS_).push(31).emit("and").store(CD_).push(1)
+                    pz.mark(f"{tag_}_b")
+                    pz.load(CD_).emit(f"jz {tag_}_e", "shl 1")
+                    pz.addi(CD_, -1).emit(f"jmp {tag_}_b")
+                    pz.mark(f"{tag_}_e")
+
+                def _tint(idx_):                 # ( -- tint ) of index idx_() (district + 7 * ring): a chain
+                    t_ = pz.label("mtint")
+                    idx_(); pz.store(CD_)
+                    for i_, w_ in enumerate(CZ_MPT[:14]):
+                        pz.load(CD_).push(i_).emit("eq", f"jz {t_}_{i_}")
+                        pz.push32(w_).emit(f"jmp {t_}")
+                        pz.mark(f"{t_}_{i_}")
+                    pz.push32(CZ_MPT[0])
+                    pz.mark(t_)
+
+                def _ent():                      # CA_ := the next object's address
+                    pz.load(CN_).push(spec.OL_STRIDE).emit("mul").push(OLB_ + 1).emit("add").store(CA_)
+
+                def _put(o_, emit_):
+                    emit_(); pz.load(CA_).push(o_).emit("add", "storei")
+
+                def _node(rcell_):               # an object for node CS_, its ring in rcell_
+                    _ent()
+                    pz.push(int(CMAP)).load(CS_).emit("add", "loadi").store(CT_)
+                    _put(0, lambda: pz.load(CT_).emit("shr 18").push(31).emit("and").push(5).emit("mul").push(DESC_).emit("add"))
+                    _put(1, lambda: pz.load(TYH_).load(CS_).emit("shr 4", "sub", "shl 17"))
+                    _put(2, lambda: pz.load(rcell_).emit("shl 8").load(CS_).emit("or"))
+                    _put(3, lambda: pz.load(CS_).push(15).emit("and").load(TXH_).emit("sub", "shl 17"))
+                    _put(4, lambda: pz.load(CT_).emit("shr 8").push(1020).emit("and"))
+                    _put(5, lambda: _tint(lambda: pz.load(CT_).emit("shr 23").push(7).emit("and").load(rcell_).push(7).emit("mul", "add")))
+                    pz.addi(CN_, 1)
+
+                def _mark(mesh_, tint_, xs_, zs_):   # a door or him: not a node (bit 9)
+                    _ent()
+                    _put(0, lambda: pz.push(DESC_ + 5 * mesh_))
+                    _put(1, xs_)
+                    _put(2, lambda: pz.push(512))
+                    _put(3, zs_)
+                    _put(4, lambda: pz.push(0))
+                    _put(5, lambda: pz.push32(CZ_MPT[tint_]))
+                    pz.addi(CN_, 1)
+                pz.set(CN_, 0).load(TYH_).emit("shl 4").load(TXH_).emit("add").store(CS_)
+                _bit(f"{sm_}_s0")
+                pz.load(CT_).emit("loadi", "or").load(CT_).emit("storei")
+                pz.set(CR_, 0)
+                _node(CR_)
+                pz.set(CPH_, 0)
+                pz.mark(f"{sm_}_ph")
+                pz.set(CI_, 0)
+                pz.mark(f"{sm_}_it")
+                pz.load(CI_).load(CN_).emit("lt", f"jz {sm_}_phe")
+                pz.load(CI_).push(spec.OL_STRIDE).emit("mul").push(OLB_ + 3).emit("add", "loadi").store(CX_)
+                pz.load(CX_).push(512).emit("and", f"jz {sm_}_nd0", f"jmp {sm_}_nx")
+                pz.mark(f"{sm_}_nd0")
+                pz.load(CX_).emit("shr 8").push(1).emit("and").store(CR_)
+                pz.load(CX_).push(255).emit("and").store(CX_)
+                pz.push(int(CMAP)).load(CX_).emit("add", "loadi").store(CW_)
+                for d_, (step_, edge_, door_) in enumerate(((16, ("n",), 8), (1, ("e",), 9), (-16, ("s",), 8), (-1, ("w",), 9))):
+                    sk_ = f"{sm_}_d{d_}"
+                    pz.load(CW_).emit(f"shr {2 * d_}" if d_ else "dup").push(3).emit("and") if d_ else pz.load(CW_).push(3).emit("and")
+                    pz.emit(f"jz {sk_}")
+                    if d_ == 0:                  # (the window's edge: none past it)
+                        pz.load(CX_).push(240).emit("lt", f"jz {sk_}")
+                    elif d_ == 2:
+                        pz.push(15).load(CX_).emit("lt", f"jz {sk_}")
+                    elif d_ == 1:
+                        pz.load(CX_).push(15).emit("and").push(15).emit("eq", f"jz {sk_}_ok", f"jmp {sk_}")
+                        pz.mark(f"{sk_}_ok")
+                    else:
+                        pz.load(CX_).push(15).emit("and", f"jz {sk_}")
+                    pz.load(CX_).push(step_).emit("add").store(CS_)
+                    if d_ < 2:                   # (a door: north and east are this node's bits, south and west the next's)
+                        pz.load(CW_).emit(f"shr {door_}").push(1).emit("and").store(CB_)
+                    else:
+                        pz.push(int(CMAP)).load(CS_).emit("add", "loadi", f"shr {door_}").push(1).emit("and").store(CB_)
+                    pz.load(CR_).load(CB_).emit("add").store(CA_)
+                    pz.load(CPH_).load(CA_).emit("lt", f"jz {sk_}_ph", f"jmp {sk_}")
+                    pz.mark(f"{sk_}_ph")
+                    _bit(f"{sk_}_v")
+                    pz.load(CT_).emit("loadi", "and", f"jz {sk_}_new", f"jmp {sk_}")
+                    pz.mark(f"{sk_}_new")
+                    pz.load(CN_).push(MAXO_).emit("lt", f"jz {sk_}")
+                    _bit(f"{sk_}_m")
+                    pz.load(CT_).emit("loadi", "or").load(CT_).emit("storei")
+                    pz.load(CR_).load(CB_).emit("add").store(CD_)
+                    _node(CD_)
+                    pz.load(CB_).emit(f"jz {sk_}")
+                    # (the door between: a small cube half way)
+                    _mark(9, 14, lambda: pz.load(TYH_).emit("shl 1").load(CX_).emit("shr 4", "sub").load(CS_).emit("shr 4", "sub", "shl 16"),
+                          lambda: pz.load(CX_).push(15).emit("and").load(CS_).push(15).emit("and", "add").load(TXH_).emit("shl 1", "sub", "shl 16"))
+                    pz.mark(sk_)
+                pz.mark(f"{sm_}_nx")
+                pz.addi(CI_, 1).emit(f"jmp {sm_}_it")
+                pz.mark(f"{sm_}_phe")
+                pz.load(CPH_).emit(f"jz {sm_}_p1", f"jmp {sm_}_done")
+                pz.mark(f"{sm_}_p1")
+                pz.set(CPH_, 1).emit(f"jmp {sm_}_ph")
+                pz.mark(f"{sm_}_done")
+                pz.load(spec.REG_FRAME).emit("shr 4").push(1).emit("and", f"jz {sm_}_nh")
+                _mark(10, 15, lambda: pz.push(0), lambda: pz.push(0))
+                pz.mark(f"{sm_}_nh")
+                pz.load(CN_).store(OLB_).set(spec.OLX_PTR, OLB_)
+                # (the camera: no perspective, a quarter turn and a half from north, tipped 35 degrees; him a little
+                #  right of the glass's middle, the art on the left)
+                _yw, _pt, _zo, _ds = 128, 100, CZ_MAPZO / ONE, 60.0
+                def _rot(x_, z_, a_):
+                    t_ = 2 * math.pi * a_ / 1024
+                    return x_ * math.cos(t_) - z_ * math.sin(t_), x_ * math.sin(t_) + z_ * math.cos(t_)
+                def _inv(v_):                     # (a camera direction -> the world's: the pitch undone, then the yaw)
+                    x_, y_, z_ = v_
+                    y_, z_ = _rot(y_, z_, _pt)
+                    x_, z_ = _rot(x_, z_, _yw)
+                    return np.array((x_, y_, z_))
+                _f, _r = _inv((0, 0, 1)), _inv((1, 0, 0))
+                _sh = (250 - spec.W // 2) * _zo / spec.FOCAL
+                _cam = -_f * _ds - _r * _sh + np.array((0.0, 0.35, 0.0))
+                pz.push32(int(_cam[0] * ONE)).store(spec.CAM_X).push32(int(_cam[1] * ONE)).store(spec.CAM_Y).push32(int(_cam[2] * ONE)).store(spec.CAM_Z)
+                pz.set(spec.CAM_YAW, _yw).set(spec.CAM_PITCH, _pt).set(spec.CAM_ROLL, 0).push32(int(_zo * ONE)).store(spec.CAM_ORTHO)
+                pz.push32(int(200 * 512)).store(spec.FOG_NEAR)
+                pz.set(_PB + 15, 0)                       # (no flat map: the blocks are it)
+                pz.set(spec.CO_BASE, 0).emit(f"jmp {cm_}")
+                pz.mark(f"{cm_}_nn")
+                pz.set(spec.CO_BASE, 1)
+                pz.mark(cm_)
+            else:
+                cm_ = f"{pc_}_cmap"
+                _mx, _my = 8, 150
+                pz.load(CITYF).emit(f"jz {cm_}")
+                pz.push32(_far("city_map")).store(_PB + 13)                 # (laid after the tutorial's: in its far region)
+                pz.push32((_my << 16) | _mx).store(_PB + 14).push32((_PL["city_map"][2] << 16) | _PL["city_map"][1]).store(_PB + 15).set(_PB + 16, 0)
+                _co = spec.CO_BASE + 1
+                if CITYSEAM:                                   # (seamless: the block he is in)
+                    if CITYBOX:                              # (CITYBOX: from its plaza's word -- x, y two pixels a node)
+                        pz.load(CZ_OWN).emit("dup", "push 63", "and", "shl 1", "push 2", "add")
+                        pz.emit("swap", "shr 6", "push 63", "and").push(CITY2.size - 1).emit("swap", "sub", "shl 1", "shl 10", "or").store(W["d2"])
+                    else:
+                        pz.load(AR_IDX).push(int(CY_MAPAT) - CY_BASE).emit("add", "loadi").store(W["d2"])
+                else:
+                    pz.load(YFLR).push(1).emit("sub", "maxi 0", f"mini {CY_N - 1}").push(int(CY_MAPAT)).emit("add", "loadi").store(W["d2"])
+                for o_, sh_, base_, cell_ in ((0, 0, _mx, PZ), (1, 10, _my, PX)):
+                    pz.load(W["d2"]).emit(f"shr {sh_}" if sh_ else "dup", "push 1023", "and") if sh_ else pz.load(W["d2"]).push(1023).emit("and")
+                    pz.push(base_).emit("add").load(cell_).emit(f"shr {19 if CITYBOX else 17}", "add", "dup").push(1).emit("sub").emit("swap").push(1).emit("add", "shl 10", "or").store(_co + o_)
+                pz.push32((15 << 24) | 0xF8242C).store(_co + 2)
+                if CITYSEAM:                                   # (seamless: the goal, blinking)
+                    pz.load(spec.REG_FRAME).emit("shr 4").push(1).emit("and", f"jz {cm_}_nn")
+                    pz.push(CZ_GOALPX[0] | CZ_GOALPX[1] << 10).store(W["d2"])
+                else:
+                    pz.load(YFLR).push(CY_N).emit("lt").load(spec.REG_FRAME).emit("shr 4").push(1).emit("and", "and", f"jz {cm_}_nn")
+                    pz.load(YFLR).push(int(CY_MAPAT)).emit("add", "loadi").store(W["d2"])      # (the next: its own word, YFLR's)
+                for o_, sh_, base_ in ((0, 0, _mx), (1, 10, _my)):
+                    (pz.load(W["d2"]).emit(f"shr {sh_}").push(1023).emit("and") if sh_ else pz.load(W["d2"]).push(1023).emit("and"))
+                    pz.push(base_).emit("add", "dup").push(2).emit("sub").emit("swap").push(2).emit("add", "shl 10", "or").store(_co + 3 + o_)
+                pz.push32((12 << 24) | 0xE8D8C0).store(_co + 5)
+                pz.set(spec.CO_BASE, 2).emit(f"jmp {cm_}")
+                pz.mark(f"{cm_}_nn")
+                pz.set(spec.CO_BASE, 1)
+                pz.mark(cm_)
     else:
         pz.set(_PB, 4)
         pz.load(P_CUR).push(_PL["pause1"][0] - _PL["pause0"][0]).emit("mul").push32(HP_FAR + _PL["pause0"][0]).emit("add").store(_PB + 1)
@@ -16025,7 +18561,14 @@ if ROOMLIGHT:
     _fog = PAL_FOG if PAL_NEON else 0x6A2420                             # (the fog by the same level: ch * (g + 1) / 32)
     p.push(0)
     for sh_ in (16, 8, 0):
-        p.load(RLG if (sh_ == 16 or not DEATHANIM) else RLB).push(1).emit("add").push((_fog >> sh_) & 255).emit("mul", "shr 5")
+        p.load(RLG if (sh_ == 16 or not DEATHANIM) else RLB).push(1).emit("add")
+        if ARENAS:                                                      # (ARENAS: the arena's own dusk)
+            p.load(AR_FOG)
+            if sh_:
+                p.emit(f"shr {sh_}")
+            p.push(255).emit("and", "mul", "shr 5")
+        else:
+            p.push((_fog >> sh_) & 255).emit("mul", "shr 5")
         if sh_:
             p.emit(f"shl {sh_}")
         p.emit("or")
@@ -16035,10 +18578,44 @@ if ROOMLIGHT:
         # sloping sides the frame is the clear's constant, near black -- seen when the lens tips up, and at once in a
         # half-size view, which shows twice as far each way. The clear is laid in the fog's own colour (spec.CLEAR_SET;
         # | 1: zero would mean the constant). No face, no depth, no owner changes: the glass the enemies read is the same.
-        p.emit("dup").push(1).emit("or").store(spec.CLEAR_SET)
+        if MAT:
+            # (THE ROOM'S MATERIAL: the clear has no owner, so no material -- and a sky the curve does not reach
+            #  stands lighter than the fogged town against it, a horizon again. The clear is laid in the fog's colour
+            #  AS THE CURVE LEAVES IT: each channel's level looked up in material 1's row, here, once a frame.)
+            p.emit("dup").store(MAT_CS).push(0)
+            for sh_, f_ in ((16, 10), (8, 5), (0, 0)):
+                p.load(MAT_CS).emit(f"shr {sh_ + 3}", "push 31", "and").push(int(MAT_T)).emit("add", "loadi")
+                p.emit(f"shr {f_}", "push 31", "and", f"shl {sh_ + 3}", "or")
+            p.push(1).emit("or")
+        else:
+            p.emit("dup").push(1).emit("or")
+        if os.environ.get("TND_MENUCLEAN") == "1":
+            # MENUCLEAN (the player, 2026-12-11, of flip6: "the shading from the fog, slowmow and all that bleed into the
+            # menus"). The pause's page is laid over the clear, and the clear was the fog's colour AS THE ROOM'S LIGHT
+            # HAD IT when he paused -- a flash, a death, a dim -- so the page's ground was whatever the fight left. In
+            # the pause it is one colour: the fog's at the room's resting light (through the room's curve, if it has one).
+            _pc = [((_fog >> sh_) & 255) * (RL_DIM + 1) // 32 for sh_ in (16, 8, 0)]
+            if MAT:
+                _pc = [(_lv(c_ >> 3, k_) >> 3) << 3 for k_, c_ in enumerate(_pc)]
+            p.load(PZF).emit(f"jz {rl_}_pc").emit("drop").push32(_pc[0] << 16 | _pc[1] << 8 | _pc[2] | 1).mark(f"{rl_}_pc")
+        if os.environ.get("TND_GROUND") == "1":
+            # (his "stronger red square on the bottom corners": a floor face with a corner so near the lens that it
+            #  falls past the guard band is not drawn -- the machine's rule -- and behind it is the clear, which SKYCLEAR
+            #  made the fog's. The sky's corners want the fog's colour only when the lens tips up or the picture is a
+            #  view; while the lens looks ten or more DOWN and there is no view the clear is the constant it was, near
+            #  black, the floor's own dark.)
+            p.load(spec.CAM_PITCH).push(10).emit("sub").push(1023).emit("and").push(502).emit("lt")
+            # (...and not in the pause, whose page is laid over the clear -- this code is the pause's program's too)
+            p.load(spec.CAM_ORTHO).push(0).emit("eq", "and").load(PZF).push(0).emit("eq", "and", "push 1", "xor", "mul")
+        p.store(spec.CLEAR_SET)
+    if DITHER:                              # (THE FOG, DITHERED: a bit over the colour)
+        p.push32(spec.FOG_DITHER).emit("or")
+        if DITHER_FLIP:                     # (build 121: the pattern turned over on odd frames -- his "checkboarding")
+            p.load(spec.REG_FRAME).push(1).emit("and", "shl 25", "or")
     p.store(spec.FOG_RGB)
     p.mark(rl_)
-_RLF = (lambda fl_: (f"load {RLW}", f"push {fl_}", "or")) if ROOMLIGHT else (lambda fl_: fl_)
+_RLM = (1 << spec.OBJ_MAT_SHIFT) if MAT else 0          # (THE ROOM'S MATERIAL: what the room's light tints names it)
+_RLF = (lambda fl_: (f"load {RLW}", f"push {fl_ | _RLM}", "or")) if ROOMLIGHT else (lambda fl_: fl_ | _RLM)
 p.set(YCF, 0)
 pf_ = p.label("pfloor")
 p.push(int(PAL_FT)).store(YBJ)
@@ -16094,7 +18671,375 @@ if ROOM1:
     p.mark(f"{L_TSUB}_no")
     p.emit("drop", "ret")
     p.mark(f"{L_TSUB}_over")
+if ARENAS:                                       # (ARENAS: where each tile stands is the block's row, not the program's)
+    ta_ = p.label("artile")
+    assert ROOM1
+    TWV, TWC, TWI, TWP, TWD = (cart.var("town_" + n_) for n_ in ("verts", "faces", "i", "at", "head"))
+    if CITYSEAM:
+        # (THE CITY, SEAMLESS: the twelve rows about him, made again when he is nearer another corner of the nodes; and
+        #  whether another plaza is a node nearer than the block's -- the game's own frame only: the pause stands still)
+        g_ = p_main
+        sm_ = g_.label("cityseam")
+        if CITYPAGE:                             # (the city's page only: the Forge's runs no city)
+            g_.load(PAGEC).emit(f"jz {sm_}_x")
+        g_.load(CITYF).emit(f"jz {sm_}_x")
+        g_.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {sm_}_x")
+        if CITYBOX:                                  # (CITYBOX: and no more than its last -- the film's state lies here at boot)
+            g_.load(AR_IDX).push(CY_BASE + len(CITY2.anchors)).emit("lt", f"jz {sm_}_x")
+        # (the fog: the block's coming leaves it; each channel a step a frame toward the plaza's -- four seconds at most)
+        if CITYBOX:
+            g_.load(CZ_OWN).emit("shr 24", "push 7", "and")
+        else:
+            g_.load(AR_IDX).push(CZ_PT - CY_BASE).emit("add", "loadi", "shr 8")
+        if CITYBOX:                              # (CITYBOX: the plaza's district's air, chosen in the program)
+            for i_, a_ in enumerate(CZ_AIR):
+                g_.emit("dup").push(i_).emit("eq", f"jz {sm_}_air{i_}")
+                g_.emit("drop").push32(a_).emit(f"jmp {sm_}_aird")
+                g_.mark(f"{sm_}_air{i_}")
+            g_.emit("drop").push32(CZ_AIR[0])
+            g_.mark(f"{sm_}_aird")
+        g_.store(CZ_T)
+        g_.push(0)
+        for sh_ in (16, 8, 0):
+            fq_ = g_.label("fogstep")
+            sx_ = (f"shr {sh_}",) if sh_ else ()
+            g_.load(CZ_T).emit(*sx_, "push 255", "and").store(CZ_P)                       # (the plaza's)
+            g_.load(AR_FOG).emit(*sx_, "push 255", "and")                                   # (the glass's)
+            g_.emit("dup").load(CZ_P).emit("lt", f"jz {fq_}_u")
+            g_.push(1).emit("add", f"jmp {fq_}")
+            g_.mark(f"{fq_}_u")
+            g_.emit("dup").load(CZ_P).emit("swap", "lt", f"jz {fq_}")
+            g_.push(1).emit("sub")
+            g_.mark(fq_)
+            if sh_:
+                g_.emit(f"shl {sh_}")
+            g_.emit("or")
+        g_.store(AR_FOG)
+        if CITYLOOK:
+            g_.load(CZ_CD).emit(f"jz {sm_}_cd")
+            g_.addi(CZ_CD, -1)
+            g_.mark(f"{sm_}_cd")
+        # (THE GOAL, every frame: he stands in the city's far end -- the run is over: dark, and the judgment)
+        (g_.load(CZ_OWN) if CITYBOX else g_.load(AR_IDX).push(CZ_PT - CY_BASE).emit("add", "loadi")).store(CZ_T)
+        g_.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_T).push(CZ_PLM).emit("and", "add")
+        g_.push(PX0 + CZ_GOAL[0] // 2).emit("eq")
+        g_.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_T).emit(f"shr {CZ_PLS}", f"push {CZ_PLM}", "and", "add")
+        g_.push(PY0 + CZ_GOAL[1] // 2).emit("eq", "and").load(F["dead"]).emit("push 0", "eq", "and")
+        if CITYPAGE:
+            g_.load(OLDF).emit("push 0", "eq", "and")                                              # (not the title's walker)
+        g_.emit(f"jz {sm_}_ng")
+        g_.set(F["dead"], (DEATH_LEN if DEATHANIM else 30) - 2)
+        g_.mark(f"{sm_}_ng")
+        if CITYLOOK:
+            # CITYDRIFT (the player: "make the default film at start be the camera walk through of the city"; asked,
+            # "Until something is recorded"): THE TITLE'S WALKER. On the city's page, the title's own stretch playing (no
+            # record of his to show), he is not drawn and nobody stands: he is the lens's dolly. He walks the street's
+            # middle at 0.07 a frame; at a node's middle the frame's hash picks on -- straight one time in two, else a
+            # side first -- never back but at a dead end. The lens follows as it follows him.
+            dv_ = g_.label("drift")
+            g_.set(CZ_DRV, 0)
+            g_.load(OLDF).emit(f"jz {dv_}")
+            g_.load(FLM).push(3).emit("eq", f"jz {dv_}")
+            g_.set(CZ_DRV, 1)
+            for e_ in ENEMY:
+                g_.set(e_["st"], 0)
+            g_.set(F["vx"], 0).set(F["vz"], 0).set(F["py"], 0).set(F["pvy"], 0)
+            g_.set(FPD, 0).set(FR, 0x7FFF).set(FT, 0).set(YFL, 0)   # (the stretch beneath: no pad, no next run, no end)
+            _ctr = {PZ: lambda: g_.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}", f"shl {TSH}").push32(int(OXA * ONE)).emit("sub"),
+                    PX: lambda: g_.push32(int(OYA * ONE)).push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}", f"shl {TSH}", "sub")}
+            SPD_ = int(0.07 * ONE)
+            for d_, (c_, sg_) in enumerate(((PX, -1), (PZ, 1), (PX, 1), (PZ, -1))):
+                o_ = PZ if c_ is PX else PX
+                g_.load(CZ_DR).push(d_).emit("eq", f"jz {dv_}_n{d_}")
+                _ctr[o_](); g_.store(o_)                                                            # (the street's middle)
+                _ctr[c_](); g_.store(CZ_T)
+                (g_.load(c_).load(CZ_T) if sg_ > 0 else g_.load(CZ_T).load(c_)).emit("sub").store(CZ_C)   # (q: behind the middle < 0)
+                g_.push(-SPD_ - 1).load(CZ_C).emit("lt").load(CZ_C).push(0).emit("lt", "and", f"jz {dv_}_m{d_}")
+                g_.load(CZ_T).store(c_).emit(f"jmp {dv_}_at")                                      # (at the middle: on)
+                g_.mark(f"{dv_}_m{d_}")
+                g_.load(c_).push(sg_ * SPD_).emit("add").store(c_).emit(f"jmp {dv_}_y")
+                g_.mark(f"{dv_}_n{d_}")
+            g_.emit(f"jmp {dv_}_y")
+            g_.mark(f"{dv_}_at")
+            g_.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").store(CZ_TX)
+            g_.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}", "shl 4").load(CZ_TX).emit("add")
+            g_.push(int(CMAP)).emit("add", "loadi").store(CZ_DB)                                    # (the node's word)
+            # (the order of the ways tried, two bits each, by the frame's hash: on, a side, the other, back)
+            g_.load(spec.REG_FRAME).push32(0x9E3779B1).emit("mul", "shr 30").push(3).emit("and").store(CZ_I)
+            g_.push(0b10110100)
+            for r_, pat_ in ((1, 0b10011100), (2, 0b10110001), (3, 0b10010011)):
+                g_.load(CZ_I).push(r_).emit("eq", f"jz {dv_}_p{r_}")
+                g_.emit("drop").push(pat_)
+                g_.mark(f"{dv_}_p{r_}")
+            g_.store(CZ_P).set(CZ_A, 0)
+            g_.mark(f"{dv_}_try")
+            g_.load(CZ_DR).load(CZ_P).push(3).emit("and", "add").push(3).emit("and").store(CZ_I)   # (the way to try)
+            g_.load(CZ_DB).store(CZ_KB).load(CZ_I).store(CZ_T)
+            g_.mark(f"{dv_}_sh")
+            g_.load(CZ_T).emit(f"jz {dv_}_sd")
+            g_.load(CZ_KB).emit("shr 2").store(CZ_KB).addi(CZ_T, -1).emit(f"jmp {dv_}_sh")
+            g_.mark(f"{dv_}_sd")
+            g_.load(CZ_KB).push(3).emit("and", f"jz {dv_}_no")
+            g_.load(CZ_I).store(CZ_DR).emit(f"jmp {dv_}_y")
+            g_.mark(f"{dv_}_no")
+            g_.load(CZ_P).emit("shr 2").store(CZ_P).addi(CZ_A, 1)
+            g_.load(CZ_A).push(4).emit("lt", f"jz {dv_}_y", f"jmp {dv_}_try")
+            g_.mark(f"{dv_}_y")
+            g_.push(1).load(CZ_DR).emit("sub").push(3).emit("and", "shl 8").emit("dup").store(YAW).store(HEAD)   # (his way: the lens's)
+            g_.mark(dv_)
+        g_.load(PZ).push32(int((OXA + TILE) * ONE)).emit("add", f"shr {TSH}").store(CZ_A)      # (the corner he is nearest)
+        g_.push32(int((OYA + TILE) * ONE)).load(PX).emit("sub", f"shr {TSH}").store(CZ_C)
+        g_.load(CZ_A).load(CZ_C).emit("shl 8", "or", "dup").load(CZ_ANC).emit("eq", f"jz {sm_}_new")
+        g_.emit("drop", f"jmp {sm_}_x")
+        g_.mark(f"{sm_}_new")
+        g_.store(CZ_ANC).set(CZ_I, 0).push(AR_TOWN).store(CZ_P)
+        g_.mark(f"{sm_}_r")
+        g_.load(CZ_I).emit("dup", "shr 1", "xor").push(5).emit("and", f"jz {sm_}_nx")              # (a corner of the 4 x 4: none)
+        g_.load(CZ_I).push(3).emit("and").load(CZ_A).emit("add").push(2).emit("sub").store(CZ_TX)
+        g_.load(CZ_I).emit("shr 2").load(CZ_C).emit("add").push(2).emit("sub").store(CZ_TY)
+        g_.load(CZ_TX).load(CZ_TY).emit("or").push32(0xFFFFFFF0).emit("and", f"jz {sm_}_on")
+        g_.mark(f"{sm_}_off")
+        g_.push32(_FARROW[0]).load(CZ_P).emit("storei")                                       # (off the map: never in sight)
+        g_.push32(_FARROW[1]).load(CZ_P).push(1).emit("add", "storei", f"jmp {sm_}_adv")
+        g_.mark(f"{sm_}_on")
+        if CITYBOX:                              # (CITYBOX: past the city's edge the window's words have no sides)
+            g_.load(CZ_TY).emit("shl 4").load(CZ_TX).emit("add").push(int(CMAP)).emit("add", "loadi").push(255).emit("and", f"jz {sm_}_off")
+        g_.push32(int(OYA * ONE)).load(CZ_TY).emit(f"shl {TSH}", "sub").load(CZ_P).emit("storei")
+        g_.load(CZ_TX).emit(f"shl {TSH}").push32(int(OXA * ONE)).emit("sub").load(CZ_P).push(1).emit("add", "storei")
+        g_.load(CZ_TY).emit("shl 4").load(CZ_TX).emit("add").push(int(CMAP)).emit("add", "loadi").store(CZ_T)
+        if CITYLOOK:
+            g_.load(CZ_T).store(CZ_DB)                                                      # (the node's word, kept)
+        g_.load(CZ_T).emit("shr 8").push(1020 if CITYBOX else 1023).emit("and").load(CZ_P).push(4).emit("add", "storei")
+        g_.load(CZ_T).emit("shr 18").push(31).emit("and").push(CZ_KT).emit("add", "loadi").store(CZ_T)
+        g_.load(CZ_T).push(0x3FFF).emit("and").load(CZ_P).push(2).emit("add", "storei")
+        g_.load(CZ_T).emit("shr 14").push(0x3FFF).emit("and")
+        if CITYLOOK:                                     # (CITYLOOK: and its district, and whether it rises a storey --
+            g_.load(CZ_DB).emit("shr 23").push(7 if CITYBOX else 15).emit("and", "shl 16", "or")       #  the node's own word's: the same
+            for sh_ in (2, 9, 18, 23):                                                   #  from any plaza's frame)
+                g_.load(CZ_DB).emit(f"shr {sh_}")
+            g_.emit("xor", "xor", "xor").push(1).emit("and", "shl 20", "or")
+        g_.load(CZ_P).push(3).emit("add", "storei")
+        g_.mark(f"{sm_}_adv")
+        g_.load(CZ_P).push(5).emit("add").store(CZ_P)
+        g_.mark(f"{sm_}_nx")
+        g_.addi(CZ_I, 1).load(CZ_I).push(16).emit("lt", f"jz {sm_}_k0", f"jmp {sm_}_r")
+        g_.mark(f"{sm_}_k0")
+        # (his node, the city's own: twice it, against twice each plaza's middle -- the sum of the two ways)
+        g_.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").store(CZ_TX)
+        g_.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").store(CZ_TY)
+        (g_.load(CZ_OWN) if CITYBOX else g_.load(AR_IDX).push(CZ_PT - CY_BASE).emit("add", "loadi")).store(CZ_T)
+        g_.load(CZ_TX).load(CZ_T).push(CZ_PLM).emit("and", "add").push(PX0).emit("sub", "shl 1").store(CZ_TX)
+        g_.load(CZ_TY).load(CZ_T).emit(f"shr {CZ_PLS}", f"push {CZ_PLM}", "and", "add").push(PY0).emit("sub", "shl 1").store(CZ_TY)
+        g_.push32(0x7FFFFFFF).store(CZ_DB).set(CZ_I, 0)
+        if CITYBOX:
+            g_.set(CZ_SB, 0).push(CZ_PT).store(CZ_WP)
+        g_.mark(f"{sm_}_k")
+        if CITYBOX:                                      # (three places a word: a new word every third)
+            g_.load(CZ_SB).emit(f"jz {sm_}_ld")
+            g_.load(CZ_WD).emit("shr 10").store(CZ_WD).emit(f"jmp {sm_}_dc")
+            g_.mark(f"{sm_}_ld")
+            g_.load(CZ_WP).emit("loadi").store(CZ_WD).addi(CZ_WP, 1)
+            g_.mark(f"{sm_}_dc")
+            g_.addi(CZ_SB, 1).load(CZ_SB).push(3).emit("eq", f"jz {sm_}_s3")
+            g_.set(CZ_SB, 0)
+            g_.mark(f"{sm_}_s3")
+            g_.load(CZ_WD).emit("dup", "push 31", "and", "shl 1", "swap", "shr 5", "push 31", "and", "shl 7", "or").store(CZ_P)
+        else:
+            g_.push(CZ_PT).load(CZ_I).emit("add", "loadi").store(CZ_P)
+        g_.load(CZ_TX).load(CZ_P).push(CZ_PLM).emit("and", "shl 1", "sub").push(1).emit("sub", "abs")
+        g_.load(CZ_TY).load(CZ_P).emit(f"shr {CZ_PLS}", f"push {CZ_PLM}", "and", "shl 1", "sub").push(1).emit("sub", "abs", "add")
+        for c_, sh_ in ((CZ_TX, (f"push {CZ_PLM}", "and")), (CZ_TY, (f"shr {CZ_PLS}", f"push {CZ_PLM}", "and"))):              # (its turned map holds him, a node in?)
+            g_.load(c_).load(CZ_P).emit(*sh_, "shl 1", "sub", "dup").push(2 * (1 - PX0) - 1).emit("swap", "lt", "swap")
+            g_.push(2 * (CS - 2 - PX0) + 1).emit("lt", "and")
+        g_.emit("and", f"jz {sm_}_fa", f"jmp {sm_}_ok")
+        g_.mark(f"{sm_}_fa")
+        g_.emit("drop").push32(0x3FFFFFFF)                                                   # (not: never its block)
+        g_.mark(f"{sm_}_ok")
+        g_.load(CZ_I).push(CY_BASE).emit("add").load(AR_IDX).emit("eq", f"jz {sm_}_nc")
+        g_.emit("dup").store(CZ_T)                                                             # (the block's own plaza)
+        g_.mark(f"{sm_}_nc")
+        g_.emit("dup").load(CZ_DB).emit("lt", f"jz {sm_}_nb")
+        g_.store(CZ_DB).load(CZ_I).store(CZ_KB)
+        if CITYBOX:
+            g_.load(CZ_P).store(CZ_BW)                   # (CITYBOX: the best one's word, for the turn)
+        g_.emit(f"jmp {sm_}_kn")
+        g_.mark(f"{sm_}_nb")
+        g_.emit("drop")
+        g_.mark(f"{sm_}_kn")
+        g_.addi(CZ_I, 1).load(CZ_I).push(len(_CZP)).emit("lt", f"jz {sm_}_ke", f"jmp {sm_}_k")
+        g_.mark(f"{sm_}_ke")
+        g_.load(CZ_DB).push(1).emit("add").load(CZ_T).emit("lt", f"jz {sm_}_x")              # (nearer at all: its block -- a
+        #  way between two as short as three nodes turned only once he stood in the next plaza, and its floor came in)
+        g_.load(CZ_KB).push(1).emit("add").store(CZ_RB)
+        g_.mark(f"{sm_}_x")
+        if CITYLOOK:
+            # PATROL (the player, 2026-12-14: "allow enemies to wander the streets"; asked, "Patrols": a few bodies walk the
+            # streets near you and attack when they see you). On the city's page, the courtyards' fights none, nobody
+            # standing, the streets' wait over, and he in a street (no side of his node opens into a plaza): the street
+            # he faces, if it goes on two nodes, sends three -- stood at the far node's middle, one behind another, facing
+            # him, awake. Then the streets wait fifteen seconds.
+            pq_ = g_.label("patrol")
+            g_.load(PAGEC).emit(f"jz {pq_}")
+            g_.load(OLDF).emit(f"jz {pq_}_t", f"jmp {pq_}")                                         # (not under the title)
+            g_.mark(f"{pq_}_t")
+            g_.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {pq_}")
+            if CITYBOX:                                  # (CITYBOX: and no more than its last -- the film's state lies here at boot)
+                g_.load(AR_IDX).push(CY_BASE + len(CITY2.anchors)).emit("lt", f"jz {pq_}")
+            g_.load(CZ_CD).emit(f"jz {pq_}_c", f"jmp {pq_}")
+            g_.mark(f"{pq_}_c")
+            g_.load(CZ_FON).emit(f"jz {pq_}_f", f"jmp {pq_}")
+            g_.mark(f"{pq_}_f")
+            for e_ in ENEMY:                     # (no courtyard's fight: a body three nodes off is gone, into the fog --
+                fo_ = f"{pq_}_g{e_['k']}"        #  none is left behind out where the streets lose it)
+                for o_, me_ in ((0, PX), (1, PZ)):
+                    g_.load(int(e_["pos"]) + o_).load(me_).emit("sub", "abs").push32(int(48.0 * ONE)).emit("lt", f"jz {fo_}")
+                g_.emit(f"jmp {fo_}_k")
+                g_.mark(fo_)
+                g_.set(e_["st"], 0)
+                g_.mark(f"{fo_}_k")
+            if CITYBOX:
+                # GANGS (the player, of city18: "7 visible at time but the streets containing alot more"): the streets
+                # send a GANG -- three at first, as before; then, while any of it stands and some are left (CZ_DR, the
+                # title's walker's cell: the title has none), one more each 45 frames into a body that is gone, from
+                # behind him or round a side first; spent, the streets wait fifteen seconds
+                assert all(e_["k"] == i_ for i_, e_ in enumerate(ENEMY))
+                g_.set(CZ_SB, 0)
+                for e_ in ENEMY:
+                    g_.load(e_["st"]).emit(f"jz {pq_}_e{e_['k']}")
+                    g_.set(CZ_SB, 1)
+                    g_.mark(f"{pq_}_e{e_['k']}")
+                g_.load(CZ_SB).emit(f"jz {pq_}_new")
+                g_.load(CZ_DR).emit(f"jz {pq_}", f"jmp {pq_}_srch")
+                g_.mark(f"{pq_}_new")                    # (none stands: the gang's rest come three at a time; spent, a
+                g_.load(CZ_DR).emit(f"jz {pq_}_ng", f"jmp {pq_}_srch")   #  new gang, its size the anchor's)
+                g_.mark(f"{pq_}_ng")
+                g_.load(CZ_OWN).emit("shr 16").push(255).emit("and").store(CZ_DR)
+                g_.mark(f"{pq_}_srch")
+            else:
+                for e_ in ENEMY:
+                    g_.load(e_["st"]).emit(f"jz {pq_}_e{e_['k']}", f"jmp {pq_}")
+                    g_.mark(f"{pq_}_e{e_['k']}")
+            g_.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").store(CZ_TX)          # (his node)
+            g_.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").store(CZ_TY)
+            g_.load(CZ_TY).emit("shl 4").load(CZ_TX).emit("add").push(int(CMAP)).emit("add", "loadi").store(CZ_DB)
+            g_.load(CZ_DB).push(0xAA).emit("and", f"jz {pq_}_s", f"jmp {pq_}")                         # (a plaza's: none)
+            g_.mark(f"{pq_}_s")
+            # (two nodes off along the streets: first the way he faces, then round; a node's next not back the way it came)
+            def _side_d(g2_, cell_):             # ( -- dx dy ) of side cell_: N +y, E +x, S -y, W -x
+                g2_.load(cell_).push(1).emit("eq").load(cell_).push(3).emit("eq", "sub")
+                g2_.load(cell_).push(0).emit("eq").load(cell_).push(2).emit("eq", "sub")
+
+            def _open(g2_, wcell_, scell_, no_):  # (side scell_ of the word in wcell_ shut: to no_)
+                g2_.load(wcell_).store(CZ_KB).load(scell_).store(CZ_T)
+                g2_.mark(f"{no_}_sh")
+                g2_.load(CZ_T).emit(f"jz {no_}_sd")
+                g2_.load(CZ_KB).emit("shr 2").store(CZ_KB).addi(CZ_T, -1).emit(f"jmp {no_}_sh")
+                g2_.mark(f"{no_}_sd")
+                g2_.load(CZ_KB).push(3).emit("and", f"jz {no_}")
+            g_.load(YAW).push(128).emit("add", "shr 8").push(3).emit("and").push(5).emit("swap", "sub").push(3).emit("and").store(CZ_I)
+            if CITYBOX:                                  # (a gang's next: behind him first)
+                g_.load(CZ_SB).emit(f"jz {pq_}_fw")
+                g_.load(CZ_I).push(2).emit("add").push(3).emit("and").store(CZ_I)
+                g_.mark(f"{pq_}_fw")
+            g_.set(CZ_C, 0)                                                                        # (sides tried)
+            g_.mark(f"{pq_}_s1")
+            _open(g_, CZ_DB, CZ_I, f"{pq_}_n1")
+            _side_d(g_, CZ_I)
+            g_.load(CZ_TY).emit("add").store(CZ_A).load(CZ_TX).emit("add").store(CZ_P)            # (the next node)
+            g_.load(CZ_P).load(CZ_A).emit("or").push32(0xFFFFFFF0).emit("and", f"jz {pq_}_m1", f"jmp {pq_}_n1")
+            g_.mark(f"{pq_}_m1")
+            g_.load(CZ_A).emit("shl 4").load(CZ_P).emit("add").push(int(CMAP)).emit("add", "loadi").store(CZ_W1)
+            g_.load(CZ_I).push(1).emit("add").push(3).emit("and").store(CZ_ST)                    # (its sides, from the next round)
+            g_.set(CZ_SN, 0)
+            g_.mark(f"{pq_}_s2")
+            g_.load(CZ_ST).load(CZ_I).push(2).emit("add").push(3).emit("and").emit("eq", f"jz {pq_}_o2", f"jmp {pq_}_n2")
+            g_.mark(f"{pq_}_o2")
+            _open(g_, CZ_W1, CZ_ST, f"{pq_}_n2")
+            _side_d(g_, CZ_ST)
+            g_.load(CZ_A).emit("add").store(CZ_NY).load(CZ_P).emit("add").store(CZ_NX)
+            g_.load(CZ_NX).load(CZ_NY).emit("or").push32(0xFFFFFFF0).emit("and", f"jz {pq_}_m2", f"jmp {pq_}_n2")
+            g_.mark(f"{pq_}_m2")
+            g_.load(CZ_NX).store(CZ_TX).load(CZ_NY).store(CZ_TY)                                   # (there)
+            _side_d(g_, CZ_ST)                                                                     # (one behind another, on
+            g_.push(int(round(-1.6 * ONE))).emit("mul").store(CZ_P)                                #  along its way)
+            g_.push(int(round(1.6 * ONE))).emit("mul").store(CZ_A)
+            g_.emit(f"jmp {pq_}_go")
+            g_.mark(f"{pq_}_n2")
+            g_.load(CZ_ST).push(1).emit("add").push(3).emit("and").store(CZ_ST)
+            g_.addi(CZ_SN, 1).load(CZ_SN).push(4).emit("lt", f"jz {pq_}_n1", f"jmp {pq_}_s2")
+            g_.mark(f"{pq_}_n1")
+            g_.load(CZ_I).push(1).emit("add").push(3).emit("and").store(CZ_I)
+            g_.addi(CZ_C, 1).load(CZ_C).push(4).emit("lt", f"jz {pq_}", f"jmp {pq_}_s1")
+            g_.mark(f"{pq_}_go")
+            g_.push32(int(OYA * ONE)).load(CZ_TY).emit(f"shl {TSH}", "sub").store(CZ_TY)               # (the far node's middle)
+            g_.load(CZ_TX).emit(f"shl {TSH}").push32(int(OXA * ONE)).emit("sub").store(CZ_TX)
+            if CITYBOX:                                  # (the gang's next: into the first body that is gone)
+                g_.load(CZ_SB).emit(f"jz {pq_}_first")
+                # (the player, of city21: "in the streets can we just have pawns and can we have just alot more": a
+                #  gang is pawns only -- the four of the horde's bodies; the next into a pawn that is gone)
+                _PAWNK = [e_["k"] for e_ in ENEMY if _ytier(e_) == "horde"]
+                assert _PAWNK == list(range(_PAWNK[0], _PAWNK[0] + len(_PAWNK)))
+                g_.set(CZ_WD, _PAWNK[0])
+                g_.mark(f"{pq_}_fs")
+                g_.push(int(YREC)).load(CZ_WD).emit("add", "loadi").store(CZ_WP)
+                g_.load(CZ_WP).push(5).emit("add", "loadi", f"jz {pq_}_one")
+                g_.addi(CZ_WD, 1).load(CZ_WD).push(_PAWNK[-1] + 1).emit("lt", f"jz {pq_}", f"jmp {pq_}_fs")
+                g_.mark(f"{pq_}_one")
+                for o_ in (0, 2):
+                    g_.load(CZ_TY).load(CZ_WP).push(o_).emit("add", "storei")
+                    g_.load(CZ_TX).load(CZ_WP).push(o_ + 1).emit("add", "storei")
+                g_.load(YAW).push(512).emit("add").push(1023).emit("and").load(CZ_WP).push(4).emit("add", "storei")
+                g_.push(1).load(CZ_WP).push(5).emit("add", "storei")
+                for o_ in (7, 12):
+                    g_.push(0).load(CZ_WP).push(o_).emit("add", "storei")
+                g_.push(int(YHPF)).load(CZ_WD).emit("add", "loadi").load(CZ_WP).push(6).emit("add", "storei")
+                g_.set(CZ_C, 0)
+                g_.mark(f"{pq_}_oa")
+                g_.push(0).push(int(YARRS)).load(CZ_C).emit("add", "loadi").load(CZ_WD).emit("add", "storei")
+                g_.addi(CZ_C, 1).load(CZ_C).push(15).emit("lt", f"jz {pq_}_od", f"jmp {pq_}_oa")
+                g_.mark(f"{pq_}_od")
+                g_.push(1).push(int(YAWK)).load(CZ_WD).emit("add", "storei")
+                if DEVIL:
+                    g_.push(0).push(int(DVL)).load(CZ_WD).emit("add", "storei")
+                g_.addi(CZ_DR, -1).emit(f"jmp {pq_}_cd")
+                g_.mark(f"{pq_}_first")
+            _FIRST = [e_ for e_ in ENEMY if _ytier(e_) == "horde"][:3] if CITYBOX else ENEMY[:3]   # (CITYBOX: pawns, three at first)
+            for i_, e_ in enumerate(_FIRST):
+                r_ = int(e_["pos"])
+                for o_ in (0, 2):
+                    g_.load(CZ_TY).load(CZ_P).push(i_).emit("mul", "add").push(r_ + o_).emit("storei")
+                    g_.load(CZ_TX).load(CZ_A).push(i_).emit("mul", "add").push(r_ + o_ + 1).emit("storei")
+                g_.load(YAW).push(512).emit("add").push(1023).emit("and").store(r_ + 4)
+                g_.set(r_ + 5, 1).set(r_ + 7, 0).set(r_ + 12, 0).set(r_ + 6, e_["T"]["hp"])
+                g_.set(CZ_C, 0)
+                g_.mark(f"{pq_}_a{i_}")
+                g_.push(0).push(int(YARRS)).load(CZ_C).emit("add", "loadi").push(e_["k"]).emit("add", "storei")
+                g_.addi(CZ_C, 1).load(CZ_C).push(15).emit("lt", f"jz {pq_}_d{i_}", f"jmp {pq_}_a{i_}")
+                g_.mark(f"{pq_}_d{i_}")
+                g_.set(int(YAWK) + e_["k"], 1)
+                if DEVIL:
+                    g_.set(DVL + e_["k"], 0)
+            if CITYBOX:                                  # (three of it come; the rest wait their turns)
+                g_.load(CZ_DR).push(len(_FIRST)).emit("sub", "maxi 0").store(CZ_DR)
+                g_.mark(f"{pq_}_cd")
+                g_.set(YFIGHT, 1).set(CZ_CD, 30)
+                g_.load(CZ_DR).emit(f"jz {pq_}_sp", f"jmp {pq_}")
+                g_.mark(f"{pq_}_sp")
+            g_.set(YFIGHT, 1).set(CZ_CD, 900)
+            g_.mark(pq_)
+    p.push(AR_TOWN).store(TWP).set(TWI, 1)
+    p.mark(ta_)
+    p.load(TWI).load(TWP).push(1).emit("add", "loadi").load(TWP).emit("loadi", f"call {L_TSUB}")
+    p.load(TWI).emit("shl 1").store(TWI)
+    p.load(TWP).push(5).emit("add", "dup").store(TWP).push(AR_TOWN + 5 * len(LAB_TILES))
+    if CITYSEAM:                                 # (the city's: twelve rows; its last eight are its table and its cells)
+        p.load(CITYF).push(5 * (len(LAB_TILES) - CZ_ROWS)).emit("mul", "sub")
+    p.emit("lt", f"jz {ta_}_e", f"jmp {ta_}")
+    p.mark(f"{ta_}_e")
 for (tx_, tz_), m_, yaw_, *fl_ in LAB_TILES:     # P42: the hall, a tile at a time, where it can be seen
+    if ARENAS:
+        TOWN_AT.append((tx_, tz_, m_, yaw_, fl_[0]))
+        continue
     if ROOM1:
         p.push32(1 << len(TOWN_AT)).push32(tz_).push32(tx_).emit(f"call {L_TSUB}")
         TOWN_AT.append((tx_, tz_, m_, yaw_, fl_[0]))
@@ -16129,11 +19074,29 @@ for k_, (u0_, u1_, v0_, v1_, top_, how_) in enumerate(PLATS):
              0, spec.OBJ_CULL)
 # (P42: the lab has its own floor, and a ceiling. P103: the palace has both -- the town's ground to the haze, and its
 # own floor under a lens that looks down)
+_GND_IN = PALACE and os.environ.get("TND_GROUND") == "1"
+if _GND_IN:
+    # (THE GROUND DRAWN AGAIN costs the frame what it walks whether or not the plaza's own floor hides it: measured
+    #  on the simulated silicon, the seven-body fight 86.8% of the frame without it and 94.3% with. So it is listed
+    #  only when he stands within GND_EDGE units of the plaza floor's edge or past it -- the alleys, and where the
+    #  glass's lower corners can fall off the floor. In the plaza's middle the frame is what it was.)
+    GND_EDGE = 10.0
+    _gx, _gz = lab_xz(0.0, 0.0)
+    _gh = 1.5 * TILE - GND_EDGE
+    gn_ = p.label("ground")
+    for c_, m_ in ((PX, _gx), (PZ, _gz)):
+        p.load(c_).push32(int(round((m_ - _gh) * ONE)) if isinstance(m_, float) else m_ - int(round(_gh * ONE))).emit("lt", f"jz {gn_}_{'ab'[c_ == PZ]}", f"jmp {gn_}_d")
+        p.mark(f"{gn_}_{'ab'[c_ == PZ]}")
+        p.load(c_).push32(int(round((m_ + _gh) * ONE)) if isinstance(m_, float) else m_ + int(round(_gh * ONE))).emit("lt", f"jz {gn_}_d")
+    p.emit(f"jmp {gn_}_n")
+    p.mark(f"{gn_}_d")
 p.object(NOBJ, GROUND_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),       # (ROOMLIGHT: the ground too -- on the
          (f"load {spec.CAM_YAW}",),                                                  #  Pocket it stood unshaded at the glass's
          _RLF(spec.OBJ_CULL) if ROOMLIGHT else spec.OBJ_CULL | (spec.OBJ_LIT if BASE else 0))   # foot, by him)
+if _GND_IN:
+    p.mark(f"{gn_}_n")
 p.object(NOBJ, SKY_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),
-         (f"load {spec.CAM_YAW}",), spec.OBJ_CULL)
+         (f"load {spec.CAM_YAW}",), spec.OBJ_CULL | _RLM)        # (the sky is the room's: its material too)
 def if_visible(cx, cy, cz, r, body):
     """body() only when the sphere can be on screen. cx/cz may be cells
     (tuples of ops) or constants; cy and r are constants."""
@@ -16362,6 +19325,11 @@ p.load(PARK_VOFF).emit("swap", "sub").store(PARK_VOFF)
 p.push(-int(0.03 * ONE)).load(PARK_VOFF).emit("lt", f"jz {vo}_z")
 p.set(PARK_VOFF, 0)
 p.mark(f"{vo}_z")
+if CITYLOOK:                                     # (CITYDRIFT: the title's walker is the lens's, not a body: not drawn)
+    hb_ = p.label("hidehim")
+    p.load(PAGEC).emit(f"jz {hb_}_d")
+    p.load(CZ_DRV).emit(f"jz {hb_}_d", f"jmp {hb_}_x")
+    p.mark(f"{hb_}_d")
 for m in ((UPPER, LOWER) if "player" not in OMIT else ()):
     # down, he folds FORWARD over his feet, away from the lens -- the
     # archive's collapse folds over the guard, and backwards took him out
@@ -16382,6 +19350,8 @@ for m in ((UPPER, LOWER) if "player" not in OMIT else ()):
              (f"load {int(PFLAGS)}",) + ((f"push {spec.OBJ_CART}", "or") if CARTMESH else ())
              + ((f"load {int(ECLS)}", "push 0", "eq", f"push {spec.OBJ_EDGE}", "mul", "or") if EDGE_ONE
                 else (f"push {spec.OBJ_EDGE}", "or") if EDGE_ON else ()))
+if CITYLOOK:
+    p.mark(f"{hb_}_x")
 if LAB and "player" not in OMIT:
     lm2 = p.label("landmark")                     # (P48: where he will come down)
     p.load(LNDON).emit(f"jz {lm2}_pm" if PATHMARK else f"jz {lm2}")
@@ -16451,8 +19421,11 @@ if BODY_ROWS:
                                                               e_["T"]["far"]["nf"] if "far" in e_ else 0, _tint[e_["k"]])]), "row_draw_rows")
     ROW_ORD = cart.data(Table(_ord), "row_draw_order")
     if TYRANT:                                 # (K6: his skin by his phase; none, the anchor: his shadow)
-        TYTINT = cart.data(Table([_tint[-1]] + [spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | r_ << 27 | g_ << 22 | b_ << 17
-                                               for _o, _i, _l, (r_, g_, b_) in TY_PHASE]), "tyrant_skin")
+        _jm = (2 << spec.OBJ_MAT_SHIFT) if J_ON else 0          # (J, THE GLASS: the room's curve on the Tyrant's body)
+        _jl = (lambda c_: min(31, int(round(c_ * 1.9)))) if J2 else (lambda c_: c_)      # (J2: his skins lifted: two greys to part)
+        _jt0 = (spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | 25 << 27 | 25 << 22 | 31 << 17) if J2 else _tint[-1]
+        TYTINT = cart.data(Table([_jt0 | _jm] + [spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | _jl(r_) << 27 | _jl(g_) << 22 | _jl(b_) << 17 | _jm
+                                                     for _o, _i, _l, (r_, g_, b_) in TY_PHASE]), "tyrant_skin")
     _CF = spec.CM_FMAX - PLAYER_NF - 24 + 1
     de_ = p.label("dlabr")
 
@@ -16511,6 +19484,8 @@ if BODY_ROWS:
     def flags_r(h):
         tf = h.label("eflr")
         dld(h, 4)
+        if DEVIL:                              # (THE DEVIL: sealed, it is drawn through material 3)
+            h.push(DEVIL_AT - 1).push(DVL).load(ER_K).emit("add", "loadi", "lt").push(3 << spec.OBJ_MAT_SHIFT).emit("mul", "or")
         h.load(ER_K).push(len(ENEMY) - 1).emit("eq", f"jz {tf}_oc", f"jmp {tf}_o1")
         h.mark(f"{tf}_oc")
         h.push(int(YOUT)).load(ER_K).emit("add", "loadi", "dup", f"jz {tf}_o0")
@@ -16862,7 +19837,8 @@ if PALACE and TOWN_CART:
     # under it, and listed before the walk it lay on nothing. FIRST THE STORE IS COUNTED as the machine will fill it
     # (spec.OBJ_CART: in the list's order, a mesh that would pass either bound taking nothing); then the near pieces
     # and then the rest, each from the far memory while there is room for it and in its plain form when there is not)
-    TWV, TWC, TWI, TWP, TWD = (cart.var("town_" + n_) for n_ in ("verts", "faces", "i", "at", "head"))
+    if not ARENAS:                                       # (ARENAS: declared before the tiles' loop, which walks them)
+        TWV, TWC, TWI, TWP, TWD = (cart.var("town_" + n_) for n_ in ("verts", "faces", "i", "at", "head"))
     tc_ = p.label("towncount")
     p.set(TWV, 0).set(TWC, 0).set(TWI, 0)
     p.mark(tc_)
@@ -16879,7 +19855,7 @@ if PALACE and TOWN_CART:
     p.mark(f"{tc_}_e")
     # (a row a piece -- where, its mesh, its plain form, its turn -- and one loop over them for each of the two marks:
     # written out a piece at a time it was 1,800 words of program, and the card's cart did not fit)
-    TOWN_T = cart.data(Table([w_ & 0xFFFFFFFF for tx_, tz_, m_, yaw_, fl_ in TOWN_AT for w_ in (tx_, tz_, m_, PIECE_FAR[m_], yaw_)]), "town_rows")
+    TOWN_T = AR_TOWN if ARENAS else cart.data(Table([w_ & 0xFFFFFFFF for tx_, tz_, m_, yaw_, fl_ in TOWN_AT for w_ in (tx_, tz_, m_, PIECE_FAR[m_], yaw_)]), "town_rows")
     assert all(fl_ == spec.OBJ_CULL | spec.OBJ_CART for *_, fl_ in TOWN_AT)
     _row = lambda k_: (f"load {int(TWP)}", f"push {k_}", "add", "loadi")
     for c_ in (TWN, TWR):
@@ -16892,10 +19868,27 @@ if PALACE and TOWN_CART:
         p.load(TWC).load(TWD).emit("shr 16", "add").push(spec.CM_FMAX + 1).emit("lt", f"jz {tw_}_p")
         p.load(TWV).load(TWD).push(0xFFFF).emit("and", "add").store(TWV)
         p.load(TWC).load(TWD).emit("shr 16", "add").store(TWC)
-        p.object(NOBJ, _row(2), _row(0), 0, _row(1), _row(4), _RLF(spec.OBJ_CULL | spec.OBJ_CART))
-        p.emit(f"jmp {tw_}_n")
-        p.mark(f"{tw_}_p")
-        p.object(NOBJ, _row(3), _row(0), 0, _row(1), _row(4), _RLF(spec.OBJ_CULL))
+        if CITYLOOK:
+            # (CITYLOOK: on the city's page each node in its district's light, a table of the block's; the plain form's
+            #  word is its row's low half; a node that rises, its plain fronts again a storey up. The Forge's page knows
+            #  city_page is 0: none of it is there)
+            def _czf(fl_, t_):
+                return (f"load {PAGEC}", f"jz {t_}_r", *_row(3), "shr 16", "push 15", "and", f"push {CZ_TINT}", "add", "loadi",
+                        f"jmp {t_}_d", f"{t_}_r:", *(_RLF(0)[:1] if ROOMLIGHT else ("push 0",)), f"{t_}_d:", f"push {fl_ | _RLM}", "or")
+            _pl3 = (*_row(3), "push 65535", "and")
+            p.object(NOBJ, _row(2), _row(0), 0, _row(1), _row(4), _czf(spec.OBJ_CULL | spec.OBJ_CART, f"{tw_}_fc"))
+            p.emit(f"jmp {tw_}_s")
+            p.mark(f"{tw_}_p")
+            p.object(NOBJ, _pl3, _row(0), 0, _row(1), _row(4), _czf(spec.OBJ_CULL, f"{tw_}_fp"))
+            p.mark(f"{tw_}_s")
+            p.load(PAGEC).emit(f"jz {tw_}_n")
+            p.emit(*_row(3)).emit("shr 20").push(1).emit("and", f"jz {tw_}_n")
+            p.object(NOBJ, _pl3, _row(0), int(H_EDGE * ONE), _row(1), _row(4), _czf(spec.OBJ_CULL, f"{tw_}_fs"))
+        else:
+            p.object(NOBJ, _row(2), _row(0), 0, _row(1), _row(4), _RLF(spec.OBJ_CULL | spec.OBJ_CART))
+            p.emit(f"jmp {tw_}_n")
+            p.mark(f"{tw_}_p")
+            p.object(NOBJ, _row(3), _row(0), 0, _row(1), _row(4), _RLF(spec.OBJ_CULL))
         p.mark(f"{tw_}_n")
         p.load(c_).emit("shr 1").store(c_)
         p.load(TWP).push(5).emit("add").store(TWP)
@@ -16924,8 +19917,15 @@ p.object(NOBJ, KEY_M, (f"load {int(KDX)}",),
 p.object(NOBJ, SHADOW_M, (f"load {int(KDX)}",), 0, (f"load {int(KDZ)}",), 0, spec.OBJ_BLEND)
 _cut_off(_cut)
 p.mark(kd_)
+if CITYLOOK:
+    hs_ = p.label("hideshadow")
+    p.load(PAGEC).emit(f"jz {hs_}_d")
+    p.load(CZ_DRV).emit(f"jz {hs_}_d", f"jmp {hs_}")
+    p.mark(f"{hs_}_d")
 p.object(NOBJ, SHADOW_M, (f"load {int(PX)}",), (f"load {int(GYC)}",), (f"load {int(PZ)}",),
          (f"load {int(HEAD)}",), spec.OBJ_BLEND)
+if CITYLOOK:
+    p.mark(hs_)
 if PALACE and os.environ.get("TND_THERE", "1") == "1":
     # P119: THE PALACE'S OWN since he played it against the cameras and said "the there one feels the best lets go
     # with that" (it was an experiment, its own cart; TND_THERE=0 is the palace before it). The player, 2026-12-01:
@@ -17055,9 +20055,22 @@ if PALACE and os.environ.get("TND_THERE", "1") == "1":
                     _sf += [(n0_, n0_ + 1, n0_ + 2, _sc), (n0_, n0_ + 2, n0_ + 3, _sc)]
         SEAL_M = int(cart.data(Mesh([int(round(c_ * ONE)) for v_ in _sv for c_ in v_], _sf, uvs=_su), "palace_seal"))
         _scx, _scz = lab_xz(0.0, 0.0)
+        if CITYBOX:                      # (CITYBOX: on the city's page, a seal on each courtyard the block names)
+            se_ = p.label("seals")
+            p.load(PAGEC).emit(f"jz {se_}_f")
+            p.load(CZ_SEALS).store(CZ_I)
+            p.mark(f"{se_}_l")
+            p.load(CZ_I).push(255).emit("and", f"jz {se_}")
+            p.object(NOBJ, SEAL_M, lambda h: h.push32(int((OYA - HT) * ONE)).load(CZ_I).emit("shr 4").push(15).emit("and", f"shl {TSH}", "sub"), 0,
+                     lambda h: h.load(CZ_I).push(15).emit("and", f"shl {TSH}").push32(int((HT - OXA) * ONE)).emit("add"),
+                     (f"load {spec.REG_FRAME}", "push 1023", "and"), spec.OBJ_TEX | spec.OBJ_LODSPAN | spec.OBJ_BLEND)
+            p.load(CZ_I).emit("shr 8").push32(0xFFFFFF).emit("and").store(CZ_I).emit(f"jmp {se_}_l")   # (shr keeps the sign)
+            p.mark(f"{se_}_f")
         p.object(NOBJ, SEAL_M, lambda h: h.push32(_scx), 0, lambda h: h.push32(_scz),    # (P124: on the floor, not
                  # at the height of what HE stands on -- a crate lifted the whole seal with him)
                  (f"load {spec.REG_FRAME}", "push 1023", "and"), spec.OBJ_TEX | spec.OBJ_LODSPAN | spec.OBJ_BLEND)
+        if CITYBOX:
+            p.mark(se_)
     for g_, n_ in list(zip(getattr(p, "progs", None) or (p,), _there))[1:]:
         del g_._out[n_:]
 # P34: THE SIGHT (the player, of the movement: "I should be able to have
@@ -17541,6 +20554,10 @@ for turn in (0, 1):
               "shl 10", "or"),
              0)
 p.mark(sk_)
+if CITYBOX:                          # (CITYBOX's sector map: the pause listed it -- this frame's list is that, untouched)
+    smk_ = p.label("sectormap")
+    p.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {smk_}_n", f"jmp {smk_}")
+    p.mark(f"{smk_}_n")
 ol_count(p)
 if PALACE and HUDPL and _hp.HUDSTYLE:
     # HUDSTYLE: THE PAUSE AND THE JUDGMENT ARE PAGES ON BLACK (his rule: black is a seam or a menu): nothing of the
@@ -17560,6 +20577,8 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
     p.push((DEATH_LEN if DEATHANIM else 30) - 1).load(F["dead"]).emit("lt").load(FLM).push(0).emit("eq", "and", f"jz {bk_}")   # (a frame before the dim lifts)
     ol_none(p)
     p.mark(bk_)
+if CITYBOX:
+    p.mark(smk_)
 
 p = p_main                           # (the intro has no style, no HUD)
 # ---- the style meter's frame: bleed, rank, best ------------------------------
@@ -17918,6 +20937,69 @@ p.mark(f"{pt_}_n1")
 p.set(spec.DL_BASE, 1)
 p.mark(pt_)
 
+if CITYSEAM:
+    # THE CITY, SEAMLESS: THE TURN. Another plaza a node nearer than the block's, and both movers free: before the HUD's own moves
+    # (that take the mover every frame they can; all the frame painted, it painted in the old frame) everything with a place in the world is moved by the way from the
+    # old plaza to the new, and the new one's block comes in -- the same city under him. A fight that was on is not his
+    # (its floor given back); nobody of that courtyard is left, nor a piece or a stain of it.
+    # (what has a place in the world past this frame: him, where he stood and before it, the lens's eased place and its
+    #  last look at him -- a jump in that is a cut to it. Not the lens's registers: this frame's picture is still theirs)
+    #  And what is kept of the world about him: the blow's eased place (the lens looks to it), where he will land and the
+    #  wall he met, the arc's, an execution's place and a stomp's.
+    CITYSEAM_X = [PX, AR["ox"], PRVX, BCX, HX, LNDX, LWX, PRX, EXX, YSX] + ([SM_PX] if SEAM_ON else [])
+    CITYSEAM_Z = [PZ, AR["oz"], PRVZ, BCZ, HZ, LNDZ, LWZ, PRZ, EXZ, YSZ] + ([SM_PZ] if SEAM_ON else [])
+    rb_ = p_main.label("cityturn")
+    g_ = p_main
+    if CITYPAGE:
+        g_.load(PAGEC).emit(f"jz {rb_}")
+    g_.load(CITYF).emit(f"jz {rb_}")
+    g_.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {rb_}")
+    if CITYBOX:                                  # (CITYBOX: and no more than its last -- the film's state lies here at boot)
+        g_.load(AR_IDX).push(CY_BASE + len(CITY2.anchors)).emit("lt", f"jz {rb_}")
+    g_.load(CZ_RB).emit(f"jz {rb_}")
+    if CITYBOX:                                  # (CITYBOX: not while he fights in a courtyard and stays about it -- a
+        g_.load(CZ_FON).emit(f"jz {rb_}_fo")     #  courtyard between two anchors would turn the block under the fight)
+        g_.load(PX).load(CZ_FX).emit("sub", "abs").load(PZ).load(CZ_FZ).emit("sub", "abs", "add")
+        g_.push32(int(2.5 * TILE * ONE)).emit("lt", f"jz {rb_}_fo", f"jmp {rb_}")
+        g_.mark(f"{rb_}_fo")
+    g_.load(spec.DMA_GO).emit(f"jz {rb_}_go", f"jmp {rb_}")
+    g_.mark(f"{rb_}_go")
+    (g_.load(CZ_OWN) if CITYBOX else g_.load(AR_IDX).push(CZ_PT - CY_BASE).emit("add", "loadi")).store(CZ_T)   # (the old plaza's place)
+    (g_.load(CZ_BW) if CITYBOX else g_.load(CZ_RB).push(CZ_PT - 1).emit("add", "loadi")).store(CZ_P)            # (the new's)
+    g_.load(CZ_P).emit(f"shr {CZ_PLS}", f"push {CZ_PLM}", "and").load(CZ_T).emit(f"shr {CZ_PLS}", f"push {CZ_PLM}", "and", "sub", f"shl {TSH}").store(CZ_TY)
+    g_.load(CZ_P).push(CZ_PLM).emit("and").load(CZ_T).push(CZ_PLM).emit("and", "sub", f"shl {TSH}").store(CZ_TX)
+    for c_ in CITYSEAM_X:
+        g_.load(c_).load(CZ_TY).emit("add").store(c_)
+    for c_ in CITYSEAM_Z:
+        g_.load(c_).load(CZ_TX).emit("sub").store(c_)
+    g_.load(CZ_FON).emit(f"jz {rb_}_nf")
+    g_.set(CZ_FON, 0).addi(YFLR, -1)
+    if CITYLOOK:                                 # (PATROL: a courtyard's fight walked from -- nobody of it is left; but the
+        for e_ in ENEMY:                         #  streets' bodies are moved with him, as everything with a place is)
+            g_.set(e_["st"], 0)
+        g_.emit(f"jmp {rb_}_ke")
+    g_.mark(f"{rb_}_nf")
+    if CITYLOOK:
+        for e_ in ENEMY:
+            for o_ in (0, 2):
+                g_.load(int(e_["pos"]) + o_).load(CZ_TY).emit("add").store(int(e_["pos"]) + o_)
+                g_.load(int(e_["pos"]) + o_ + 1).load(CZ_TX).emit("sub").store(int(e_["pos"]) + o_ + 1)
+        g_.mark(f"{rb_}_ke")
+    else:
+        for e_ in ENEMY:
+            g_.set(e_["st"], 0)
+    for i_ in range(FR_N):
+        g_.set(int(FRP_) + i_ * FR_W + 7, 0)
+    g_.set(STI, 0)
+    g_.mark(f"{rb_}_st")
+    g_.push(0).load(STI).emit("shl 1").push(int(STN_)).emit("add", "storei")
+    g_.addi(STI, 1).load(STI).push(ST_N).emit("lt", f"jz {rb_}_se", f"jmp {rb_}_st")
+    g_.mark(f"{rb_}_se")
+    g_.load(CZ_RB).push(CY_BASE - 1).emit("add").push(AR_LEN).emit("mul").push32(int(CY_CRAM) - CY_BASE * AR_LEN).emit("add")
+    _sm_load(g_)
+    g_.set(CZ_RB, 0).push(-1).store(CZ_ANC)
+    g_.mark(rb_)
+
 if HUDPL:
     # P127: THE PLATES, each frame. P128 (the player: "slieaker and less obstructive ... the font was more like the
     # sigils style ... the combo string"; then "make it look sexy, its hoenstly ugly"): one lettering, cut by a leaned
@@ -17947,6 +21029,77 @@ if HUDPL:
     for k_, v_ in ((2, 0), (3, 0), (4, 0), (7, (_bh << 16) | _bw), (8, 0), (11, (_nh << 16) | _nw), (12, 0),
                    (14, FEED_XY), (16, 0)):                 # (H1: the first plate, the heart monitor's, is nothing)
         cart.boot(PB + k_, v_)                         # (what never changes is laid once, at boot)
+    # TITLEMOVE (the player, 2026-12-14: "making the start menu more graphically dynamic" -- of the ways put to him,
+    # "Animate the logo/menu"). The title's four plates moved, nothing new drawn: the blocks come in from the right edge
+    # as the title comes up (a quarter second, slowing); the chosen block glides to its line (half the way a frame);
+    # and the mark TEARS -- cut across at a row the frame picks, its halves pulled apart and closing -- as the title
+    # comes up, at every change of line, and for a moment every four seconds. A tear takes BEST's plate for its lower
+    # half. Its four cells in the display list's tail (the state above the mirror is full; the film's state does not
+    # reach there, so the title's clock is not put back by the film's loop). TND_TITLEMOVE=1.
+    TITLEMOVE = FILM and _hp.HUDSTYLE and os.environ.get("TND_TITLEMOVE") == "1"
+    if TITLEMOVE:
+        from zeta.forge import Sym as _Sym
+        _tr = cart._spill[1]                              # (the display list's tail, past the lease: as _above takes its gap)
+        assert _tr[0] + 4 <= _tr[1], "the display list's tail is full"
+        _tmv = _Sym(_tr[0], "title_move", 4)
+        _tr[0] += 4
+        cart._data.append((_tmv, Table([0] * 4)))
+        TMV, TSY, TTR, TPM = (int(_tmv) + k_ for k_ in range(4))
+        assert int(_tmv) >= FILM_HI and int(_tmv) + 4 <= spec.DL_BASE + 1 + spec.DL_MAX * spec.DL_STRIDE, int(_tmv)
+        print(f"titlemove: its cells at {int(_tmv)}")
+        TM_IN = 16                                        # (frames the blocks take to come in)
+
+        def _title_move(p, hp_, _L, _lgx, _lgy, _mbx):
+            t_ = p.label("titlemove")
+            LW_, LH_ = _L["logo"][1], _L["logo"][2]
+            p.load(TMV).push(1).emit("add", "mini 1023").store(TMV)
+            # the blocks in: off = (TM_IN - t)^2 * k >> 8, k so that the first frame is the blocks' width, off the glass
+            k_ = -(-(_hp.MB_W + 2) * 256 // (TM_IN * TM_IN))
+            p.push(TM_IN).load(TMV).emit(f"mini {TM_IN}", "sub", "dup", "mul").push(k_).emit("mul", "shr 8")
+            p.emit("dup").load(PB + 6).emit("add").store(PB + 6)
+            # the chosen block: its line's y, glided
+            p.load(PB + 10).emit("shr 16")                                   # ( off target )
+            p.load(TMV).push(1).emit("eq", f"jz {t_}_g")
+            p.emit("dup").store(TSY)
+            p.mark(f"{t_}_g")
+            p.load(TSY).emit("lt", f"jz {t_}_dn")                           # (the block below its line: up)
+            p.load(PB + 10).emit("shr 16").load(TSY).emit("add", "shr 1").store(TSY).emit(f"jmp {t_}_gy")
+            p.mark(f"{t_}_dn")                                                # (above it, or on it: down)
+            p.load(PB + 10).emit("shr 16").load(TSY).emit("add").push(1).emit("add", "shr 1").store(TSY)
+            p.mark(f"{t_}_gy")
+            p.load(TSY).emit("shl 16").push(_mbx).emit("add", "add").store(PB + 10)   # (and the blocks' offset, still on the stack)
+            # the tear: as the title comes up, at a change of line, and every 256 frames
+            p.load(MSEL)
+            if LADDER:
+                p.load(MSUB).emit("shl 4", "or")
+            p.emit("dup").load(TPM).emit("eq", f"jz {t_}_ch")
+            p.emit("drop").emit(f"jmp {t_}_nc")
+            p.mark(f"{t_}_ch")
+            p.store(TPM).set(TTR, 10)
+            p.mark(f"{t_}_nc")
+            p.load(TMV).push(1).emit("eq", f"jz {t_}_n1")
+            p.set(TTR, 14)
+            p.mark(f"{t_}_n1")
+            p.load(TMV).push(255).emit("and").push(128).emit("eq", f"jz {t_}_n2")
+            p.set(TTR, 6)
+            p.mark(f"{t_}_n2")
+            p.load(TTR).emit(f"jz {t_}")
+            p.addi(TTR, -1)
+            # the frame's cut: a row of the mark, 8 from either edge; the pull, the tear's frames left, a side each
+            p.load(spec.REG_FRAME).push32(0x9E3779B1).emit("mul", "shr 16").store(PB + 16)                    # (h, parked)
+            p.load(PB + 16).push(127).emit("and", f"mini {LH_ - 9}", "maxi 8")           # ( c )
+            p.emit("dup", "shl 16").push(LW_).emit("or").store(PB + 3)                    # (the top half: c rows)
+            p.emit("dup").push(LW_).emit("mul").push32(HP_FAR + _L["logo"][0]).emit("add").store(PB + 13)
+            p.emit("dup").push(LH_).emit("swap", "sub", "shl 16").push(LW_).emit("or").store(PB + 15)
+            p.load(PB + 16).emit("shr 8").push(7).emit("and").push(1).emit("add").load(TTR).push(1).emit("add", "mul", "shr 2")  # ( c m )
+            p.load(PB + 16).emit("shr 11").push(1).emit("and", f"jz {t_}_s0")
+            p.push(0).emit("swap", "sub")                                                  # (the other side)
+            p.mark(f"{t_}_s0")
+            p.emit("dup").push(_lgx).emit("add").push(0xFFFF).emit("and").push32(_lgy << 16).emit("or").store(PB + 2)
+            p.push(_lgx).emit("swap", "sub").push(0xFFFF).emit("and").emit("swap").push(_lgy).emit("add", "shl 16", "or").store(PB + 14)
+            p.set(PB + 16, 0)
+            p.mark(t_)
+
     hp_ = p.label("hudplates")
     if BIGNUM:
         L_BNJ = p.label("bignum_j")
@@ -18046,8 +21199,14 @@ if HUDPL:
     p.load(FLM).emit(f"jz {hp_}_jd")
     # M3: under his film, playing: the menu -- or the records (M1's): the best rank's block, RECORDS, the best floor and
     # the best combo
-    p.load(FLM).push(3).emit("eq", f"jz {hp_}")
-    p.load(BFD).emit(f"jz {hp_}_fd", f"jmp {hp_}")                               # (the menu, when the title has come up)
+    if TITLEMOVE:
+        p.load(FLM).push(3).emit("eq", f"jz {hp_}_tz")
+        p.load(BFD).emit(f"jz {hp_}_fd")
+        p.mark(f"{hp_}_tz")
+        p.set(TMV, 0).emit(f"jmp {hp_}")                                         # (TITLEMOVE: no title up, its clock at 0)
+    else:
+        p.load(FLM).push(3).emit("eq", f"jz {hp_}")
+        p.load(BFD).emit(f"jz {hp_}_fd", f"jmp {hp_}")                           # (the menu, when the title has come up)
     p.mark(f"{hp_}_fd")
     if RESET_ON:
         p.load(MRST).emit(f"jz {hp_}_nq")
@@ -18101,6 +21260,8 @@ if HUDPL:
         p.set(PB, 4)                                                          # (and at its foot BEST, the best rank's letters)
         p.load(int(PRC) + 3).emit("mini 6").push(_L["best1"][0] - _L["best0"][0]).emit("mul").push32(HP_FAR + _L["best0"][0]).emit("add").store(PB + 13)
         p.push32((248 << 16) | 8).store(PB + 14).push((_hp.BEST_H << 16) | _hp.BEST_W).store(PB + 15).set(PB + 16, 0)
+        if TITLEMOVE:
+            _title_move(p, hp_, _L, _lgx, _lgy, _mbx)
     else:
         p.set(PB, 1)
         p.load(MSEL).push(_L["menu1"][0] - _L["menu0"][0]).emit("mul").push32(HP_FAR + _L["menu0"][0]).emit("add").store(PB + 1)
@@ -18469,6 +21630,14 @@ if FILM:
     p.rect(3, 0, 0, spec.W - 1, spec.H - 1, 0x000000, _boot_alpha)
     p.addi(BFD, -1)
     p.mark(fo_)
+    if BEST and TITLEBLANK:                  # TITLEBLANK: the cut stretch plays unseen -- no world, no backdrop, a black clear
+        tb_ = p.label("titleblank")
+        if CITYLOOK:
+            p.load(PAGEC).emit(f"jz {tb_}_f", f"jmp {tb_}")
+            p.mark(f"{tb_}_f")
+        p.load(FLM).push(3).emit("eq").load(OLDF).emit("and", f"jz {tb_}")
+        ol_none(p).set(spec.DL_BASE, 0).set(spec.BG_SRC, 0).set(spec.CLEAR_SET, 1)      # (the world is the object list's)
+        p.mark(tb_)
 if CRUVIEW:
     cc_ = p.label("cruco")                                # (CRUVIEW: nothing of the fight's over its page)
     p.load(MSET).push(1).emit("eq").load(FLM).push(0).emit("eq", "and", f"jz {cc_}")
@@ -19386,6 +22555,14 @@ if PALACE and ALLEYS:                        # (A1: the plaza and its streets' n
     ALR = cart.var("alley_r")
     if NARROW:                               # (A2: the street's half-width as the city's test asks it, square by square)
         p.load(AWC).store(AWE)
+    if CITYSEAM:                             # (THE CITY, SEAMLESS: for him and the lens, the map is the bound -- below)
+        p.load(CITYF).emit(f"jz {la}_sq")
+        p.load(ARP).load(PARK_CAMQ).emit("or")
+        if CITYLOOK:                         # (PATROL: on the city's page a body's bound is the city's too)
+            p.load(PAGEC).emit("or")
+        p.emit(f"jz {la}_sq")
+        p.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {la}_sq", f"jmp {la}_sm")
+        p.mark(f"{la}_sq")
     p.push(int(ALLEY_T)).store(ALR)
     p.mark(f"{la}_al")
     p.load(ALR).emit("loadi").load(AR["x"]).emit("lt").load(AR["x"]).load(ALR).push(1).emit("add", "loadi", "lt", "and")
@@ -19395,9 +22572,17 @@ if PALACE and ALLEYS:                        # (A1: the plaza and its streets' n
     p.load(ALR).push(4).emit("add", "dup").store(ALR).push(int(ALLEY_T) + 4 * len(ALLEY_NODES)).emit("lt", f"jz {la}_out", f"jmp {la}_al")
     p.mark(f"{la}_in")
     if NARROW:                               # (past the plaza's squares: an alley's)
+        if CZ_WIDE:                          # (the city's streets: wide, for the bodies too)
+            p.load(CITYF).emit(f"jz {la}_nw", f"jmp {la}_wn")
+            p.mark(f"{la}_nw")
         p.load(ALR).push(int(ALLEY_T) + 4 * ALLEY_NPL - 1).emit("swap", "lt", f"jz {la}_wn")
         p.load(AWC).push(AW_IN).emit("sub").store(AWE)
         p.mark(f"{la}_wn")
+    if CITYSEAM:
+        p.mark(f"{la}_sm")
+    if CZ_WIDE and MOUTH_T is not None:      # (no narrow mouths in the city's wide streets)
+        p.load(CITYF).emit(f"jz {la}_mo", f"jmp {la}_mx")
+        p.mark(f"{la}_mo")
     if MOUTH_T is not None:
         p.load(PARK_CAMQ).emit(f"jz {la}_mq", f"jmp {la}_mx")       # (the lens: as it was)
         p.mark(f"{la}_mq")
@@ -19448,6 +22633,13 @@ ai_ = p.label("ain")
 p.load(CT["n"]).push(0).emit("lt", f"jz {ai_}_on")
 p.push(0).emit("ret")
 p.mark(f"{ai_}_on")
+if CITYSEAM:                                       # (THE CITY, SEAMLESS: him and the lens -- an alley's piece, an alley's width)
+    p.load(CITYF).emit(f"jz {ai_}_sw")
+    p.load(ARP).load(PARK_CAMQ).emit("or", f"jz {ai_}_sw")
+    p.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {ai_}_sw")
+    p.load(CT["w"]).emit("shr 18").push(31).emit("and").push(CZ_KT).emit("add", "loadi", "shr 28", f"jz {ai_}_sw")
+    p.load(AWC).push(AW_IN).emit("sub").store(AWE)
+    p.mark(f"{ai_}_sw")
 for cell, coord in ((AR["u"], "x"), (AR["v"], "y")):
     # the coordinate in the tile, -16..16: archive x is zeta z; y is -x
     if coord == "x":
@@ -20029,6 +23221,9 @@ p.emit("ret")
 
 _kia_sub()
 _shv_sub()
+if SOLID:
+    for r_ in L_SOL:
+        _sol_sub(r_)
 
 if ORIENT:
     # ORIENT (K22, above): turn YAW (and HEAD, his kept way) to the locked body or the nearest standing one in the cone.
@@ -20580,6 +23775,9 @@ if BODY_ROWS:
     p.set(HITZ, 1)
     bf("y")
     a_at(p, EY).emit("loadi", "sub").store(LS2)
+    if FIT:
+        p.load(LS2)
+        fit_val(fit_row(p, ER_K), "zn").emit("mulq").store(LS2)
     p.load(LS2).push(ZONE_TOP).emit("lt").push(-1).load(LS2).emit("lt", "and", f"jz {ld}")
     p.load(LS2).push(ZONE_HEAD).emit("lt", f"jz {le}_zh")
     p.load(LS2).push(ZONE_LEGS).emit("lt", f"jz {le}_ze")
@@ -21134,10 +24332,10 @@ p.emit("ret")
 ISA = int(os.environ.get("TND_ISA", "2" if LAB else "1"))
 
 
-def _imem(g, lens=None):
+def _imem(g, lens=None, consts=None, keep=True):
     import tempfile
     from zeta import asm
-    from zeta.forge import isa2
+    from zeta.forge import isa2, isa3
     head = [f".const PAGE_{k} {v}" for k, v in (lens or {}).items()]
     body = isa2(g.lines()) if ISA >= 2 else g.lines()
     # (P92: a label marked twice is taken without a word, and a jump to it goes to one of them: mine did, into the
@@ -21149,7 +24347,7 @@ def _imem(g, lens=None):
     assert not _twice, f"labels marked twice: {sorted(_twice)[:6]}"
     if YARD and g is p_main:                     # P77: the yard does not carry what it cannot reach
         from zeta.forge import reach
-        body = reach(body)
+        body = reach(body, consts)
         # what the cuts above rest on: the hall, walls and all, is off the city's map; and nothing left stores SPN
         for u_ in (() if PALACE else np.arange(-34.0, 34.01, 0.5)):
             for v_ in np.arange(-18.0, 18.01, 0.5):
@@ -21162,40 +24360,105 @@ def _imem(g, lens=None):
         # skeleton behind the same "gone?" test A4 made a jump of in the palace
         from zeta.forge import reach
         body = reach(body)
+    if keep:
+        g._named_body = body                     # (what the page NAMES, an instruction a line: the L1 checks read this)
+    if ISA >= 3:                                 # (build 118's three: addk, seti, jnz -- the same stores in the same order.
+        body = isa3(body)                        #  AFTER the cuts: reach() walks the first two sets' idioms and no others)
+    if not keep and os.environ.get("ZETA_CITYDUMP"):   # (a measuring aid: the city's page, an instruction a line)
+        Path(os.environ["ZETA_CITYDUMP"]).write_text("\n".join(body) + "\n")
     with tempfile.NamedTemporaryFile("w", suffix=".zol", delete=False) as f:
         f.write("\n".join(head + body) + "\n")
     words = asm.assemble(f.name)["imem"]
     os.unlink(f.name)
-    g._paged_body = body                         # (ASCENSION A3: what the page holds, for the boot to be the same)
+    if keep:
+        g._paged_body = body                     # (ASCENSION A3: what the page holds, for the boot to be the same)
+    else:
+        g._city_body = body
+    if keep and g is pz and os.environ.get("ZETA_PAUSEDUMP"):
+        Path(os.environ["ZETA_PAUSEDUMP"]).write_text("\n".join(body) + "\n")
+    if keep and g is p_main and os.environ.get("ZETA_MAINDUMP"):
+        Path(os.environ["ZETA_MAINDUMP"]).write_text("\n".join(body) + "\n")
     assert len(words) <= PAGE, f"a program of {len(words)} words"
     return words
 
 
-_lens = {"MAIN": PAGE, "INTRO": PAGE, "PAUSE": PAGE} if LAB else None
-_main_w, _intro_w, _pause_w = _imem(p_main, _lens), _imem(q, _lens), _imem(pz, _lens)
+_lens = {"MAIN": PAGE, "INTRO": PAGE, "PAUSE": PAGE, "CITY": PAGE} if LAB else None
+if CITYPAGE:
+    # (the city's page: what a city run never sees. And the top of each frame: the page that is not this run's pages
+    #  the other in, and the frame is over. The city's page reads its cells by loadi there -- the cut cannot know them)
+    _cp_lines = [f"load {PAGEC}", "jz citypage_f",
+                 f"push {int(CITYF)}", "loadi", "push 0", "eq", f"push {int(YCRU)}", "loadi", "or",
+                 f"push {int(MSET)}", "loadi", "or", "jz citypage_x",
+                 "push 0", f"store {PAGEC}", f"push {int(MAIN_PROG)}", f"store {spec.OVL_SRC}", "push 0", f"store {spec.OVL_DST}",
+                 "push PAGE_MAIN", f"store {spec.OVL_LEN}", "push 1", f"store {spec.OVL_GO}", "halt",
+                 "citypage_f:",
+                 f"load {int(CITYF)}", "jz citypage_x", f"load {int(YCRU)}", "jz citypage_f2", "jmp citypage_x",
+                 "citypage_f2:", f"load {int(MSET)}", "jz citypage_go", "jmp citypage_x",
+                 "citypage_go:",
+                 "push 1", f"store {PAGEC}", f"push {int(CITY_PROG)}", f"store {spec.OVL_SRC}", "push 0", f"store {spec.OVL_DST}",
+                 "push PAGE_CITY", f"store {spec.OVL_LEN}", "push 1", f"store {spec.OVL_GO}", "halt",
+                 "citypage_x:"]
+    _zi = p_main._out.index("zname_no:") + 1 if "zname_no:" in p_main._out else 0
+    p_main._out[_zi:_zi] = _cp_lines
+    # (CITYDRIFT, the player: "make the default film at start be the camera walk through of the city and make the city
+    #  give replay of the highest rank moment like in the forg" -- the title on the city's page: its films the city's,
+    #  played by the city's own code. The city's page keeps the title, its films and its menu; what it does not keep is
+    #  a page of the menu's -- the Crucible's, the settings', the tutorial's -- nor the Crucible: for those, the Forge's)
+    CITY_CONSTS = {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0}
+    MAIN_CONSTS = {PAGEC: 0}
+else:
+    MAIN_CONSTS = None
+_main_w, _intro_w, _pause_w = _imem(p_main, _lens, MAIN_CONSTS), _imem(q, _lens), _imem(pz, _lens)
+if CITYPAGE:
+    _city_w = _imem(p_main, _lens, CITY_CONSTS, keep=False)
+    print(f"citypage: the Forge's page {len(_main_w)} words, the city's {len(_city_w)}")
+    if os.environ.get("ZETA_PAGETRY"):                # (a measuring aid: other cuts of the same body)
+        for nm_, cs_ in (("city-fight", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0}),
+                         ("city-fight-nofilm", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, int(FLM): 0}),
+                         ("city+title", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0}),
+                         ("city+title+menus", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0}),
+                         ("forge-fight", {PAGEC: 0, int(CITYF): 0, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, int(FLM): 0})):
+            try:
+                print(f"pagetry {nm_}: {len(_imem(p_main, _lens, cs_, keep=False))} words")
+            except Exception as e_:
+                print(f"pagetry {nm_}: over ({e_})")
 if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
     # L1: no program of the palace names the word the dead names share (so none of them is read or written)
     import re as _re0
     _nothing = int(PALACE_NOTHING[0])
     for _g0 in (p_main, pz):                 # (not the intro's: the palace has no flight -- P101 -- and each of these
-        _sw0 = [_g0._paged_body[_i0 - 1] for _i0, _ln0 in enumerate(_g0._paged_body)   # pages in only the other)
+        _sw0 = [_g0._named_body[_i0 - 1] for _i0, _ln0 in enumerate(_g0._named_body)   # pages in only the other)
                 if _ln0 == f"store {spec.OVL_SRC}"]
-        assert _sw0 == [f"push {int(MAIN_PROG if _g0 is pz else PAUSE_PROG)}"], _sw0
-        for _i0, _ln0 in enumerate(_g0._paged_body):
+        assert _sw0 == ([f"push {int(ZN_PROG)}"] if ZNAME and _g0 is p_main else []) \
+            + ([f"push {int(CITY_PROG)}"] if CITYPAGE else []) \
+            + [f"push {int(MAIN_PROG if _g0 is pz else PAUSE_PROG)}"], _sw0
+        for _i0, _ln0 in enumerate(_g0._named_body):
             assert _nothing not in map(int, _re0.findall(r"\d+", _ln0.split(";")[0])), \
-                f"palace_nothing is named: {_g0._paged_body[max(0, _i0 - 12):_i0 + 6]}"
+                f"palace_nothing is named: {_g0._named_body[max(0, _i0 - 12):_i0 + 6]}"
     assert PALACE_DEAD - set(PALACE_GONE) <= {"music_notes"}, sorted(PALACE_DEAD - set(PALACE_GONE))   # (the record's build has no notes)
     print(f"L1: {len(PALACE_GONE)} names the palace cannot read, {sum(PALACE_GONE.values())} words, not placed")
-_lens = {"MAIN": len(_main_w), "INTRO": len(_intro_w), "PAUSE": len(_pause_w)}
-_again = _imem(p_main, _lens), _imem(q, _lens), _imem(pz, _lens)
+_lens = {"MAIN": len(_main_w), "INTRO": len(_intro_w), "PAUSE": len(_pause_w), "CITY": len(_city_w) if CITYPAGE else 0}
+_again = _imem(p_main, _lens, MAIN_CONSTS), _imem(q, _lens), _imem(pz, _lens)
 assert [len(w) for w in _again] == [len(_main_w), len(_intro_w), len(_pause_w)]
 _main_w, _intro_w, _pause_w = _again
+if CITYPAGE:
+    _c2 = _imem(p_main, _lens, CITY_CONSTS, keep=False)
+    assert len(_c2) == len(_city_w)
+    _city_w = _c2
 if os.environ.get("TND_LIST"):          # (a debugging aid: each program's ZOL)
     for nm, g in (("main", p_main), ("intro", q), ("pause", pz)):
         (OUT.parent / f"tnd-{nm}.lst").write_text("\n".join(g.lines()) + "\n")
 cart_tables = {**({} if NO_INTRO else {int(INTRO_PROG): _intro_w}), int(MAIN_PROG): _main_w, int(PAUSE_PROG): _pause_w,
+               **({int(CITY_PROG): _city_w} if CITYPAGE else {}),
                int(END_MAIN): cart.borrowed("end")[1],
                int(FRONT_MAIN): cart.borrowed("front")[1]}
+if os.environ.get("ZETA_CRAMLIST"):              # (a debugging aid: what fills the CRAM, by name, largest first)
+    import collections as _col
+    _cu = _col.Counter()
+    for sym_, res_ in cart._cram:
+        _cu[_re0.sub(r"\d+", "#", sym_.name) if "_re0" in globals() else sym_.name] += len(res_.words())
+    for n_, w_ in _cu.most_common(40):
+        print(f"cram: {w_:9d} {n_}")
 for sym, res in cart._cram:
     if int(sym) in cart_tables:
         w = cart_tables[int(sym)]
@@ -21241,6 +24504,298 @@ if FILM:
 # every session that pauses already runs it after the first pause -- so the cart boots it. (games/tnd/docs/TND-ASCENSION.md
 # 2.1: "replace the unpruned main executable as the initial boot image".)
 p_main._out = list(p_main._paged_body)
+if ZNAME:
+    # THE NAME'S PAGE: gen_face.py's own program from its clock on, FACE_SHORT's way through it -- the same arithmetic
+    # in the same order, on the film's frame (REG_FRAME - 1: the game's first frame paged it in), its cells at ZN_LO
+    _zb = dict(cart._boot)                                   # (the cart's boot image, where the name must put it back)
+    for sym_, res_ in cart._data:
+        a_ = int(sym_)
+        for i_, v_ in enumerate(res_.words()):
+            _zb.setdefault(a_ + i_, spec.s32(int(v_)) & spec.WORD_MASK)
+    zbv = lambda a_: _zb.get(int(a_), 0)
+    _ZN_KEEP_T._w = [zbv(ZN_LO + i_) for i_ in range(ZN_N)]
+    _ZN_DLK_T._w = [zbv(spec.DL_BASE + i_) for i_ in range(ZN_DLN)]
+    zn = Program(cart)
+    Z = {k_: ZN_LO + v_ for k_, v_ in ZN_AT.items()}
+    fr, tmp, tmp2, tw_c, rd_c, rf = (Z[k_] for k_ in ("fr", "tmp", "tmp2", "tw", "rd", "rf"))
+    TL = ZF.T_LAUNCH - ZF.OFF                                # (the face's handoff frame, on the film's own count)
+    zn.load(spec.REG_FRAME).push(1).emit("sub").store(rf)
+    # the handoff, two frames, black: the pool's words back; then the display list's, the registers, and the game
+    zn.push(TL - 1).load(rf).emit("lt", "jz zn_film")
+    zn.set(spec.DL_BASE, 0).set(spec.OL_BASE, 0).set(spec.CO_BASE, 1)
+    zn.rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)
+    for ch_ in range(4):
+        zn.set(spec.AU_BASE + 2 * ch_ + 1, 0)
+    zn.load(rf).push(TL).emit("eq", "jz zn_h2")
+    zn.set(spec.DMA_SRC, int(ZN_DLK)).set(spec.DMA_DST, spec.DL_BASE).set(spec.DMA_LEN, ZN_DLN).set(spec.DMA_GO, 1)
+    zn.emit("halt")
+    zn.mark("zn_h2")
+    zn.load(rf).push(TL + 1).emit("eq", "jz zn_h3")
+    # (the pool's words LAST: this frame still writes the film's own cells before the mover runs)
+    zn.set(spec.DMA_SRC, int(ZN_KEEP)).set(spec.DMA_DST, ZN_LO).set(spec.DMA_LEN, ZN_N).set(spec.DMA_GO, 1)
+    ZN_REGS = sorted({spec.GRADE_SRC, spec.BG_SRC, spec.CAM_X, spec.CAM_Y, spec.CAM_Z, spec.CAM_YAW, spec.CAM_PITCH,
+                      spec.CAM_ROLL, spec.FOG_RGB, spec.FOG_NEAR, spec.FOG_SHIFT, spec.OL_BASE, spec.OLX_PTR,
+                      spec.WAV_SRC, *range(spec.OL_BASE + 1, spec.OL_BASE + 1 + spec.OL_STRIDE),
+                      *range(spec.CO_BASE, spec.CO_BASE + 1 + spec.CO_STRIDE),
+                      *range(spec.AU_BASE, spec.AU_BASE + 2 * spec.AU_CHANNELS)} - {spec.DL_BASE})
+    for a_ in ZN_REGS:
+        zn.push32(zbv(a_)).store(a_)
+    zn.set(spec.AU_RESET, 1)                                 # (the game's synth starts cold, as the shelf's did)
+    zn.set(spec.OVL_SRC, int(MAIN_PROG)).set(spec.OVL_DST, 0).set(spec.OVL_LEN, len(_main_w)).set(spec.OVL_GO, 1)
+    zn.mark("zn_h3")
+    zn.emit("halt")
+    zn.mark("zn_film")
+    zn.set(spec.CO_BASE, 0).set(spec.OLX_PTR, 0)             # (the face's boot: no compositor, the short list)
+
+    def cap_hi(cell, x):
+        q_ = zn.label("chi"); zn.push(x).load(cell).emit("lt", f"jz {q_}"); zn.push(x).store(cell); zn.mark(q_)
+
+    def cap_lo(cell, x):
+        q_ = zn.label("clo"); zn.load(cell).push(x).emit("lt", f"jz {q_}"); zn.push(x).store(cell); zn.mark(q_)
+
+    def after(T, label):
+        zn.push(T - 1).load(fr).emit("lt", f"jz {label}")
+
+    def before(T, label):
+        zn.load(fr).push(T).emit("lt", f"jz {label}")
+
+    def seg(addr, T0, N):
+        zn.load(fr).push(T0).emit("sub").store(tmp2)
+        cap_lo(tmp2, 0)
+        cap_hi(tmp2, N - 1)
+        zn.load(tmp2).push(int(addr)).emit("add", "loadi")
+    zn.load(rf).push(ZF.OFF).emit("add").store(fr)
+    cap_hi(fr, ZF.T_END)
+    # ---- the grade (gen_face.py's, SHORT) ----
+    after(ZF.T_ZETA - 6, "zn_gs")
+    zn.set(spec.GRADE_SRC, Z["thresh"])
+    zn.emit("jmp zn_gd")
+    zn.mark("zn_gs")
+    zn.load(fr).push(8).emit("sub").store(tmp)
+    cap_lo(tmp, 0)
+    zn.load(tmp).push(5).emit("mul").emit("shr 4").store(tmp)
+    cap_hi(tmp, 32)
+    zn.push(16 + ZF.T_LAND).load(fr).emit("sub").push(2).emit("mul").store(tw_c)
+    cap_lo(tw_c, 0)
+    cap_hi(tw_c, 32)
+    before(ZF.T_LAND, "zn_nospike")
+    zn.push(0).store(tw_c)
+    zn.mark("zn_nospike")
+    zn.load(fr).push(ZF.T_FLASH + 8).emit("sub").store(tmp2)
+    cap_lo(tmp2, 0)
+    zn.load(tmp2).push(11).emit("mul").emit("shr 4").store(tmp2)
+    cap_lo(tmp2, 0)
+    cap_hi(tmp2, 32)
+    zn.load(tw_c).load(tmp2).emit("lt", "jz zn_twmax")
+    zn.load(tmp2).store(tw_c)
+    zn.mark("zn_twmax")
+    zn.push(0).store(rd_c)                                   # (no red: the wash is white from black)
+    zn.load(rd_c).push(7).emit("mul").store(tmp2)
+    cap_hi(tmp2, 224)
+    zn.push(255).load(tmp2).emit("sub").store(rd_c)
+    for i2, ident in enumerate((i_ << 3) | (i_ >> 2) for i_ in range(spec.GRADE_WORDS)):
+        g_ = Z["grade"] + i2
+        zn.load(tmp).push(ident).emit("mul").emit("shr 5").store(g_)
+        zn.push(255).load(g_).emit("sub")
+        zn.load(tw_c).emit("mul").emit("shr 5")
+        zn.load(g_).emit("add").store(g_)
+        zn.load(g_).load(rd_c).emit("mul").emit("shr 8").store(tmp2)
+        zn.load(g_).emit("shl 16")
+        zn.load(tmp2).emit("shl 8").emit("or")
+        zn.load(tmp2).emit("or").store(g_)
+    zn.set(spec.GRADE_SRC, Z["grade"])
+    zn.mark("zn_gd")
+    zn.push(TL - ZF.FADE_N - 1).load(rf).emit("lt", "jz zn_nofade")   # (the fade to black before the handoff)
+    zn.load(rf).push(TL - ZF.FADE_N).emit("sub").store(tmp)
+    zn.push(0)
+    for k_ in range(1, 8):
+        zn.push(k_ * ZF.FADE_N // 8 - 1).load(tmp).emit("lt").emit("add")
+    zn.store(tmp2)
+    zn.load(tmp2).push(32).emit("mul").push(Z["fade"]).emit("add").store(spec.GRADE_SRC)
+    zn.mark("zn_nofade")
+    zn.set(spec.BG_SRC, 0)
+    # ---- the logo camera (gen_face's tables from T_WHITE on: nothing is drawn before the A) ----
+    zn.set(spec.CAM_X, 0).set(spec.CAM_Y, int(1.10 * ONE)).set(spec.CAM_Z, int(-1.70 * ONE))
+    zn.set(spec.CAM_YAW, 0).set(spec.CAM_PITCH, 0).set(spec.CAM_ROLL, 0)
+    TR = spec.OL_BASE + 1
+    zn.set(spec.OL_BASE, 1)
+    for k_ in range(6):
+        zn.set(TR + k_, spec.OBJ_CULL if k_ == 5 else 0)
+    zn.set(spec.FOG_RGB, 0x02030A).set(spec.FOG_NEAR, 3100).set(spec.FOG_SHIFT, 6)
+    # ---- ZETA ----
+    zn.set(spec.DL_BASE, 0)
+    after(ZF.T_ZETA, "zn_nozeta")
+    zn.push(1)
+    zn.push(ZF.T_ZETA + ZF.T_STEP - 1).load(fr).emit("lt").emit("add")
+    zn.push(ZF.T_ZETA + 2 * ZF.T_STEP - 1).load(fr).emit("lt").emit("add")
+    zn.store(tmp)
+    zn.load(tmp).push(6).emit("mul").store(spec.DL_BASE)
+    at_ = spec.DL_BASE + 1
+    for gi, strokes in enumerate(ZF.GLYPHS):
+        ox = 77 + gi * 46
+        for corners in strokes:
+            c_ = [(ox + x_ * 2, 128 + y_ * 2) for (x_, y_) in corners]
+            for tri in ((c_[0], c_[1], c_[2]), (c_[0], c_[2], c_[3])):
+                for k2, (vx, vy) in enumerate(tri):
+                    zn.set(at_ + 2 * k2, vx)
+                    zn.set(at_ + 2 * k2 + 1, vy)
+                zn.set(at_ + 6, ZF.INK)
+                at_ += spec.DL_STRIDE
+    assert at_ == spec.DL_BASE + ZN_DLN
+    zn.mark("zn_nozeta")
+    after(ZF.T_ZETA + 3 * ZF.T_STEP, "zn_noatri")
+    zn.set(TR, Z["atri"])
+    zn.set(TR + 1, int(2.715 * ONE)).set(TR + 2, int(1.10 * ONE)).set(TR + 3, int(8.30 * ONE))
+    zn.set(TR + 5, spec.OBJ_CULL)
+    seg(Z["aspin"], ZF.T_ZETA + 3 * ZF.T_STEP, ZF.ASP_N)
+    zn.store(TR + 4)
+    zn.mark("zn_noatri")
+    # ---- the score (gen_face's, every part its clock still reaches from OFF on) ----
+    A_ = spec.AU_BASE
+    hz = ZF.hz
+    for ch_ in range(4):
+        zn.set(A_ + 2 * ch_ + 1, 0)
+    zn.set(spec.WAV_SRC, Z["bell"])
+    for nm_, (t0_, t1_) in (("strike", (ZF.T_LAND, ZF.T_ZETA)),):
+        after(t0_, f"zn_s_{nm_}"); before(t1_, f"zn_s_{nm_}")
+        zn.set(A_ + 1, 0).set(A_ + 3, 0).set(A_ + 5, 0)
+        zn.mark(f"zn_s_{nm_}")
+    after(ZF.T_DISS, "zn_s_wire"); before(ZF.T_FLASH, "zn_s_wire")
+    zn.push(hz(1296.0)).store(A_ + 2)
+    zn.set(A_ + 3, (2 & 15) | (1 << 4))
+    zn.load(fr).emit("shr 3").push(1).emit("and").push(2).emit("add").store(tmp)
+    zn.load(tmp).store(A_ + 5)
+    zn.push(hz(54.0)).store(A_ + 4)
+    zn.mark("zn_s_wire")
+    after(ZF.T_TURN, "zn_s_whip"); before(ZF.T_PAN + 20, "zn_s_whip")
+    zn.set(A_ + 6, hz(400.0))
+    zn.load(fr).push(ZF.T_TURN).emit("sub").emit("shr 1").store(tmp)
+    cap_hi(tmp, 11)
+    zn.load(tmp).store(A_ + 7)
+    zn.mark("zn_s_whip")
+    after(ZF.T_PAN + 20, "zn_s_hold"); before(ZF.T_FLASH, "zn_s_hold")
+    for ch_ in range(4):
+        zn.set(A_ + 2 * ch_ + 1, 0)
+    zn.mark("zn_s_hold")
+    after(ZF.T_FLASH + 30, "zn_s_gap"); before(ZF.T_ZETA, "zn_s_gap")
+    for ch_ in range(4):
+        zn.set(A_ + 2 * ch_ + 1, 0)
+    zn.mark("zn_s_gap")
+    for gi, f0 in enumerate(ZF.NOTES):
+        after(ZF.T_ZETA + gi * ZF.T_STEP, f"zn_s_g{gi}")
+        vol, duty, wave = ((5, 0, False), (4, 1, False), (4, 0, False), (7, 0, True))[gi]
+        zn.push(hz(f0)).store(A_ + 2 * gi)
+        zn.push(ZF.T_END).load(fr).emit("sub").emit("shr 3").store(tmp)
+        cap_hi(tmp, vol)
+        zn.load(tmp)
+        extra = (duty << 4) | (spec.AU_WAVE if wave else 0)
+        if extra:
+            zn.push(extra).emit("or")
+        zn.store(A_ + 2 * gi + 1)
+        zn.mark(f"zn_s_g{gi}")
+    if ZNLOAD:                                   # (the boot's loader, its frames under the film: the same words, no paint)
+        assert HUDPL and HUDPACK and FILM_LO == cart._lo and ZN_LO > FILM_LO + 2 * spec.DMA_MAX + 4
+        assert ZN_LO + ZN_N <= FILM_HI and not (int(HLD) >= ZN_LO and int(HLD) < ZN_LO + ZN_N)
+        zn.emit("jmp zn_hud")
+        zn.mark("zn_halt")
+        zn.emit("halt")
+        zn.mark("zn_hud")
+        if CITYBOX:
+            # CITYBOX'S MAP, PAINTED: a frame to bring the streets in, 64 to paint the city at eight pixels a node (a row
+            # of nodes a frame, out to the far memory by the mover), 16 to paint it at four (four rows a frame); the
+            # HUD's runs wait for it. A node: its street three pixels wide through its middle, an arm to each side it
+            # opens to, the rest the block's dark; a plaza's whole square its street's ink -- an open place, not a mark.
+            assert CITYBOX and CITYLOOK and CITY2.size == 64
+            OUT_, IN_ = FILM_LO, FILM_LO + spec.DMA_MAX
+            M_ = {k_: Z["mp"] + i_ for i_, k_ in enumerate(("mp", "my", "mx", "cw", "bw", "cp", "bp", "pe", "a", "b", "bb",
+                                                             "sc", "vc", "vn", "vw", "ve", "vs", "j", "pl"))}
+            LIT_, FLD_ = Z["mlit"], Z["mfld"]
+            zn.load(M_["mp"]).push(81).emit("lt", "jz zn_mp_done")
+            zn.load(M_["mp"]).emit("jz zn_mp_in")
+            zn.load(M_["mp"]).push(65).emit("lt", "jz zn_mp_ov")
+
+            def _row(tag_, px_, stride_, field_):
+                """paint node row M_['my'] into OUT_ from M_['a']: px_ pixels a node"""
+                zn.load(M_["my"]).emit("shl 4").push(IN_).emit("add", "dup").store(M_["cp"]).push(16).emit("sub").store(M_["bp"])
+                zn.set(M_["pe"], 0).set(M_["mx"], 0)
+                zn.mark(f"{tag_}_x")
+                zn.load(M_["mx"]).push(3).emit("and", f"jz {tag_}_ld", f"jmp {tag_}_sh")
+                zn.mark(f"{tag_}_ld")
+                zn.load(M_["cp"]).emit("loadi").store(M_["cw"]).addi(M_["cp"], 1)
+                zn.set(M_["bw"], 0).load(M_["my"]).emit(f"jz {tag_}_nb")
+                zn.load(M_["bp"]).emit("loadi").store(M_["bw"])
+                zn.mark(f"{tag_}_nb")
+                zn.addi(M_["bp"], 1)
+                zn.mark(f"{tag_}_sh")
+                zn.load(M_["cw"]).push(255).emit("and").store(M_["b"]).load(M_["cw"]).emit("shr 8").store(M_["cw"])
+                zn.load(M_["bw"]).push(255).emit("and").store(M_["bb"]).load(M_["bw"]).emit("shr 8").store(M_["bw"])
+                zn.load(M_["b"]).emit("shr 2").push(7).emit("and").push(LIT_).emit("add", "loadi").store(M_["sc"])
+                zn.load(M_["b"]).emit("shr 5").push(1).emit("and").store(M_["pl"])
+                if field_:
+                    zn.load(M_["b"]).emit("shr 2").push(7).emit("and").push(FLD_).emit("add", "loadi").store(M_["vc"])
+                else:
+                    zn.push(CZ_MBG).store(M_["vc"])
+                for v_, src_ in (("vn", lambda: zn.load(M_["b"]).push(1).emit("and")),
+                                 ("ve", lambda: zn.load(M_["b"]).emit("shr 1").push(1).emit("and")),
+                                 ("vs", lambda: zn.load(M_["bb"]).push(1).emit("and")),
+                                 ("vw", lambda: zn.load(M_["pe"]))):
+                    src_()
+                    zn.load(M_["pl"]).emit("or", f"jz {tag_}_{v_}0")
+                    zn.load(M_["sc"]).store(M_[v_]).emit(f"jmp {tag_}_{v_}1")
+                    zn.mark(f"{tag_}_{v_}0")
+                    zn.load(M_["vc"]).store(M_[v_])
+                    zn.mark(f"{tag_}_{v_}1")
+                zn.load(M_["pl"]).emit(f"jz {tag_}_np")
+                zn.load(M_["sc"]).store(M_["vc"])
+                zn.mark(f"{tag_}_np")
+                zn.load(M_["b"]).emit("shr 1").push(1).emit("and").store(M_["pe"])
+                if px_ == 8:
+                    lo_, mid_, hi_ = range(0, 3), range(3, 6), range(6, 8)
+                else:
+                    lo_, mid_, hi_ = range(0, 1), range(1, 3), range(3, 4)
+                for r_ in range(px_):
+                    for c_ in range(px_):
+                        if r_ in lo_:
+                            v_ = "vn" if c_ in mid_ else "vc"
+                        elif r_ in mid_:
+                            v_ = "vw" if c_ in lo_ else ("sc" if c_ in mid_ else "ve")
+                        else:
+                            v_ = "vs" if c_ in mid_ else "vc"
+                        zn.load(M_[v_]).load(M_["a"])
+                        if r_ * stride_ + c_:
+                            zn.push(r_ * stride_ + c_).emit("add")
+                        zn.emit("storei")
+                zn.addi(M_["a"], px_).addi(M_["mx"], 1)
+                zn.load(M_["mx"]).push(64).emit("lt", f"jz {tag_}_e", f"jmp {tag_}_x")
+                zn.mark(f"{tag_}_e")
+            # (the eight-pixel city: node row 63 - (mp - 1), at the image's row 8 (mp - 1))
+            zn.push(64).load(M_["mp"]).emit("sub").store(M_["my"]).set(M_["a"], OUT_)
+            _row("zn_mpa", 8, 512, False)
+            zn.load(M_["mp"]).push(1).emit("sub", "shl 12").push32(CZ_MAPFAR).emit("add").store(spec.FAR_ADDR)
+            zn.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+            zn.addi(M_["mp"], 1).emit("jmp zn_halt")
+            zn.mark("zn_mp_ov")
+            # (the four-pixel city: four node rows a frame, 63 - 4k - j, k = mp - 65)
+            zn.set(M_["j"], 0)
+            zn.mark("zn_mpo_j")
+            zn.push(63 + 4 * 65).load(M_["mp"]).emit("shl 2").emit("sub").load(M_["j"]).emit("sub").store(M_["my"])
+            zn.load(M_["j"]).emit("shl 10").push(OUT_).emit("add").store(M_["a"])
+            _row("zn_mpo", 4, 256, True)
+            zn.addi(M_["j"], 1).load(M_["j"]).push(4).emit("lt", "jz zn_mpo_end", "jmp zn_mpo_j")
+            zn.mark("zn_mpo_end")
+            zn.load(M_["mp"]).push(65).emit("sub", "shl 12").push32(CZ_OVFAR).emit("add").store(spec.FAR_ADDR)
+            zn.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+            zn.addi(M_["mp"], 1).emit("jmp zn_halt")
+            zn.mark("zn_mp_in")                      # (the streets in, from the cart)
+            zn.set(spec.DMA_SRC, int(CZ_MAPC)).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, 1024).set(spec.DMA_GO, 1)
+            zn.set(M_["mp"], 1).emit("jmp zn_halt")
+            zn.mark("zn_mp_done")
+        _hud_step(zn, "zn_halt", paint=False)
+    zn.emit("halt")
+    _znw = _imem(zn)
+    assert len(_znw) <= ZN_PAGE, f"the name's page: {len(_znw)} words"
+    _ZN_PROG_T._w = [spec.s32(int(v)) & spec.WORD_MASK for v in _znw] + [0] * (ZN_PAGE - len(_znw))
+    print(f"zname: the name's page {len(_znw)} words; the film {TL} frames, the game from its {TL + 3}th")
 if TUNEPAUSE:
     _kread = [k_[0] for k_ in KNOBS if f"load {int(KN) + [kk_[0] for kk_ in KNOBS].index(k_[0])}" in p_main._paged_body]
     print("knobs the palace reads:", _kread)
@@ -21250,8 +24805,23 @@ if os.environ.get("TND_DUMP_PAGE"):                 # (a look at where the pages
     for g_, n_ in ((q, "intro"), (pz, "pause")):
         with open(os.environ["TND_DUMP_PAGE"] + "." + n_, "w") as f_:
             f_.write("\n".join(g_.lines()) + "\n")
+if os.environ.get("ZETA_CRAMFREE"):            # (a measuring aid: the cart's memory left, and its biggest things)
+    _used = 1 + sum(len(r_.words()) for _, r_ in cart._cram)
+    print(f"cramfree: {spec.CRAM_WORDS - _used} words of {spec.CRAM_WORDS}; biggest",
+          sorted(((len(r_.words()), str(n_)) for n_, r_ in cart._cram), reverse=True)[:12])
 out = cart.write(OUT)
 print(cart.report())
+if os.environ.get("TND_POSEDUMP"):
+    for n_, T_ in TIER.items():
+        if "far" in T_ and n_ + "_far" in _PD:
+            _PD[n_ + "_far"]["bank"] = T_["far"]["bank"]
+            if "form" in T_["far"]:
+                _PD[n_ + "_far_form"]["bank"] = T_["far"]["form"]["bank"]
+    np.savez_compressed(os.environ["TND_POSEDUMP"], **{f"{n_}.{k_}": v_ for n_, d_ in _PD.items() for k_, v_ in d_.items()})
+    print("pose dump:", os.environ["TND_POSEDUMP"], sorted(_PD))
+if os.environ.get("TND_CRAMLIST") == "1":          # (where the pose memory goes: the largest things in it)
+    _cl = sorted(((len(r_.words()), str(n_)) for n_, r_ in cart._cram), reverse=True)
+    print("cram list:", sum(w_ for w_, _ in _cl), "words in", len(_cl), "things;", "; ".join(f"{n_} {w_}" for w_, n_ in _cl[:60]))
 print(f"programs: the game {len(_main_w)} words, the intro {len(_intro_w)}, "
       f"the pause {len(_pause_w)}")
 print(f"city: {CS}x{CS}, {len(KINDS)} pieces, {CITY_FACES} faces, "

@@ -27,6 +27,8 @@ from .spec import s32, tdiv
 # else: the framebuffer is not the machine's then. The silicon has no such mode; the witness is every word of DMEM,
 # every frame, equal to a full paint (tests/test_measure.py).
 SENSE_ONLY = False
+KEEP_OWNERS = False
+_BAYER = np.array(spec.FOG_BAYER, dtype=np.int64)
 _SENSE_C = None                    # (the compiled fill, zeta/_sense.c: built on first use; False = none, numpy's then)
 
 
@@ -145,6 +147,12 @@ def _fill(fb, zbuf, x0, y0, x1, y1, x2, y2, c0, cgrad, z0, dzdx, dzdy,
         f5, near, sh = fog
         t = np.minimum(np.maximum((zpx - near) >> sh, 0), 16)
         # 16, not 15: the far plane must reach the fog colour exactly
+        if f5[3]:
+            # spec.FOG_DITHER: rounded by the pixel's place, not cut
+            by = _BAYER[(yy & 3)[:, None], (xx & 3)[None, :]]
+            if f5[3] > 1:                       # spec.FOG_DITHER_INV: the pattern's complement
+                by = 15 - by
+            return (c5 * (16 - t) + f5[ch] * t + by) >> 4
         return (c5 * (16 - t) + f5[ch] * t) >> 4
 
     def _put(ch, c5):
@@ -548,6 +556,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             # (build 110: and WHICH outline colour it asked for -- spec.EDGE_PAL)
             oid = (o + 1) | ((spec.OWNER_EDGE | ((ang >> spec.EDGE_SEL_SHIFT) & 3) << spec.OWNER_SEL_SHIFT)
                              if flags & spec.OBJ_EDGE else 0)
+            # (build 119: and WHICH MATERIAL it named -- spec.MAT_SRC)
+            oid |= spec.obj_material(flags) << spec.OWNER_MAT_SHIFT
             tnt = otnt or (tuple(((rgb >> k) & 0xFF) >> 3
                                  for k in (16, 8, 0))
                            if flags & spec.OBJ_TINT else None)
@@ -765,7 +775,9 @@ def fog_of(dmem):
     if not 0 < fsh <= 16:                  # 0 is OFF, and a shift wider
         return None                        # than the depth is a no-op
     rgb = s32(dmem[spec.FOG_RGB])
-    return ([((rgb >> sh) & 0xFF) >> 3 for sh in (16, 8, 0)],
+    # (the colour's three levels, and a fourth word: spec.FOG_DITHER)
+    return ([((rgb >> sh) & 0xFF) >> 3 for sh in (16, 8, 0)]
+            + [(1 + bool(rgb & spec.FOG_DITHER_INV)) if spec.DITHER_ON and rgb & spec.FOG_DITHER else 0],
             max(0, s32(dmem[spec.FOG_NEAR])), fsh)
 
 
@@ -881,6 +893,26 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     # machines decline the same comparison.
     own = idbuf & spec.OWNER_MASK
     edg = (idbuf & spec.OWNER_EDGE) != 0
+    if KEEP_OWNERS:                 # (a reader's: games/tnd/measure and the desk's sheets -- who owns each pixel)
+        LAST["idbuf"] = idbuf.copy()
+    # ---- THE MATERIALS (spec.MAT_SRC) -------------------------------------
+    # A pixel whose owner named a material leaves through that material's
+    # curve, each channel's 5-bit level looked up on its own; then the
+    # outline, which takes its pixels whole. LAST["mat_px"]: how many.
+    LAST["mat_px"] = 0
+    mp = spec.materials(dmem)
+    if mp:
+        mat = (idbuf >> spec.OWNER_MAT_SHIFT) & 3
+        for k in range(1, spec.MAT_N + 1):
+            m = mat == k
+            if m.any():
+                LAST["mat_px"] += int(m.sum())
+                tab = np.array(dmem[mp + (k - 1) * 32:mp + k * 32], np.int64)
+                for c, sh in enumerate((10, 5, 0)):
+                    lv = ((tab >> sh) & 31).astype(np.uint8)
+                    ch = fb[..., c]
+                    out = lv[ch[m] >> 3]
+                    ch[m] = (out << 3) | (out >> 2)
     if edg.any():
         # THE OWNERS MUST DIFFER **AND** ONE MUST HAVE ASKED. With every
         # object recorded, "the owners differ" alone outlines the world.

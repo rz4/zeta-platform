@@ -21,7 +21,9 @@ keeps no table and no cell for them:
 games/tnd/measure/tut_lab.py plays a script on a built cart and says what landed.
 """
 U, D, LF, RT, A, B, X, Y, L, R = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512
-SLOT = 1024                                  # words a move in the CRAM (17 s)
+import os
+SLOT = int(os.environ.get("TND_TUTSLOT", "1024"))      # words a move in the CRAM (17 s; TND_TUTSLOT=512: the longest script is 284 frames, and the table is 65,536 words the less)
+assert SLOT in (512, 1024)
 ROWS = 16                                    # moves a group, at most
 END, LASTROW, LASTGRP = 1 << 16, 1 << 17, 1 << 18
 PAWN, COMMON, ELITE, TYRANT = 2, 1, 0, 6

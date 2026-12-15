@@ -1,0 +1,128 @@
+# The body budget: a Zeta-n hypothesis for enemies
+
+Written 2026-12-15 from the player's request: "look across the full stack and see how we can increase enemies and
+manage the enemy resource budget better", after "theres a resource envelope for enemies, it should be able to be used
+with any sort of sets of enemies that fit the envelope". It follows `docs/ZETA-N-HYPOTHESIS.md`: what is measured,
+what is supposed, and what would say no, kept apart. Nothing here is built.
+
+## Said
+
+- 2026-12-11: "the set will spend a collective budget, the rival is essentially a single enemy using the full budget".
+- 2026-12-15: "7 visible at time but the streets containing alot more"; "in the streets can we just have pawns and
+  can we have just alot more"; "a resource envelope ... used with any sort of sets of enemies that fit the envelope".
+
+## What binds a body today (measured)
+
+**The silicon is full** (core 0.123.0, seed 19, `build/core-123`): 18,037 of 18,480 ALMs, 305 of 308 M10K,
+65 of 66 DSP blocks, 224 of 224 pins. Every machine change below is a trade, never an addition. Data memory is
+on-chip (64 M10K, 16,384 words); the program lives in SRAM behind a cache.
+
+**One body, standing, by the silicon's own stage counters** (`swarm/pool/placed1.json`, `games/tnd/measure/
+pool_placed.py`, Crucible, simulated silicon; clocks added to the empty room's 487,080 of the frame's 864,000):
+
+| body | faces | at 8 units: whole frame | sequencer | idle | pixels (walk) | program |
+|---|---|---|---|---|---|---|
+| pawn | 150 | +29,385 (3.4%) | +8,717 | +4,650 | +4,501 | 2,520 instructions |
+| common | 252 | +35,771 (4.1%) | +13,676 | +8,368 | +5,531 | 2,614 |
+| elite | 369 | +42,147 (4.9%) | +19,330 | +13,280 | +6,274 | 2,612 |
+
+Read: the sequencer runs about 52-58 clocks a face and the idle (the stage waiting, which grows with the mesh)
+another 31-36; pixels move with distance (a pawn at 2 units is 8,732, at 8 is 4,501). A body's thinking is ~2,500
+instructions whatever its size -- about 3,300 clocks, a tenth of its price. **The body is priced by its faces.**
+
+**The stores** (city22, `zeta/spec.py`, the build's logs):
+
+| store | capacity | a body takes | free now |
+|---|---|---|---|
+| frame clocks | 864,000 | 29-42k standing (above) | busy palace frames already 93-101% (memory: palace frame budget) |
+| VM instructions | 65,536 a frame (a law, ~14% of the frame if all burned) | ~2,500 | city's worst play frame 37-40k |
+| data memory | 16,384 words | a 13-word record + ~40 one-word tables: ~55 | 0 (11,107 placed in the main region, the tail 0, borrowed 0/13) |
+| program | 32,768 a page | slot-shaped code is small: the brain (`yardai`, 1,683 words) is ONE routine called per body | city page 25 words |
+| cart-mesh store | 2,048 vertices, 4,096 faces a frame | a pose's mesh | shared with him and the town |
+| object list | 96 (the game's long list; the law allows 511) | 1-3 | -- |
+| cartridge memory | 4,063,248 words | a size's whole pose bank (pawn 81,696; elite 226,800; the double's 269,928 is the elite's body again) | 10,269 |
+
+**The slot model.** Seven slots, each one size for ever at build time (elite, common, four pawns, the double). A
+street gang of pawns can show four; a fight cannot choose its mix.
+
+## What that says (supposed, from the measurements)
+
+1. In the streets the frame binds first, and within the frame it is **faces through the sequencer**, not thinking.
+   Twenty pawns at full mesh would be ~590k clocks -- the frame, before the town.
+2. Data memory binds second: 55 words a body and none free.
+3. The program is not the wall for more bodies: the per-body code is already one routine over a record.
+4. The VM's ceiling is not the wall either: 2,500 instructions a body is 4% of it.
+
+So "more enemies" is mostly "cheaper bodies to draw" and "smaller bodies to keep", and "any set in the envelope"
+is mostly "a slot's size from a table and a ledger that spends the frame".
+
+## The hypothesis
+
+**Enemies are a window over a larger crowd.** As everywhere else in Zeta (`zeta-sdk/docs/WINDOW-LAW.md`, the sibling tree: a bounded window
+over a deterministic space), the bodies the frame pays for in full are a few; the crowd behind them costs only what
+it is: a record, a rate, a picture.
+
+### H1. Bodies come in grades of cost, and the ledger spends them (cart)
+- **The ledger**: a roster spends ONE envelope -- frame clocks by faces and distance (the table above), records,
+  objects, vertices -- as `games/tnd/kinds.py`'s `spend()` already prices at build. At run time: a fight, a gang or a
+  rival asks for bodies; the ledger says yes while the envelope holds. "A rival is one body with the whole budget"
+  and "a street of pawns" are the same call with different kinds.
+- **A slot's size from a table** (LADDER: "a slot is a kind's by a table, not by the build"; `TND_ROOM6`, built and
+  proven identical on his tapes, is its first half). Test: a cart where a floor's roster sets the seven slots; the
+  Forge's rosters reproduce today's game bit for bit.
+
+### H2. A crowd body is a hot record; its cold state lives in far memory (cart, the mover)
+- A full fighter's ~55 words split into **hot** (place, heading, pose and frame, state, health: ~6-8 words, read
+  every frame by drawing and hits) and **cold** (its brain's timers and memories, ~45), the cold part in far memory
+  (16 M words, almost all free) and brought in by the mover when the body thinks.
+- A crowd body has only hot words and a law that is a field, not a brain: it walks the street's flow toward him
+  (the city's streets already point), closes, strikes on a beat.
+- Test: data memory per crowd body falls to ~8 words; 20 crowd bodies fit in what four fighters' tables take.
+
+### H3. Thinking at a rate (cart, the VM)
+- `exp/scale-order` measured staggered rates: 16x the movers for 1.46x the worst frame. A waiting body already thinks
+  on its own frame of eight. A crowd body far from him thinks every 8-16 frames, staggered.
+- Test: crowd thinking ~300 instructions a body a frame, measured by the worst frame, not the mean.
+
+### H4. Faces by distance and role (cart)
+- A body's price is its faces. Pawns have far forms (`FAR_FILE`); a crowd body beyond a few units is drawn by its far
+  form only; the measurement says a 40-face body is roughly a quarter of a 150-face one's sequencer and idle.
+- Test: price a far-form pawn with `pool_placed.py`; predicted ~9-11k clocks against 29k.
+
+### H5. One pose, many bodies (the law: an amendment candidate)
+- The idle term (31-36 clocks a face) is the stage waiting for a mesh's words. Bodies of a crowd share a few poses
+  (a gang moves in step, offset by phase). **Instancing**: an object that names the same cart mesh as one already
+  brought this frame reuses its words (no fetch, no new count in the store). Predicted: the idle term and the vertex
+  store stop growing with the crowd; the sequencer and the pixels do not change.
+- Cost: a tag compare in `zmesh` against the last few descriptors; the chip has ~440 ALMs. Needs a witness cart that
+  fails with it off, `zeta cross`, and a fit.
+- Prove first that the idle IS the fetch (the counters name the stage; they do not name why it waits).
+
+### H6. Pictures for the farthest (the law: a candidate, dearer)
+- A plate costs ~2.7 clocks a pixel (memory: palace frame budget). A far pawn 10 x 20 pixels is ~540 clocks as a
+  picture against ~9k as a far mesh. A crowd at the end of the street as plates from a pose atlas in far memory.
+- Blocks: `spec.PLATE_MAX` is 4. More plates is logic the chip does not have; it would be bought from something
+  else. Proposed only after H2-H4 show the far crowd is what binds.
+
+### H7. The sequencer's own cost (the machine, the frontier)
+- 52-58 clocks a face is the frame's biggest per-body term and the town's too. Whether the per-face work can be
+  reshaped (the vertex cache's hit rate, the setup's width) is a frontier question with its own profiling
+  (`profile per band before modelling`), not this document's; it would lift every body and the city at once.
+
+## The experiments, cheapest decisive first
+
+1. **E1, the envelope in the street** (law + simulated silicon, no build change): the city with 0, 2, 4, 7 bodies
+   standing and fighting at 2-12 units; the worst frame. Says how many full pawns a street affords today.
+2. **E2, a far-form crowd pawn priced** (`pool_placed.py` with a far form): tests H4.
+3. **E3, the crowd tier** (cart only, behind a switch): hot records, field law, staggered thinking, far forms;
+   gangs from it. Tests H2-H4 together on his hands.
+4. **E4, slots by table + the run-time ledger** (cart): tests H1; the Forge proven identical first.
+5. **E5, instancing** (law amendment): only if E1-E3 show the idle term binding; witness, cross, fit.
+6. **E6, plates for the far crowd**: only if E5 is not enough and logic can be bought.
+
+## What would say no
+
+- If E1 shows the street's frame already full with four pawns, the crowd must be pictures (H6) or not at all.
+- If the idle term is not the fetch, H5 buys nothing.
+- If a crowd body's field law feels like scenery to him -- the governing question is TND-KINETIC's ("a new way to
+  express himself physically") -- the count is not worth having.

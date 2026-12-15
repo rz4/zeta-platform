@@ -113,6 +113,7 @@ def gen_params() -> str:
         f" LIGHT_DIF = {spec.LIGHT_DIF};",
         f"localparam GRADE_SRC = {spec.GRADE_SRC}, "
         f"GRADE_WORDS = {spec.GRADE_WORDS};",
+        f"localparam MAT_SRC = {spec.MAT_SRC}, MAT_WORDS = {spec.MAT_WORDS};",
         f"localparam CRAM_CART_BASE = {spec.CRAM_CART_BASE}, "
         f"CRAM_WORDS = {spec.CRAM_WORDS};",
         f"localparam CMESH_WORDS = {spec.CMESH_WORDS}, CM_VMAX = {spec.CM_VMAX}, "

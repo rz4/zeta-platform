@@ -202,6 +202,12 @@ class Observed:
         self.ortho_dropped = 0          # as perspective; faces not drawn
         self.ortho_hid = 0              # at the lens; depth still depth
         self.view_px = 0                # spec.VIEW: pixels that move with it
+        self.mat_px = 0                 # spec.MAT_SRC: pixels the materials move
+        self.dith_px = 0                # spec.FOG_DITHER: pixels the dither moves
+        self.dith_plain = 0             # ...and frames fogged WITHOUT it (both sums seen)
+        self.dith_inv = 0               # ...and frames with the pattern turned over (FOG_DITHER_INV)
+        self.mat_edge = 0               # ...outline pixels on an object that has one
+        self.mat_seen: set = set()      # ...which materials had pixels
         self.view_s: set = set()        # read as none; the shrinks seen;
         self.view_clipped = 0           # triangles the clipper made under one
         self.view_plain = 0             # frames with none, among them
@@ -518,6 +524,33 @@ class Observed:
                                        int((off != here).any(axis=2).sum()))
                 else:
                     self.view_plain += 1
+            if d[spec.FOG_SHIFT] and d[spec.FOG_RGB] & spec.FOG_DITHER:
+                from . import gpu as _gpu
+                here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                spec.DITHER_ON = False          # a machine that cuts the fog's sum
+                try:
+                    off = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                finally:
+                    spec.DITHER_ON = True
+                self.dith_px = max(self.dith_px, int((off != here).any(axis=2).sum()))
+                self.dith_inv += bool(d[spec.FOG_RGB] & spec.FOG_DITHER_INV)
+            elif d[spec.FOG_SHIFT]:
+                self.dith_plain += 1
+            if spec.materials(d):
+                from . import gpu as _gpu
+                here = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                spec.MAT_ON = False             # a machine without the materials
+                try:
+                    off = np.asarray(_gpu.render(list(d), m._cram, m._tex))
+                finally:
+                    spec.MAT_ON = True
+                self.mat_px = max(self.mat_px, int((off != here).any(axis=2).sum()))
+                ol_, n_ = spec.object_list(d)[0], 0
+                for k in range(min(d[ol_], spec.OLX_MAX)):
+                    f_ = d[ol_ + 1 + k * spec.OL_STRIDE + 5]
+                    if spec.obj_material(f_):
+                        self.mat_seen.add(spec.obj_material(f_))
+                        self.mat_edge += bool(f_ & spec.OBJ_EDGE)
             if spec.ortho_depth(d):
                 from . import gpu as _gpu
                 d0 = list(d)
@@ -1079,6 +1112,14 @@ CLAIMS: list[Claim] = [
           "shrink (or none) was never asked for, or nothing went through "
           "the clipper while a view was on",
           frames=90),
+    # TWO POINTERS ONE WHOLE MEMORY PAST A REAL TABLE (build 117). The law
+    # judges the whole word: the glass is ungraded and the voice keeps its
+    # page. The witness here is only that the LAW takes neither; the gates
+    # are what compare the silicon, which to build 116 took both.
+    Claim("stray", "a pointer past DMEM loads nothing: GRADE_SRC, WAV_SRC",
+          lambda o: o.grade_px == 0,
+          "the law itself graded the glass from a pointer past DMEM",
+          frames=8),
     # PITCH MOVED INSIDE A FRAME. Nothing in the law to switch off: an
     # event is an event. The claim is the list's SHAPE -- events that set
     # the step of voices reading a page, one of them on sample 0 frame
@@ -1289,6 +1330,32 @@ CLAIMS: list[Claim] = [
           "either the cart no longer uses every new instruction, or one of "
           "them answered differently from the first set's long way (the "
           "glass is red where green was due)",
+          frames=4),
+    # A MATERIAL AT THE FLUSH (build 119). The curves must MOVE the picture
+    # (a machine without them paints another), all three must be named, one
+    # of their objects must be outlined (the edge is drawn over the curve)
+    # and one must go through the clipper (the ground, cut by the lens).
+    Claim("material", "spec.MAT_SRC: an object's pixels through its material's curve",
+          lambda o: o.mat_px > 20000 and o.mat_seen == {1, 2, 3} and o.mat_edge > 0 and o.clip_px > 2000,
+          "no pixel moves with the materials, or one of the three is never "
+          "named, or none of their objects is outlined or clipped",
+          frames=8),
+    # THE FOG, DITHERED (build 120). The pattern must MOVE the picture (a
+    # machine without it cuts the sum to rings), the cart must also show the
+    # fog cut (the bit clear: both sums in one run), and the fogged ground
+    # must go through the clipper.
+    Claim("dither", "spec.FOG_DITHER: the fog's sum rounded by the pixel's place",
+          lambda o: o.dith_px > 10000 and o.dith_plain > 0 and o.dith_inv > 0 and o.clip_px > 2000,
+          "no pixel moves with the dither, or the fog is never shown cut, or "
+          "its ground is not clipped",
+          frames=40),
+    # ISA GENERATION 3 (build 118): addk, seti, jnz on their edges, the same
+    # way; green or the failures in red; a machine without them traps.
+    Claim("isa3", "the third instruction set: addk seti jnz",
+          lambda o: {spec.OPS[k][0] for k in ("addk", "seti", "jnz")} <= o.ops
+          and (o.pictures[-1][..., 1] > 150).mean() > 0.95 and not (o.pictures[-1][..., 0] > 100).any(),
+          "either the cart no longer uses every new instruction, or one of "
+          "them answered differently from the first set's long way",
           frames=4),
     Claim("litclip", "spec.OBJ_LIT through the clipper: a lit face cut by the lens",
           lambda o: o.any_flag(spec.OBJ_LIT) and o.clip_px > 5000,

@@ -575,7 +575,8 @@ LADDER = HUDSTYLE and os.environ.get("TND_LADDER") == "1"
 SETTINGS = os.environ.get("TND_SETTINGS") == "1"
 TUTORIAL = os.environ.get("TND_TUTORIAL") == "1"
 MAIN_ITEMS = ("THE CITY", "THE FORGE", "THE CRUCIBLE", "TUTORIAL", "SETTINGS")
-MAIN_SHUT = tuple(k for k in (0, 3, 4) if not (k == 3 and TUTORIAL) and not (k == 4 and SETTINGS))
+MAIN_SHUT = tuple(k for k in (0, 3, 4) if not (k == 3 and TUTORIAL) and not (k == 4 and SETTINGS)
+                  and not (k == 0 and os.environ.get("TND_CITY") == "1" and os.environ.get("TND_ARENAS") == "1"))   # (THE CITY: its run)
 # TUTORIAL (the player: "above that is the tutorial DMC 5 style where the player gets a list of moves, a description on
 # what it is and how it works, and a small window of it used in realtime"; chosen: scripted; of the draft list "looks
 # good"): its frame -- black but for a window onto the arena where he does the move himself -- the list, and a move's
@@ -797,6 +798,9 @@ def _st_mark():
     return out
 
 
+EXTRA = []                                                  # (the generator's own images: (name, RGBA), laid last)
+
+
 def images():
     parts, layout, at = [], {}, 0
 
@@ -882,6 +886,8 @@ def images():
             add(f"tutd{d}", _tut_desc(d))
         if CRUVIEW:
             add("cru_frame", _cru_frame())
+    for name, arr in EXTRA:
+        add(name, arr)
     words = np.concatenate(parts).astype(np.int64)
     return words, layout
 

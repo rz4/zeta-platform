@@ -5877,3 +5877,39 @@ The player: "can we do some clean up? where we are at right now is the most defi
 - **Seen, not hidden**: the cart's stamp is new with the generator's bytes, so the card's best-run film (already
   mismatched: a new block under an old head) is not the next cart's; the title has no film until a run passes the
   record. The record is kept.
+
+## Z2 -- the machine's name as a page (TND_ZNAME=1)
+
+The player: "can you also add the zeta boot movie at the start". Z1's way (the game shelved whole behind the face's
+film) would not take city4: 49,152 words of CRAM wanted, 3,763 free. Told so: "this is a paging problem, i think in
+layers. paging can be very dynamic".
+- The short film (carts/system/gen_face.py, FACE_SHORT) is a PAGE of the game's own: 1,466 words of program and 447
+  cells in the CRAM. The game's first frame (REG_FRAME 0, and never again) pages it in over IMEM and its cells over
+  the pool's bottom (from 16), under a black compositor rect. It plays 280 frames -- gen_face's own arithmetic in the
+  same order on REG_FRAME - 1, FACE_SHORT's way through it, imported (bell, A, glyphs, notes, clock). Then two black
+  frames: the display list's 127 words back; the pool's 447 words and every register it touched back as the cart
+  booted them (read from the cart's own boot image at build time); AU_RESET; the game paged in from MAIN_PROG, the
+  pause's way home. Nothing of the game is copied: 2,557 CRAM words in all.
+- WITNESSED on the law: all 280 frames pixel-identical to the face's short film (calls.film.zol, the face around a
+  tiny cart, frame f against the cart's f+1), and its sound registers word for word; at the handoff the game's DMEM
+  equal to the plain cart's at power-on but for the CRAM shift (43 words holding CRAM addresses, each +2,557), the
+  frame counter, the machine's own output words, the movers' spent requests and the build stamp; THE CITY and THE
+  FORGE begin from the title after it as they did (block 8, block 0). swarm/bootfilm/zname_test.py, handoff.py.
+- The game's frames now begin at 283: a tape from power-on carries the film first.
+
+## Z3 -- the load under the name, and the title moving (TND_ZNLOAD=1, TND_TITLEMOVE=1; 2026-12-14)
+
+The player: "can we improved the loading to the satrt menu, maybe have soemthing that plays while it loads and making
+the start menu more graphically dynamic?" Asked, he chose "Load during film" and "Animate the logo/menu", and "the slow
+camera through the city only if nothing is recorded" (not yet built).
+
+- Observed on the law (city5, his card's files): after the name's film, 353 frames of black were the HUD's plates
+  going to the far memory, one packed run a frame, then the 40-frame fade. ZNLOAD: the name's page runs the same
+  loader (`_hud_step`, the boot's code moved into a function: city5 rebuilt from it differs only by the stamp) under
+  its film; the name's cells move above the loader's buffers (8224). The title's film starts at frame 362, not 642;
+  the far memory there is the same word for word (1,441,792 words), DMEM the same but for the frame, the stamp and
+  CRAM addresses moved by the page's 128 more words. The film's worst frame: 55,789 instructions of 65,536 (the
+  game's own loader frame: 55,492). The ladder: THE CITY block 8, THE FORGE block 0.
+- TITLEMOVE: the four plates moved -- the blocks in from the right (16 frames, slowing), the chosen block gliding
+  to its line, the mark torn at a row and closing (on the title's arrival, each change of line, every 256 frames; BEST's
+  plate lends the lower half). Cells at 13311, the display list's tail. The game's program 31,907 words (+136).
