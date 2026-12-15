@@ -1357,6 +1357,14 @@ CLAIMS: list[Claim] = [
           "either the cart no longer uses every new instruction, or one of "
           "them answered differently from the first set's long way",
           frames=4),
+    # ISA GENERATION 4 (build 124): sinq against the first set's long way at every angle of the turn and a turn and
+    # two either side; green or the failures in red; a machine without it traps.
+    Claim("sinq", "the fourth instruction set: sinq, the quarter wave from a cart's table",
+          lambda o: spec.OPS["sinq"][0] in o.ops
+          and (o.pictures[-1][..., 1] > 150).mean() > 0.95 and not (o.pictures[-1][..., 0] > 100).any(),
+          "either the cart no longer uses sinq, or it answered differently "
+          "from the routine it stands for at some angle",
+          frames=8),
     Claim("litclip", "spec.OBJ_LIT through the clipper: a lit face cut by the lens",
           lambda o: o.any_flag(spec.OBJ_LIT) and o.clip_px > 5000,
           "either nothing is lit, or switching the clipper off changes "

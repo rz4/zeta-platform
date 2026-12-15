@@ -1957,7 +1957,9 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 123              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 124              # bumped per bitstream: word +7 of the
+                                # (124 = 123 and one instruction, sinq: the quarter-wave
+                                #  sine from a cart's own table -- docs/ZETA-N-BODIES.md H8)
                                 # (123 = 122 and the stick's sideways depth in the pad
                                 #  word's top four bits: the pad's source only; and
                                 #  the dock's pads 2-4 no longer wired -- REG_PAD2..4
@@ -2183,6 +2185,11 @@ OPS = {  # name: (code, takes_immediate)
     "seti":  (0x09, True),   # DMEM[imm & 0x3FFF] = (imm >> 14) & 0x3FF     -- `push v` then `store a`: a store,
                              #                                                 sealed as one; the stack untouched
     "jnz":   (0x36, True),   # if pop != 0: pc = imm                        -- `jz` over a `jmp`
+    # ---- ISA GENERATION 4 (build 124; docs/ZETA-N-BODIES.md H8: in a street of the box city, half a body's instructions
+    # were finding an angle -- TND's quarter-wave sine routine, ~21 instructions a call, called ~40 times a pawn a frame,
+    # 178 calls with four pawns. The routine's own steps, in one instruction, reading the cart's own table: the same
+    # value to the bit. A cart that uses it not is the same cart) ------------------------------------------------------
+    "sinq":  (0x0A, True),   # a=pop; i = a&255, or 256-(a&255) if a&256; v = DMEM[imm+i]; push (a&512 ? -v : v)
 }
 SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
 

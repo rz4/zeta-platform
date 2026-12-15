@@ -99,6 +99,7 @@ module zvm #(
   reg [31:0] dq;                     // DMEM port A data (VM loads)
   reg [31:0] eq;                     // DMEM port B data (ext reads)
   reg        ld_replace;             // pending load: 1 = loadi (replace tos)
+  reg        ld_neg;                 // ISA 4: sinq's lower half-turn -- the word negated
   assign ext_rdata = eq;
 
   localparam V_FETCH = 3'd0, V_EXEC = 3'd1, V_LOAD = 3'd2, V_ST2 = 3'd3,
@@ -141,7 +142,12 @@ module zvm #(
                            (vst == V_EXEC && ret_taken)    ? rtgt :
                            (vst == V_EXEC)                 ? pc_seq :
                                                              pc;
-  wire [13:0] dread_addr = (op == OP_LOADI) ? tos[13:0] : imm[13:0];
+  // ISA GENERATION 4: sinq is a loadi whose address is its table's (imm) plus the quarter wave's index from the angle
+  // on top -- a&255, or 256 less it in the second quarter -- and whose word is negated in the lower half-turn
+  wire [8:0] sq_i = tos[8] ? (9'd256 - {1'b0, tos[7:0]}) : {1'b0, tos[7:0]};
+  wire signed [31:0] sq_a = imm + $signed({23'd0, sq_i});
+  wire sq_bad = (sq_a < 0) || (sq_a >= DMEM_WORDS);
+  wire [13:0] dread_addr = (op == OP_LOADI) ? tos[13:0] : (op == OP_SINQ) ? sq_a[13:0] : imm[13:0];
 
   // This VM retires ONE INSTRUCTION PER CYCLE (vst sits in V_EXEC), so a
   // pop needs the word beneath nos on the very next edge -- the body read
@@ -236,7 +242,7 @@ module zvm #(
       V_FETCH: vst <= V_EXEC;
       V_MISS:  if (ic_done) vst <= V_FETCH;   // the line is in: fetch it again
       V_LOAD: begin                  // dq now holds the loaded word
-        t0 <= dq;                    // (the body write rides do_lpush)
+        t0 <= ld_neg ? (32'd0 - dq) : dq;   // (the body write rides do_lpush; sinq's lower half negated)
         if (!ld_replace) begin t1 <= t0; sp <= sp + 1'b1; end
         vst <= V_EXEC;               // iq refetched from the updated pc
       end
@@ -262,10 +268,13 @@ module zvm #(
               else begin t0 <= imm; t1 <= t0; sp <= sp + 1'b1; end
             OP_LOAD:
               if (imm_bad_addr || sp == STACK_MAX) `TRAP
-              else begin ld_replace <= 1'b0; vst <= V_LOAD; end
+              else begin ld_replace <= 1'b0; ld_neg <= 1'b0; vst <= V_LOAD; end
             OP_LOADI:
               if (sp == 0 || tos_bad_addr) `TRAP
-              else begin ld_replace <= 1'b1; vst <= V_LOAD; end
+              else begin ld_replace <= 1'b1; ld_neg <= 1'b0; vst <= V_LOAD; end
+            OP_SINQ:                 // ISA 4: a loadi by the quarter wave
+              if (sp == 0 || sq_bad) `TRAP
+              else begin ld_replace <= 1'b1; ld_neg <= tos[9]; vst <= V_LOAD; end
             OP_STORE:                // the write itself rides DMEM port A
               if (imm_bad_addr || sp == 0) `TRAP
               else begin sp <= sp - 1'b1; t0 <= t1; t1 <= below; end

@@ -325,6 +325,12 @@ class VM:
                     seal = ((((seal << 5) | (seal >> 27)) ^ a) + v) & M
                 elif op == 0x36:                                        # jnz
                     if pop() != 0: pc = imm
+                # ---- ISA generation 4 (spec.OPS) ----
+                elif op == 0x0A:                                        # sinq: the quarter wave, from DMEM[imm..]
+                    a = pop(); i = a & 255
+                    if a & 256: i = 256 - i
+                    v = d[adr(imm + i)]
+                    push(((0 - v) if a & 512 else v) & spec.WORD_MASK)
                 elif op == 0x32:                                        # call
                     if len(rs) == spec.RSTACK_MAX:
                         raise Trap(f"return stack overflow at pc {pc - 1}")

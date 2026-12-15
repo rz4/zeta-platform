@@ -1,0 +1,33 @@
+name: isa4
+
+# BUILD 124's instruction (docs/ZETA-N-BODIES.md H8 in zeta-r1's exp/body-budget): sinq on the law and crossed on
+# the simulated silicon, off the desk.
+
+on:
+  push:
+    branches: [exp/sinq-124]
+  workflow_dispatch:
+
+jobs:
+  sinq:
+    name: sinq -- law, witness, cross
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: ghcr.io/rz4/zeta-gates:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: the law's tests
+        run: python -m pytest tests/test_sinq.py tests/test_isa3.py -q
+      - name: the witnesses regenerate and use their instructions
+        run: |
+          python carts/witness/gen_sinq.py
+          python carts/witness/gen_isa3.py
+          git diff --exit-code carts/witness/sinq.zol carts/witness/isa3.zol || (echo "a witness changed on regeneration"; exit 1)
+      - name: cross -- sinq and isa3, virtual against silicon, bit-exact
+        run: |
+          python -m zeta.cli cross sinq -f 8
+          python -m zeta.cli cross isa3 -f 4
