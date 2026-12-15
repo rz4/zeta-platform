@@ -109,6 +109,27 @@ it is: a record, a rate, a picture.
   reshaped (the vertex cache's hit rate, the setup's width) is a frontier question with its own profiling
   (`profile per band before modelling`), not this document's; it would lift every body and the city at once.
 
+## E1, measured: the street's envelope (2026-12-15, CI runs 49666198200 and 49668153138)
+
+`games/tnd/measure/street_envelope.py` on the box city's cart (city22's switches; `.github/workflows/bodies.yml`):
+he stands in a straight street, bodies STOOD before him, simulated silicon by stage. Two streets, the city's edge
+(node 63,59) and its middle (29,30); they agree within a percent.
+
+| scene (the middle's street) | frame | over nobody | faces | instructions |
+|---|---|---|---|---|
+| nobody | 377,606 (43.7%) | -- | 1,132 | 19,010 |
+| 1 pawn at 3 / 6 / 10 | 45.1 / 44.9 / 44.8% | +12,444 / +9,913 / +9,199 | +176 | +2,450 |
+| 2 pawns at 6 | 46.0% | +20,144 | +352 | +4,928 |
+| 4 pawns at 3 / 6 / 10 | 49.6 / 48.6 / 48.4% | +51,088 / +42,603 / +40,824 | +704 | +10,160 |
+| all seven at 6 | 52.6% | +76,830 | +1,244 | +18,790 |
+
+**What it changed.** A pawn of today's rows costs ~10k clocks (1.2% of the frame) and ~2,450 instructions (3.7% of the
+VM's 65,536). The empty street leaves ~490k clocks and ~46.5k instructions. So in the streets **the instructions bind
+first** (about 19 pawns thinking every frame), the clocks second (about 40-50), and data memory now (none free). The
+supposition above that faces bind first held for the Crucible's older bodies (29k a pawn there), not for these.
+Consequences: H3 (thinking at a rate) moves to the front; H2 (hot records) is still the data-memory wall; H5-H6 wait.
+Not yet measured: bodies FIGHTING (strikes, hits, sparks, the gang's arrivals), which cost more than standing.
+
 ## The experiments, cheapest decisive first
 
 1. **E1, the envelope in the street** (law + simulated silicon, no build change): the city with 0, 2, 4, 7 bodies
