@@ -24,8 +24,9 @@ jobs:
         run: python -m pytest tests/test_sinq.py tests/test_isa3.py -q
       - name: the witness regenerates as committed
         run: |
+          cp carts/witness/sinq.zol /tmp/sinq.committed.zol
           python carts/witness/gen_sinq.py
-          git diff --exit-code carts/witness/sinq.zol || (echo "the witness changed on regeneration"; exit 1)
+          cmp carts/witness/sinq.zol /tmp/sinq.committed.zol || (echo "the witness changed on regeneration"; exit 1)
       - name: cross -- sinq and isa3, virtual against silicon, bit-exact
         run: |
           python -m zeta.cli cross sinq -f 8
