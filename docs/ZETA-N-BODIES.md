@@ -130,6 +130,31 @@ supposition above that faces bind first held for the Crucible's older bodies (29
 Consequences: H3 (thinking at a rate) moves to the front; H2 (hot records) is still the data-memory wall; H5-H6 wait.
 Not yet measured: bodies FIGHTING (strikes, hits, sparks, the gang's arrivals), which cost more than standing.
 
+**Where a pawn's instructions go** (law, the middle's street, four pawns at 6 less nobody, 16 frames, by the city
+page's labels; `swarm/tlimit/e1_prof.py`): +10,157 a frame --
+
+| routine | instructions | a pawn | what it is |
+|---|---|---|---|
+| `sine` | 3,420 | ~855 | the quarter-wave sine, called |
+| `yardai` | 1,636 | ~409 | the brain |
+| `bg` | 1,601 | ~400 | BRG: the bearing to him, by bisection -- "there is no atan2 (or divide) on this machine": ~10 steps, two sines each |
+| `dlabr`, `labenemyr` | 773 | ~193 | listing the body to draw |
+| `perc`, `percup` | 544 | ~136 | what it perceives |
+| the rest | ~2,180 | ~545 | shadow, collision, floor, vis, lean, ... |
+
+**Half a body's instructions are finding an angle.** The brain is a sixth. So thinking at a rate (H3) touches less
+than it seemed; the angle is the term.
+
+### H8. An angle is one step (the law: a candidate; or the cart)
+- **The law**: a VM instruction for the quarter-wave sine (the same table, the same answer to the bit) and, dearer,
+  for the bearing (an octant and a small table -- the silicon's own `SIN_Q14` is the GPU's already). With the same
+  values, every tape replays the same; a body's instructions fall by about half. Needs a witness, the cross, a fit
+  (the chip has ~440 ALMs).
+- **The cart, exact**: the bisection's sines inlined and its steps' constants folded -- the same values, fewer
+  instructions; smaller gain, no machine change.
+- **The cart, approximate**: an octant and a reciprocal table -- the cheapest, but a facing may differ by a unit in
+  1,024 from today's: not bit-identical, so every tape's proof starts again.
+
 ## The experiments, cheapest decisive first
 
 1. **E1, the envelope in the street** (law + simulated silicon, no build change): the city with 0, 2, 4, 7 bodies
