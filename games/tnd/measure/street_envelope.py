@@ -84,8 +84,21 @@ def glide(m, v):
             m.frame(0, 0, 0, 0)
 
 
+def _none():
+    raise SystemExit("no straight street")
+
+
 def straight_street():
-    """the node nearest the start with four straight streets ahead of it, east or north, none a plaza's"""
+    """the node nearest the start (or, --centre, the city's middle) with four straight streets ahead of it, east or
+    north, none a plaza's"""
+    if "--centre" in sys.argv:
+        mid = (CT.size // 2) + (CT.size // 2) * CT.size
+        dist = {u: abs(u % CT.size - CT.size // 2) + abs(u // CT.size - CT.size // 2) for u in range(CT.size ** 2)}
+        dist = {u: dd for u, dd in dist.items() if CT.plaza[u] < 0}
+        return next(((v, yaw) for v in sorted(dist, key=dist.get) for step, yaw in ((1, 0), (CT.size, 512))
+                     if all(0 <= v + i * step < CT.size ** 2 and CT.plaza[v + i * step] < 0 for i in range(5))
+                     and all(v + (i + 1) * step in CT.adj[v + i * step] for i in range(4))
+                     and (step != 1 or len({(v + i) // CT.size for i in range(5)}) == 1)), None) or _none()
     dist, q = {CT.start: 0}, deque([CT.start])
     while q:
         u = q.popleft()
