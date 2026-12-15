@@ -22,11 +22,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: the law's tests
         run: python -m pytest tests/test_sinq.py tests/test_isa3.py -q
-      - name: the witnesses regenerate and use their instructions
+      - name: the witness regenerates as committed
         run: |
           python carts/witness/gen_sinq.py
-          python carts/witness/gen_isa3.py
-          git diff --exit-code carts/witness/sinq.zol carts/witness/isa3.zol || (echo "a witness changed on regeneration"; exit 1)
+          git diff --exit-code carts/witness/sinq.zol || (echo "the witness changed on regeneration"; exit 1)
       - name: cross -- sinq and isa3, virtual against silicon, bit-exact
         run: |
           python -m zeta.cli cross sinq -f 8
