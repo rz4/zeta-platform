@@ -554,10 +554,15 @@ wire ce_dot = dot_ph[1] & ~dot_ph[2];
 // and cont*_joy are written, so the bits cross into the machine exactly as
 // the d-pad's always have.
 wire [3:0] stick1;
-zstick_bake zsb1 (.clk(clk_74a), .key(cont1_key), .joy(cont1_joy), .dir(stick1));
+wire [3:0] stick1_x;
+zstick_bake zsb1 (.clk(clk_74a), .key(cont1_key), .joy(cont1_joy), .dir(stick1), .xdepth(stick1_x));
 // (player 1 only: the first fit of four, 18,562 ALMs needed of 18,480, did not place)
 
-wire [15:0] zeta_pad = {4'b0, cont1_key[14], cont1_key[15],
+// Build 123: the pad word's top four bits, unused till now, carry the stick's
+// SIDEWAYS DEPTH -- bit 15 set while the stick (not the d-pad) holds left or
+// right, bits 14:12 how far out it is (0..7, the axis's top bits) -- so a game
+// can turn as far as the stick is pushed. A d-pad, a Pocket, an old tape: 0.
+wire [15:0] zeta_pad = {stick1_x, cont1_key[14], cont1_key[15],
                         cont1_key[9:8], cont1_key[7:4], cont1_key[3:0] | stick1};
 // THE OTHER THREE (spec.REG_PAD2..4, frontier 38): the dock's controllers,
 // mapped as the first is. A port with nobody on it reads as no keys.
@@ -816,13 +821,18 @@ module zstick_bake (
     input  wire        clk,
     input  wire [31:0] key,
     input  wire [31:0] joy,
-    output reg  [3:0]  dir
+    output reg  [3:0]  dir,
+    output reg  [3:0]  xdepth            // {held by the stick, depth 0..7}
 );
     wire       analog = (key[31:28] == 4'h3);
     wire [2:0] x = joy[7:5];
     wire [2:0] y = joy[15:13];
     initial dir = 4'b0;
+    initial xdepth = 4'b0;
     always @(posedge clk) begin
+        // (the depth: how far from the middle, in eighths -- right of it the axis's
+        //  next three bits, left of it their complement; set while left or right holds)
+        xdepth <= (analog & (dir[2] | dir[3])) ? {1'b1, joy[7] ? joy[6:4] : ~joy[6:4]} : 4'b0;
         if (!analog) dir <= 4'b0;
         else begin
             if (y <= 3'd1) dir[0] <= 1'b1; else if (y >= 3'd3) dir[0] <= 1'b0;   // up:    on < 0x40, off >= 0x60
