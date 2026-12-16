@@ -8,6 +8,10 @@ on:
   push:
     branches: [exp/body-budget]
   workflow_dispatch:
+    inputs:
+      switches:
+        description: "switches on top of the city's (games/tnd/measure/build_city_measure.sh)"
+        default: "TND_GANG6=2 TND_PAUSEFIX=1 TND_YGSFIX=1 TND_LASTFIND=1 TND_CITYTWIGS=2 TND_FOGSWARM=1"
 
 jobs:
   street:
@@ -27,7 +31,7 @@ jobs:
           cp -r ci/tnd-assets/build/. build/
           cp -r ci/tnd-assets/assets/. assets/
       - name: the box city's cart
-        run: bash games/tnd/measure/build_city_measure.sh build/dev/city-measure.zol 2>&1 | grep -E "citybox|citypage|the city, measured|Error|Traceback|full" || true; test -f build/dev/city-measure.zol
+        run: bash games/tnd/measure/build_city_measure.sh build/dev/city-measure.zol ${{ github.event.inputs.switches || 'TND_GANG6=2 TND_PAUSEFIX=1 TND_YGSFIX=1 TND_LASTFIND=1 TND_CITYTWIGS=2 TND_FOGSWARM=1' }} 2>&1 | grep -E "citybox|citypage|the city, measured|Error|Traceback|full" || true; test -f build/dev/city-measure.zol
       - name: E1 -- bodies in a street, law and simulated silicon
         run: PYTHONPATH=. python3 games/tnd/measure/street_envelope.py build/dev/city-measure.zol street.json
       - name: E1 -- the same, in the street nearest the city's middle
