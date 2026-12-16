@@ -18070,6 +18070,8 @@ if FILM:
     dk1_ = pz.label("menudark")
     pz.load(PZT).push(PZ_BLACK).emit("lt", f"jz {dk1_}")
     pz.addi(PZT, 1)
+    if PAUSEFIX and PERC_ON:
+        pz.set(GSTALE, 1)                         # (PAUSEFIX: the dark paints no world -- the glass's answers kept through it)
     pz.set(spec.CO_BASE, 1).rect(0, 0, 0, spec.W - 1, spec.H - 1, 0x000000, 16)   # (its keys work in the dark: a thumb that
     if PZ_NEW:                                                                     #  knows the menu is not kept waiting)
         pz.set(PZF, 1)
@@ -18659,9 +18661,14 @@ if ROOMLIGHT:
 _RLM = (1 << spec.OBJ_MAT_SHIFT) if MAT else 0          # (THE ROOM'S MATERIAL: what the room's light tints names it)
 _RLF = (lambda fl_: (f"load {RLW}", f"push {fl_ | _RLM}", "or")) if ROOMLIGHT else (lambda fl_: fl_ | _RLM)
 _SMK = p.label("sectormap") if (PAUSEFIX and CITYBOX) else None
-if _SMK:                                         # (PAUSEFIX: the sector map's frame lists no world over it -- the pause's page)
-    pz.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {_SMK}_w", f"jmp {_SMK}")
-    pz.mark(f"{_SMK}_w")
+if _SMK:                                         # (PAUSEFIX: the pause's page lists no world, perceives nothing, eases nothing:
+    #  the sector map's frame goes to the frame's end, its list untouched; any other to the black page's emptying.
+    #  The audit (swarm/audit/pausediff.py, his tape 20261215-220749): behind the menu the bodies' seen and the
+    #  glass's answers changed in 34-40 of his 52 pauses -- the first frames back fought by them -- and the lean eased)
+    pz.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {_SMK}_bk")
+    if PERC_ON:
+        pz.set(GSTALE, 1)                        # (the map's frame paints no world: the glass's answers kept, as the black page's)
+    pz.emit(f"jmp {_SMK}")
 p.set(YCF, 0)
 pf_ = p.label("pfloor")
 p.push(int(PAL_FT)).store(YBJ)
@@ -20648,6 +20655,8 @@ if PALACE and HUDPL and _hp.HUDSTYLE:
         if SETTINGS:
             p.push(1).load(MSET).emit("lt").load(MSET).push(4).emit("lt", "and", "or")   # (and the settings' pages: 2, 3 -- not the tutorial's run)
     p.emit(f"jz {bk_}_j")
+    if _SMK:
+        p.mark(f"{_SMK}_bk")                     # (PAUSEFIX: the pause's frames that are not the map's come here)
     p.set(GSTALE, 1)
     ol_none(p).emit(f"jmp {bk_}")
     p.mark(f"{bk_}_j")
