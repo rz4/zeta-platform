@@ -5381,6 +5381,7 @@ NOBLEED = LADDER and os.environ.get("TND_NOBLEED") == "1"
 # the world after the map into the same long list -- a courtyard's stains and bodies ran past its 40th object, where
 # the map's list begins, and wrote its count 0 (frame 8290). The map's frames now skip the world, as they discard it.
 PAUSEFIX = os.environ.get("TND_PAUSEFIX") == "1"
+LASTFIND = os.environ.get("TND_LASTFIND") == "1"   # (below, at the targets: the last two his to take, anywhere)
 SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
 # TUTORIAL (the ladder's second rung; the player chose SCRIPTED: the game does each move itself): A on TUTORIAL begins a
 # Crucible run -- one pawn, standing, endless -- with MSET 4 (the setup's own cell, above the mirror: free in a run). In
@@ -6811,6 +6812,7 @@ assert GA_LEANS == [-45.0, -30.0, -15.0, 15.0, 30.0, 45.0]
 YAT = cart.data(Table([int(round(f_(np.radians(15.0 * i_)) * ONE)) for i_ in range(-3, 4) for f_ in (np.sin, np.cos)]), "yard_lean_of")
 PV_AH, PV_UP = int(round(float(d["PELVIS"][0]) * ONE)), int(round(float(d["PELVIS"][2]) * ONE))
 YGB, YGS, YGK, YGA = (cart.var("yard_one_body" + k_) for k_ in ("", "_draw", "_kick", "_away"))     # P91, P92
+YGS_BODY = YGS                                   # (YGSFIX: kept -- PERC_ON names glass_seen YGS too, below)
 GB_ST = cart.data(Table(GB_STATE), "yard_draw_of")
 assert not DEDUPE
 YJ0, YJ1, YJU, YJF, YJP = (cart.var("yard_join" + k_) for k_ in ("0", "1", "_up", "_ahead", "_turn"))   # P85: the two waists; the chest's move
@@ -8459,6 +8461,9 @@ if ROOM3:
     p.load(FRUN).emit(f"jz {L_TVS}_rk")
     p.load(TSEL).emit("over", "eq", f"jz {L_TVS}_rk", f"jmp {L_TVS}_sn")
     p.mark(f"{L_TVS}_rk")
+    if LASTFIND:                                        # (LASTFIND: the last two are his to take, unseen and anywhere)
+        p.load(W["c"]).push(3).emit("lt", f"jz {L_TVS}_lf", f"jmp {L_TVS}_sn")
+        p.mark(f"{L_TVS}_lf")
     p.emit("dup").push(int(YSEEN)).emit("add", "loadi", f"jz {L_TVS}_ns", f"jmp {L_TVS}_sn")
     p.mark(f"{L_TVS}_ns")
     for o_, c_ in ((0, PX), (1, PZ)):
@@ -8472,12 +8477,31 @@ if ROOM3:
         p.load(q_).emit("dup").push(0).emit("lt", f"jz {L_TVS}_p{int(q_)}")
         p.push(0).emit("swap", "sub")
         p.mark(f"{L_TVS}_p{int(q_)}")
-        p.push32(int(LOCK_RANGE * ONE)).emit("lt", f"jz {L_TVS}_x")
+        if LASTFIND:
+            p.load(W["dc"]).emit("lt", f"jz {L_TVS}_x")
+        else:
+            p.push32(int(LOCK_RANGE * ONE)).emit("lt", f"jz {L_TVS}_x")
     p.load(W["qx"]).emit("dup", "mulq").load(W["qz"]).emit("dup", "mulq", "add").emit("over").push(int(TD)).emit("add", "storei")
     p.push(1).emit("over").push(int(TV)).emit("add", "storei")
     p.mark(f"{L_TVS}_x")
     p.emit("drop", "ret")
     p.mark(f"{L_TVS}_over")
+if LASTFIND:
+    # LASTFIND (the player, 2026-12-16, "yes" -- of his floor 17: ten minutes with the elite and the double asleep at their
+    # marks 38-44 units off, never seen, and nothing to say where): with two or fewer standing, R takes them unseen
+    # and at any distance -- he turns to the one he has; Left and Right step between them. W c: how many stand;
+    # W dc: the reach on each axis (LOCK_RANGE, or the whole floor)
+    lf_ = p.label("lastfind")
+    p.set(W["c"], 0).set(W["k"], 0)
+    p.mark(f"{lf_}_l")
+    p.push(int(YREC)).load(W["k"]).emit("add", "loadi").push(5).emit("add", "loadi").push(1).emit("eq")
+    p.load(W["c"]).emit("add").store(W["c"])
+    p.addi(W["k"], 1).load(W["k"]).push(NE).emit("lt", f"jz {lf_}_e", f"jmp {lf_}_l")
+    p.mark(f"{lf_}_e")
+    p.push32(int(LOCK_RANGE * ONE)).store(W["dc"])
+    p.load(W["c"]).push(3).emit("lt", f"jz {lf_}")
+    p.push32(1 << 30).store(W["dc"])
+    p.mark(lf_)
 for t_ in range(NE + 1):                  # each target: where, and in reach?
     if ROOM3 and t_ < NE:
         p.push(t_).emit(f"call {L_TVS}")
@@ -8676,6 +8700,18 @@ p.set(TOK, 0)
 p.push(-1).load(TSEL).emit("lt", f"jz {sel}")
 p.push(int(TPX)).load(TSEL).emit("add", "loadi").store(TGTX)
 p.push(int(TPZ)).load(TSEL).emit("add", "loadi").store(TGTZ)
+if LASTFIND:
+    # (LASTFIND, the player: "yes swing lens" -- R holding one the glass does not show (not a pixel of it: behind a wall
+    #  is not shown): his steering turns to it, at most 16 a frame, and the lens eases after it as it always does)
+    sw_ = p.label("lastswing")
+    p.load(TSEL).push(NE).emit("lt", f"jz {sw_}")
+    p.push(int(YGS)).load(TSEL).emit("add", "loadi", f"jz {sw_}_go", f"jmp {sw_}")   # (YGS here is glass_seen: on the glass)
+    p.mark(f"{sw_}_go")
+    p.load(TGTX).load(PX).emit("sub").store(W["qx"]).load(TGTZ).load(PZ).emit("sub").store(W["qz"])
+    p.emit(f"call {L_YAW}")
+    p.load(F["brg"]).load(YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.emit("maxi -16", "mini 16").load(YAW).emit("add").push(1023).emit("and").store(YAW)
+    p.mark(sw_)
 p.set(TOK, 1).emit(f"jmp {sel}")
 p.mark(f"{sel}_off")
 p.set(YSPD, 0)
@@ -14635,14 +14671,19 @@ p.load(UPOSE).load(POSE).emit("eq", f"jz {ob}_d", f"jmp {ob}_aw")
 p.mark(f"{ob}_d")
 p.load(UPOSE).push(base["gun"]).emit("sub").store(LS0)
 p.push(-1).load(LS0).emit("lt").load(LS0).push(NPOSE["gun"]).emit("lt", "and", f"jz {ob}")
-p.push(int(GB_ST)).load(LS0).emit("add", "loadi").store(YGS)
+# YGSFIX (the player, 2026-12-16: "yes" -- found by the pause's audit): P91/P92's draw state is yard_one_body_draw, as
+# it was named; with PERC_ON the name YGS was taken again for glass_seen (V1), and from here the gun's hold wrote its
+# draw state into the elite's seen and read back what the glass left there. TND_YGSFIX=1: its own cell; unset, as it was.
+YGSFIX = os.environ.get("TND_YGSFIX") == "1"
+_YGSD = YGS_BODY if YGSFIX else YGS
+p.push(int(GB_ST)).load(LS0).emit("add", "loadi").store(_YGSD)
 p.set(YGA, 2).emit(f"jmp {ob}_fam")
 # (P92, his tape: the gun gone, the hold became the stride's pumping arms in ONE frame, twelve times in seven
 # minutes. Two frames of the hold half-taken between them.)
 p.mark(f"{ob}_aw")
 p.load(YGA).emit(f"jz {ob}")
 p.load(LS1).emit(f"jz {ob}_gone")
-p.addi(YGA, -1).set(YGS, 0).emit(f"jmp {ob}_fam")
+p.addi(YGA, -1).set(_YGSD, 0).emit(f"jmp {ob}_fam")
 p.mark(f"{ob}_gone")
 p.set(YGA, 0).emit(f"jmp {ob}")
 p.mark(f"{ob}_fam")
@@ -14654,7 +14695,7 @@ for k_, (legs_, gb_) in enumerate(GB_FAM):
     p.emit("dup").push(n_).emit("lt", f"jz {ob}_b{k_}")
     # (the pose of BOTH halves this frame is kept in UPOSE; POSE stays the legs' own, so a frame of slowed
     # time that does not pose him again still finds the legs it knows)
-    p.load(YGS).push(n_).emit("mul", "add").push(base[gb_]).emit("add").store(UPOSE)
+    p.load(_YGSD).push(n_).emit("mul", "add").push(base[gb_]).emit("add").store(UPOSE)
     p.emit(f"jmp {ob}_set")
     p.mark(f"{ob}_b{k_}")
     p.emit("drop")
@@ -14678,7 +14719,7 @@ p.set(YAJ, 0).set(YAI, 0)
 p.load(YGB).emit(f"jz {aa}_g")
 p.load(UPOSE).push(base["gb_run"]).emit("sub", "dup").store(LS1)
 p.push(0).emit("lt", "push 1", "xor").load(LS1).push(GB_N * 16).emit("lt", "and", f"jz {aa}")   # (gb_run)
-p.push(1).load(YGS).emit("lt", f"jz {aa}")                                                      # (ready or up)
+p.push(1).load(_YGSD).emit("lt", f"jz {aa}")                                                      # (ready or up)
 p.load(WBEND).push(3).emit("mul").push(64).emit("add", "shr 7", "maxi 0", "mini 3").emit("dup").store(YAJ)
 p.emit(f"jz {aa}")
 p.load(LS1).push(15).emit("and")                                                                 # (its frame)
@@ -15164,7 +15205,7 @@ p.load(YGB).emit(f"jz {ab}_ob")
 p.load(YAJ).emit(f"jz {ab}_nl")
 p.push(HAND_GUNS + GB_N - 1).store(LS0).emit(f"jmp {ab}_ok")
 p.mark(f"{ab}_nl")
-p.load(YGS).push(HAND_GUNS).emit("add").store(LS0).emit(f"jmp {ab}_ok")
+p.load(_YGSD).push(HAND_GUNS).emit("add").store(LS0).emit(f"jmp {ab}_ok")
 p.mark(f"{ab}_ob")
 p.load(SSTR).emit(f"jz {ab}_ns")
 if PHAND:                                          # (PHAND: the strafe's own step's hand, not their mean)
