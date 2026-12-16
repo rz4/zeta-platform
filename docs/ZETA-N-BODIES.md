@@ -186,6 +186,30 @@ FIGHTING are not yet measured.
 
 **Not yet.** The card: core 124 and a `TND_SINQ=1` cart (a core-123 machine traps at the first `sinq`).
 
+## Six pawns in a street (2026-12-15; the player: "yes see how many pawns you can fit in game", then "a then b")
+
+**Observed.** What stops a seventh pawn is not the frame: it is the slots (seven, each a size at build), data memory
+(0 free), and the **city's program page: 50 words free** (with `sinq`; 25 without). A city-only fight page (the same
+body cut knowing no title film is playing, `ZETA_PAGETRY` city-fight) would leave 536 -- but a page is 32,768 words of
+cartridge memory and 16,772 are spare (10,269 free and the pages' unused ends); the cart cannot write its cartridge
+memory, so no page comes from far memory. His tape 20261215-165141 on the city page: 21,245 of 32,718 words ran in its
+8,448 city frames; what did not is rare play (hangs, flips, deaths, the Tyrant, J), not dead.
+
+- **(a) `TND_GANG6=1`, city23**: the gang fills slots 0-5; in the streets slots 0 and 1 (the elite's, the common's)
+  keep their far form -- the pawn's body in their own clips -- however near. They fight as their size. 13 words on the
+  city's page.
+- **(b) `TND_GANG6=2`, city24**: and they fight as pawns: from a gang's first body until the next floor begins
+  (a courtyard's, a run's) their cells of `row_size_row`, `row_full_hp`, `yard_whole`, `lab_invmass` are the pawn's
+  (put back at the floor's start: one compare on the Forge's floors, no store). `harder_ways` is borrowed (the pause
+  puts it back from the cart), so they still WAIT as their own size. Room: the streets' two per-body passes, seven
+  copies each, as one loop over the records -- the city's page is 32,702 (66 free; city22's was 32,743).
+- On the law (`swarm/citycov/gang6.py`, `fight_box2.py`): six stand at once, ~32-33k instructions a frame against
+  ~28k with four; slots 0 and 1 with the pawn's row (8869), health 3, weight; courtyard 23's fight (floor 16) the same
+  bodies in the same places as city21's, the elite and the common back (rows 8883, 8876; the elite's health 34).
+
+**Supposed.** Beyond six in a street wants the crowd tier (H2), and that wants a page's room and data memory; the
+fourth page wants ~16k words of cartridge memory found (the tutorial's scripts, 10,582, to the card, is the first).
+
 ## The experiments, cheapest decisive first
 
 1. **E1, the envelope in the street** (law + simulated silicon, no build change): the city with 0, 2, 4, 7 bodies

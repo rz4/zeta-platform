@@ -511,6 +511,9 @@ class Cart:
             raise ForgeError(f"{self.name}: CRAM segment full at {at} ({name}: {len(w)} words, {spec.CRAM_WORDS - at} left)")
         sym = Sym(at, name or "cram", len(w))
         self._cram.append((sym, res))
+        if os.environ.get("ZETA_CRAMLOG"):      # (a debug list of CRAM placements: name and size, in order)
+            with open(os.environ["ZETA_CRAMLOG"], "a") as f_:
+                f_.write(f"{name} {len(w)}\n")
         return sym
 
     def sd(self, slot: int, res: Resource, name=None) -> Sym:

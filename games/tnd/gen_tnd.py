@@ -679,7 +679,13 @@ CITY_PROG = cart.cram(Table([0] * PAGE), "city_prog") if CITYPAGE else None
 # elite's and the common's slots too, and in the streets those two are DRAWN as pawns -- their far form, the pawn's
 # body in their own clips -- however near; they fight as they are (harder pawns). The city's page only (city_page is
 # known 0 on the Forge's, and the test goes with it). TND_GANG6=1; unset, the cart as it was.
-GANG6 = CITYPAGE and os.environ.get("TND_GANG6") == "1"
+GANG6 = CITYPAGE and os.environ.get("TND_GANG6") in ("1", "2")
+# GANG6=2 ((b): "true pawns"): and in a street's gang those two FIGHT as pawns -- their entries in the per-slot tables
+# (the fight's row, the whole and the full health, the weight) are the pawn's from the gang's first body until the
+# next floor begins (a courtyard's, or a run's), which puts them back; harder_ways is borrowed (the pause puts it back
+# from the cart), so they still wait as their own size. Room for it on the city's page: the streets' two per-body
+# passes (the fog's and "any standing") as one loop over the records, where they were seven copies.
+GANG6_TRUE = GANG6 and os.environ.get("TND_GANG6") == "2"
 
 
 def page_len(g, which):
@@ -10692,7 +10698,8 @@ if BEST:
     p.mark(f"{bh_}_c")
     p.set(BSN, 4)
     p.mark(bh_)
-p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)
+_G6_AT = len(p._out) if GANG6_TRUE else None   # (GANG6=2: a floor begins with the slots as built -- its lines below, at
+p.addi(YFLR, 1).set(YFL, PAL_LIGHT).set(YFIGHT, 1)   #  ROW_TB's making)
 if ARENAS:                                       # (ARENAS: a decade's first floor is another plaza -- he wakes at its start)
     an_ = p.label("arenanew")
     if FILM:
@@ -10974,6 +10981,19 @@ if BODY_ROWS:
     ROW_N2 = cart.data(Table([2 * e_["T"]["n"] for e_ in ENEMY]), "row_clk_wrap")
     ROW_HP = cart.data(Table([e_["T"]["hp"] for e_ in ENEMY]), "row_full_hp")
     ROW_TB = cart.data(Table([int(YTP) + YTPW * Y_TIERS.index(_ytier(e_)) for e_ in ENEMY]), "row_size_row")
+    if GANG6_TRUE:
+        # (GANG6=2: the cells of the elite's and the common's slots that make them a size -- each as built, and as the
+        #  pawn's; the first is one that differs, the test of whether they are swapped)
+        _pk_ = [e_["k"] for e_ in ENEMY if _ytier(e_) == "horde"][0]
+        _inv_ = (1.0, 1.25, 1.6, 1.6, 1.6, 1.6, 1.0)
+        _G6_SWAP = [(int(t_) + k_, (vf_(k_), vf_(_pk_))) for k_ in (0, 1) for t_, vf_ in (
+            (ROW_TB, lambda i_: int(YTP) + YTPW * Y_TIERS.index(_ytier(ENEMY[i_]))),
+            (ROW_HP, lambda i_: ENEMY[i_]["T"]["hp"]), (YHPF, lambda i_: ENEMY[i_]["T"]["hp"]),
+            (INVM_T, lambda i_: int(_inv_[i_] * ONE)))]
+        assert _G6_SWAP[0][1][0] != _G6_SWAP[0][1][1]
+        _l6_ = "gang6back"
+        p._out[_G6_AT:_G6_AT] = ([f"load {_G6_SWAP[0][0]}", f"push {_G6_SWAP[0][1][1]}", f"jne {_l6_}"] +
+                                 [ln_ for t_, v_ in _G6_SWAP for ln_ in (f"push {v_[0]}", f"store {t_}")] + [f"{_l6_}:"])
     ea = p.label("labenemyr")
 
     def ald(arr):
@@ -18899,7 +18919,26 @@ if ARENAS:                                       # (ARENAS: where each tile stan
             g_.mark(f"{pq_}_c")
             g_.load(CZ_FON).emit(f"jz {pq_}_f", f"jmp {pq_}")
             g_.mark(f"{pq_}_f")
-            for e_ in ENEMY:                     # (no courtyard's fight: a body three nodes off is gone, into the fog --
+            if GANG6_TRUE:                       # (one loop: the fog's, and whether any stands -- CZ_SB)
+                assert CITYBOX and all(int(e_["st"]) == int(e_["pos"]) + 5 for e_ in ENEMY)
+                g_.set(CZ_SB, 0).set(CZ_C, 0)
+                g_.mark(f"{pq_}_gl")
+                g_.push(int(YREC)).load(CZ_C).emit("add", "loadi").store(CZ_WP)
+                for o_, me_ in ((0, PX), (1, PZ)):
+                    g_.load(CZ_WP)
+                    if o_:
+                        g_.push(o_).emit("add")
+                    g_.emit("loadi").load(me_).emit("sub", "abs").push32(int(48.0 * ONE)).emit("lt", f"jz {pq_}_gg")
+                g_.emit(f"jmp {pq_}_gk")
+                g_.mark(f"{pq_}_gg")
+                g_.push(0).load(CZ_WP).push(5).emit("add", "storei")
+                g_.mark(f"{pq_}_gk")
+                g_.load(CZ_WP).push(5).emit("add", "loadi", f"jz {pq_}_gn")
+                g_.set(CZ_SB, 1)
+                g_.mark(f"{pq_}_gn")
+                g_.addi(CZ_C, 1).load(CZ_C).push(len(ENEMY)).emit("lt", f"jz {pq_}_ge", f"jmp {pq_}_gl")
+                g_.mark(f"{pq_}_ge")
+            for e_ in ([] if GANG6_TRUE else ENEMY):   # (no courtyard's fight: a body three nodes off is gone, into the fog --
                 fo_ = f"{pq_}_g{e_['k']}"        #  none is left behind out where the streets lose it)
                 for o_, me_ in ((0, PX), (1, PZ)):
                     g_.load(int(e_["pos"]) + o_).load(me_).emit("sub", "abs").push32(int(48.0 * ONE)).emit("lt", f"jz {fo_}")
@@ -18913,8 +18952,9 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 # title's walker's cell: the title has none), one more each 45 frames into a body that is gone, from
                 # behind him or round a side first; spent, the streets wait fifteen seconds
                 assert all(e_["k"] == i_ for i_, e_ in enumerate(ENEMY))
-                g_.set(CZ_SB, 0)
-                for e_ in ENEMY:
+                if not GANG6_TRUE:
+                    g_.set(CZ_SB, 0)
+                for e_ in ([] if GANG6_TRUE else ENEMY):
                     g_.load(e_["st"]).emit(f"jz {pq_}_e{e_['k']}")
                     g_.set(CZ_SB, 1)
                     g_.mark(f"{pq_}_e{e_['k']}")
@@ -19016,6 +19056,9 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 g_.addi(CZ_DR, -1).emit(f"jmp {pq_}_cd")
                 g_.mark(f"{pq_}_first")
             _FIRST = [e_ for e_ in ENEMY if _ytier(e_) == "horde"][:3] if CITYBOX else ENEMY[:3]   # (CITYBOX: pawns, three at first)
+            if GANG6_TRUE:                               # (GANG6=2: the elite's and the common's slots are the pawn's)
+                for t_, v_ in _G6_SWAP:
+                    g_.set(t_, v_[1])
             for i_, e_ in enumerate(_FIRST):
                 r_ = int(e_["pos"])
                 for o_ in (0, 2):
