@@ -675,6 +675,11 @@ MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 # which the Forge's page knows is 0. TND_CITYPAGE=1.
 CITYPAGE = PALACE and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY", "TND_ARENAS"))
 CITY_PROG = cart.cram(Table([0] * PAGE), "city_prog") if CITYPAGE else None
+# GANG6 (the player, 2026-12-15, "a then b": six at once, the first step before true pawns): a street's gang fills the
+# elite's and the common's slots too, and in the streets those two are DRAWN as pawns -- their far form, the pawn's
+# body in their own clips -- however near; they fight as they are (harder pawns). The city's page only (city_page is
+# known 0 on the Forge's, and the test goes with it). TND_GANG6=1; unset, the cart as it was.
+GANG6 = CITYPAGE and os.environ.get("TND_GANG6") == "1"
 
 
 def page_len(g, which):
@@ -18984,7 +18989,7 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 #  gang is pawns only -- the four of the horde's bodies; the next into a pawn that is gone)
                 _PAWNK = [e_["k"] for e_ in ENEMY if _ytier(e_) == "horde"]
                 assert _PAWNK == list(range(_PAWNK[0], _PAWNK[0] + len(_PAWNK)))
-                g_.set(CZ_WD, _PAWNK[0])
+                g_.set(CZ_WD, 0 if GANG6 else _PAWNK[0])
                 g_.mark(f"{pq_}_fs")
                 g_.push(int(YREC)).load(CZ_WD).emit("add", "loadi").store(CZ_WP)
                 g_.load(CZ_WP).push(5).emit("add", "loadi", f"jz {pq_}_one")
@@ -19004,6 +19009,8 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 g_.addi(CZ_C, 1).load(CZ_C).push(15).emit("lt", f"jz {pq_}_od", f"jmp {pq_}_oa")
                 g_.mark(f"{pq_}_od")
                 g_.push(1).push(int(YAWK)).load(CZ_WD).emit("add", "storei")
+                if GANG6:                                # (its far form from its first frame: a pawn's body)
+                    g_.push(1).push(int(YFAR)).load(CZ_WD).emit("add", "storei")
                 if DEVIL:
                     g_.push(0).push(int(DVL)).load(CZ_WD).emit("add", "storei")
                 g_.addi(CZ_DR, -1).emit(f"jmp {pq_}_cd")
@@ -19561,6 +19568,12 @@ if BODY_ROWS:
         p.object(NOBJ, _MF, _X, _Y, _Z, ang_r, flags_r)
         p.load(YCF)
         dld(p, 3).emit("add").store(YCF)
+        if GANG6:                                  # (GANG6: the elite's and the common's, in the streets: pawns however near)
+            p.load(PAGEC).emit(f"jz {de_}_g6")
+            p.load(CZ_FON).emit(f"jz {de_}_g6s", f"jmp {de_}_g6")
+            p.mark(f"{de_}_g6s")
+            p.load(ER_K).push(2).emit(f"jnlt {de_}_g6", f"jmp {de_}_n")
+            p.mark(f"{de_}_g6")
         far_line(Y_FAR_IN, TY_FAR_IN)
         p.load(YD2).emit("lt", f"jz {de_}_l0", f"jmp {de_}_n")
         p.mark(f"{de_}_l0")
