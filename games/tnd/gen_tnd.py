@@ -5373,6 +5373,15 @@ if SETTINGS:
 # (SPENT), and in play each frame what is still held of it is taken off the pad the fight reads, till it is let go.
 # TND_NOBLEED=1.
 NOBLEED = LADDER and os.environ.get("TND_NOBLEED") == "1"
+# PAUSEFIX (the player, of city24: "the map does not work sometimes when in court yards, and the controls lock me in
+# place when exiting the menu. maybe audit to make sure effects and controls don't bleed between menus and modes"):
+# (1) what a menu leaves SPENT is its BUTTONS only -- a direction (and the stick's depth above the pad's twelve bits)
+# held through RESUME walks on, where it stood him still till let go (his tape 20261215-220749, frame 3147: Up held
+# through the resume, ninety frames in place); (2) the pause's sector map is not written over: the pause's frame drew
+# the world after the map into the same long list -- a courtyard's stains and bodies ran past its 40th object, where
+# the map's list begins, and wrote its count 0 (frame 8290). The map's frames now skip the world, as they discard it.
+PAUSEFIX = os.environ.get("TND_PAUSEFIX") == "1"
+SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
 # TUTORIAL (the ladder's second rung; the player chose SCRIPTED: the game does each move itself): A on TUTORIAL begins a
 # Crucible run -- one pawn, standing, endless -- with MSET 4 (the setup's own cell, above the mirror: free in a run). In
 # it his pad only reads the page (Up and Down a move, B back to the title); the fight reads the move's script, looped,
@@ -7945,7 +7954,10 @@ if FILM:
         p.load(FLM).emit(f"jz {nb_}_go", f"jmp {nb_}")
         p.mark(f"{nb_}_go")
         p.load(SPENT).emit(f"jz {nb_}")
-        p.emit("load 1").load(SPENT).emit("and").store(SPENT)                  # (still held of it)
+        p.emit("load 1").load(SPENT).emit("and")                               # (still held of it)
+        if PAUSEFIX:
+            p.push(SPENT_KEYS).emit("and")                                     # (PAUSEFIX: its buttons -- never a way to go)
+        p.store(SPENT)
         p.load(SPENT).push(-1).emit("xor").emit("load 1").emit("and").store(spec.REG_PAD)
         p.mark(nb_)
     if TUTORIAL and not TUT_OFF:
@@ -18646,6 +18658,10 @@ if ROOMLIGHT:
     p.mark(rl_)
 _RLM = (1 << spec.OBJ_MAT_SHIFT) if MAT else 0          # (THE ROOM'S MATERIAL: what the room's light tints names it)
 _RLF = (lambda fl_: (f"load {RLW}", f"push {fl_ | _RLM}", "or")) if ROOMLIGHT else (lambda fl_: fl_ | _RLM)
+_SMK = p.label("sectormap") if (PAUSEFIX and CITYBOX) else None
+if _SMK:                                         # (PAUSEFIX: the sector map's frame lists no world over it -- the pause's page)
+    pz.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {_SMK}_w", f"jmp {_SMK}")
+    pz.mark(f"{_SMK}_w")
 p.set(YCF, 0)
 pf_ = p.label("pfloor")
 p.push(int(PAL_FT)).store(YBJ)
@@ -20616,7 +20632,7 @@ for turn in (0, 1):
              0)
 p.mark(sk_)
 if CITYBOX:                          # (CITYBOX's sector map: the pause listed it -- this frame's list is that, untouched)
-    smk_ = p.label("sectormap")
+    smk_ = _SMK or p.label("sectormap")
     p.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {smk_}_n", f"jmp {smk_}")
     p.mark(f"{smk_}_n")
 ol_count(p)
