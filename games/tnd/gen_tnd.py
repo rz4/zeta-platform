@@ -5435,6 +5435,14 @@ NOBLEED = LADDER and os.environ.get("TND_NOBLEED") == "1"
 # the map's list begins, and wrote its count 0 (frame 8290). The map's frames now skip the world, as they discard it.
 PAUSEFIX = os.environ.get("TND_PAUSEFIX") == "1"
 LASTFIND = os.environ.get("TND_LASTFIND") == "1"   # (below, at the targets: the last two his to take, anywhere)
+# FOGSWARM (the player, 2026-12-16: "after you kill an enemy, then the next one spawns immediately in the shadows and starts
+# walking towards you ... a big swarm or mass of enemies in just across the limit of what you can see"; asked, the dead
+# "Give way fast"): in a street's gang the next comes the frame a slot is free (it was half a second), ONE node off
+# (16 units: where the fog is all but whole -- it was two, 32), behind him first; and a body OUT in the streets gives its
+# slot up FOGSWARM_OUT frames on (it lay 126). The room: the block's move of the bodies as one loop. TND_FOGSWARM=1.
+FOGSWARM = os.environ.get("TND_FOGSWARM") == "1"
+FOGSWARM_OUT = 30
+assert not FOGSWARM or os.environ.get("TND_GANG6") == "2", "TND_FOGSWARM is built on GANG6=2's street loop"
 SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
 # TUTORIAL (the ladder's second rung; the player chose SCRIPTED: the game does each move itself): A on TUTORIAL begins a
 # Crucible run -- one pawn, standing, endless -- with MSET 4 (the setup's own cell, above the mirror: free in a run). In
@@ -19032,8 +19040,9 @@ if ARENAS:                                       # (ARENAS: where each tile stan
             g_.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {pq_}")
             if CITYBOX:                                  # (CITYBOX: and no more than its last -- the film's state lies here at boot)
                 g_.load(AR_IDX).push(CY_BASE + len(CITY2.anchors)).emit("lt", f"jz {pq_}")
-            g_.load(CZ_CD).emit(f"jz {pq_}_c", f"jmp {pq_}")
-            g_.mark(f"{pq_}_c")
+            if not FOGSWARM:
+                g_.load(CZ_CD).emit(f"jz {pq_}_c", f"jmp {pq_}")
+                g_.mark(f"{pq_}_c")
             g_.load(CZ_FON).emit(f"jz {pq_}_f", f"jmp {pq_}")
             g_.mark(f"{pq_}_f")
             if GANG6_TRUE:                       # (one loop: the fog's, and whether any stands -- CZ_SB)
@@ -19050,11 +19059,22 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 g_.mark(f"{pq_}_gg")
                 g_.push(0).load(CZ_WP).push(5).emit("add", "storei")
                 g_.mark(f"{pq_}_gk")
+                if FOGSWARM:                     # (FOGSWARM: OUT in the streets FOGSWARM_OUT frames, it begins to sink at once)
+                    g_.push(int(YOUT)).load(CZ_C).emit("add", "loadi", f"jz {pq_}_gw")
+                    g_.load(CZ_WP).push(12).emit("add", "loadi").store(CZ_T)
+                    g_.load(CZ_T).push(FOGSWARM_OUT).emit("lt", f"jz {pq_}_gx", f"jmp {pq_}_gw")
+                    g_.mark(f"{pq_}_gx")
+                    g_.load(CZ_T).push(OUT_FOR - SINK_T).emit("lt", f"jz {pq_}_gw")
+                    g_.push(OUT_FOR - SINK_T).load(CZ_WP).push(12).emit("add", "storei")
+                    g_.mark(f"{pq_}_gw")
                 g_.load(CZ_WP).push(5).emit("add", "loadi", f"jz {pq_}_gn")
                 g_.set(CZ_SB, 1)
                 g_.mark(f"{pq_}_gn")
                 g_.addi(CZ_C, 1).load(CZ_C).push(len(ENEMY)).emit("lt", f"jz {pq_}_ge", f"jmp {pq_}_gl")
                 g_.mark(f"{pq_}_ge")
+                if FOGSWARM:                     # (FOGSWARM: the loop every street frame -- the dead give way while the streets wait)
+                    g_.load(CZ_CD).emit(f"jz {pq_}_c", f"jmp {pq_}")
+                    g_.mark(f"{pq_}_c")
             for e_ in ([] if GANG6_TRUE else ENEMY):   # (no courtyard's fight: a body three nodes off is gone, into the fog --
                 fo_ = f"{pq_}_g{e_['k']}"        #  none is left behind out where the streets lose it)
                 for o_, me_ in ((0, PX), (1, PZ)):
@@ -19115,6 +19135,12 @@ if ARENAS:                                       # (ARENAS: where each tile stan
             g_.load(CZ_TY).emit("add").store(CZ_A).load(CZ_TX).emit("add").store(CZ_P)            # (the next node)
             g_.load(CZ_P).load(CZ_A).emit("or").push32(0xFFFFFFF0).emit("and", f"jz {pq_}_m1", f"jmp {pq_}_n1")
             g_.mark(f"{pq_}_m1")
+            if FOGSWARM:                                 # (FOGSWARM: one node off -- where the fog is all but whole)
+                g_.load(CZ_P).store(CZ_TX).load(CZ_A).store(CZ_TY)
+                _side_d(g_, CZ_I)
+                g_.push(int(round(-1.6 * ONE))).emit("mul").store(CZ_P)
+                g_.push(int(round(1.6 * ONE))).emit("mul").store(CZ_A)
+                g_.emit(f"jmp {pq_}_go")
             g_.load(CZ_A).emit("shl 4").load(CZ_P).emit("add").push(int(CMAP)).emit("add", "loadi").store(CZ_W1)
             g_.load(CZ_I).push(1).emit("add").push(3).emit("and").store(CZ_ST)                    # (its sides, from the next round)
             g_.set(CZ_SN, 0)
@@ -19194,7 +19220,7 @@ if ARENAS:                                       # (ARENAS: where each tile stan
             if CITYBOX:                                  # (three of it come; the rest wait their turns)
                 g_.load(CZ_DR).push(len(_FIRST)).emit("sub", "maxi 0").store(CZ_DR)
                 g_.mark(f"{pq_}_cd")
-                g_.set(YFIGHT, 1).set(CZ_CD, 30)
+                g_.set(YFIGHT, 1).set(CZ_CD, 1 if FOGSWARM else 30)
                 g_.load(CZ_DR).emit(f"jz {pq_}_sp", f"jmp {pq_}")
                 g_.mark(f"{pq_}_sp")
             g_.set(YFIGHT, 1).set(CZ_CD, 900)
@@ -21159,7 +21185,19 @@ if CITYSEAM:
             g_.set(e_["st"], 0)
         g_.emit(f"jmp {rb_}_ke")
     g_.mark(f"{rb_}_nf")
-    if CITYLOOK:
+    if CITYLOOK and FOGSWARM:                    # (FOGSWARM: one loop over the records, where it was seven copies)
+        g_.set(CZ_C, 0)
+        g_.mark(f"{rb_}_bl")
+        g_.push(int(YREC)).load(CZ_C).emit("add", "loadi").store(CZ_WP)
+        for o_ in (0, 2):
+            for q_, (c_, op_) in enumerate(((CZ_TY, "add"), (CZ_TX, "sub"))):
+                g_.load(CZ_WP)
+                if o_ + q_:
+                    g_.push(o_ + q_).emit("add")
+                g_.emit("dup", "loadi").load(c_).emit(op_, "swap", "storei")
+        g_.addi(CZ_C, 1).load(CZ_C).push(len(ENEMY)).emit("lt", f"jz {rb_}_ke", f"jmp {rb_}_bl")
+        g_.mark(f"{rb_}_ke")
+    elif CITYLOOK:
         for e_ in ENEMY:
             for o_ in (0, 2):
                 g_.load(int(e_["pos"]) + o_).load(CZ_TY).emit("add").store(int(e_["pos"]) + o_)
