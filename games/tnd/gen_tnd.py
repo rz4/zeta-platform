@@ -1808,6 +1808,14 @@ for kd in KINDS:
 # memory's: the city's blocks carry them, where its alleys' mouths were.
 CITYLOOK = TOWN_CART and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY"))
 CZ_DESC = {}
+# CITYTWIGS (the player, 2026-12-16: "the leafs become indoor rooms ... as you get to larger sectors then it expands to
+# streets and court yards"; agreed, first: the streets narrow toward the dead ends): the city's tree peeled from its
+# dead ends inward, a street node within N peels of one is drawn in its shape's NARROW form, its kind 16 on (the
+# block's kind table moved into its alleys' words, unread on the city's page: the wide nine, the narrow at 16 on, their
+# descriptors between); the trunk, the courtyards and their mouths wide. His walls the narrow piece's (as the Forge's
+# alleys); the bodies' the street's. TND_CITYTWIGS=N; unset, as it was.
+CZ_TWIGS = int(os.environ.get("TND_CITYTWIGS", "0"))
+CZ_DESCN = {}
 if CITYLOOK:
     _cz_keep = (TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK)
     TOWN = ((44, 44, 50), (58, 58, 64), (36, 36, 42), (70, 70, 76), (50, 50, 56))          # (blackened stone, obsidian)
@@ -1817,6 +1825,10 @@ if CITYLOOK:
     try:
         for kd in KINDS:
             CZ_DESC[kd] = _town_cart(piece_light(piece_build(kd)), "city_" + "".join(map(str, kd)), words_=True)
+        if CZ_TWIGS:                     # (CITYTWIGS: the street shapes' narrow forms, in the city's own colours)
+            for kd in KINDS:
+                if OPEN not in kd:
+                    CZ_DESCN[kd] = _town_cart(piece_light(piece_narrow(kd)), "cityn_" + "".join(map(str, kd)), words_=True)
     finally:
         TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK = _cz_keep
     # (each district's light: R G B levels of 31 -- crimson, magenta, ultraviolet, cyan, acid green, bone, electric
@@ -1895,11 +1907,29 @@ if CITYBOX:
     CZ_SEC, CZ_DOORS = citybox.sectors(CITY2)
     print(f"citybox: {len(set(CZ_SEC))} sectors, {len(CZ_DOORS)} doors (Terminal Limit's cut)")
     assert {canon(s)[0] for s in SIDES2} <= set(KINDS), "the box city has a piece the town never built"
+    CZ_TWIG = set()
+    if CZ_TWIGS:                         # (CITYTWIGS: peeled from the dead ends inward; a street's node within N peels)
+        _deg = {n: len(CITY2.adj[n]) for n in range(_S2 * _S2)}
+        _st = lambda n: CITY2.plaza[n] < 0 and OPEN not in SIDES2[n] and _deg[n] > 0
+        _ring = [n for n in range(_S2 * _S2) if _st(n) and _deg[n] == 1]
+        _gone = set()
+        for _r in range(CZ_TWIGS):
+            CZ_TWIG |= set(_ring)
+            _gone |= set(_ring)
+            _nx = []
+            for n in _ring:
+                for m in CITY2.adj[n]:
+                    if m not in _gone and _st(m):
+                        _deg[m] -= 1
+                        if _deg[m] == 1:
+                            _nx.append(m)
+            _ring = _nx
+        print(f"citytwigs: {len(CZ_TWIG)} of {sum(1 for n in range(_S2 * _S2) if _st(n))} street nodes narrow ({CZ_TWIGS} peels from the dead ends)")
     CMAP2_W = []
     for n in range(_S2 * _S2):
         kd, q = canon(SIDES2[n])
         CMAP2_W.append(sum(s << (2 * k) for k, s in enumerate(SIDES2[n])) | ((1024 - 256 * q) & 1023) << 8
-                       | KINDS.index(kd) << 18 | CITY2.district[n] << 23 | (CITY2.plaza[n] + 1) << 26
+                       | (KINDS.index(kd) + (16 if n in CZ_TWIG else 0)) << 18 | CITY2.district[n] << 23 | (CITY2.plaza[n] + 1) << 26
                        | int(frozenset((n, n + _S2)) in CZ_DOORS) << 8 | int(frozenset((n, n + 1)) in CZ_DOORS) << 9)
     # (CITYBOX's MAP, the player of city16: "i cant read the map well"; RE's status screen as the model, and "more
     #  couryards but not make them look so obvious in the map". A byte a node -- north, east, its district, a plaza's --
@@ -2228,8 +2258,8 @@ if ARENAS:
             cx_, cz_ = OYA - (n_ // CS) * TILE, (n_ % CS) * TILE - OXA
             if max(abs(cx_), abs(cz_)) < 2 * TILE or (cx_, cz_) in se_:
                 w_ = mp_[n_]
-                kd_ = KINDS[(w_ >> 18) & 31]
-                m_ = _piece_n(kd_) if (cx_, cz_) in na_ and not box_ else PIECE_M[(w_ >> 18) & 31]
+                kd_ = KINDS[(w_ >> 18) & 15]
+                m_ = _piece_n(kd_) if (cx_, cz_) in na_ and not box_ else PIECE_M[(w_ >> 18) & 15]
                 if m_ not in PIECE_FAR:                            # (a kind the first plaza never shows has no plain form --
                     PIECE_FAR[m_] = PIECE_FAR[PIECE_M[KINDS.index(_PLAIN_ALT[kd_])]]   # no data memory for one: the nearest's)
                 tl_.append((max(abs(cx_), abs(cz_)), [int(round(cx_ * ONE)), int(round(cz_ * ONE)), m_, PIECE_FAR[m_], (w_ >> 8) & (1020 if box_ else 1023)]))
@@ -2863,6 +2893,10 @@ if ARENAS:                                       # THE ARENAS' BLOCK: the map, t
             if CITYBOX:
                 _cz_own = _cz_tint + len(CZ_LIGHT)
                 assert _cz_own + 10 <= CS * CS + 4 * _NAL + 4 * _NM + 5 * _NT
+                if os.environ.get("ZETA_WINDOW"):     # (a measuring aid: the block's window, its words used and left)
+                    print(f"window: {CS * CS + 4 * _NAL + 4 * _NM + 5 * _NT} words (map {CS * CS}, alleys {4 * _NAL}, mouths {4 * _NM}, rows {5 * _NT}); "
+                          f"used to {_cz_own + 10}; left {CS * CS + 4 * _NAL + 4 * _NM + 5 * _NT - _cz_own - 10}; rows used {5 * CZ_ROWS} at {CS * CS + 4 * _NAL + 4 * _NM}; "
+                          f"kinds {len(KINDS)} table at {_smo}, mouths' slots used by the city's descriptors {_czm}..{_czm + 40}")
                 for i_, b_ in enumerate(_CY_W):
                     b_[_cz_own] = CZ_PW[_CY_ORDER[i_]]
                     b_[_cz_own + 1:_cz_own + 9] = [0] * 8          # (the search's cells, the pause's view: near; the fight's)
@@ -2884,6 +2918,24 @@ if ARENAS:                                       # THE ARENAS' BLOCK: the map, t
         for b_ in _CY_W:
             for k_ in range(len(KINDS)):
                 b_[_smo + k_] = (int(AR_BLK) + _cz_dslot[k_]) | (b_[_smo + k_] & ~0x3FFF & 0xFFFFFFFF)
+        if CZ_TWIGS:
+            # (CITYTWIGS: the kinds' table again in the block's alleys' words -- the city's page never reads them as alleys
+            #  (its bound is the map) -- the wide nine at +0, the narrow at +16 on (a shape with no narrow form: its wide
+            #  word), and the narrow forms' descriptors in what is left: +9 and +25 on)
+            assert CITYBOX and len(KINDS) == 9 and 4 * _NAL >= 48 and len(CZ_DESCN) <= 5
+            _ta = CS * CS
+            _ds = [_ta + 9] + [_ta + 25 + 5 * j_ for j_ in range(4)]
+            for b_ in _CY_W:
+                b_[_ta:_ta + 9] = b_[_smo:_smo + 9]
+                b_[_ta + 9:_ta + 48] = [0] * 39
+                j_ = 0
+                for k_, kd_ in enumerate(KINDS):
+                    if kd_ in CZ_DESCN:
+                        b_[_ds[j_]:_ds[j_] + 5] = CZ_DESCN[kd_]
+                        b_[_ta + 16 + k_] = (int(AR_BLK) + _ds[j_]) | (b_[_smo + k_] & (0x3FFF << 14)) | 1 << 28
+                        j_ += 1
+                    else:
+                        b_[_ta + 16 + k_] = b_[_smo + k_]
     CY_CRAM = cart.cram(Table([w_ for a_ in _CY_W for w_ in a_]), "city_blocks") if CITYRUN else None
     CY_N = len(_CY_ORDER)
     # (THE CITY's mode, his choice on the ladder: a word at the display list's top -- no film's image lays it, so the
@@ -2907,6 +2959,7 @@ if ARENAS:                                       # THE ARENAS' BLOCK: the map, t
     AR_FOG, AR_IDX, AR_N = CMAP, CMAP + 1, len(_AR_ORDER)
     if CITYSEAM:
         CZ_KT = AR_TOWN + 5 * CZ_ROWS
+        CZ_KTW = CMAP + CS * CS if CZ_TWIGS else CZ_KT       # (CITYTWIGS: the kinds' table the readers read)
         assert CZ_KT == CMAP + _smo
         CZ_PT = CZ_KT + len(KINDS)
         _NPB = len(_smp)                         # (the plaza table's words in a block: none with CITYBOX's)
@@ -8500,7 +8553,7 @@ if LASTFIND:
     p.mark(f"{lf_}_e")
     p.push32(int(LOCK_RANGE * ONE)).store(W["dc"])
     p.load(W["c"]).push(3).emit("lt", f"jz {lf_}")
-    p.push32(1 << 30).store(W["dc"])
+    p.push((1 << 23) - 1).store(W["dc"])        # (128 units: the floor, any floor -- one word)
     p.mark(lf_)
 for t_ in range(NE + 1):                  # each target: where, and in reach?
     if ROOM3 and t_ < NE:
@@ -8704,12 +8757,12 @@ if LASTFIND:
     # (LASTFIND, the player: "yes swing lens" -- R holding one the glass does not show (not a pixel of it: behind a wall
     #  is not shown): his steering turns to it, at most 16 a frame, and the lens eases after it as it always does)
     sw_ = p.label("lastswing")
-    p.load(TSEL).push(NE).emit("lt", f"jz {sw_}")
+    p.load(W["c"]).push(3).emit("lt", f"jz {sw_}")       # (the last two only: W c, how many stand, from the count above)
     p.push(int(YGS)).load(TSEL).emit("add", "loadi", f"jz {sw_}_go", f"jmp {sw_}")   # (YGS here is glass_seen: on the glass)
     p.mark(f"{sw_}_go")
     p.load(TGTX).load(PX).emit("sub").store(W["qx"]).load(TGTZ).load(PZ).emit("sub").store(W["qz"])
     p.emit(f"call {L_YAW}")
-    p.load(F["brg"]).load(YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub")
+    p.load(F["brg"]).load(YAW).emit("sub").push(512).emit("add").push(1023).emit("and").push(-512).emit("add")
     p.emit("maxi -16", "mini 16").load(YAW).emit("add").push(1023).emit("and").store(YAW)
     p.mark(sw_)
 p.set(TOK, 1).emit(f"jmp {sel}")
@@ -18290,7 +18343,7 @@ if PZ_NEW:
                 def _node(rcell_):               # an object for node CS_, its ring in rcell_
                     _ent()
                     pz.push(int(CMAP)).load(CS_).emit("add", "loadi").store(CT_)
-                    _put(0, lambda: pz.load(CT_).emit("shr 18").push(31).emit("and").push(5).emit("mul").push(DESC_).emit("add"))
+                    _put(0, lambda: pz.load(CT_).emit("shr 18").push(15 if CZ_TWIGS else 31).emit("and").push(5).emit("mul").push(DESC_).emit("add"))
                     _put(1, lambda: pz.load(TYH_).load(CS_).emit("shr 4", "sub", "shl 17"))
                     _put(2, lambda: pz.load(rcell_).emit("shl 8").load(CS_).emit("or"))
                     _put(3, lambda: pz.load(CS_).push(15).emit("and").load(TXH_).emit("sub", "shl 17"))
@@ -18904,7 +18957,7 @@ if ARENAS:                                       # (ARENAS: where each tile stan
         if CITYLOOK:
             g_.load(CZ_T).store(CZ_DB)                                                      # (the node's word, kept)
         g_.load(CZ_T).emit("shr 8").push(1020 if CITYBOX else 1023).emit("and").load(CZ_P).push(4).emit("add", "storei")
-        g_.load(CZ_T).emit("shr 18").push(31).emit("and").push(CZ_KT).emit("add", "loadi").store(CZ_T)
+        g_.load(CZ_T).emit("shr 18").push(31).emit("and").push(CZ_KTW).emit("add", "loadi").store(CZ_T)
         g_.load(CZ_T).push(0x3FFF).emit("and").load(CZ_P).push(2).emit("add", "storei")
         g_.load(CZ_T).emit("shr 14").push(0x3FFF).emit("and")
         if CITYLOOK:                                     # (CITYLOOK: and its district, and whether it rises a storey --
@@ -22762,9 +22815,12 @@ p.push(0).emit("ret")
 p.mark(f"{ai_}_on")
 if CITYSEAM:                                       # (THE CITY, SEAMLESS: him and the lens -- an alley's piece, an alley's width)
     p.load(CITYF).emit(f"jz {ai_}_sw")
-    p.load(ARP).load(PARK_CAMQ).emit("or", f"jz {ai_}_sw")
+    p.load(ARP).load(PARK_CAMQ).emit("or")
+    if CZ_TWIGS:                                   # (CITYTWIGS: on the city's page the bodies' walls are the narrow piece's too)
+        p.load(PAGEC).emit("or")
+    p.emit(f"jz {ai_}_sw")
     p.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {ai_}_sw")
-    p.load(CT["w"]).emit("shr 18").push(31).emit("and").push(CZ_KT).emit("add", "loadi", "shr 28", f"jz {ai_}_sw")
+    p.load(CT["w"]).emit("shr 18").push(31).emit("and").push(CZ_KTW).emit("add", "loadi", "shr 28", f"jz {ai_}_sw")
     p.load(AWC).push(AW_IN).emit("sub").store(AWE)
     p.mark(f"{ai_}_sw")
 for cell, coord in ((AR["u"], "x"), (AR["v"], "y")):
