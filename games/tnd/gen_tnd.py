@@ -2753,35 +2753,68 @@ if ARENAS:
             #  two below past the street view's own entries (46 from the 40th), which wrote over them: city35 to 37 showed no
             #  streets at the nearest zoom)
             assert SM_SCB + SM_W <= SM_LK
-            SM_REC, SM_RW = SM_LK + 2, 8                                  # (the cursor's sector: its record of eight)
+            SM_REC, SM_RW = SM_LK + 2, 10                                 # (the cursor's sector: its record of ten -- the last two the
+            #  sectors a DOOR from it, by the way: east, north, west | south, and bit 9 to say the words are in)
             SM_PV = SM_REC + SM_RW                                        # (the pause's own: the lens's aim x, z; sine, cosine; angle; scope)
-            assert SM_PV + 8 <= OL_AT + 1 + spec.OL_STRIDE * 92          # (the street view's marks lie from the 92nd)
+            SM_HD = SM_PV + 8                                             # (HIS sector's two, kept while the cursor is off it)
+            assert SM_HD + 2 <= OL_AT + 1 + spec.OL_STRIDE * 92          # (the street view's marks lie from the 92nd)
             _sm_frame = {}
             _pb = Build()
             _pb.box(-0.16, 0.16, -0.16, 0.16, 0.0, 1.0, _mpw)
             _sm_pin = _thing_desc(_pb, "map_pin")
-            _hk = {_cs.COURT: 0.85, _cs.STREET: 0.5, _cs.ROOM: 0.42, _cs.ALLEY: 0.24}
+            _hk = {_cs.COURT: 0.7, _cs.STREET: 0.45, _cs.ROOM: 0.45, _cs.ALLEY: 0.45}   # (one height -- "I'm not sure why the heights
+            #  are different" -- but a courtyard's, a little proud: a landmark)
 
-            def _sm_scene(tiles, span, name_):
+            def _sm_scene(tiles, span, name_, gap_=0.16):
                 """tiles: (x0, y0, size, height, shade, key, light) in nodes -> a scene's words. A tile's side is built where
                 nothing stands beside it or what does is lower; objects are split by light, then by a mesh's 256 vertices."""
                 # (ONE FRAME FOR EVERY SCENE -- the player, of city37: "as you zoom out, make sure that the maps are aligned
                 #  correctly": the city's middle, half a unit a node; a region's scene and the city's lie where each other's do)
                 cx2_, cy2_, sc_ = _S2n, _S2n, 0.5
                 at_ = {(t_[0], t_[1]): t_ for t_ in tiles}
-                for lod_ in (0, 1, 2):         # (what the frame's store holds: every step down; then the outline's sides only;
+                for lod_ in (1, 2):            # (plates, every region alike; what the frame's store holds: every step down; then the outline's sides only;
                     objs_, cur_, light_ = [], None, None   #  then one height -- a region of nine hundred nodes is the last)
+                    # (SPACED, NOT FLUSH -- the player, of city38: "maybe not having them flush with one another, but
+                    #  actually spaced out. That would help kind of convey the routes": a tile's edge toward ANOTHER
+                    #  sector (in the city's scene: another region) is drawn back gap_ of a node, and stands a side.
+                    #  The tiles of one sector are then joined into rectangles -- a row's run, then rows of one span --
+                    #  for the frame's store: a box a tile was 2,222 vertices for the first region.)
+                    D4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
+                    rects_ = []                # [x0, x1, y0, y1, h, col, key, light, {side: (stands, gapped)}]
                     for t_ in sorted(tiles, key=lambda t_: (t_[6], t_[5], t_[1], t_[0])):
-                        if cur_ is None or t_[6] != light_ or len(cur_.v) + 8 > spec.MESH_NV_MAX or len(cur_.f) + 12 > spec.MESH_NF_MAX:
-                            cur_, light_ = Build(), t_[6]
-                            objs_.append((cur_, light_))
                         x_, y_, n_, h_, k_ = t_[0], t_[1], t_[2], (t_[3] if lod_ < 2 else 0.45), t_[4]
-                        sides_ = [d_ for d_ in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                                  if (at_.get((x_ + d_[0] * n_, y_ + d_[1] * n_), (0, 0, 0, 0.0))[3] < h_ if lod_ == 0
-                                      else (x_ + d_[0] * n_, y_ + d_[1] * n_) not in at_)]
-                        c_ = tuple(int(250 * k_) for _ in range(3))
-                        cur_.box((x_ - cx2_ / 2) * sc_, (x_ + n_ - cx2_ / 2) * sc_, (y_ - cy2_ / 2) * sc_, (y_ + n_ - cy2_ / 2) * sc_,
-                                 0.0, h_ * max(0.5, sc_), c_, sides=sides_)
+                        fl_ = {}
+                        for d_ in D4:
+                            o_ = at_.get((x_ + d_[0] * n_, y_ + d_[1] * n_))
+                            edge_ = o_ is None or o_[5] != t_[5]
+                            oh_ = None if o_ is None else (o_[3] if lod_ < 2 else 0.45)
+                            # (detail 1: the tops alone, spaced -- plates; a courtyard keeps its sides)
+                            fl_[d_] = ((edge_ and (lod_ == 0 or h_ > 0.5)) or (lod_ == 0 and oh_ is not None and oh_ < h_), edge_)
+                        r_ = [x_, x_ + n_, y_, y_ + n_, h_, tuple(int(250 * k_) for _ in range(3)), t_[5], t_[6], fl_]
+                        q_ = rects_[-1] if rects_ else None
+                        if (q_ and q_[1] == r_[0] and q_[2:8] == r_[2:8] and not q_[8][(1, 0)][0] and not fl_[(-1, 0)][0]
+                                and q_[8][(0, 1)] == fl_[(0, 1)] and q_[8][(0, -1)] == fl_[(0, -1)]):
+                            q_[1] = r_[1]
+                            q_[8] = dict(q_[8]); q_[8][(1, 0)] = fl_[(1, 0)]
+                        else:
+                            rects_.append(r_)
+                    cols_ = []
+                    for r_ in sorted(rects_, key=lambda r_: (r_[7], r_[6], r_[0], r_[1], r_[2])):
+                        q_ = cols_[-1] if cols_ else None
+                        if (q_ and q_[0:2] == r_[0:2] and q_[3] == r_[2] and q_[4:8] == r_[4:8] and not q_[8][(0, 1)][0] and not r_[8][(0, -1)][0]
+                                and q_[8][(1, 0)] == r_[8][(1, 0)] and q_[8][(-1, 0)] == r_[8][(-1, 0)]):
+                            q_[3] = r_[3]
+                            q_[8] = dict(q_[8]); q_[8][(0, 1)] = r_[8][(0, 1)]
+                        else:
+                            cols_.append(list(r_))
+                    for x0_, x1_, y0_, y1_, h_, c_, _k, l_, fl_ in cols_:
+                        if cur_ is None or l_ != light_ or len(cur_.v) + 20 > spec.MESH_NV_MAX or len(cur_.f) + 12 > spec.MESH_NF_MAX:
+                            cur_, light_ = Build(), l_
+                            objs_.append((cur_, light_))
+                        g_ = gap_ * tiles[0][2]
+                        cur_.box((x0_ + g_ * fl_[(-1, 0)][1] - cx2_ / 2) * sc_, (x1_ - g_ * fl_[(1, 0)][1] - cx2_ / 2) * sc_,
+                                 (y0_ + g_ * fl_[(0, -1)][1] - cy2_ / 2) * sc_, (y1_ - g_ * fl_[(0, 1)][1] - cy2_ / 2) * sc_,
+                                 0.0, h_ * max(0.5, sc_), c_, sides=[d_ for d_ in D4 if fl_[d_][0]])
                     nv_, nf_ = sum(len(b_.v) for b_, _ in objs_), sum(len(b_.f) for b_, _ in objs_)
                     if len(objs_) <= SM_NE and nv_ + 60 <= spec.CM_VMAX and nf_ + 60 <= spec.CM_FMAX:
                         break
@@ -2808,11 +2841,80 @@ if ARENAS:
                     ss_ = [_sc["lab"][(cx_ + i_) + (cy_ + j_) * _S2n] for j_ in (0, 1) for i_ in (0, 1)]
                     s_ = max(ss_, key=lambda q_: (ss_.count(q_), _hk[_sc["cls"][q_]]))
                     court_ = any(_sc["cls"][q_] == _cs.COURT for q_ in ss_)
-                    _ct.append((cx_, cy_, 2, 1.1 if court_ else 0.45, 1.0 if court_ else 0.8, (_sc["region"][s_], court_), _sc["theme"][s_]))
-            _scn += _sm_scene(_ct, 27.0, "mapcity")
+                    _ct.append((cx_, cy_, 2, 0.45, 1.0 if court_ else 0.8, _sc["region"][s_], _sc["theme"][s_]))
+            _scn += _sm_scene(_ct, 27.0, "mapcity", 0.2)           # ("show the separation between the regions a little bit more clearly")
             SM_NREG = _sc["nreg"]
             SM_SCENES = int(cart.cram(Table([w_ & 0xFFFFFFFF for w_ in _scn]), "city_map_scenes"))
             SM_NODES = int(cart.cram(Table([_sc["lab"][u_] | _sc["region"][_sc["lab"][u_]] << 9 | 1 << 13 for u_ in range(_S2n * _S2n)]), "city_node_sector"))   # (bit 13: a word of the table)
+            # THE WAY (the player, of city38's arrow: "it would be useful if it was like exact to which direction I have to move
+            # from the current cell that I'm in ... right now it's just like a global compass"): two words a node of the
+            # streets' own tree from the start -- its number in the walk and its branch's size, the way to its parent, and
+            # where each of its branches begins and which way it leaves by. A node is in a branch if its number is; so
+            # from any node the way to any other is one compare a branch, or the parent's.
+            _rt_par, _rt_kids, _rtq = {CITY2.start: None}, {u_: [] for u_ in range(_S2n * _S2n)}, [CITY2.start]
+            for u_ in _rtq:
+                for v_ in CITY2.adj[u_]:
+                    if v_ not in _rt_par:
+                        _rt_par[v_] = u_
+                        _rt_kids[u_].append(v_)
+                        _rtq.append(v_)
+            _rt_pre, _rt_size, _rtn, _rtstk = {}, {}, 0, [(CITY2.start, 0)]
+            while _rtstk:
+                u_, i_ = _rtstk.pop()
+                if i_ == 0:
+                    _rt_pre[u_] = _rtn
+                    _rtn += 1
+                if i_ < len(_rt_kids[u_]):
+                    _rtstk.append((u_, i_ + 1))
+                    _rtstk.append((_rt_kids[u_][i_], 0))
+                else:
+                    _rt_size[u_] = _rtn - _rt_pre[u_]
+            _rtdir = lambda a_, b_: {1: 0, _S2n: 1, -1: 2, -_S2n: 3}[b_ - a_]      # (east, north, west, south)
+            _rtw = []
+            for u_ in range(_S2n * _S2n):
+                if u_ not in _rt_pre:
+                    _rtw += [0, 0]
+                    continue
+                ks_ = sorted(_rt_kids[u_], key=lambda v_: _rt_pre[v_])
+                assert len(ks_) <= 3 and _rt_size[u_] <= 4096 and all(_rt_pre[v_] < 4096 for v_ in ks_)
+                b_ = [_rt_pre[v_] for v_ in ks_[1:]] + [0, 0]
+                d_ = [_rtdir(u_, v_) for v_ in ks_] + [0, 0, 0]
+                _rtw += [_rt_pre[u_] | (_rt_size[u_] - 1) << 12 | (_rtdir(u_, _rt_par[u_]) if _rt_par[u_] is not None else 0) << 24 | len(ks_) << 26,
+                         b_[0] | b_[1] << 12 | d_[0] << 24 | d_[1] << 26 | d_[2] << 28]
+            def _rt_way(u_, t_):                    # (the cart's own reading of the two words, for the proof below)
+                a_, b_, tp_ = _rtw[2 * u_], _rtw[2 * u_ + 1], _rtw[2 * t_] & 4095
+                d_ = tp_ - (a_ & 4095)
+                if d_ == 0:
+                    return None
+                if d_ < 0 or d_ > (a_ >> 12 & 4095):
+                    return a_ >> 24 & 3
+                r_ = b_ >> 28 & 3
+                if (a_ >> 26 & 3) == 2 or tp_ < (b_ >> 12 & 4095):
+                    r_ = b_ >> 26 & 3
+                if (a_ >> 26 & 3) == 1 or tp_ < (b_ & 4095):
+                    r_ = b_ >> 24 & 3
+                return r_
+            import random as _rtrand
+            _rng = _rtrand.Random(7)
+            _rt_all = sorted(_rt_pre)
+            for _ in range(4000):                   # (proved: following the way from any node reaches any other, by the tree's own length)
+                u_, t_ = _rng.choice(_rt_all), _rng.choice(_rt_all)
+                au_, at2_ = [u_], [t_]
+                while _rt_par[au_[-1]] is not None: au_.append(_rt_par[au_[-1]])
+                while _rt_par[at2_[-1]] is not None: at2_.append(_rt_par[at2_[-1]])
+                want_ = len(set(au_) ^ set(at2_))
+                n_ = 0
+                while u_ != t_:
+                    u_ += (1, _S2n, -1, -_S2n)[_rt_way(u_, t_)]
+                    n_ += 1
+                    assert u_ in _rt_pre and n_ <= want_, (u_, t_, n_, want_)
+                assert n_ == want_
+            SM_ROUTE = int(cart.cram(Table(_rtw), "city_node_way"))
+            if os.environ.get("ZETA_WAYDUMP"):      # (the instrument's truth: the walk's numbers and the streets' openings)
+                import json as _rtjson
+                with open(os.environ["ZETA_WAYDUMP"], "w") as f_:
+                    _rtjson.dump(dict(n=_S2n, pre={str(u_): v_ for u_, v_ in _rt_pre.items()}, par={str(u_): v_ for u_, v_ in _rt_par.items()},
+                                      adj={str(u_): sorted(CITY2.adj[u_]) for u_ in _rt_pre}, words=_rtw), f_)
             # THE SECTORS' RECORDS (the player, of city34: "the selectable for targeting is at the sector level"): eight words
             # a sector -- its own mesh's descriptor (its tiles in its region's frame, a little proud of the scene's: laid over
             # it when it is chosen), the node nearest its middle with its region and its number, and the sector the cursor
@@ -2822,7 +2924,7 @@ if ARENAS:
                 xs_, ys_ = [u_ % _S2n for u_ in _sc["nodes"][s_]], [u_ // _S2n for u_ in _sc["nodes"][s_]]
                 mx_, my_ = sum(xs_) / len(xs_), sum(ys_) / len(ys_)
                 _cen.append((mx_, my_, min(_sc["nodes"][s_], key=lambda u_: (u_ % _S2n - mx_) ** 2 + (u_ // _S2n - my_) ** 2)))
-            _rec = []
+            _rec, _sm_nodoor = [], [0]
             for s_ in range(_sc["S"]):
                 cx2_, cy2_, sc_ = _sm_frame[f"mapr{_sc['region'][s_]}"]
                 b_ = Build()
@@ -2832,8 +2934,10 @@ if ARENAS:
                     x_, y_ = u_ % _S2n, u_ // _S2n
                     if len(b_.v) + 8 > spec.MESH_NV_MAX or len(b_.f) + 12 > spec.MESH_NF_MAX:
                         break                                             # (a sector past a mesh's size: as much of it as fits)
-                    b_.box((x_ - cx2_ / 2) * sc_, (x_ + 1 - cx2_ / 2) * sc_, (y_ - cy2_ / 2) * sc_, (y_ + 1 - cy2_ / 2) * sc_, 0.0, h_,
-                           (250, 250, 250), sides=[d_ for d_ in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (x_ + d_[0]) + (y_ + d_[1]) * _S2n not in ns_])
+                    in_ = lambda dx_, dy_: 0 <= x_ + dx_ < _S2n and 0 <= y_ + dy_ < _S2n and (x_ + dx_) + (y_ + dy_) * _S2n in ns_
+                    b_.box((x_ + 0.16 * (not in_(-1, 0)) - cx2_ / 2) * sc_, (x_ + 1 - 0.16 * (not in_(1, 0)) - cx2_ / 2) * sc_,
+                           (y_ + 0.16 * (not in_(0, -1)) - cy2_ / 2) * sc_, (y_ + 1 - 0.16 * (not in_(0, 1)) - cy2_ / 2) * sc_, 0.0, h_,
+                           (250, 250, 250), sides=[d_ for d_ in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not in_(*d_)])
                 nb_ = []
                 for dx_, dy_ in ((1, 0), (0, 1), (-1, 0), (0, -1)):
                     best_ = min(((((_cen[t_][0] - _cen[s_][0]) ** 2 + (_cen[t_][1] - _cen[s_][1]) ** 2), t_) for t_ in range(_sc["S"]) if t_ != s_
@@ -2841,7 +2945,20 @@ if ARENAS:
                                  and abs((_cen[t_][0] - _cen[s_][0]) * dy_ - (_cen[t_][1] - _cen[s_][1]) * dx_)
                                  <= (_cen[t_][0] - _cen[s_][0]) * dx_ + (_cen[t_][1] - _cen[s_][1]) * dy_), default=(0, s_))
                     nb_.append(best_[1])
-                _rec += _thing_desc(b_, f"maps{s_}") + [_cen[s_][2] | _sc["region"][s_] << 12 | s_ << 16, nb_[0] | nb_[1] << 9 | nb_[2] << 18, nb_[3] | s_ << 9]
+                # (a door from it: each to the way its door lies from the sector's middle, nearest first; a fifth has none)
+                dn_, cand_ = [511] * 4, []
+                for (a_, b2_), (u_, v_) in list(_sc["doors"].items()) + list(_sc["shortcuts"].items()):
+                    if s_ in (a_, b2_):
+                        t_ = b2_ if a_ == s_ else a_
+                        ex_, ey_ = (u_ % _S2n + v_ % _S2n) / 2 - _cen[s_][0], (u_ // _S2n + v_ // _S2n) / 2 - _cen[s_][1]
+                        for k_, (dx_, dy_) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
+                            cand_.append((-(ex_ * dx_ + ey_ * dy_) / (abs(ex_) + abs(ey_) + 1e-6), t_, k_))
+                for _, t_, k_ in sorted(cand_):
+                    if dn_[k_] == 511 and t_ not in dn_:
+                        dn_[k_] = t_
+                _sm_nodoor[0] += len({t_ for _, t_, _ in cand_}) - sum(1 for t_ in dn_ if t_ != 511)
+                _rec += _thing_desc(b_, f"maps{s_}") + [_cen[s_][2] | _sc["region"][s_] << 12 | s_ << 16, nb_[0] | nb_[1] << 9 | nb_[2] << 18, nb_[3] | s_ << 9,
+                                                         dn_[0] | dn_[1] << 9 | dn_[2] << 18, dn_[3] | 1 << 9]
             # (...and a record a REGION after them -- the player, of the zoom: "the selection is at a higher level": far
             #  out the cursor goes region to region. The same eight words: no mesh; the node and the sector at its middle;
             #  its neighbours the regions' records)
@@ -2861,7 +2978,8 @@ if ARENAS:
                                  and abs((_rc[t_][0] - _rc[r_][0]) * dy_ - (_rc[t_][1] - _rc[r_][1]) * dx_)
                                  <= 1.5 * ((_rc[t_][0] - _rc[r_][0]) * dx_ + (_rc[t_][1] - _rc[r_][1]) * dy_)), default=(0, r_))
                     nb_.append(SM_NS + best_[1])
-                _rec += [0, 0, 0, 0, 0, _cen[_rc[r_][2]][2] | r_ << 12 | _rc[r_][2] << 16, nb_[0] | nb_[1] << 9 | nb_[2] << 18, nb_[3] | (SM_NS + r_) << 9]
+                _rec += [0, 0, 0, 0, 0, _cen[_rc[r_][2]][2] | r_ << 12 | _rc[r_][2] << 16, nb_[0] | nb_[1] << 9 | nb_[2] << 18, nb_[3] | (SM_NS + r_) << 9, 0, 0]
+            print(f"sectormap: door neighbours past a sector's four ways: {_sm_nodoor[0]}")
             assert SM_NS + _sc["nreg"] < 512
             SM_SECT = int(cart.cram(Table([w_ & 0xFFFFFFFF for w_ in _rec]), "city_sector_records"))
             print(f"sectormap: {_sc['S']} sectors' records and meshes")
@@ -18450,6 +18568,10 @@ if SECTORMAP:
         _on_him()
         pz.emit(f"jmp {zt_}")
         pz.mark(f"{zt_}_s")
+        _fget(25, 127); pz.push(SM_ZL - 1).emit("swap", "lt").load(W["c"]).push(SM_ZL).emit("lt", "and", f"jz {zt_}_s2")
+        pz.load(SM_LK).push(1 << 13).emit("and", f"jz {zt_}_s2")
+        pz.load(SM_LK).push(511).emit("and").store(CZ_CUR)         # (into his streets: the cursor on his own sector)
+        pz.mark(f"{zt_}_s2")
         pz.load(W["c"]); _fset(25, 127)
         pz.mark(zt_)
     _fr(spec.PAD_START); pz.emit(f"jz {sx_}_ns")
@@ -18520,9 +18642,28 @@ if SECTORMAP:
     pz.emit(f"jmp {pc_}_dr")
     pz.mark(f"{sx_}_cur")
     _rec_ok(f"{pc_}_dr")                                           # (its record not in yet: the pad waits a frame or three)
+    pz.load(CZ_CUR).load(SM_LK).push(511).emit("and", "eq", f"jz {sx_}_nhd")   # (his own sector's: its doors kept)
+    pz.load(SM_REC + 8).store(SM_HD).load(SM_REC + 9).store(SM_HD + 1)
+    pz.mark(f"{sx_}_nhd")
     for b_, k0_ in ((spec.PAD_RIGHT, 0), (spec.PAD_UP, 1), (spec.PAD_LEFT, 2), (spec.PAD_DOWN, 3)):
         _fr(b_); pz.emit(f"jz {sx_}_d{b_}")
         _fget(19, 3); pz.push(k0_).emit("add").push(3).emit("and").store(W["c"])     # (the way on the glass, by the lens's quarter)
+        # (NEAREST IN -- the player, of city38: "In the lowest view, I should be able to select an adjacent sector and I
+        #  would have to move into that sector to see the next ones that are connected": the cursor goes only to a sector
+        #  a door from HIS, by the way its door lies; a way with none, or the one it is on: back on his own)
+        _fget(25, 127); pz.push(SM_ZL).emit("lt", f"jz {sx_}_f{b_}")
+        pz.load(SM_HD + 1).emit("shr 9").push(1).emit("and", f"jz {pc_}_dr")
+        pz.load(SM_HD + 1).push(511).emit("and")
+        for k_ in range(3):
+            pz.load(W["c"]).push(k_).emit("eq", f"jz {sx_}_h{b_}k{k_}")
+            pz.emit("drop").load(SM_HD).emit(f"shr {9 * k_}").push(511).emit("and")
+            pz.mark(f"{sx_}_h{b_}k{k_}")
+        pz.store(W["c"])
+        pz.load(W["c"]).push(511).emit("eq").load(W["c"]).load(CZ_CUR).emit("eq", "or", f"jz {sx_}_g{b_}")
+        pz.load(SM_LK).push(511).emit("and").store(W["c"])
+        pz.mark(f"{sx_}_g{b_}")
+        pz.load(W["c"]).store(CZ_CUR).emit(f"jmp {pc_}_dr")
+        pz.mark(f"{sx_}_f{b_}")
         pz.load(SM_REC + 7).push(511).emit("and")                                    # (south, unless...)
         for k_ in range(3):
             pz.load(W["c"]).push(k_).emit("eq", f"jz {sx_}_d{b_}k{k_}")
@@ -18531,11 +18672,11 @@ if SECTORMAP:
         pz.store(CZ_CUR).emit(f"jmp {pc_}_dr")
         pz.mark(f"{sx_}_d{b_}")
     _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")                       # A: the mark on this sector (a region's: its middle one), or off it
-    pz.load(CZ_TGT).emit("shr 23").push(511).emit("and").load(SM_REC + 5).emit("shr 16").push(511).emit("and", "eq")
+    pz.load(CZ_TGT).push(4095).emit("and").load(SM_REC + 5).push(4095).emit("and", "eq")
     pz.load(CZ_TGT).push(4096).emit("and", "push 0", "eq", "push 1", "xor", "and", f"jz {sx_}_mk")
     pz.set(CZ_TGT, 0).emit(f"jmp {pc_}_dr")
     pz.mark(f"{sx_}_mk")
-    pz.load(SM_REC + 5).push(4095).emit("and").push(4096).emit("or").load(SM_REC + 5).emit("shr 16").push(511).emit("and", "shl 23", "or").store(CZ_TGT)
+    pz.load(SM_REC + 5).push(4095).emit("and").push(4096).emit("or").store(CZ_TGT)   # (its number in the walk: the play brings it)
     pz.emit(f"jmp {pc_}_dr")
     pz.mark(sx_)
 if MAPMODE and not SECTORMAP:
@@ -18895,8 +19036,8 @@ if PZ_NEW:
                     pz.load(CZ_MV).emit("shr 25").push(127).emit("and").store(W["c"])
                     pz.push(SM_ZC - 1).load(W["c"]).emit("lt", "push 1", "add").store(V_SC)
                     pz.load(W["c"]).push(SM_ZL).emit("lt", f"jz {cm_}_nst")
-                    pz.load(CZ_MV).push(4).emit("and", f"jz {cm_}_st")
-                    pz.load(SM_LK).push(511).emit("and").load(CZ_CUR).emit("eq", f"jz {cm_}_nst")
+                    pz.load(SM_LK).push(1 << 13).emit("and", f"jz {cm_}_nst")      # (his node's word first: the region's frames bring it)
+                    pz.load(CZ_CUR).push(511).emit("eq", f"jz {cm_}_st", f"jmp {cm_}_nst")
                     pz.mark(f"{cm_}_st")
                     pz.set(V_SC, 0).emit(f"jmp {cm_}_near")
                     pz.mark(f"{cm_}_nst")
@@ -19098,6 +19239,11 @@ if PZ_NEW:
                 sm_ = f"{cm_}_sm"
                 pz.load(spec.DMA_GO).emit(f"jz {sm_}_dma", f"jmp {sm_}_nd")              # (the pieces in, when the mover is free)
                 pz.mark(f"{sm_}_dma")
+                if SECTORMAP:                            # (the cursor's record, a frame in two: the streets' cursor is a sector's)
+                    pz.load(spec.REG_FRAME).push(1).emit("and", f"jz {sm_}_pcs")
+                    pz.load(CZ_CUR).push(SM_RW).emit("mul").push32(SM_SECT).emit("add").store(spec.DMA_SRC)
+                    pz.set(spec.DMA_DST, SM_REC).set(spec.DMA_LEN, SM_RW).set(spec.DMA_GO, 1).emit(f"jmp {sm_}_nd")
+                    pz.mark(f"{sm_}_pcs")
                 pz.set(spec.DMA_SRC, int(CZ_MPD)).set(spec.DMA_DST, DESC_).set(spec.DMA_LEN, len(_mpd)).set(spec.DMA_GO, 1)
                 pz.push(-1).store(CZ_ANC)                # (the town's rows made again when the game comes back)
                 pz.mark(f"{sm_}_nd")
@@ -19210,6 +19356,22 @@ if PZ_NEW:
                 pz.load(spec.REG_FRAME).emit("shr 4").push(1).emit("and", f"jz {sm_}_nh")
                 _mark(10, 15, lambda: pz.push(0), lambda: pz.push(0))
                 pz.mark(f"{sm_}_nh")
+                if SECTORMAP:                            # (the cursor on a sector a door away: a green cube at its middle, blinking fast)
+                    pz.load(CZ_MV).push(4).emit("and", f"jz {sm_}_npin")
+                    pz.load(SM_REC + 7).emit("shr 9").push(511).emit("and").load(CZ_CUR).emit("eq", f"jz {sm_}_npin")
+                    pz.load(CZ_CUR).load(SM_LK).push(511).emit("and", "eq", f"jz {sm_}_pin", f"jmp {sm_}_npin")
+                    pz.mark(f"{sm_}_pin")
+                    _ent()
+                    _put(0, lambda: pz.push(DESC_ + 5 * 10))
+                    _put(1, lambda: pz.load(TYH_).load(SM_REC + 5).emit("shr 6").push(63).emit("and").load(CZ_OWN).emit("shr 6").push(63).emit("and", "sub").push(PY0).emit("add", "sub", "shl 17"))
+                    _put(2, lambda: pz.push(512))
+                    _put(3, lambda: pz.load(SM_REC + 5).push(63).emit("and").load(CZ_OWN).push(63).emit("and", "sub").push(PX0).emit("add").load(TXH_).emit("sub", "shl 17"))
+                    _put(4, lambda: pz.push(0))
+                    _put(5, lambda: pz.push32(spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | 6 << 27 | 31 << 22 | 8 << 17))
+                    pz.load(CA_).push(1).emit("add", "loadi").store(V_TX)     # (and the lens on it)
+                    pz.load(CA_).push(3).emit("add", "loadi").store(V_TZ)
+                    pz.addi(CN_, 1)
+                    pz.mark(f"{sm_}_npin")
                 pz.load(CN_).store(OLB_).set(spec.OLX_PTR, OLB_)
                 pz.mark(f"{cm_}_sm_cam")
                 if SECTORMAP:
@@ -21486,24 +21648,86 @@ if MAPMODE:
     # his "Ground line"; of that on the Pocket: "i dont like the way marker line, i think the old city had a better
     # waypoint as an arrow over the player, use that" -- P19's pointer, below, where the display list is closed.)
     _g, cl_ = p_main, p_main.label("compass")
-    if FIGHTPAGE:
-        _g.load(PAGEC).push(2).emit("eq", f"jz {cl_}")
+    if SECTORMAP:
+        # (THE WAY, EXACT: the mark's number in the streets' walk is brought once (the mark's bits 13 up, bit 25 when it is
+        #  in); his node's two words of the way each frame the mover is free; then which way out of his node the mark
+        #  lies -- into the branch that holds its number, or back toward the start -- into the cursor's cell, idle in
+        #  play: 0 east, 1 north, 2 west, 3 south; 4 none (no mark, or he stands on it). Three cells of the street
+        #  gang's old search hold what the mover brings.)
+        RT_A, RT_B, RT_T = CZ_W1, CZ_ST, CZ_SN
+        assert FOGSWARM and RT_B == RT_A + 1     # (the old search that used these cells is not walked under FOGSWARM)
+        # (the way is kept in the mark's own word, bits 27..29: 0 none; 1 east, 2 north, 3 west, 4 south -- the cursor's
+        #  cell is the pause's, kept across it. The mover is asked one frame in eight: the others who wait on it are not starved.)
+        _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {cl_}")
+        _g.load(CZ_NX).push(4096).emit("and", f"jz {cl_}")
+        _g.load(CZ_NX).emit("shr 26").push(1).emit("and", f"jz {cl_}_np")          # (its number asked: in)
+        _g.load(CZ_NX).emit("shr 25").push(1).emit("and", f"jz {cl_}_tin", f"jmp {cl_}_np")
+        _g.mark(f"{cl_}_tin")
+        _g.load(spec.DMA_GO).emit(f"jz {cl_}_tin2", f"jmp {cl_}")                  # (still waiting on the mover)
+        _g.mark(f"{cl_}_tin2")
+        _g.load(CZ_NX).push32(~(4095 << 13) & 0xFFFFFFFF).emit("and").load(RT_T).push(4095).emit("and", "shl 13", "or")
+        _g.push32(1 << 25).emit("or").store(CZ_NX)
+        _g.mark(f"{cl_}_np")
+        _g.load(spec.REG_FRAME).push(7).emit("and", f"jz {cl_}_ph", f"jmp {cl_}_calc")
+        _g.mark(f"{cl_}_ph")
+        _g.load(spec.DMA_GO).emit(f"jz {cl_}_free", f"jmp {cl_}_calc")
+        _g.mark(f"{cl_}_free")
+        _g.load(CZ_NX).emit("shr 25").push(1).emit("and", f"jz {cl_}_askt")
+        # (his node, the city's own: the block's place and his in it)
+        _g.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_OWN).push(63).emit("and", "add").push(-PX0).emit("add", "maxi 0", "mini 63")
+        _g.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63")
+        _g.emit("shl 6", "add", "shl 1").push32(SM_ROUTE).emit("add").store(spec.DMA_SRC)
+        _g.set(spec.DMA_DST, RT_A).set(spec.DMA_LEN, 2).set(spec.DMA_GO, 1).emit(f"jmp {cl_}")
+        _g.mark(f"{cl_}_askt")
+        _g.load(CZ_NX).emit("shr 26").push(1).emit("and", f"jz {cl_}_askt2", f"jmp {cl_}")
+        _g.mark(f"{cl_}_askt2")
+        _g.load(CZ_NX).push(4095).emit("and", "shl 1").push32(SM_ROUTE).emit("add").store(spec.DMA_SRC)
+        _g.set(spec.DMA_DST, RT_T).set(spec.DMA_LEN, 1).set(spec.DMA_GO, 1)
+        _g.load(CZ_NX).push32(1 << 26).emit("or").store(CZ_NX).emit(f"jmp {cl_}")
+        _g.mark(f"{cl_}_calc")
+        _g.load(CZ_NX).emit("shr 25").push(1).emit("and", f"jz {cl_}")
+        _g.load(RT_A).load(RT_B).emit("or", f"jz {cl_}")                           # (his node's words not in yet)
+        # ( t - pre(u) ): under nothing, or past its branch: back, by the parent's way; nothing: he is on it
+        _g.load(CZ_NX).emit("shr 13").push(4095).emit("and").store(W["dc"])
+        _g.load(W["dc"]).load(RT_A).push(4095).emit("and", "sub").store(W["dg"])
+        _g.load(W["dg"]).emit(f"jz {cl_}_here")
+        _g.load(W["dg"]).push(0).emit("lt").load(RT_A).emit("shr 12").push(4095).emit("and").load(W["dg"]).emit("lt", "or", f"jz {cl_}_down")
+        _g.load(RT_A).emit("shr 24").push(3).emit("and", "push 1", "add").store(W["dg"]).emit(f"jmp {cl_}_put")
+        _g.mark(f"{cl_}_here")
+        _g.set(W["dg"], 0).emit(f"jmp {cl_}_put")
+        _g.mark(f"{cl_}_down")                           # (in his branch: the first of its branches whose next begins past the mark)
+        _g.load(RT_B).emit("shr 28").push(3).emit("and")                                         # (the third's way, unless...)
+        _g.load(RT_A).emit("shr 26").push(3).emit("and").push(2).emit("eq")
+        _g.load(W["dc"]).load(RT_B).emit("shr 12").push(4095).emit("and", "lt", "or", f"jz {cl_}_k2")
+        _g.emit("drop").load(RT_B).emit("shr 26").push(3).emit("and")
+        _g.mark(f"{cl_}_k2")
+        _g.load(RT_A).emit("shr 26").push(3).emit("and").push(1).emit("eq")
+        _g.load(W["dc"]).load(RT_B).push(4095).emit("and", "lt", "or", f"jz {cl_}_k1")
+        _g.emit("drop").load(RT_B).emit("shr 24").push(3).emit("and")
+        _g.mark(f"{cl_}_k1")
+        _g.push(1).emit("add").store(W["dg"])
+        _g.mark(f"{cl_}_put")
+        _g.load(CZ_NX).push32(~(7 << 27) & 0xFFFFFFFF).emit("and").load(W["dg"]).emit("shl 27", "or").store(CZ_NX)
+        _g.mark(cl_)
     else:
-        _g.load(PAGEC).emit(f"jz {cl_}")
-    _g.load(CZ_NX).emit(f"jz {cl_}")
-    _g.load(NOBJ).push(OL_CAP - 14).emit("lt", f"jz {cl_}")
-    _g.load(spec.REG_FRAME).push(7).emit("and", f"jz {cl_}_b", f"jmp {cl_}_d")
-    _g.mark(f"{cl_}_b")
-    _g.load(F["brg"]).load(W["qx"]).load(W["qz"])
-    _g.push32(int((OYA - HT) * ONE)).load(CZ_NX).emit("shr 6").push(63).emit("and").load(CZ_OWN).emit("shr 6").push(63).emit("and", "sub")
-    _g.push(PY0).emit("add", f"shl {TSH}", "sub").load(PX).emit("sub").store(W["qx"])
-    _g.load(CZ_NX).push(63).emit("and").load(CZ_OWN).push(63).emit("and", "sub").push(PX0).emit("add", f"shl {TSH}")
-    _g.push32(int((HT - OXA) * ONE)).emit("add").load(PZ).emit("sub").store(W["qz"])
-    _g.emit(f"call {L_YAW}")
-    _g.load(CZ_NX).push32(~(1023 << 13) & 0xFFFFFFFF).emit("and").load(F["brg"]).push(1023).emit("and", "shl 13", "or").store(CZ_NX)
-    _g.store(W["qz"]).store(W["qx"]).store(F["brg"])
-    _g.mark(f"{cl_}_d")
-    _g.mark(cl_)
+        if FIGHTPAGE:
+            _g.load(PAGEC).push(2).emit("eq", f"jz {cl_}")
+        else:
+            _g.load(PAGEC).emit(f"jz {cl_}")
+        _g.load(CZ_NX).emit(f"jz {cl_}")
+        _g.load(NOBJ).push(OL_CAP - 14).emit("lt", f"jz {cl_}")
+        _g.load(spec.REG_FRAME).push(7).emit("and", f"jz {cl_}_b", f"jmp {cl_}_d")
+        _g.mark(f"{cl_}_b")
+        _g.load(F["brg"]).load(W["qx"]).load(W["qz"])
+        _g.push32(int((OYA - HT) * ONE)).load(CZ_NX).emit("shr 6").push(63).emit("and").load(CZ_OWN).emit("shr 6").push(63).emit("and", "sub")
+        _g.push(PY0).emit("add", f"shl {TSH}", "sub").load(PX).emit("sub").store(W["qx"])
+        _g.load(CZ_NX).push(63).emit("and").load(CZ_OWN).push(63).emit("and", "sub").push(PX0).emit("add", f"shl {TSH}")
+        _g.push32(int((HT - OXA) * ONE)).emit("add").load(PZ).emit("sub").store(W["qz"])
+        _g.emit(f"call {L_YAW}")
+        _g.load(CZ_NX).push32(~(1023 << 13) & 0xFFFFFFFF).emit("and").load(F["brg"]).push(1023).emit("and", "shl 13", "or").store(CZ_NX)
+        _g.store(W["qz"]).store(W["qx"]).store(F["brg"])
+        _g.mark(f"{cl_}_d")
+        _g.mark(cl_)
 sd_ = p.label("stains")                    # (B1: the stains, flat on the floor, each turned by its place in the ring)
 p.set(STI, 0)
 p.mark(f"{sd_}_l")
@@ -21982,9 +22206,15 @@ if MAPMODE:
     _g, ar_ = p_main, p_main.label("waypoint")
     _g.push(8)
     _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {ar_}")
-    _g.load(CZ_NX).emit(f"jz {ar_}")
-    _g.emit("drop")
-    _g.load(CY).load(CZ_NX).emit("shr 13").push(1023).emit("and", "sub").push(64).emit("add").push(1023).emit("and", "shr 7")
+    _g.load(CZ_NX).push(4096).emit("and", f"jz {ar_}")
+    if SECTORMAP:                                # (the way out of his node, against the lens: the bearing routine's own
+        #  sense -- east 0, north (his x falling) 256, west 512, south 768 -- as the old arrow's bearing was)
+        _g.load(CZ_NX).emit("shr 27").push(7).emit("and", f"jz {ar_}")
+        _g.emit("drop")
+        _g.load(CY).load(CZ_NX).emit("shr 27").push(7).emit("and").push(-1).emit("add", "shl 8", "sub").push(64).emit("add").push(1023).emit("and", "shr 7")
+    else:
+        _g.emit("drop")
+        _g.load(CY).load(CZ_NX).emit("shr 13").push(1023).emit("and", "sub").push(64).emit("add").push(1023).emit("and", "shr 7")
     _g.mark(ar_)
     _g.push(spec.DL_STRIDE).emit("mul").push(int(ARROWS)).emit("add")                       # ( its triangle's words )
     for i_ in range(spec.DL_STRIDE):
