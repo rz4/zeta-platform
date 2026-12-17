@@ -18782,7 +18782,7 @@ if SECTORMAP:
         pz.emit("shl 6").push(32).emit("add")
         pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63")
         pz.emit("shl 6").push(32).emit("add", "shl 12", "or").push32(1 << 24).emit("or").store(CZ_CUR)
-        pz.load(CZ_MVE).push32(~(1023 << 11 | 31 << 3) & 0xFFFFFFFF).emit("and").load(CY).push(1023).emit("and", "shl 11", "or")
+        pz.load(CZ_MVE).push32(~(1023 << 11 | 31 << 3) & 0xFFFFFFFF).emit("and").load(CY).push(128).emit("add").push(768).emit("and", "shl 11", "or")
         if snap_:
             pz.push(8 << 3).emit("or")                            # (the draw's: put the shown at the asked, the depth a little out)
         pz.store(CZ_MVE)
@@ -18796,6 +18796,16 @@ if SECTORMAP:
         pz.set(SM_LK, 0).set(SM_LK + 1, 0)
     pz.mark(f"{sx_}_ok")
     for b_, d_ in ((spec.PAD_L, 8), (spec.PAD_R, 1016)):           # the shoulders turn the lens
+        if STREETMAP:
+            # (A QUARTER TURN A PRESS, eased -- the player, of city47: "its too laggy with the rotate and pan and zoom. we
+            #  need to run at a good stable framerate". Measured on the simulated silicon, his frame at 1.5 units: 1.67M
+            #  clocks, 193% of the frame, and 1.47M of it the grid alone -- a line a pixel wide and the glass long, laid
+            #  ACROSS the glass, is walked as if it were the box it lies in. Laid along the glass's rows and columns it
+            #  costs its pixels. So the map rests square to the glass, a quarter turn at a time.)
+            _fr(b_); pz.emit(f"jz {sx_}_r{b_}")
+            _fget(11, 1023); pz.push(256 if d_ == 8 else 768).emit("add"); _fset(11, 1023)
+            pz.mark(f"{sx_}_r{b_}")
+            continue
         pz.emit("load 1").push(b_).emit("and", f"jz {sx_}_r{b_}")
         _fget(11, 1023); pz.push(d_).emit("add"); _fset(11, 1023)
         pz.mark(f"{sx_}_r{b_}")
@@ -19337,9 +19347,9 @@ if PZ_NEW:
                         pz.mark(f"{st_}_ez")
                         pz.load(SM_ZT).load(SM_ZS).emit("sub").store(W["c"])
                         pz.load(W["c"]).push(0).emit("lt", f"jz {st_}_zp")            # (an eighth of the way, rounded toward it)
-                        pz.load(SM_ZS).push(0).load(W["c"]).emit("sub").push(7).emit("add", "shr 3", "sub").store(SM_ZS).emit(f"jmp {st_}_zd")
+                        pz.load(SM_ZS).push(0).load(W["c"]).emit("sub").push(3).emit("add", "shr 2", "sub").store(SM_ZS).emit(f"jmp {st_}_zd")
                         pz.mark(f"{st_}_zp")
-                        pz.load(SM_ZS).load(W["c"]).push(7).emit("add", "shr 3", "add").store(SM_ZS)
+                        pz.load(SM_ZS).load(W["c"]).push(3).emit("add", "shr 2", "add").store(SM_ZS)
                         pz.mark(f"{st_}_zd")
                         # (the turn: the shortest way round, a quarter a frame)
                         pz.load(CZ_MV).emit("shr 11").push(1023).emit("and", "shl 6").load(SM_YS).emit("sub").push32(512 << 6).emit("add").push32((1024 << 6) - 1).emit("and").push32(512 << 6).emit("sub").store(W["c"])
@@ -19374,9 +19384,9 @@ if PZ_NEW:
                         for sh_, tc_ in ((SM_XS, V_TX), (SM_ZZ, V_TZ)):
                             pz.load(tc_).load(sh_).emit("sub").store(W["c"])
                             pz.load(W["c"]).push(0).emit("lt", f"jz {st_}_p{sh_}")
-                            pz.load(sh_).push(0).load(W["c"]).emit("sub", "shr 2", "sub").store(sh_).emit(f"jmp {st_}_q{sh_}")
+                            pz.load(sh_).push(0).load(W["c"]).emit("sub", "shr 1", "sub").store(sh_).emit(f"jmp {st_}_q{sh_}")
                             pz.mark(f"{st_}_p{sh_}")
-                            pz.load(sh_).load(W["c"]).emit("shr 2", "add").store(sh_)
+                            pz.load(sh_).load(W["c"]).emit("shr 1", "add").store(sh_)
                             pz.mark(f"{st_}_q{sh_}")
                         pz.mark(f"{st_}_ped")
                         pz.load(SM_XS).store(V_TX).load(SM_ZZ).store(V_TZ)
@@ -19627,6 +19637,11 @@ if PZ_NEW:
                                 pz.push(_S2n * 32).load(CZ_CUR).emit("shr 12").push(4095 & ~255).emit("and", "sub").push(_c16).emit("mul").store(e_ + 1)
                                 pz.load(CZ_CUR).push(4095 & ~255).emit("and").push(-_S2n * 32).emit("add").push(_c16).emit("mul").store(e_ + 3)
                                 pz.mark(f"{st_}_gf{at_}{q_}")
+                                if True:                 # (the grid only while the map rests square: turning, its lines laid
+                                    pz.load(SM_YS).push(64 * 2).emit("add").push((256 << 6) - 1).emit("and").push(64 * 4).emit("lt", f"jz {st_}_gh{at_}{q_}", f"jmp {st_}_gq{at_}{q_}")
+                                    pz.mark(f"{st_}_gh{at_}{q_}")
+                                    pz.push32(-200 * ONE).store(e_ + 2)
+                                    pz.mark(f"{st_}_gq{at_}{q_}")
                                 if tl_ is None:
                                     pz.push32(_tks(31, 31, 31))
                                 else:            # (B: the minor lines near, the faded light; far, the cross lines, whole)
