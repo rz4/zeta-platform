@@ -2807,7 +2807,7 @@ if ARENAS:
             _scn += _sm_scene(_ct, 27.0, "mapcity")
             SM_NREG = _sc["nreg"]
             SM_SCENES = int(cart.cram(Table([w_ & 0xFFFFFFFF for w_ in _scn]), "city_map_scenes"))
-            SM_NODES = int(cart.cram(Table([_sc["lab"][u_] | _sc["region"][_sc["lab"][u_]] << 9 for u_ in range(_S2n * _S2n)]), "city_node_sector"))
+            SM_NODES = int(cart.cram(Table([_sc["lab"][u_] | _sc["region"][_sc["lab"][u_]] << 9 | 1 << 13 for u_ in range(_S2n * _S2n)]), "city_node_sector"))   # (bit 13: a word of the table)
             # THE SECTORS' RECORDS (the player, of city34: "the selectable for targeting is at the sector level"): eight words
             # a sector -- its own mesh's descriptor (its tiles in its region's frame, a little proud of the scene's: laid over
             # it when it is chosen), the node nearest its middle with its region and its number, and the sector the cursor
@@ -5415,7 +5415,8 @@ if FILM:
                 HUDCARD_C = next(c_ for c_ in range(HP_RUNS - 1, 0, -1) if len(_packed) - _starts[c_] >= HUDCARD_WORDS)
                 HUD_SPLIT = _starts[HUDCARD_C]
                 HUD_TAIL = _packed[HUD_SPLIT:]
-                HUD_NB = -(-len(HUD_TAIL) // spec.SD_MAX)
+                HUD_BP = spec.SD_MAX - 1                               # (a block: 1,023 of its words and their sum -- a block the
+                HUD_NB = -(-len(HUD_TAIL) // HUD_BP)                   #  card delivered late or wrong is asked again)
                 HP_CRAM = cart.cram(Table(_packed[:HUD_SPLIT]), "palace_hud_packed")
                 print(f"hudcard: runs {HUDCARD_C}..{HP_RUNS - 1} on the card: {len(HUD_TAIL)} words, {HUD_NB} reads; "
                       f"{HUD_SPLIT} words in the CRAM")
@@ -5620,6 +5621,14 @@ MAPMODE = FOGSWARM and os.environ.get("TND_MAPMODE") == "1"
 # SCENE each (its objects, its middle and scale, its descriptors) the pause brings in one move. TND_SECTORMAP=1.
 assert SECTORMAP == (MAPMODE and os.environ.get("TND_SECTORMAP") == "1")
 FOGSWARM_OUT = 30
+# GANGHP (the player, of city34: "give the enemies more health starting off ... the start is way too easy in terms of like
+# how much damage output you have to do to pass through. It should feel like a survival endurance kind of thing"): a
+# street's gang's bodies stand with their health times TND_GANGHP halves (5: two and a half times). Unset: 2, as built.
+GANGHP = int(os.environ.get("TND_GANGHP", "2"))
+# MAPPEACE (the player: "the navigation only works if there's no enemies on the screen ... you want to find a moment of
+# peace to access it"): in the city's pause the map is shown, and its cursor taken, only if the glass showed no
+# standing body when he paused; the bar's OPTIONS and EXIT as ever. TND_MAPPEACE=1.
+MAPPEACE = os.environ.get("TND_MAPPEACE") == "1"
 assert not FOGSWARM or os.environ.get("TND_GANG6") == "2", "TND_FOGSWARM is built on GANG6=2's street loop"
 SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
 # TUTORIAL (the ladder's second rung; the player chose SCRIPTED: the game does each move itself): A on TUTORIAL begins a
@@ -7694,8 +7703,20 @@ def _hud_step(p, L_HALT, paint=True):
         p.load(spec.SD_GO).emit(f"jz {ck_}_i", f"jmp {ck_}")
         p.mark(f"{ck_}_i")
         p.load(HUD_LAND).emit(f"jz {ck_}_r")
-        p.load(HUD_K).push(1).emit("sub").push(spec.SD_MAX).emit("mul").push32(HUD_STAGE).emit("add").store(spec.FAR_ADDR)
-        p.set(spec.FAR_DMEM, HUD_BUF).set(spec.FAR_LEN, spec.SD_MAX).set(spec.FAR_GO, spec.FAR_STORE).set(HUD_LAND, 0)
+        # (the block landed: its words summed against its last -- on the Pocket a card can be a frame late, and what its
+        #  buffer held then is what lands; wrong, the same block is asked again)
+        _si, _sv = FILM_LO + 2 * spec.DMA_MAX, FILM_LO + 2 * spec.DMA_MAX + 3
+        p.set(_si, HUD_BUF).set(_sv, 0)
+        p.mark(f"{ck_}_sum")
+        p.load(_sv).load(_si).emit("loadi", "add").store(_sv)
+        p.addi(_si, 1).load(_si).push(HUD_BUF + HUD_BP).emit("lt", f"jz {ck_}_sd", f"jmp {ck_}_sum")
+        p.mark(f"{ck_}_sd")
+        p.load(_sv).load(HUD_BUF + HUD_BP).emit("eq", f"jz {ck_}_bad", f"jmp {ck_}_good")
+        p.mark(f"{ck_}_bad")
+        p.addi(HUD_K, -1).set(HUD_LAND, 0).emit(f"jmp {ck_}_r")
+        p.mark(f"{ck_}_good")
+        p.load(HUD_K).push(1).emit("sub").push(HUD_BP).emit("mul").push32(HUD_STAGE).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, HUD_BUF).set(spec.FAR_LEN, HUD_BP).set(spec.FAR_GO, spec.FAR_STORE).set(HUD_LAND, 0)
         p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {ck_}_d")
         if not paint:
             p.load(spec.REG_FRAME).push(TL - 12).emit("lt", f"jz {ck_}_hold")
@@ -7722,7 +7743,7 @@ def _hud_step(p, L_HALT, paint=True):
         _in, _sp = FILM_LO + spec.DMA_MAX, FILM_LO + 2 * spec.DMA_MAX + 4
         p.load(HUD_PEND).emit(f"jz {gd_}")
         p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {gd_}_all")
-        p.load(HUD_K).push(2).emit("sub", "maxi 0").push(spec.SD_MAX).emit("mul")
+        p.load(HUD_K).push(2).emit("sub", "maxi 0").push(HUD_BP).emit("mul")
         p.load(_sp).push32(int(HP_CRAM) + HUD_SPLIT).emit("sub").push(spec.DMA_MAX).emit("add", "lt", f"jz {gd_}_ask", f"jmp {L_HALT}")
         p.mark(f"{gd_}_all")
         p.load(HUD_LAND).emit(f"jz {gd_}_ask", f"jmp {L_HALT}")                          # (the last block not sent on yet)
@@ -18375,7 +18396,9 @@ if SECTORMAP:
         pz.load(SM_REC + 7).emit("shr 9").push(511).emit("and").load(CZ_CUR).emit("eq", f"jz {no_}")
 
     def _back(head_, cell_=False):                                # (to the game, or the retry, or the leaving)
-        pz.load(CZ_MVE).push32(~(4 | 256 | 3 << 9) & 0xFFFFFFFF).emit("and").store(CZ_MVE)
+        # (...and the next pause opens IN the map -- the player: "it should feel very smooth to just like move into the map
+        #  and then just like navigate it and pick a place real quickly": the cursor on, and put on him anew)
+        pz.load(CZ_MVE).push32(~(31 << 3 | 256 | 3 << 9) & 0xFFFFFFFF).emit("and").push(4).emit("or").store(CZ_MVE).set(CZ_CUR, 511).set(SM_LK, 0)
         (pz.load(head_) if cell_ else pz.push(head_)).store(W["head"]).emit(f"jmp {pc_}_go")
 
     _hn = [0]
@@ -18394,7 +18417,7 @@ if SECTORMAP:
     pz.set(W["head"], -1)
     pz.load(CZ_MVE).emit("shr 24").push(1).emit("and", f"jz {sx_}_init", f"jmp {sx_}_ok")
     pz.mark(f"{sx_}_init")
-    pz.push32(1 << 24 | 128 << 11 | 2 << 21).store(CZ_MVE)
+    pz.push32(1 << 24 | 128 << 11 | 2 << 21 | 4).store(CZ_MVE).set(CZ_CUR, 511)
     pz.mark(f"{sx_}_ok")
     for b_, d_ in ((spec.PAD_L, 8), (spec.PAD_R, 1016)):           # the shoulders turn the lens
         pz.emit("load 1").push(b_).emit("and", f"jz {sx_}_r{b_}")
@@ -18423,7 +18446,18 @@ if SECTORMAP:
     _fr(spec.PAD_START); pz.emit(f"jz {sx_}_ns")
     _back(0)
     pz.mark(f"{sx_}_ns")
+    if MAPPEACE:                                                   # (W dc: a standing body the glass showed -- no map)
+        pz.set(W["dc"], 0)
+        for k_ in range(len(ENEMY)):
+            pz.load(int(ENEMY[k_]["st"])).push(1).emit("eq").load(int(YGS) + k_).emit("push 0", "eq", "push 1", "xor", "and")
+            pz.load(W["dc"]).emit("or").store(W["dc"])
+        pz.load(W["dc"]).emit(f"jz {sx_}_pc")
+        pz.load(CZ_MVE).push32(~4 & 0xFFFFFFFF).emit("and").store(CZ_MVE)
+        pz.mark(f"{sx_}_pc")
     _fr(spec.PAD_SELECT); pz.emit(f"jz {sx_}_nsel")                # SELECT: the map's own button
+    if MAPPEACE:
+        pz.load(W["dc"]).emit(f"jz {sx_}_sok", f"jmp {pc_}_dr")
+        pz.mark(f"{sx_}_sok")
     pz.load(CZ_MVE).push(4).emit("and", f"jz {sx_}_in")
     pz.load(CZ_MVE).push32(~4 & 0xFFFFFFFF).emit("and").store(CZ_MVE).emit(f"jmp {pc_}_dr")
     pz.mark(f"{sx_}_nsel")
@@ -18453,6 +18487,11 @@ if SECTORMAP:
     _back(0)
     pz.mark(f"{sx_}_t3")
     _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")
+    if MAPPEACE:                                                   # (MAP, with a body on the glass: nothing)
+        _fget(9, 3); pz.emit(f"jz {sx_}_pm", f"jmp {sx_}_pn")
+        pz.mark(f"{sx_}_pm")
+        pz.load(W["dc"]).emit(f"jz {sx_}_in", f"jmp {pc_}_dr")
+        pz.mark(f"{sx_}_pn")
     _fget(9, 3); pz.emit(f"jz {sx_}_in")
     _fget(9, 3); pz.push(1).emit("eq", f"jz {sx_}_ex")
     pz.load(CZ_MVE).push(256).emit("or").store(CZ_MVE).set(P_CUR, 1).emit(f"jmp {pc_}_dr")
@@ -18462,6 +18501,15 @@ if SECTORMAP:
     _fr(spec.PAD_B); pz.emit(f"jz {sx_}_nb")
     pz.load(CZ_MVE).push32(~4 & 0xFFFFFFFF).emit("and").store(CZ_MVE).emit(f"jmp {pc_}_dr")
     pz.mark(f"{sx_}_nb")
+    pz.load(CZ_CUR).push(511).emit("eq", f"jz {sx_}_cur")          # (the pause just opened: his node's word, four frames, then on him)
+    pz.load(SM_LK).push(1 << 13).emit("and", f"jz {pc_}_dr")       # (his node's word not in yet)
+    _fget(3, 31); pz.push(4).emit("lt", f"jz {sx_}_onh")
+    _fget(3, 31); pz.push(1).emit("add"); _fset(3, 31)
+    pz.emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_onh")
+    _on_him()
+    pz.emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_cur")
     _rec_ok(f"{pc_}_dr")                                           # (its record not in yet: the pad waits a frame or three)
     for b_, k0_ in ((spec.PAD_RIGHT, 0), (spec.PAD_UP, 1), (spec.PAD_LEFT, 2), (spec.PAD_DOWN, 3)):
         _fr(b_); pz.emit(f"jz {sx_}_d{b_}")
@@ -18825,6 +18873,14 @@ if PZ_NEW:
                     pz.load(V_S).push32(int(_LIFT * math.cos(_PHI) * ONE)).emit("mulq").store(V_LX)      # (a mark's step toward the
                     pz.push(0).load(V_C).push32(int(_LIFT * math.cos(_PHI) * ONE)).emit("mulq", "sub").store(V_LZ)   #  lens: before every tile)
                     pz.set(V_TX, 0).set(V_TZ, 0)
+                    if MAPPEACE:                                 # (a body on the glass when he paused: no map -- an empty list)
+                        pz.set(W["dc"], 0)
+                        for k_ in range(len(ENEMY)):
+                            pz.load(int(ENEMY[k_]["st"])).push(1).emit("eq").load(int(YGS) + k_).emit("push 0", "eq", "push 1", "xor", "and")
+                            pz.load(W["dc"]).emit("or").store(W["dc"])
+                        pz.load(W["dc"]).emit(f"jz {cm_}_peace")
+                        pz.set(SM_OLB, 0).set(spec.OLX_PTR, SM_OLB).emit(f"jmp {cm_}_sm_cam")
+                        pz.mark(f"{cm_}_peace")
                     pz.load(CZ_MV).emit("shr 21").push(7).emit("and", "dup").push(0).emit("swap", "lt").emit("swap").push(3).emit("swap", "lt", "add").store(V_SC)
                     pz.load(V_SC).emit(f"jz {cm_}_near")                 # (0: his streets, below)
                     GX_, GY_ = W["x"], W["y"]
@@ -19914,7 +19970,10 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 g_.push(1).load(CZ_WP).push(5).emit("add", "storei")
                 for o_ in (7, 12):
                     g_.push(0).load(CZ_WP).push(o_).emit("add", "storei")
-                g_.push(int(YHPF)).load(CZ_WD).emit("add", "loadi").load(CZ_WP).push(6).emit("add", "storei")
+                g_.push(int(YHPF)).load(CZ_WD).emit("add", "loadi")
+                if GANGHP != 2:
+                    g_.push(GANGHP).emit("mul", "shr 1")
+                g_.load(CZ_WP).push(6).emit("add", "storei")
                 g_.set(CZ_C, 0)
                 g_.mark(f"{pq_}_oa")
                 g_.push(0).push(int(YARRS)).load(CZ_C).emit("add", "loadi").load(CZ_WD).emit("add", "storei")
@@ -19937,7 +19996,7 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                     g_.load(CZ_TY).load(CZ_P).push(i_).emit("mul", "add").push(r_ + o_).emit("storei")
                     g_.load(CZ_TX).load(CZ_A).push(i_).emit("mul", "add").push(r_ + o_ + 1).emit("storei")
                 g_.load(YAW).push(512).emit("add").push(1023).emit("and").store(r_ + 4)
-                g_.set(r_ + 5, 1).set(r_ + 7, 0).set(r_ + 12, 0).set(r_ + 6, e_["T"]["hp"])
+                g_.set(r_ + 5, 1).set(r_ + 7, 0).set(r_ + 12, 0).set(r_ + 6, e_["T"]["hp"] * GANGHP // 2)
                 g_.set(CZ_C, 0)
                 g_.mark(f"{pq_}_a{i_}")
                 g_.push(0).push(int(YARRS)).load(CZ_C).emit("add", "loadi").push(e_["k"]).emit("add", "storei")
@@ -22945,7 +23004,11 @@ else:
             _mf += w_ + w_[:MUS_PAD * HQ_FW]
         if HUDCARD:                      # (HUDCARD: the HUD's runs past the split, after the record, at HUD_CARD_OFF)
             assert len(_mf) <= HUD_CARD_OFF, (len(_mf), HUD_CARD_OFF)
-            _mf += [0] * (HUD_CARD_OFF - len(_mf)) + [w_ & 0xFFFFFFFF for w_ in HUD_TAIL]
+            _mf += [0] * (HUD_CARD_OFF - len(_mf))
+            for k_ in range(HUD_NB):
+                b_ = [w_ & 0xFFFFFFFF for w_ in HUD_TAIL[k_ * HUD_BP:(k_ + 1) * HUD_BP]]
+                b_ += [0] * (HUD_BP - len(b_))
+                _mf += b_ + [sum(b_) & 0xFFFFFFFF]
         MUS_FILE = Path(OUT).parent / "tnd-music.bin"
         np.array(_mf, dtype="<u4").tofile(MUS_FILE)
         cart.sd(MUS_SLOT, Table(_mf[:spec.SD_SIM_SLOT_WORDS]), "music")      # (the modelled card's slot: its first words)
@@ -25418,7 +25481,8 @@ if CITYPAGE:
                      f"load {int(CITYF)}", "jz citypage_x", f"load {int(YCRU)}", "jz citypage_f2", "jmp citypage_x",
                      "citypage_f2:", f"load {int(MSET)}", "jz citypage_go", "jmp citypage_x",
                      "citypage_go:", f"push {int(OLDF)}", "loadi", "jz citypage_go2",
-                     "citypage_go1:"] + _ov(CITY_PROG, "CITY", 1) + ["citypage_go2:"] + _ov(FIGHT_PROG, "FIGHT", 2) + [
+                     "citypage_go1:"] + _ov(CITY_PROG, "CITY", 1) + ["citypage_go2:"] + (
+                         ["push 600", f"store {CZ_CD}"] if FOGSWARM else []) + _ov(FIGHT_PROG, "FIGHT", 2) + [   # (waking: ten seconds before the streets send)
                      "citypage_x:"]
     _zi = p_main._out.index("zname_no:") + 1 if "zname_no:" in p_main._out else 0
     p_main._out[_zi:_zi] = _cp_lines
