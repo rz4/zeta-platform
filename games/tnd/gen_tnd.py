@@ -7680,7 +7680,10 @@ p.mark(pc_)
 def _hud_card_read(g_):
     """( -- ) HUDCARD: block HUD_K of the card's part into HUD_BUF, landing the frame after"""
     g_.set(spec.SD_SLOT, MUS_SLOT_HUD).load(HUD_K).push(spec.SD_MAX).emit("mul").push32(HUD_CARD_OFF).emit("add").store(spec.SD_OFF)
-    g_.set(spec.SD_DST, HUD_BUF).set(spec.SD_LEN, spec.SD_MAX).set(spec.SD_GO, spec.sd_go(spec.SD_READ, 1))
+    # (a wait of TWO, as the record's own reads: on the Pocket city31 to city36 asked a wait of one, the card's measured
+    #  latency -- but that is when the card is READY, in whole frames, and the landing at that frame's end came first: what
+    #  landed was the buffer's last block, whole. The law's card is never late, so the law never showed it.)
+    g_.set(spec.SD_DST, HUD_BUF).set(spec.SD_LEN, spec.SD_MAX).set(spec.SD_GO, spec.sd_go(spec.SD_READ, 2))
     g_.addi(HUD_K, 1).set(HUD_LAND, 1)
 
 
@@ -7711,7 +7714,7 @@ def _hud_step(p, L_HALT, paint=True):
         p.load(_sv).load(_si).emit("loadi", "add").store(_sv)
         p.addi(_si, 1).load(_si).push(HUD_BUF + HUD_BP).emit("lt", f"jz {ck_}_sd", f"jmp {ck_}_sum")
         p.mark(f"{ck_}_sd")
-        p.load(_sv).load(HUD_BUF + HUD_BP).emit("eq", f"jz {ck_}_bad", f"jmp {ck_}_good")
+        p.load(_sv).load(HUD_K).emit("add").load(HUD_BUF + HUD_BP).emit("eq", f"jz {ck_}_bad", f"jmp {ck_}_good")
         p.mark(f"{ck_}_bad")
         p.addi(HUD_K, -1).set(HUD_LAND, 0).emit(f"jmp {ck_}_r")
         p.mark(f"{ck_}_good")
@@ -23008,7 +23011,8 @@ else:
             for k_ in range(HUD_NB):
                 b_ = [w_ & 0xFFFFFFFF for w_ in HUD_TAIL[k_ * HUD_BP:(k_ + 1) * HUD_BP]]
                 b_ += [0] * (HUD_BP - len(b_))
-                _mf += b_ + [sum(b_) & 0xFFFFFFFF]
+                _mf += b_ + [(sum(b_) + k_ + 1) & 0xFFFFFFFF]     # (its words' sum and its own number: the block BEFORE it, whole
+                #                                                    and stale in the card's buffer, is not it; nor are zeros)
         MUS_FILE = Path(OUT).parent / "tnd-music.bin"
         np.array(_mf, dtype="<u4").tofile(MUS_FILE)
         cart.sd(MUS_SLOT, Table(_mf[:spec.SD_SIM_SLOT_WORDS]), "music")      # (the modelled card's slot: its first words)
