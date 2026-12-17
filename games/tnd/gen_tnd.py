@@ -1821,6 +1821,7 @@ CZ_DESC = {}
 # descriptors between); the trunk, the courtyards and their mouths wide. His walls the narrow piece's (as the Forge's
 # alleys); the bodies' the street's. TND_CITYTWIGS=N; unset, as it was.
 CZ_TWIGS = int(os.environ.get("TND_CITYTWIGS", "0"))
+SECTORMAP = all(os.environ.get(k_) == "1" for k_ in ("TND_SECTORMAP", "TND_MAPMODE", "TND_FOGSWARM"))   # (below, at MAPMODE)
 CZ_DESCN = {}
 if CITYLOOK:
     _cz_keep = (TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK)
@@ -2736,6 +2737,72 @@ if ARENAS:
         _mpt += [_t5(9, 18, 31), _t5(31, 6, 6)]                          # (a door: blue, as Terminal Limit's; him: red)
         CZ_MPD = cart.cram(Table(_mpd), "city_sector_map")
         CZ_MPT = _mpt                                                    # (the tints: in the pause's program)
+        if SECTORMAP:
+            import citysectors as _cs
+            _sc = _cs.build(CITY2.size, CITY2.seed)
+            assert _sc["C"].adj == CITY2.adj and _sc["C"].plaza == CITY2.plaza
+            _S2n = CITY2.size
+            SM_OLB = OL_AT + spec.OL_STRIDE * 40                         # (the pause's list: as the sector map's)
+            SM_MK, SM_NE = 3, 18                                         # (three marks' entries, then a scene's eighteen at most)
+            SM_SCB = SM_OLB + 1 + spec.OL_STRIDE * SM_MK                 # (a scene lands here: entries, four words, descriptors)
+            SM_PRM = SM_SCB + spec.OL_STRIDE * SM_NE
+            SM_DSC = SM_PRM + 4
+            SM_W = spec.OL_STRIDE * SM_NE + 4 + 5 * (SM_NE + 1)
+            SM_LK = SM_SCB + SM_W + 2                                     # (his node's word of the table, brought alone)
+            assert SM_LK + 2 <= OL_AT + 1 + spec.OL_STRIDE * OL_LONG
+            _hk = {_cs.COURT: 0.85, _cs.STREET: 0.5, _cs.ROOM: 0.42, _cs.ALLEY: 0.24}
+
+            def _sm_scene(tiles, span, name_):
+                """tiles: (x0, y0, size, height, shade, key, light) in nodes -> a scene's words. A tile's side is built where
+                nothing stands beside it or what does is lower; objects are split by light, then by a mesh's 256 vertices."""
+                x0_ = min(t_[0] for t_ in tiles); x1_ = max(t_[0] + t_[2] for t_ in tiles)
+                y0_ = min(t_[1] for t_ in tiles); y1_ = max(t_[1] + t_[2] for t_ in tiles)
+                cx2_, cy2_ = x0_ + x1_, y0_ + y1_                         # (twice its middle, in nodes)
+                sc_ = min(1.0, span / max(x1_ - x0_, y1_ - y0_))          # (units a node)
+                at_ = {(t_[0], t_[1]): t_ for t_ in tiles}
+                for lod_ in (0, 1, 2):         # (what the frame's store holds: every step down; then the outline's sides only;
+                    objs_, cur_, light_ = [], None, None   #  then one height -- a region of nine hundred nodes is the last)
+                    for t_ in sorted(tiles, key=lambda t_: (t_[6], t_[5], t_[1], t_[0])):
+                        if cur_ is None or t_[6] != light_ or len(cur_.v) + 8 > spec.MESH_NV_MAX or len(cur_.f) + 12 > spec.MESH_NF_MAX:
+                            cur_, light_ = Build(), t_[6]
+                            objs_.append((cur_, light_))
+                        x_, y_, n_, h_, k_ = t_[0], t_[1], t_[2], (t_[3] if lod_ < 2 else 0.45), t_[4]
+                        sides_ = [d_ for d_ in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                                  if (at_.get((x_ + d_[0] * n_, y_ + d_[1] * n_), (0, 0, 0, 0.0))[3] < h_ if lod_ == 0
+                                      else (x_ + d_[0] * n_, y_ + d_[1] * n_) not in at_)]
+                        c_ = tuple(int(250 * k_) for _ in range(3))
+                        cur_.box((x_ - cx2_ / 2) * sc_, (x_ + n_ - cx2_ / 2) * sc_, (y_ - cy2_ / 2) * sc_, (y_ + n_ - cy2_ / 2) * sc_,
+                                 0.0, h_ * max(0.5, sc_), c_, sides=sides_)
+                    nv_, nf_ = sum(len(b_.v) for b_, _ in objs_), sum(len(b_.f) for b_, _ in objs_)
+                    if len(objs_) <= SM_NE and nv_ + 60 <= spec.CM_VMAX and nf_ + 60 <= spec.CM_FMAX:
+                        break
+                else:
+                    raise AssertionError((name_, len(objs_), nv_, nf_))
+                ent_, dsc_ = [], []
+                for i_, (b_, l_) in enumerate(objs_):
+                    ent_ += [SM_DSC + 5 * i_, 0, 0, 0, 0, _t5(*CZ_LIGHT[l_])]
+                    dsc_ += _thing_desc(b_, f"{name_}_{i_}")
+                ent_ += [0] * (spec.OL_STRIDE * SM_NE - len(ent_))
+                dsc_ += [0] * (5 * SM_NE - len(dsc_)) + _mpd[50:55]       # (the last: a mark's pillar -- the sector map's "him")
+                w_ = ent_ + [len(objs_), cx2_, cy2_, int(sc_ * ONE / 2)] + dsc_
+                assert len(w_) == SM_W
+                print(f"sectormap: {name_}: {len(objs_)} objects, {nv_} vertices, {nf_} faces, {sc_:.2f} units a node, detail {lod_}")
+                return w_
+            _scn = []
+            for r_ in range(_sc["nreg"]):                                # (a region: its sectors, a node a tile)
+                _scn += _sm_scene([(u_ % _S2n, u_ // _S2n, 1, _hk[_sc["cls"][s_]], 0.72 + 0.14 * (s_ * 7 % 3), s_, _sc["theme"][s_])
+                                   for s_ in range(_sc["S"]) if _sc["region"][s_] == r_ for u_ in _sc["nodes"][s_]], 27.0, f"mapr{r_}")
+            _ct = []
+            for cy_ in range(0, _S2n, 2):                                # (the city: two nodes by two, its region's and its tallest)
+                for cx_ in range(0, _S2n, 2):
+                    ss_ = [_sc["lab"][(cx_ + i_) + (cy_ + j_) * _S2n] for j_ in (0, 1) for i_ in (0, 1)]
+                    s_ = max(ss_, key=lambda q_: (ss_.count(q_), _hk[_sc["cls"][q_]]))
+                    court_ = any(_sc["cls"][q_] == _cs.COURT for q_ in ss_)
+                    _ct.append((cx_, cy_, 2, 1.1 if court_ else 0.45, 1.0 if court_ else 0.8, (_sc["region"][s_], court_), _sc["theme"][s_]))
+            _scn += _sm_scene(_ct, 27.0, "mapcity")
+            SM_NREG = _sc["nreg"]
+            SM_SCENES = int(cart.cram(Table([w_ & 0xFFFFFFFF for w_ in _scn]), "city_map_scenes"))
+            SM_NODES = int(cart.cram(Table([_sc["lab"][u_] | _sc["region"][_sc["lab"][u_]] << 9 for u_ in range(_S2n * _S2n)]), "city_node_sector"))
     print("courtyards: vertices", {k_: sum(len(t_[5].v) for t_ in _AR_BOX[k_]) for k_ in _AR_DESC},
           "faces", {k_: sum(len(t_[5].f) for t_ in _AR_BOX[k_]) for k_ in _AR_DESC})
 
@@ -5237,6 +5304,7 @@ if FILM:
                 CZ_GOALPX = _cpx(CZ_GOALN)
             _hp.EXTRA = [] if CITYBOX else [("city_map", _im)]   # (CITYBOX: painted at boot instead)
             CY_MAPAT = None if CITYBOX else cart.data(Table([x_ | y_ << 10 for x_, y_ in (_CYL[i_] for i_ in range(len(_CY_ORDER)))]), "city_map_at", borrow="auto")
+        _hp.CITYBAR = SECTORMAP
         _hw, HP_LAY = _hp.images()
         HP_RUNS = -(-len(_hw) // spec.DMA_MAX)
         # HUDPACK (2026-12-10, room for the ladder's art: the CRAM had 5,684 words): THE PLATES PACKED. Their words are
@@ -5252,7 +5320,7 @@ if FILM:
             assert ZNLOAD, "TND_HUDCARD reads the card under the name's film"
             HUD_BUF, HUD_K, HUD_LAND = (ZN_LO + ZN_AT[k_] for k_ in ("hbuf", "hk", "hland"))
             MUS_SLOT_HUD = 7
-        HUDCARD_WORDS, HUD_CARD_OFF, HUD_STAGE = 41000, 0x1C0000, 0xC00000
+        HUDCARD_WORDS, HUD_CARD_OFF, HUD_STAGE = int(os.environ.get("TND_HUDCARD_WORDS", 41000)), 0x1C0000, 0xC00000
         _hpad = [int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))
         if HUDPACK:
             _chunks = []
@@ -5482,6 +5550,13 @@ FOGSWARM = os.environ.get("TND_FOGSWARM") == "1"
 # B or SELECT leave, Start resumes as ever. In play a marked node draws three dashes on the ground from his feet
 # toward it. Its two cells are the street gang's old two-node search's, which FOGSWARM no longer reaches. TND_MAPMODE=1.
 MAPMODE = FOGSWARM and os.environ.get("TND_MAPMODE") == "1"
+# SECTORMAP (the player, of city32: "the map renders the map bellow ... lets try to render in isometric 3d like the local
+# sector and when we go up in scope its less granualar"): the region and the city as blocks, as his sector is. The city
+# as sectors (citysectors.py: classes, courtyards as sectors, regions by theme) is baked at the build into meshes of
+# the cartridge memory -- a REGION its sectors, a node a tile, a sector's height its class's (a courtyard tallest, an
+# alley lowest) and its shade its own; the CITY a tile for two nodes by two, a region an object in its light -- with a
+# SCENE each (its objects, its middle and scale, its descriptors) the pause brings in one move. TND_SECTORMAP=1.
+assert SECTORMAP == (MAPMODE and os.environ.get("TND_SECTORMAP") == "1")
 FOGSWARM_OUT = 30
 assert not FOGSWARM or os.environ.get("TND_GANG6") == "2", "TND_FOGSWARM is built on GANG6=2's street loop"
 SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
@@ -18194,9 +18269,56 @@ if MAPMODE:
     pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63")
     pz.emit("shl 6", "or").store(CZ_CUR)
     pz.mark(f"{mm_}_ns")
-    pz.load(CZ_MVE).push(4).emit("and", f"jz {mm_}")
+    if SECTORMAP:
+        # THE BAR (the player, of city32: "remove the score since this is city and place the options at the top, it should
+        # be map options and exit, exit is resume. options lets you retry or leave"): Left and Right along it, A takes --
+        # MAP the map's cursor (as SELECT), OPTIONS its two (Left/Right, A; B back), EXIT the game; B the game too.
+        # Its place in the view cell's bits 9 and 10, the options open bit 8; any way back to the game clears them.
+        def _resume(head_, cell_=False):                         # (head_ a number, or -- cell_ -- the cell that holds it)
+            pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE)
+            (pz.load(head_) if cell_ else pz.push(head_)).store(W["head"]).emit(f"jmp {pc_}_go")
+        _bi = lambda: pz.load(CZ_MVE).emit("shr 9").push(3).emit("and")
+        def _bi_set():                                             # ( v -- )
+            pz.emit("shl 9").load(CZ_MVE).push32(~(3 << 9) & 0xFFFFFFFF).emit("and", "or").store(CZ_MVE)
+        pz.set(W["head"], -1)
+        pz.load(CZ_MVE).push(4).emit("and", f"jz {mm_}_bar", f"jmp {mm_}_foc")
+        pz.mark(f"{mm_}_bar")
+        _fr(spec.PAD_START); pz.emit(f"jz {mm_}_b1")
+        _resume(0)
+        pz.mark(f"{mm_}_b1")
+        pz.load(CZ_MVE).push(256).emit("and", f"jz {mm_}_top")
+        _fr(spec.PAD_LEFT); _fr(spec.PAD_RIGHT); pz.emit("or", f"jz {mm_}_o1")
+        pz.push(3).load(P_CUR).emit("sub", "maxi 1", "mini 2").store(P_CUR)
+        pz.mark(f"{mm_}_o1")
+        _fr(spec.PAD_B); pz.emit(f"jz {mm_}_o2")
+        pz.load(CZ_MVE).push32(~256 & 0xFFFFFFFF).emit("and").store(CZ_MVE)
+        pz.mark(f"{mm_}_o2")
+        _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")
+        _resume(P_CUR, True)
+        pz.mark(f"{mm_}_top")
+        _fr(spec.PAD_RIGHT); pz.emit(f"jz {mm_}_t1")
+        _bi(); pz.push(1).emit("add", "mini 2"); _bi_set()
+        pz.mark(f"{mm_}_t1")
+        _fr(spec.PAD_LEFT); pz.emit(f"jz {mm_}_t2")
+        _bi(); pz.push(1).emit("sub", "maxi 0"); _bi_set()
+        pz.mark(f"{mm_}_t2")
+        _fr(spec.PAD_B); pz.emit(f"jz {mm_}_t3")
+        _resume(0)
+        pz.mark(f"{mm_}_t3")
+        _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")
+        _bi(); pz.emit(f"jz {mm_}_in")                             # (MAP: into the map, as SELECT)
+        _bi(); pz.push(1).emit("eq", f"jz {mm_}_bx")
+        pz.load(CZ_MVE).push(256).emit("or").store(CZ_MVE).set(P_CUR, 1).emit(f"jmp {pc_}_dr")
+        pz.mark(f"{mm_}_bx")
+        _resume(0)
+        pz.mark(f"{mm_}_foc")
+    else:
+        pz.load(CZ_MVE).push(4).emit("and", f"jz {mm_}")
     _fr(spec.PAD_B); pz.emit(f"jz {mm_}_nb")
-    pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE).emit(f"jmp {mm_}")
+    if SECTORMAP:
+        pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE).emit(f"jmp {pc_}_dr")
+    else:
+        pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE).emit(f"jmp {mm_}")
     pz.mark(f"{mm_}_nb")
     # the cursor: a node on the press, and every eighth frame while held
     # (its timer in the view cell's bits 3 up: 14 frames after a press, then a node every 4)
@@ -18228,6 +18350,8 @@ if MAPMODE:
     pz.mark(f"{mm_}_na")
     pz.set(W["head"], -1)                                                      # (the menu's keys are the map's: Start alone resumes)
     _fr(spec.PAD_START); pz.emit(f"jz {pc_}_dr")
+    if SECTORMAP:
+        pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE)
     pz.set(W["head"], 0).emit(f"jmp {pc_}_go")
     pz.mark(mm_)
 for b, bit in ((spec.PAD_UP, 0), (spec.PAD_DOWN, 1)):        # Up / Down: choose
@@ -18430,6 +18554,15 @@ if PZ_NEW:
                 CZ_MV = CMAP + _cz_own + 5                   # (the view: 0 near, 1 the whole -- the block's, the pause's)
                 _gpx, _gpy = (CZ_GOAL[0] // 2) * 8 + 4, (63 - CZ_GOAL[1] // 2) * 8 + 4
                 pz.load(CITYF).emit(f"jz {cm_}")
+                if SECTORMAP:                                    # (the bar: the first plate; the old art's, its blocks and numbers none)
+                    cb_ = f"{cm_}_cb"
+                    pz.load(CZ_MV).emit("shr 9").push(3).emit("and")
+                    pz.load(CZ_MV).push(256).emit("and", f"jz {cb_}")
+                    pz.emit("drop").load(P_CUR).push(2).emit("add")
+                    pz.mark(cb_)
+                    pz.push(_PL["cbar1"][0] - _PL["cbar0"][0]).emit("mul").push32(HP_FAR + _PL["cbar0"][0]).emit("add").store(_PB + 1)
+                    pz.push32((_hp.CB_AT[1] << 16) | _hp.CB_AT[0]).store(_PB + 2).push32((_hp.CB_H << 16) | _hp.CB_W).store(_PB + 3).set(_PB + 4, 0)
+                    pz.set(_PB + 7, 0).set(_PB + 11, 0)
                 for b_ in (() if MAPMODE else (spec.PAD_L, spec.PAD_R)):
                     pz.emit("load 1").push(b_).emit("and", f"jz {cm_}_t{b_}")
                     pz.load(PV).push(b_).emit("and", f"jz {cm_}_f{b_}", f"jmp {cm_}_t{b_}")
@@ -18453,7 +18586,9 @@ if PZ_NEW:
                     VX_, VY_, SX_, SY_ = W["x"], W["y"], W["s"], W["z"]
                     pz.load(CZ_MV).push(3).emit("and", f"jz {cm_}_near")
                     pz.set(spec.CAM_ORTHO, 0)
-                    pz.set(_PB + 3, 0).set(_PB + 7, 0).set(_PB + 11, 0)
+                    if not SECTORMAP:
+                        pz.set(_PB + 3, 0)
+                    pz.set(_PB + 7, 0).set(_PB + 11, 0)
                     for o_ in (0, 3, 6, 9):
                         pz.set(_co + o_ + 2, 0)
 
@@ -18468,7 +18603,50 @@ if PZ_NEW:
                         pz.mark(f"{tag_}_in")
                         _dot(o_, lambda: pz.load(SX_).push(OX_).emit("add"), lambda: pz.load(SY_).push(OY_).emit("add"), r_, rgb_)
                         pz.mark(tag_)
-                    for z_, sh_ in ((1, 0), (2, 1)):
+                    if SECTORMAP:
+                        # (SECTORMAP: the region and the city as blocks. A frame brings his node's word of the table (its
+                        #  sector, its region), the next the scene -- his region's, or the city's -- to the list's fourth
+                        #  entry on; the first three are the marks: him, the mark, the cursor -- pillars, by their nodes)
+                        GX_, GY_ = W["x"], W["y"]
+                        pz.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_OWN).push(63).emit("and", "add").push(-PX0).emit("add", "maxi 0", "mini 63").store(GX_)
+                        pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63").store(GY_)
+                        sv_ = f"{cm_}_sv"
+                        pz.load(spec.DMA_GO).emit(f"jz {sv_}_free", f"jmp {sv_}_m")
+                        pz.mark(f"{sv_}_free")
+                        pz.load(spec.REG_FRAME).push(1).emit("and", f"jz {sv_}_scene")
+                        pz.load(GY_).emit("shl 6").load(GX_).emit("add").push32(SM_NODES).emit("add").store(spec.DMA_SRC)
+                        pz.set(spec.DMA_DST, SM_LK).set(spec.DMA_LEN, 1).set(spec.DMA_GO, 1).emit(f"jmp {sv_}_m")
+                        pz.mark(f"{sv_}_scene")
+                        pz.push(SM_NREG).load(CZ_MV).push(3).emit("and").push(2).emit("eq", f"jz {sv_}_reg", f"jmp {sv_}_id")
+                        pz.mark(f"{sv_}_reg")
+                        pz.emit("drop").load(SM_LK).emit("shr 9").push(15).emit("and", f"mini {SM_NREG - 1}")
+                        pz.mark(f"{sv_}_id")
+                        pz.push(SM_W).emit("mul").push32(SM_SCENES).emit("add").store(spec.DMA_SRC)
+                        pz.set(spec.DMA_DST, SM_SCB).set(spec.DMA_LEN, SM_W).set(spec.DMA_GO, 1)
+                        pz.mark(f"{sv_}_m")
+                        _tk = lambda r_, g_, b_: spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | r_ << 27 | g_ << 22 | b_ << 17
+
+                        def _pillar(slot_, xn_, yn_, tint_, tag_, when_=None):   # an entry: a pillar at node (xn_(), yn_()), or hidden
+                            e_ = SM_OLB + 1 + spec.OL_STRIDE * slot_
+                            pz.set(e_, SM_DSC + 5 * SM_NE).set(e_ + 4, 0).push32(tint_).store(e_ + 5)
+                            pz.push32(-200 * ONE).store(e_ + 2)
+                            if when_ is not None:
+                                when_()
+                                pz.emit(f"jz {tag_}")
+                            pz.set(e_ + 2, 0)
+                            pz.load(SM_PRM + 2); yn_(); pz.emit("shl 1", "sub").load(SM_PRM + 3).emit("mul").store(e_ + 1)
+                            xn_(); pz.emit("shl 1").load(SM_PRM + 1).emit("sub").load(SM_PRM + 3).emit("mul").store(e_ + 3)
+                            pz.mark(tag_)
+                        _blink = lambda sh_: (lambda: pz.load(spec.REG_FRAME).emit(f"shr {sh_}").push(1).emit("and"))
+                        _pillar(0, lambda: pz.load(GX_), lambda: pz.load(GY_), _tk(31, 6, 6), f"{sv_}_p0", _blink(4))
+                        _pillar(1, lambda: pz.load(CZ_TGT).push(63).emit("and"), lambda: pz.load(CZ_TGT).emit("shr 6").push(63).emit("and"),
+                                _tk(31, 27, 6), f"{sv_}_p1", lambda: pz.load(CZ_TGT))
+                        _pillar(2, lambda: pz.load(CZ_CUR).push(63).emit("and"), lambda: pz.load(CZ_CUR).emit("shr 6").push(63).emit("and"),
+                                _tk(31, 31, 31), f"{sv_}_p2",
+                                lambda: pz.load(CZ_MV).emit("shr 2").push(1).emit("and").load(spec.REG_FRAME).emit("shr 2").push(1).emit("and", "and"))
+                        pz.load(SM_PRM).emit(f"mini {SM_NE}").push(SM_MK).emit("add").store(SM_OLB)
+                        pz.set(spec.OLX_PTR, SM_OLB).emit(f"jmp {cm_}_sm_cam")
+                    for z_, sh_ in (() if SECTORMAP else ((1, 0), (2, 1))):
                         vt_ = f"{cm_}_v{z_}"
                         pz.load(CZ_MV).push(3).emit("and").push(z_).emit("eq", f"jz {vt_}")
                         if z_ == 1:
@@ -18645,6 +18823,7 @@ if PZ_NEW:
                 _mark(10, 15, lambda: pz.push(0), lambda: pz.push(0))
                 pz.mark(f"{sm_}_nh")
                 pz.load(CN_).store(OLB_).set(spec.OLX_PTR, OLB_)
+                pz.mark(f"{cm_}_sm_cam")
                 # (the camera: no perspective, a quarter turn and a half from north, tipped 35 degrees; him a little
                 #  right of the glass's middle, the art on the left)
                 _yw, _pt, _zo, _ds = 128, 100, CZ_MAPZO / ONE, 60.0
@@ -18657,7 +18836,7 @@ if PZ_NEW:
                     x_, z_ = _rot(x_, z_, _yw)
                     return np.array((x_, y_, z_))
                 _f, _r = _inv((0, 0, 1)), _inv((1, 0, 0))
-                _sh = (250 - spec.W // 2) * _zo / spec.FOCAL
+                _sh = ((spec.W // 2 if SECTORMAP else 250) - spec.W // 2) * _zo / spec.FOCAL   # (SECTORMAP: the glass's middle)
                 _cam = -_f * _ds - _r * _sh + np.array((0.0, 0.35, 0.0))
                 pz.push32(int(_cam[0] * ONE)).store(spec.CAM_X).push32(int(_cam[1] * ONE)).store(spec.CAM_Y).push32(int(_cam[2] * ONE)).store(spec.CAM_Z)
                 pz.set(spec.CAM_YAW, _yw).set(spec.CAM_PITCH, _pt).set(spec.CAM_ROLL, 0).push32(int(_zo * ONE)).store(spec.CAM_ORTHO)

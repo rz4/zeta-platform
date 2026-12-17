@@ -649,6 +649,7 @@ def _mb_sel(i, items=None, shut=()):
 # the pause -- his mark small, PAUSED over the broken rule, FLOOR and COMBO as a table's rows, and the three blocks on
 # the right; the judgment -- THE PALACE / JUDGMENT over the rule, the rank's block under it, NEW BEST beside, FLOOR and
 # COMBO as rows. Four plates each: the art, the blocks or the rank, two numbers. -------------------------------------
+CITYBAR = False                                            # (gen_tnd sets it: TND_SECTORMAP's bar)
 PA_W, PA_H, PA_AT = 132, 134, (8, 8)                       # (the pause's art, and where)
 PA_ROWS = ((106, "FLOOR"), (122, "COMBO"))
 PS_W, PS_H, PS_AT, PS_PITCH = 96, 69, (224, 100), 27       # (its blocks)
@@ -679,6 +680,21 @@ def _pz_sel(sel, items=None):
     for i, word in enumerate(items):
         w = _hs.thin_w(word) + 22 + (10 if i == sel else 0)
         _hs.block(out, PS_W - w, i * PS_PITCH, PS_W - 1, 15, word, 1 if i == sel else 0)
+    return _s2_edge(out)
+
+
+CB_W, CB_H, CB_AT = 300, 17, (10, 5)                       # (the city's pause: its bar across the top, and where)
+CB_ITEMS, CB_OPTS = ("MAP", "OPTIONS", "EXIT"), ("RETRY", "LEAVE")
+
+
+def _cbar(items, sel):
+    """the city's pause bar (the player, 2026-12-16: "place the options at the top, it should be map options and exit")"""
+    out = np.zeros((CB_H, CB_W, 4), np.uint8)
+    x = 14
+    for i, word in enumerate(items):
+        w = _hs.thin_w(word) + 22
+        _hs.block(out, x, 1, x + w - 1, 15, word, 1 if i == sel else 0)
+        x += w + 28
     return _s2_edge(out)
 
 
@@ -860,6 +876,11 @@ def images():
     add("setup_mark", _setup_mark())
     if HUDSTYLE:
         add("pz_art", _pz_art())
+    if HUDSTYLE and CITYBAR:
+        for k in range(3):
+            add(f"cbar{k}", _cbar(CB_ITEMS, k))
+        for k in range(2):
+            add(f"cbar{3 + k}", _cbar(CB_OPTS, k))
     for k in range(len(PAUSE_ITEMS)):                      # (P1: the pause)
         add(f"pause{k}", _pz_sel(k) if HUDSTYLE else _pause(k))
     if TUNEPAUSE or TUTORIAL:                              # (TUNEPAUSE: the pause with TUNE, and its page)
