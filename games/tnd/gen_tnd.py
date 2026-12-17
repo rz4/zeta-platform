@@ -4311,6 +4311,9 @@ if ZNAME:
         ZN_AT["mlit"] = len(_zimg); _zimg += [_c5(*(v_ * 0.62 + 2 for v_ in l_)) for l_ in CZ_LIGHT]
         ZN_AT["mfld"] = len(_zimg); _zimg += [_c5(*(v_ * 0.16 + 1 for v_ in l_)) for l_ in CZ_LIGHT]
         CZ_MBG = _c5(2, 3, 6)                                                      # (a block: the dark between)
+    if ZNLOAD and os.environ.get("TND_HUDCARD") == "1":   # (HUDCARD: the card's block lands here, and its two counts)
+        ZN_AT["hbuf"] = len(_zimg); _zimg += [0] * spec.SD_MAX
+        ZN_AT["hk"] = len(_zimg); ZN_AT["hland"] = len(_zimg) + 1; _zimg += [0, 0]
     ZN_N = len(_zimg)
     assert ZN_N <= spec.DMA_MAX
     ZN_DATA = cart.cram(Table([spec.s32(int(v)) & spec.WORD_MASK for v in _zimg]), "zname_data")
@@ -5238,6 +5241,12 @@ if FILM:
         # The far memory holds what it held. The Crucible's value cells, read from the CRAM, keep a plain copy.
         # TND_HUDPACK=1.
         HUDPACK = os.environ.get("TND_HUDPACK") == "1"
+        HUDCARD = HUDPACK and os.environ.get("TND_HUDCARD") == "1"
+        if HUDCARD:
+            assert ZNLOAD, "TND_HUDCARD reads the card under the name's film"
+            HUD_BUF, HUD_K, HUD_LAND = (ZN_LO + ZN_AT[k_] for k_ in ("hbuf", "hk", "hland"))
+            MUS_SLOT_HUD = 7
+        HUDCARD_WORDS, HUD_CARD_OFF, HUD_STAGE = 41000, 0x1C0000, 0xC00000
         _hpad = [int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))
         if HUDPACK:
             _chunks = []
@@ -5258,7 +5267,24 @@ if FILM:
                 _packed += [1 + len(_chunks[c_ + 1]) if c_ + 1 < HP_RUNS else 0] + _chunks[c_]
             HP_L0 = 1 + len(_chunks[0])
             assert max(1 + len(c_) for c_ in _chunks) <= spec.DMA_MAX
-            HP_CRAM = cart.cram(Table(_packed), "palace_hud_packed")
+            if HUDCARD:
+                # HUDCARD (docs/ZETA-N-INSPECTION.md: the HUD's 282,879 words of CRAM are a source the boot unpacks into
+                # the far memory; the player: "do all this"): the packed runs from HUDCARD_C on are not in the CRAM but on
+                # the card -- in the music's file, at HUD_CARD_OFF past the record -- and the boot, while the card is
+                # idle (frame 64 on), brings them a block of SD_MAX a request to the far memory's HUD_STAGE; the runs past
+                # the split are fetched from there as the runs before it are moved from the CRAM.
+                _starts, _at = [], 0
+                for c_ in range(HP_RUNS):
+                    _starts.append(_at); _at += 1 + len(_chunks[c_])
+                HUDCARD_C = next(c_ for c_ in range(HP_RUNS - 1, 0, -1) if len(_packed) - _starts[c_] >= HUDCARD_WORDS)
+                HUD_SPLIT = _starts[HUDCARD_C]
+                HUD_TAIL = _packed[HUD_SPLIT:]
+                HUD_NB = -(-len(HUD_TAIL) // spec.SD_MAX)
+                HP_CRAM = cart.cram(Table(_packed[:HUD_SPLIT]), "palace_hud_packed")
+                print(f"hudcard: runs {HUDCARD_C}..{HP_RUNS - 1} on the card: {len(HUD_TAIL)} words, {HUD_NB} reads; "
+                      f"{HUD_SPLIT} words in the CRAM")
+            else:
+                HP_CRAM = cart.cram(Table(_packed), "palace_hud_packed")
             _sv0 = HP_LAY["sv0"][0]
             HP_SVC = int(cart.cram(Table(_hpad[_sv0:_sv0 + len(_hp.SETUP_VALUES) * _hp.SV_W * _hp.SV_H]), "palace_hud_sv")) - _sv0
             print(f"hud plates packed: {len(_hpad)} words as {len(_packed)}")
@@ -7490,11 +7516,39 @@ for i_ in range(8):
     p.set(int(PRC) + i_, 0)
 p.push32(PREC_MAGIC).store(int(PRC)).set(int(PRC) + 1, PREC_VER)
 p.mark(pc_)
+def _hud_card_read(g_):
+    """( -- ) HUDCARD: block HUD_K of the card's part into HUD_BUF, landing the frame after"""
+    g_.set(spec.SD_SLOT, MUS_SLOT_HUD).load(HUD_K).push(spec.SD_MAX).emit("mul").push32(HUD_CARD_OFF).emit("add").store(spec.SD_OFF)
+    g_.set(spec.SD_DST, HUD_BUF).set(spec.SD_LEN, spec.SD_MAX).set(spec.SD_GO, spec.sd_go(spec.SD_READ, 1))
+    g_.addi(HUD_K, 1).set(HUD_LAND, 1)
+
+
 def _hud_step(p, L_HALT, paint=True):
     """one frame of the HUD's plates going out to the far memory (P127/HUDPACK): the boot's, and (ZNLOAD) the
     machine's name's page, which runs the same frames while its film plays"""
     hl_ = p.label("hudload")
     p.load(HLD).emit(f"jz {hl_}")
+    if HUDCARD and not paint:
+        # (HUDCARD: the card's part to the stage, a block a request, from frame 64 while the card is idle; a frame that
+        #  sends a block to the far memory takes the far mover, so the run waits a frame -- HLD is not counted. The name's
+        #  page only: its cells hold the block and the counts, and are put back at the handoff)
+        ck_ = p.label("hudcard")
+        p.load(HUD_K).push(HUD_NB + 1).emit("lt", f"jz {ck_}")
+        p.push(63).load(spec.REG_FRAME).emit("lt", f"jz {ck_}")
+        p.load(spec.SD_GO).emit(f"jz {ck_}_i", f"jmp {ck_}")
+        p.mark(f"{ck_}_i")
+        p.load(HUD_LAND).emit(f"jz {ck_}_r")
+        p.load(HUD_K).push(1).emit("sub").push(spec.SD_MAX).emit("mul").push32(HUD_STAGE).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, HUD_BUF).set(spec.FAR_LEN, spec.SD_MAX).set(spec.FAR_GO, spec.FAR_STORE).set(HUD_LAND, 0)
+        p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {ck_}_d")
+        _hud_card_read(p)
+        p.emit(f"jmp {L_HALT}")
+        p.mark(f"{ck_}_d")
+        p.set(HUD_K, HUD_NB + 1).emit(f"jmp {L_HALT}")
+        p.mark(f"{ck_}_r")
+        p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {ck_}")
+        _hud_card_read(p)
+        p.mark(ck_)
     p.addi(HLD, -1)
     if paint:
         for k_ in range(3):                            # (nothing of the game's is laid yet: three entries hidden, the fourth black)
@@ -7541,7 +7595,17 @@ def _hud_step(p, L_HALT, paint=True):
             p.push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
         p.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
         p.load(IN_).emit(f"jz {L_HALT}")
-        p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+        if HUDCARD:                                                             # (past the split: from the stage)
+            hs_ = p.label("hudstage")
+            p.load(SP_).push32(int(HP_CRAM) + HUD_SPLIT).emit("lt", f"jz {hs_}")
+            p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+            p.emit(f"jmp {hs_}_e")
+            p.mark(hs_)
+            p.load(SP_).push32(HUD_STAGE - int(HP_CRAM) - HUD_SPLIT).emit("add").store(spec.FAR_ADDR)
+            p.set(spec.FAR_DMEM, IN_).load(IN_).store(spec.FAR_LEN).set(spec.FAR_GO, spec.FAR_FETCH)
+            p.mark(f"{hs_}_e")
+        else:
+            p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
         p.load(SP_).load(IN_).emit("add").store(SP_).emit(f"jmp {L_HALT}")
     else:
         p.load(HLD).push(spec.DMA_MAX).emit("mul").push32(int(HP_CRAM)).emit("add").store(spec.DMA_SRC)
@@ -22189,6 +22253,9 @@ else:
             w_ = (_card_pages("tail") + _card_pages("intro")) if n == "reprise" else _card_pages(_hq_q(n))
             _fat.append(len(_mf))
             _mf += w_ + w_[:MUS_PAD * HQ_FW]
+        if HUDCARD:                      # (HUDCARD: the HUD's runs past the split, after the record, at HUD_CARD_OFF)
+            assert len(_mf) <= HUD_CARD_OFF, (len(_mf), HUD_CARD_OFF)
+            _mf += [0] * (HUD_CARD_OFF - len(_mf)) + [w_ & 0xFFFFFFFF for w_ in HUD_TAIL]
         MUS_FILE = Path(OUT).parent / "tnd-music.bin"
         np.array(_mf, dtype="<u4").tofile(MUS_FILE)
         cart.sd(MUS_SLOT, Table(_mf[:spec.SD_SIM_SLOT_WORDS]), "music")      # (the modelled card's slot: its first words)
