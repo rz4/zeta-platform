@@ -210,6 +210,36 @@ memory, so no page comes from far memory. His tape 20261215-165141 on the city p
 **Supposed.** Beyond six in a street wants the crowd tier (H2), and that wants a page's room and data memory; the
 fourth page wants ~16k words of cartridge memory found (the tutorial's scripts, 10,582, to the card, is the first).
 
+## H9. Horizons: a crowd that is always coming (2026-12-16; the player, of a note on Timewave Zero and Zeta: "do all this")
+
+**Said.** The note's synthesis: "computational work follows change rather than elapsed time" -- an entity kept as
+E = (S0, t0, F, t_next), its state, its time, its law and the next instant it must be materialized; "zero unnecessary
+computation"; tested on predictable systems, sparse events and dense combat, by exact agreement with a reference.
+His own scale order (2026-11-23, S_k = 64^k, `exp/scale-order`) is the same ladder.
+
+**What it fits (from the measures above and `docs/ZETA-N-INSPECTION.md`).** The full stores are data memory (0 free),
+the frame's instructions (97% at his worst) and the program pages; the empty one is the far memory (16 M words). A
+horizon record lives in the far memory and costs nothing until its frame. What it does not fit: measuring novelty
+(N(t) = d(S_t, S_t-1) costs what it would save -- on this machine the law DECLARES the horizon); and dense combat
+(seven bodies at him have the horizon "now": horizons raise the persistent count, not the frame's ceiling).
+
+**The design (supposed; to be built and measured).**
+- **A gang is a record** in the far memory, one a sector: its node, the node it heads for, its count, the frame it
+  set out (t0), its law, and t_next -- the frame its path along the city's tree brings it to his fog line (a path on a
+  tree is a function of time: no frame of its walk need be computed).
+- **The due wheel**: each frame the mover brings in the wheel's slot for this frame (the records due now); a record
+  whose t_next is past is materialized -- its bodies into the six slots, out of the fog -- or, if he has moved,
+  its path and t_next recomputed from where it is (S0 at t0 by its law). Nothing else of the crowd is touched.
+- **Exact by construction**: a record's place at frame t is F(S0, t - t0); the same record stepped a frame at a time
+  must agree with it, cell for cell (`zeta same` against a stepped build).
+- **The fog swarm becomes "they were always coming"**: a gang he fled keeps walking toward him and arrives when its
+  horizon says, not when a slot frees.
+
+**Measures.** Persistent bodies the city holds; the worst frame (the wheel's work a frame bounded); far-memory traffic
+a frame; data memory (the wheel's cells: a handful); agreement with the stepped reference; on his hands, whether the
+city feels peopled. **What would say no**: if materializing a gang costs a frame spike that breaks the ceiling, or if
+the far memory's latency (a frame) makes arrivals visible as pops.
+
 ## The experiments, cheapest decisive first
 
 1. **E1, the envelope in the street** (law + simulated silicon, no build change): the city with 0, 2, 4, 7 bodies
