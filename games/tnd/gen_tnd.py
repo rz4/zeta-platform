@@ -2784,6 +2784,14 @@ if ARENAS:
                 _bb = Build()
                 _bb.box(-0.11, 0.11, -0.11, 0.11, 0.0, 1.1, _mpw)
                 _sm_pin_big = _thing_desc(_bb, "map_post")
+                # (THE FLOOR OF THE DARK: a grid a node a square, thin lines of the Palace's crimson, under the streets --
+                #  the projection's own ground, and the measure of a node when the lens turns; twelve nodes each way of
+                #  the cursor's)
+                _gb = Build()
+                for i_ in range(-12, 13):
+                    _gb.quad([(i_ * 0.5 - 0.008, -6.0, 0.0), (i_ * 0.5 + 0.008, -6.0, 0.0), (i_ * 0.5 + 0.008, 6.0, 0.0), (i_ * 0.5 - 0.008, 6.0, 0.0)], (0, 0, 1), (86, 10, 26))
+                    _gb.quad([(-6.0, i_ * 0.5 - 0.008, 0.001), (6.0, i_ * 0.5 - 0.008, 0.001), (6.0, i_ * 0.5 + 0.008, 0.001), (-6.0, i_ * 0.5 + 0.008, 0.001)], (0, 0, 1), (86, 10, 26))
+                _sm_grid = _thing_desc(_gb, "map_grid")
             else:
                 _pb.box(-0.16, 0.16, -0.16, 0.16, 0.0, 1.0, _mpw)
             _sm_pin = _thing_desc(_pb, "map_pin")
@@ -2963,15 +2971,26 @@ if ARENAS:
                 _lat = lambda i_: i_ // 5 + _latp[i_ % 5]
                 _opn = lambda u_, v_: v_ in CITY2.adj[u_]
                 _lab, _fill = _sc["lab"], {}                             # (a cell: its colour, its grey, its sector)
-                _DOOR = ((70, 140, 255), (56, 112, 204))
+                # (IN TND'S OWN LOOK -- the player, of city43: "keep polishing make it look like it fits in TND". His direction:
+                #  "Neon is a fundamental component of the aesthetic, not an occasional accent"; the menus live in the
+                #  character's dark; obsidian underfoot. So: where he has been, the district's light WHOLE -- no white in it,
+                #  a sector's shade of three; where he has not, obsidian -- a dark, faintly violet grey; a courtyard a
+                #  CHECKER, node by node (the opus's black and white: his save points to be) -- white-hot and the
+                #  district's light, or two obsidians; a door blue, dimmed in the dark.)
+                _DOOR = ((60, 150, 255), (28, 58, 120))
                 for u_ in _rt_pre:
                     x_, y_ = u_ % _S2n, u_ // _S2n
                     s_ = _lab[u_]
                     l_ = CZ_LIGHT[_sc["theme"][s_]]
                     court_ = _sc["cls"][s_] == _cs.COURT
-                    k_ = 0.98 if court_ else 0.6 + 0.1 * (s_ * 7 % 3)
-                    c_ = tuple(min(255, int(v_ * k_)) for v_ in _sm_base(l_))
-                    g_ = (150,) * 3 if court_ else (int(72 + 16 * (s_ * 7 % 3)),) * 3
+                    k_ = 0.56 + 0.14 * (s_ * 7 % 3)
+                    c_ = tuple(min(255, int(v_ * 8.2 * k_)) for v_ in l_)
+                    g_ = tuple(int(v_ * (0.8 + 0.22 * (s_ * 7 % 3))) for v_ in (40, 37, 48))
+                    if court_:
+                        if (x_ + y_) & 1:
+                            c_, g_ = tuple(min(255, int(128 + v_ * 4.1)) for v_ in l_), (98, 94, 110)
+                        else:
+                            c_, g_ = tuple(min(255, int(v_ * 8.2 * 0.8)) for v_ in l_), (58, 54, 68)
                     lo_, hi_ = (2, 2) if u_ in CZ_TWIG else (1, 3)
                     nb_ = {}
                     for dx_, dy_ in ((1, 0), (-1, 0), (0, 1), (0, -1)):
@@ -19314,10 +19333,11 @@ if PZ_NEW:
                         SM_PND = TMP_ + 8 * SM_PK
                         SM_FRD = SM_PND + 5
                         SM_MKD = SM_FRD + 5
-                        CYC_, VSUM_, STAMP_, NUSE_ = SM_MKD + 5, SM_MKD + 6, SM_MKD + 7, SM_MKD + 8
+                        SM_GRD = SM_MKD + 5
+                        CYC_, VSUM_, STAMP_, NUSE_ = SM_GRD + 5, SM_GRD + 6, SM_GRD + 7, SM_GRD + 8
                         VB0_ = max(NUSE_ + 1, FB_ + SM_NS)
                         assert VB0_ + (SM_NS + 31) // 32 <= FB_ + HP_CWH, (VB0_ - FB_, HP_CWH)
-                        CAPV_ = spec.CM_VMAX - 112                   # (the marks' own: two pins, two frames)
+                        CAPV_ = spec.CM_VMAX - 260                   # (the marks' own, and the grid's two hundred)
                         CI_, CK_, CR_, CS2_, CT_ = W["bx"], W["bz"], W["qy"], W["oy"], W["dg"]
                         pz.load(SM_LK + 1).push(512 | 1024).emit("and", f"jz {st_}_w0")
                         pz.set(SM_LK, 0).set(SM_LK + 1, 0)
@@ -19455,7 +19475,12 @@ if PZ_NEW:
                               _tks(8, 31, 10), f"{st_}_p2", _curon, SM_FRD, L0_)
                         _spin(1, _mkx, _mky, _tks(31, 26, 4), f"{st_}_p1", lambda: pz.load(CZ_TGT).push(4096).emit("and"), SM_MKD, L0_)
                         _spin(2, _hx, _hy, _tks(31, 31, 31), f"{st_}_p0", lambda: pz.push(1), SM_PND, L0_, YAW)
-                        _spin(3, _hx, _hy, 0, f"{st_}_p3", lambda: pz.push(0), SM_MKD, L0_)          # (the fourth: not used)
+                        for i_, w_ in enumerate(_sm_grid):
+                            pz.push32(w_).store(SM_GRD + i_)
+                        e_ = E_(3)                                   # (the fourth: the grid, at the corner of the cursor's node)
+                        pz.set(e_, SM_GRD).set(e_ + 2, 0).set(e_ + 4, 0).push32(spec.OBJ_CART | spec.OBJ_CULL).store(e_ + 5)
+                        pz.push(_S2n * 32).load(CZ_CUR).emit("shr 12").push(4095 & ~63).emit("and", "sub").push(_c16).emit("mul").store(e_ + 1)
+                        pz.load(CZ_CUR).push(4095 & ~63).emit("and").push(-_S2n * 32).emit("add").push(_c16).emit("mul").store(e_ + 3)
                         pz.set(V_SC, 1)
                         pz.load(NUSE_).push(NM_).emit("add").store(L0_).set(spec.OLX_PTR, L0_).emit(f"jmp {cm_}_sm_cam")
                         # ---- FAR OUT: the regions' outlines -- the city's scene, brought once (bit 9 asked, bit 10 in)
