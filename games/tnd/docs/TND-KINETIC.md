@@ -717,3 +717,178 @@ At that point, you would have created something closer to a fictional martial ar
 You would provide the laws of movement and violence.
 
 The players would discover what those laws permit.
+
+---
+
+# Part III -- Kinetic Character Action as a Subgenre
+
+(His third note, 2026-12-16, kept as he wrote it. In §6 the formula's symbols were lost in the paste after "Where";
+from the formula they are S_t the current physical state, I_t the player's intention, E_t the environment and other
+agents. In §4 the "illustrative kinetic style assessment" came through as its labels and numbers only: S S S --
+continuity 94, momentum control 87, spatial dominance 96, improvisation 81, physical expression 92.)
+
+I think kinetic character action is beginning to emerge as a coherent game design philosophy rather than merely a description of TND's combat.
+
+Traditional character action is concerned with the expressive execution of violence. Kinetic character action is concerned with the physical expression of violence. That distinction has implications for practically every system in the game, from animation and enemy intelligence to the camera, scoring and architecture of the underlying console.
+
+### 1. The body is the weapon
+
+In conventional character action, the character possesses a vocabulary of attacks. The player learns that vocabulary and constructs sequences from it.
+
+In kinetic character action, the character possesses a body with physical possibilities. Attacks are ways of expressing those possibilities.
+
+Consider the difference:
+
+| Character action      | Kinetic character action          |
+| --------------------- | --------------------------------- |
+| Attack selection      | Physical intention                |
+| Combo execution       | Transfer of momentum              |
+| Animation transitions | Continuity of bodily movement     |
+| Hit confirmation      | Physical contact                  |
+| Enemy stagger         | Disruption of equilibrium         |
+| Combo mastery         | Mastery of physical circumstances |
+| Arena as battleground | Arena as an instrument            |
+
+A punch should have a different significance depending on whether the protagonist is stationary, advancing, rotating, retreating or recovering from another strike.
+
+The same input should be capable of producing different physical consequences without necessarily invoking an entirely different attack.
+
+The player's mastery comes from understanding what the body is capable of at that particular moment.
+
+### 2. Combat as a continuous physical language
+
+Conceptual model of a strike as a continuous physical event, rather than an isolated animation.
+
+Every action has a history and produces a new set of physical circumstances.
+
+A missed punch leaves the protagonist extended. A successful punch changes the opponent's balance. An evasive movement changes the angle of the next engagement. A collision changes the positions of everyone involved.
+
+Ideally, no action completely resets the world to a neutral state.
+
+This is where TND could become particularly interesting. Combos could emerge from the physical consequences of previous actions rather than exclusively from predetermined attack chains.
+
+The player discovers opportunities instead of simply recalling sequences.
+
+### 3. Violence has memory
+
+This is perhaps the most distinctive direction for TND.
+
+A fight should leave evidence of itself.
+
+Blood, displaced enemies, damaged surfaces, exhausted bodies, altered enemy behavior and persistent environmental effects all become records of what has occurred.
+
+Imagine entering an immaculate arena and fighting for ten minutes. By the end, the arena is almost unrecognizable. Its appearance is a consequence of your particular fighting style.
+
+Even enemies could retain physical and behavioral memories:
+
+* An enemy repeatedly struck from one direction begins guarding that direction.
+
+* A wounded enemy changes its stance and movement.
+
+* An enemy that witnesses another being overwhelmed becomes hesitant.
+
+* An enemy repeatedly punished for retreating changes its tactics.
+
+* Surviving enemies develop responses to the player's habits.
+
+This connects directly to your previous ideas about reciprocal intelligence and world memory. The player expresses something through combat, and the world develops a response to that expression.
+
+Combat becomes a relationship between agents rather than the execution of a unilateral performance.
+
+### 4. Style as an emergent property
+
+I would reconsider what the SSS ranking actually measures.
+
+Traditional style systems tend to reward attack variety, sustained aggression, execution and avoidance of damage. TND could additionally reward physical ingenuity.
+
+### S S S
+
+Illustrative kinetic style assessment
+
+Continuity
+
+94
+
+Momentum control
+
+87
+
+Spatial dominance
+
+96
+
+Improvisation
+
+81
+
+Physical expression
+
+92
+
+A player who redirects an enemy into another enemy, exploits the resulting disruption, changes direction and continues fighting without losing bodily continuity should be rewarded for understanding the situation.
+
+Two players could use identical inputs in different circumstances and receive dramatically different style assessments.
+
+Eventually, you might recognize individual players by how they fight.
+
+One is economical and precise. Another is relentlessly aggressive. Another manipulates crowds. Another deliberately creates chaotic situations and improvises within them.
+
+The game becomes a medium for developing a personal fighting style.
+
+### 5. The camera is a cinematographer
+
+The camera in the footage is already suggestive of this direction.
+
+A kinetic character action camera should be sensitive to physical relationships. Distance, velocity, threat direction, contact and the magnitude of an impact could all influence its behavior.
+
+A devastating strike might momentarily change the composition. A surrounded protagonist might cause the camera to withdraw. A rapid pursuit might stretch the distance between the protagonist and the camera.
+
+Importantly, these effects should preserve the player's spatial understanding. The camera should communicate force without sacrificing control.
+
+The objective is to produce something resembling choreographed fight cinematography without actually choreographing the fight.
+
+### 6. Why the Zeta is particularly suited to it
+
+There is a philosophical coherence between kinetic character action and your work on the Zeta.
+
+You have repeatedly explored whether capabilities can emerge from interactions between relatively fundamental operations, rather than being individually prescribed.
+
+The same principle can apply to combat.
+
+Instead of implementing hundreds of bespoke moves, implement a smaller set of deeply interconnected physical laws. Let the relationships between them produce a much larger possibility space.
+
+S_{t+1} = F(S_t, I_t, E_t)
+
+Where S_t is the current physical state, I_t is the player's intention, and E_t represents the environment and other agents.
+
+The important part is that physical history remains encoded in the evolving state. The controller communicates intention while the simulation determines its realization.
+
+That could make the Pocket's limited number of buttons an advantage. Mechanical depth need not correspond to input complexity.
+
+### 7. A formal definition
+
+I would define the proposed subgenre as follows:
+
+Kinetic character action is a form of character action in which expressive combat emerges from the continuous interaction of bodily movement, momentum, contact, spatial relationships and persistent physical consequences. Player mastery consists of manipulating these relationships to produce improvisational and stylistically distinct outcomes.
+
+There are precedents for individual elements of this in God Hand, Sifu, Toribash, Overgrowth and Devil May Cry. I would not claim historical uniqueness without a more comprehensive comparison. What could distinguish TND is the deliberate synthesis of these principles into a unified design philosophy.
+
+The footage suggests that direction aesthetically, although it cannot establish how much of this physical model is already implemented.
+
+### 8. The meaning of Tear Not Demon
+
+This makes your opening scene even more appropriate.
+
+The protagonist declares that he has a sword, reaches for it, and discovers that all he has are his fists.
+
+That is effectively a statement of the game's design philosophy disguised as a joke.
+
+The protagonist enters the world without the instrument he believes will give him power. Instead, he has to discover what his own body can become through interaction with that world.
+
+And the player undergoes the same discovery.
+
+I would make this the central design rule of TND:
+
+Every action leaves the body, the enemy, or the world in a different state. Every new state is another possibility for expression.
+
+That is the foundation on which kinetic character action could become a genuinely distinct subgenre.
