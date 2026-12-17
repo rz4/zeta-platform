@@ -1822,7 +1822,8 @@ CZ_DESC = {}
 # alleys); the bodies' the street's. TND_CITYTWIGS=N; unset, as it was.
 CZ_TWIGS = int(os.environ.get("TND_CITYTWIGS", "0"))
 SECTORMAP = all(os.environ.get(k_) == "1" for k_ in ("TND_SECTORMAP", "TND_MAPMODE", "TND_FOGSWARM"))   # (below, at MAPMODE)
-STREETMAP = SECTORMAP and os.environ.get("TND_STREETMAP") == "1"   # (the whole city at its streets, a window of it about the cursor)
+STREETMAP = SECTORMAP and os.environ.get("TND_STREETMAP") == "1"
+FIELDS = STREETMAP and os.environ.get("TND_FIELDS") == "1"         # (the sectors' crossings closed by force fields)   # (the whole city at its streets, a window of it about the cursor)
 CZ_DESCN = {}
 if CITYLOOK:
     _cz_keep = (TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK)
@@ -1934,6 +1935,15 @@ if CITYBOX:
             _ring = _nx
         print(f"citytwigs: {len(CZ_TWIG)} of {sum(1 for n in range(_S2 * _S2) if _st(n))} street nodes narrow ({CZ_TWIGS} peels from the dead ends)")
     CMAP2_W = []
+    if FIELDS:
+        # (THE FORCE FIELDS -- the player's epiphany of 2026-12-16: "a transparent force field that closed off behind
+        #  you ... the enemies began to crowd onto the sector's portal". A field stands at every street that crosses
+        #  from one SECTOR to another -- the map's sectors, its seams -- so the door bits, north and east, are those
+        #  crossings: no reader of the old doors is left in the play, and the old map's search is not reached.)
+        import citysectors as _fcs
+        _flab = _fcs.build(CITY2.size, CITY2.seed)["lab"]
+        CZ_DOORS = {frozenset((u_, v_)) for u_ in range(_S2 * _S2) for v_ in CITY2.adj[u_] if _flab[u_] != _flab[v_]}
+        print(f"fields: {len(CZ_DOORS)} crossings between sectors")
     for n in range(_S2 * _S2):
         kd, q = canon(SIDES2[n])
         CMAP2_W.append(sum(s << (2 * k) for k, s in enumerate(SIDES2[n])) | ((1024 - 256 * q) & 1023) << 8
@@ -2788,6 +2798,26 @@ if ARENAS:
                 _bb = Build()
                 _bb.box(-0.11, 0.11, -0.11, 0.11, 0.0, 1.1, _mpw)
                 _sm_pin_big = _thing_desc(_bb, "map_post")
+                if FIELDS:
+                    # (A FIELD: bars of light across the street's opening, a gap between each -- the street seen through
+                    #  it; this machine blends only meshes held in the data memory, and has none to spare, so the field's
+                    #  transparency is its gaps. Two-sided (not culled). Across archive x, at archive y 0: across zeta z,
+                    #  a plane facing x -- a north crossing as it stands, an east one turned a quarter. Wide (the street's
+                    #  9.4) and narrow (4.4). Its descriptors written each frame at the long list's last two entries -- the
+                    #  fields are listed only while the list is short of them; the pause's own words end before them.)
+                    _fw = []
+                    for half_ in (FAC,):                    # (the street's width: in an alley its bars are in the walls)
+                        fb_ = Build()
+                        for k_ in range(8):
+                            z0_ = 0.5 + 1.0 * k_
+                            fb_.quad([(-half_, 0.0, z0_), (half_, 0.0, z0_), (half_, 0.0, z0_ + 0.3), (-half_, 0.0, z0_ + 0.3)], (0, 1, 0), (150, 230, 255))
+                        for x_ in (-half_, half_):          # (the pylons it hangs between)
+                            fb_.quad([(x_ - 0.12, 0.0, 0.0), (x_ + 0.12, 0.0, 0.0), (x_ + 0.12, 0.0, 8.6), (x_ - 0.12, 0.0, 8.6)], (0, 1, 0), (40, 90, 170))
+                        _fw += _thing_desc(fb_, f"field{len(_fw) // 5}")
+                    FIELD_W = _fw
+                    FIELD_CR = int(cart.cram(Table(_fw), "field_descriptors"))
+                    FIELD_DW = OL_AT + 1 + spec.OL_STRIDE * (OL_LONG - 2)
+                    assert OL_LONG == 96 and OL_AT + 1 + spec.OL_STRIDE * 92 + 8 <= FIELD_DW
                 # (THE FLOOR OF THE DARK, at every depth -- the player, of city45: "when we zoom out the grid stays": a crimson
                 #  grid in bands of the lens's depth, its lines a pixel and a quarter at the band's middle. Near, a node a
                 #  square (the minor lines, B, fade out across the third band); far, four nodes a square (a chunk), across
@@ -22341,6 +22371,51 @@ if MAPMODE:
     # and kept in the mark's bits 13 up; the bearing's scratch put back as it was. (It drew a line on the ground first,
     # his "Ground line"; of that on the Pocket: "i dont like the way marker line, i think the old city had a better
     # waypoint as an arrow over the player, use that" -- P19's pointer, below, where the display list is closed.)
+    def _fields_draw(p, fl_):
+        # THE FORCE FIELDS, DRAWN: the crossings of the 5x5 nodes about him (his node kept in CZ_DR, for the walls' test),
+        # each a field of bars; it sinks into the street as he comes within 22 units -- open -- and rises as he goes; the
+        # bars climb, a light running up them. Six at most, and only with room in the list.
+        assert not os.environ.get("TND_CITYDRIFT")
+        FI_, FU_, FV_, FX_, FZ_ = W["bx"], W["bz"], W["qy"], W["qx"], W["qz"]
+        # (on the city's live page: the compass's own test has passed)
+        city_node(p, PRVX, PRVZ)                         # (where he stood: city_node answers -1 for PX itself -- P77's hall)
+        p.load(CT["n"]).store(CZ_DR)
+        p.load(FIELD_DW).push32(FIELD_W[0]).emit("sub", f"jz {fl_}_dd")       # (its descriptor, only when it is not there -- the
+        p.load(spec.DMA_GO).emit(f"jz {fl_}_dm", f"jmp {fl_}_dd")             #  mover is the way's and the HUD's every other frame)
+        p.mark(f"{fl_}_dm")
+        p.push32(FIELD_CR).store(spec.DMA_SRC).set(spec.DMA_DST, FIELD_DW).set(spec.DMA_LEN, 5).set(spec.DMA_GO, 1)
+        p.mark(f"{fl_}_dd")
+        p.set(FI_, 0)
+        p.mark(f"{fl_}_l")
+        # (FI: two a node, the north crossing and the east; the node -2..2 each way of his)
+        p.load(FI_).emit("shr 1").push(205).emit("mul", "shr 10").store(FV_)          # (FI // 2 // 5, for FI < 50)
+        p.load(FI_).emit("shr 1").load(FV_).push(5).emit("mul", "sub").push(-2).emit("add").load(CZ_DR).push(15).emit("and", "add").store(FU_)
+        p.load(FV_).push(-2).emit("add").load(CZ_DR).emit("shr 4", "add").store(FV_)
+        p.load(FU_).load(FV_).emit("or").push(-16).emit("and", f"jz {fl_}_in", f"jmp {fl_}_nx")   # (0..15 both: the window)
+        p.mark(f"{fl_}_in")
+        p.push(int(CMAP)).load(FV_).emit("shl 4").load(FU_).emit("add", "add", "loadi").store(W["c"])
+        p.load(FI_).push(1).emit("and").store(W["s"])                              # (the side: 0 north, 1 east)
+        p.load(W["c"]).emit("shr 8").load(W["s"]).emit(f"jz {fl_}_b8")
+        p.emit("shr 1")
+        p.mark(f"{fl_}_b8")
+        p.push(1).emit("and", f"jz {fl_}_nx")
+        p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {fl_}")
+        # (its place: the node's middle, and half a node toward the side -- east: z; north: x)
+        assert TILE == 16 and HT == 8 and OXA == int(OXA) and OYA == int(OYA)
+        p.load(FU_).emit("shl 4").load(W["s"]).emit("shl 3", "add").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
+        p.load(W["s"]).emit("shl 3").push(int(OYA - 8)).emit("add").load(FV_).emit("shl 4", "sub", "shl 16").store(FX_)
+        # (sunk by his nearness: 22 units off it stands, 12 it is gone; and the light's climb)
+        p.push32(int(28 * ONE)).load(PX).load(FX_).emit("sub", "abs", "sub").load(PZ).load(FZ_).emit("sub", "abs", "sub", "maxi 0").store(W["y"])
+        p.object(NOBJ,
+                 FIELD_DW,
+                 lambda g_: g_.load(FX_),
+                 lambda g_: g_.push32(int(GROUND_Y * ONE)).load(W["y"]).emit("sub"),
+                 lambda g_: g_.load(FZ_),
+                 lambda g_: g_.load(W["s"]).emit("shl 8"),
+                 lambda g_: g_.push32(spec.OBJ_CART))
+        p.mark(f"{fl_}_nx")
+        p.addi(FI_, 1).load(FI_).push(50).emit("lt", f"jz {fl_}", f"jmp {fl_}_l")
+        p.mark(fl_)
     _g, cl_ = p_main, p_main.label("compass")
     if SECTORMAP:
         # (THE WAY, EXACT: the mark's number in the streets' walk is brought once (the mark's bits 13 up, bit 25 when it is
@@ -22352,7 +22427,9 @@ if MAPMODE:
         assert FOGSWARM and RT_B == RT_A + 1     # (the old search that used these cells is not walked under FOGSWARM)
         # (the way is kept in the mark's own word, bits 27..29: 0 none; 1 east, 2 north, 3 west, 4 south -- the cursor's
         #  cell is the pause's, kept across it. The mover is asked one frame in eight: the others who wait on it are not starved.)
-        _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {cl_}")
+        _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {cl_}_all" if FIELDS else f"jz {cl_}")
+        if FIELDS:
+            _fields_draw(_g, _g.label("fields"))
         _g.load(CZ_NX).push(4096).emit("and", f"jz {cl_}")
         _g.load(CZ_NX).emit("shr 26").push(1).emit("and", f"jz {cl_}_np")          # (its number asked: in)
         _g.load(CZ_NX).emit("shr 25").push(1).emit("and", f"jz {cl_}_tin", f"jmp {cl_}_np")
@@ -22408,7 +22485,8 @@ if MAPMODE:
             #  mark's cell of the way (free but for the frame the mark's number is asked in, the round's first); two
             #  frames on, if it came -- a node's word has bit 13 and nothing above -- SM_VMAGIC is put at his sector's
             #  word of the far memory: a word, no reading back. Not cleared: been-in lasts until the power is cut.)
-            _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {cl_}_nv")
+            if not FIELDS:                       # (FIELDS: the compass's own test took the page)
+                _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {cl_}_nv")
             _g.load(spec.REG_FRAME).push(7).emit("and").store(W["dg"])
             _g.load(W["dg"]).push(3).emit("eq", f"jz {cl_}_v5")
             _g.load(spec.DMA_GO).emit(f"jz {cl_}_va", f"jmp {cl_}_nv")
@@ -22427,6 +22505,8 @@ if MAPMODE:
             _g.push32(0x5A17ED01).store(RT_T)
             _g.set(spec.FAR_DMEM, RT_T).set(spec.FAR_LEN, 1).set(spec.FAR_GO, spec.FAR_STORE)
             _g.mark(f"{cl_}_nv")
+            if FIELDS:
+                _g.mark(f"{cl_}_all")
     else:
         if FIGHTPAGE:
             _g.load(PAGEC).push(2).emit("eq", f"jz {cl_}")
@@ -24686,6 +24766,23 @@ for cell, hi_side, lo_side, out in ((AR["u"], 1, 3, "x"), (AR["v"], 0, 2, "y")):
      else p.load(cell).push(-AR_W)).emit("lt", f"jz {t_}")
     p.load(CT["w"]).emit(f"shr {2 * lo_side}").push(3).emit("and").store(KP[out])
     p.mark(t_)
+if FIELDS:
+    # (A CLOSED FIELD STOPS A BODY: a point within a unit of a crossing's line, on either side, is not street unless
+    #  he stands in one of the two nodes it parts -- then it is open, for him and for them: the horde that pressed on
+    #  it while he was away comes through with him. Not the lens.)
+    fw_ = p.label("fieldwall")
+    p.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {fw_}")
+    for cell_, step_, bit_, edge_ in ((AR["u"], 1, 9, "u"), (AR["v"], CS, 8, "v")):
+        # (the band is the lower node's last unit before the crossing: a body cannot enter it from either side, so
+        #  it cannot cross -- and the node's own word says whether its side is a crossing)
+        t_ = f"{fw_}_{edge_}"
+        p.push32(int((HT - 1.0) * ONE)).load(cell_).emit("lt", f"jz {t_}")    # (within a unit of the hi side)
+        p.load(CT["w"]).emit(f"shr {bit_}").push(1).emit("and", f"jz {t_}")
+        p.load(CZ_DR).load(CT["n"]).emit("sub").store(CZ_DRV).load(CZ_DRV).emit(f"jz {t_}")
+        p.load(CZ_DRV).push(step_).emit("sub", f"jz {t_}")
+        p.push(0).emit("ret")
+        p.mark(t_)
+    p.mark(fw_)
 p.load(KP["x"]).push(9).emit("eq", f"jz {ai_}_x")
 p.push(0).load(KP["y"]).emit("lt", "ret")          # inside on x: y's side open?
 p.mark(f"{ai_}_x")
