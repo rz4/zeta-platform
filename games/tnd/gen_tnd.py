@@ -2813,6 +2813,7 @@ if ARENAS:
                     #  fog the seal still reads, a neon script hung in the street.)
                     import random as _frand
                     _fr2 = _frand.Random(1313)
+                    _G0 = -0.6                              # (GROUND_Y, defined below: the street's own height -- the seal stands on it)
                     _CRIM, _DEEP = (255, 36, 58), (150, 14, 30)
                     for half_ in (FAC,):                    # (the street's width: in an alley its runes are in the walls)
                         fb_ = Build()
@@ -2824,11 +2825,11 @@ if ARENAS:
                                 x1_ = min(x_ + w_, half_ - 0.35)
                                 th_ = _fr2.choice((0.22, 0.22, 0.4))
                                 # (each rune leans back half its height: lit near whole, as the rings on the ground are)
-                                fb_.quad([(x_, 0.0, z0_), (x1_, 0.0, z0_), (x1_, -th_, z0_ + th_), (x_, -th_, z0_ + th_)], (0, -1, 1), _CRIM)
+                                fb_.quad([(x_, 0.0, _G0 + z0_), (x1_, 0.0, _G0 + z0_), (x1_, -th_, _G0 + z0_ + th_), (x_, -th_, _G0 + z0_ + th_)], (0, -1, 1), _CRIM)
                                 x_ = x1_ + _fr2.choice((0.3, 0.45, 0.7))
                         for x_ in (-half_, half_):          # (the pylons, and the lintel over the script)
-                            fb_.quad([(x_ - 0.2, 0.0, 0.0), (x_ + 0.2, 0.0, 0.0), (x_ + 0.2, 0.0, 7.6), (x_ - 0.2, 0.0, 7.6)], (0, 1, 0), _DEEP)
-                        fb_.quad([(-half_, 0.0, 7.2), (half_, 0.0, 7.2), (half_, 0.0, 7.6), (-half_, 0.0, 7.6)], (0, 1, 0), _DEEP)
+                            fb_.quad([(x_ - 0.2, 0.0, _G0), (x_ + 0.2, 0.0, _G0), (x_ + 0.2, 0.0, _G0 + 7.6), (x_ - 0.2, 0.0, _G0 + 7.6)], (0, 1, 0), _DEEP)
+                        fb_.quad([(-half_, 0.0, _G0 + 7.2), (half_, 0.0, _G0 + 7.2), (half_, 0.0, _G0 + 7.6), (-half_, 0.0, _G0 + 7.6)], (0, 1, 0), _DEEP)
                         assert len(fb_.v) <= 120, len(fb_.v)
                         print(f"fields: the seal {len(fb_.v)} vertices, {len(fb_.f)} faces")
                         _fw += _thing_desc(fb_, f"field{len(_fw) // 5}")
@@ -4292,6 +4293,7 @@ def _city_node(g, xcell, zcell):
 # and a long face's interpolated depth over-reads -- so the ground is
 # lowered until it always loses, at a cost of under a sixteenth of fog.
 GROUND_Y = -0.6                  # (P20b: was -0.2; the near rings read true depth now)
+assert not FIELDS or GROUND_Y == -0.6            # (the field's seal is baked standing on it)
 G_NEAR = 4.0
 
 
@@ -18803,6 +18805,8 @@ if SECTORMAP:
     def _back(head_, cell_=False):                                # (to the game, or the retry, or the leaving)
         # (...and the next pause opens IN the map -- the player: "it should feel very smooth to just like move into the map
         #  and then just like navigate it and pick a place real quickly": the cursor on, and put on him anew)
+        if STREETMAP and EDGE_PALM:                               # (the outlines' first two colours back: the map lent them --
+            pz.push32(c555(NEON_RGB) | c555(0xE01818) << 16).store(spec.EDGE_PAL)   #  the tell's yellow, the choice's red)
         if STREETMAP:                                             # ("it should start on the lowest": the zoom let go too)
             pz.load(CZ_MVE).push32(~(31 << 3 | 256 | 3 << 9 | 127 << 25) & 0xFFFFFFFF).emit("and").push32(4 | 1 << 25).emit("or").store(CZ_MVE)
             pz.set(CZ_CUR, 0).set(SM_LK, 0).set(SM_LK + 1, 0)
@@ -22423,13 +22427,13 @@ if MAPMODE:
         p.load(FU_).emit("shl 4").load(W["s"]).emit("shl 3", "add").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
         p.load(W["s"]).emit("shl 3").push(int(OYA - 8)).emit("add").load(FV_).emit("shl 4", "sub", "shl 16").store(FX_)
         # (sunk by his nearness: 22 units off it stands, 12 it is gone; and the light's climb)
-        p.push32(int(28 * ONE)).load(PX).load(FX_).emit("sub", "abs", "sub").load(PZ).load(FZ_).emit("sub", "abs", "sub", "maxi 0").store(W["y"])
+        p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(28 * ONE)).emit("sub", "mini 0").store(W["y"])   # (minus the sink)
         p.object(NOBJ,
                  FIELD_DW,
                  lambda g_: g_.load(FX_),
-                 lambda g_: g_.push32(int(GROUND_Y * ONE)).load(W["y"]).emit("sub"),
+                 lambda g_: g_.load(W["y"]),
                  lambda g_: g_.load(FZ_),
-                 lambda g_: g_.load(W["s"]).emit("shl 8"),
+                 lambda g_: g_.load(W["s"]).emit("shl 8").push32(2 << 30).emit("or"),          # (outlined in colour 2: the Palace's crimson)
                  lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
         p.mark(f"{fl_}_nx")
         p.addi(FI_, 1).load(FI_).push(50).emit("lt", f"jz {fl_}", f"jmp {fl_}_l")
@@ -26574,7 +26578,7 @@ if CITYPAGE:
     #  played by the city's own code. The city's page keeps the title, its films and its menu; what it does not keep is
     #  a page of the menu's -- the Crucible's, the settings', the tutorial's -- nor the Crucible: for those, the Forge's)
     CITY_CONSTS = {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0}
-    FIGHT_CONSTS = {PAGEC: 2, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0} if FIGHTPAGE else None
+    FIGHT_CONSTS = {PAGEC: 2, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, **({int(globals()[n_]): 0 for n_ in os.environ.get("ZETA_TRYC", "").split(",") if n_})} if FIGHTPAGE else None
     MAIN_CONSTS = {PAGEC: 0}
 else:
     MAIN_CONSTS = None
@@ -26586,7 +26590,8 @@ if CITYPAGE:
         _fight_w = _imem(p_main, _lens, FIGHT_CONSTS, keep=False)
         print(f"fightpage: the city's live play {len(_fight_w)} words")
     if os.environ.get("ZETA_PAGETRY"):                # (a measuring aid: other cuts of the same body)
-        for nm_, cs_ in (("city-fight", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0}),
+        for nm_, cs_ in (("fight+nofilm", dict(FIGHT_CONSTS or {}, **{int(FLM): 0})),
+                         ("city-fight", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0}),
                          ("city-fight-nofilm", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, int(FLM): 0}),
                          ("city+title", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0}),
                          ("city+title+menus", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0}),
