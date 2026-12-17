@@ -5473,6 +5473,15 @@ LASTFIND = os.environ.get("TND_LASTFIND") == "1"   # (below, at the targets: the
 # (16 units: where the fog is all but whole -- it was two, 32), behind him first; and a body OUT in the streets gives its
 # slot up FOGSWARM_OUT frames on (it lay 126). The room: the block's move of the bodies as one loop. TND_FOGSWARM=1.
 FOGSWARM = os.environ.get("TND_FOGSWARM") == "1"
+# MAPMODE (the player, 2026-12-16: "the pause should be better structured so that we can have a more interactive map.
+# the player should be able to mark which sector is a target to set a in game compass ... navigation at the sector,
+# region and full map"; of its keys, "look at how classic resident evil did it" -- there the map is a screen of its
+# own, with its own button, and cancel leaves it; of the compass, "Ground line"). The first of it: in the city's
+# pause, L or R turn the view about -- his sector, the region about him (eight pixels a node), the whole city; SELECT
+# is the map's own button: in it the pad moves a cursor a node at a time, A marks the node under it (or unmarks),
+# B or SELECT leave, Start resumes as ever. In play a marked node draws three dashes on the ground from his feet
+# toward it. Its two cells are the street gang's old two-node search's, which FOGSWARM no longer reaches. TND_MAPMODE=1.
+MAPMODE = FOGSWARM and os.environ.get("TND_MAPMODE") == "1"
 FOGSWARM_OUT = 30
 assert not FOGSWARM or os.environ.get("TND_GANG6") == "2", "TND_FOGSWARM is built on GANG6=2's street loop"
 SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
@@ -18162,6 +18171,65 @@ if TUNEPAUSE:
         pz.mark(f"{tu_}_v{b_}")
     pz.emit(f"jmp {pc_}_tdraw")
     pz.mark(f"{tu_}_off")
+if MAPMODE:
+    assert CITYBOX and PZ_NEW
+    CZ_MVE, CZ_TGT, CZ_CUR = CMAP + _cz_own + 5, CZ_NX, CZ_NY      # (the view and the mode; the mark: 4096 | y << 6 | x; the cursor)
+    mm_ = pz.label("mapmode")
+
+    def _fr(b_):                                                  # ( -- 1 if b_ is down now and was not )
+        pz.emit("load 1").push(b_).emit("and").push(0).emit("eq").load(PV).push(b_).emit("and", "or").push(0).emit("eq")
+    pz.load(CITYF).emit(f"jz {mm_}")
+    _fr(spec.PAD_L); _fr(spec.PAD_R); pz.emit("or", f"jz {mm_}_nz")           # L or R: the next view (in the map: region, whole)
+    pz.load(CZ_MVE).push(3).emit("and").push(1).emit("add", "dup").push(3).emit("eq", f"jz {mm_}_z3")
+    pz.emit("drop").load(CZ_MVE).emit("shr 2").push(1).emit("and")                                 # (past the whole: his sector, or in the map the region)
+    pz.mark(f"{mm_}_z3")
+    pz.load(CZ_MVE).push(4).emit("and", "or").store(CZ_MVE)
+    pz.mark(f"{mm_}_nz")
+    _fr(spec.PAD_SELECT); pz.emit(f"jz {mm_}_ns")
+    pz.load(CZ_MVE).push(4).emit("and", f"jz {mm_}_in")
+    pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE).emit(f"jmp {mm_}_ns")    # (out of the map)
+    pz.mark(f"{mm_}_in")                                                       # (into it: the cursor on his node; at least the region)
+    pz.load(CZ_MVE).push(3).emit("and", "maxi 1").push(4).emit("or").store(CZ_MVE)
+    pz.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_OWN).push(63).emit("and", "add").push(-PX0).emit("add", "maxi 0", "mini 63")
+    pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63")
+    pz.emit("shl 6", "or").store(CZ_CUR)
+    pz.mark(f"{mm_}_ns")
+    pz.load(CZ_MVE).push(4).emit("and", f"jz {mm_}")
+    _fr(spec.PAD_B); pz.emit(f"jz {mm_}_nb")
+    pz.load(CZ_MVE).push(3).emit("and").store(CZ_MVE).emit(f"jmp {mm_}")
+    pz.mark(f"{mm_}_nb")
+    # the cursor: a node on the press, and every eighth frame while held
+    # (its timer in the view cell's bits 3 up: 14 frames after a press, then a node every 4)
+    _DIRS = spec.PAD_RIGHT | spec.PAD_LEFT | spec.PAD_UP | spec.PAD_DOWN
+    pz.emit("load 1").push(_DIRS).emit("and").load(PV).push(_DIRS).emit("and", "push -1", "xor", "and", f"jz {mm_}_th")
+    pz.load(CZ_MVE).push(7).emit("and").push(14 << 3).emit("or").store(CZ_MVE).emit(f"jmp {mm_}_tx")   # (a press: the timer set)
+    pz.mark(f"{mm_}_th")
+    pz.load(CZ_MVE).emit("shr 3", f"jz {mm_}_tx")
+    pz.load(CZ_MVE).push(8).emit("sub").store(CZ_MVE)
+    pz.mark(f"{mm_}_tx")
+    for b_, dx_, dy_ in ((spec.PAD_RIGHT, 1, 0), (spec.PAD_LEFT, -1, 0), (spec.PAD_UP, 0, 1), (spec.PAD_DOWN, 0, -1)):
+        _fr(b_)
+        pz.emit("load 1").push(b_).emit("and", "push 0", "eq", "push 1", "xor").load(CZ_MVE).emit("shr 3", "push 0", "eq", "and", "or", f"jz {mm_}_c{b_}")
+        if dx_:
+            pz.load(CZ_CUR).push(63).emit("and").push(dx_).emit("add", "maxi 0", "mini 63").load(CZ_CUR).push(63 << 6).emit("and", "or").store(CZ_CUR)
+        else:
+            pz.load(CZ_CUR).emit("shr 6").push(dy_).emit("add", "maxi 0", "mini 63", "shl 6").load(CZ_CUR).push(63).emit("and", "or").store(CZ_CUR)
+        pz.mark(f"{mm_}_c{b_}")
+    pz.emit("load 1").push(_DIRS).emit("and", f"jz {mm_}_tr")                  # (held and the timer out: every fourth frame)
+    pz.load(CZ_MVE).emit("shr 3", f"jz {mm_}_t4", f"jmp {mm_}_tr")
+    pz.mark(f"{mm_}_t4")
+    pz.load(CZ_MVE).push(7).emit("and").push(4 << 3).emit("or").store(CZ_MVE)
+    pz.mark(f"{mm_}_tr")
+    _fr(spec.PAD_A); pz.emit(f"jz {mm_}_na")                                   # A: the mark here, or none
+    pz.load(CZ_TGT).push(8191).emit("and").load(CZ_CUR).push(4096).emit("or", "eq", f"jz {mm_}_set")
+    pz.set(CZ_TGT, 0).emit(f"jmp {mm_}_na")
+    pz.mark(f"{mm_}_set")
+    pz.load(CZ_CUR).push(4096).emit("or").store(CZ_TGT)
+    pz.mark(f"{mm_}_na")
+    pz.set(W["head"], -1)                                                      # (the menu's keys are the map's: Start alone resumes)
+    _fr(spec.PAD_START); pz.emit(f"jz {pc_}_dr")
+    pz.set(W["head"], 0).emit(f"jmp {pc_}_go")
+    pz.mark(mm_)
 for b, bit in ((spec.PAD_UP, 0), (spec.PAD_DOWN, 1)):        # Up / Down: choose
     nb = pz.label("pu")
     pz.emit("load 1").push(b).emit("and", f"jz {nb}")
@@ -18362,7 +18430,7 @@ if PZ_NEW:
                 CZ_MV = CMAP + _cz_own + 5                   # (the view: 0 near, 1 the whole -- the block's, the pause's)
                 _gpx, _gpy = (CZ_GOAL[0] // 2) * 8 + 4, (63 - CZ_GOAL[1] // 2) * 8 + 4
                 pz.load(CITYF).emit(f"jz {cm_}")
-                for b_ in (spec.PAD_L, spec.PAD_R):
+                for b_ in (() if MAPMODE else (spec.PAD_L, spec.PAD_R)):
                     pz.emit("load 1").push(b_).emit("and", f"jz {cm_}_t{b_}")
                     pz.load(PV).push(b_).emit("and", f"jz {cm_}_f{b_}", f"jmp {cm_}_t{b_}")
                     pz.mark(f"{cm_}_f{b_}")
@@ -18379,6 +18447,58 @@ if PZ_NEW:
                     xs_(); pz.emit("dup").push(r_).emit("sub", "swap").push(r_).emit("add", "shl 10", "or").store(_co + o_)
                     ys_(); pz.emit("dup").push(r_).emit("sub", "swap").push(r_).emit("add", "shl 10", "or").store(_co + o_ + 1)
                     pz.push32(rgb_).store(_co + o_ + 2)
+                if MAPMODE:
+                    # (three views: 0 his sector, below; 1 the region -- a window of the eight-pixel city about the cursor,
+                    #  or him; 2 the whole. The marks by the compositor: him, the far end, the cursor, the mark)
+                    VX_, VY_, SX_, SY_ = W["x"], W["y"], W["s"], W["z"]
+                    pz.load(CZ_MV).push(3).emit("and", f"jz {cm_}_near")
+                    pz.set(spec.CAM_ORTHO, 0)
+                    pz.set(_PB + 3, 0).set(_PB + 7, 0).set(_PB + 11, 0)
+                    for o_ in (0, 3, 6, 9):
+                        pz.set(_co + o_ + 2, 0)
+
+                    def _px(cell_, sh_):                 # ( -- x y ) a node cell's (y << 6 | x) middle on the eight-pixel city
+                        pz.load(cell_).push(63).emit("and", "shl 3").push(4).emit("add")
+                        pz.push(63).load(cell_).emit("shr 6").push(63).emit("and", "sub", "shl 3").push(4).emit("add")
+
+                    def _mk(o_, xy_, r_, rgb_, sh_, tag_):   # a square at the eight-pixel place xy_() leaves, in this view, if in it
+                        xy_()
+                        pz.load(VY_).emit("sub", f"shr {sh_}").store(SY_).load(VX_).emit("sub", f"shr {sh_}").store(SX_)
+                        pz.load(SX_).load(SY_).emit("or").push32(0xFFFFFF00).emit("and", f"jz {tag_}_in", f"jmp {tag_}")
+                        pz.mark(f"{tag_}_in")
+                        _dot(o_, lambda: pz.load(SX_).push(OX_).emit("add"), lambda: pz.load(SY_).push(OY_).emit("add"), r_, rgb_)
+                        pz.mark(tag_)
+                    for z_, sh_ in ((1, 0), (2, 1)):
+                        vt_ = f"{cm_}_v{z_}"
+                        pz.load(CZ_MV).push(3).emit("and").push(z_).emit("eq", f"jz {vt_}")
+                        if z_ == 1:
+                            # (the window's corner: 128 either side of the cursor's node, or of him, kept in the city)
+                            pz.load(CZ_MV).push(4).emit("and", f"jz {vt_}_him")
+                            _px(CZ_CUR, 0)
+                            pz.emit(f"jmp {vt_}_f")
+                            pz.mark(f"{vt_}_him")
+                            pz.load(W["qx"]).load(W["qz"])
+                            pz.mark(f"{vt_}_f")
+                            pz.push(128).emit("sub", "maxi 0", "mini 256").store(VY_).push(128).emit("sub", "maxi 0", "mini 256").store(VX_)
+                            pz.load(VY_).emit("shl 9").load(VX_).emit("add").push32(CZ_MAPFAR).emit("add").store(_PB + 13)
+                            pz.push32((OY_ << 16) | OX_).store(_PB + 14).push32((256 << 16) | 256).store(_PB + 15).set(_PB + 16, 512)
+                        else:
+                            pz.set(VX_, 0).set(VY_, 0)
+                            pz.push32(CZ_OVFAR).store(_PB + 13).push32((OY_ << 16) | OX_).store(_PB + 14)
+                            pz.push32((256 << 16) | 256).store(_PB + 15).set(_PB + 16, 256)
+                        _mk(0, lambda: pz.load(W["qx"]).load(W["qz"]), 2 + (1 - sh_), (15 << 24) | 0xF8242C, sh_, f"{vt_}_m0")
+                        pz.load(spec.REG_FRAME).emit("shr 4").push(1).emit("and", f"jz {vt_}_ng")
+                        _mk(3, lambda: pz.push(_gpx).push(_gpy), 2, (12 << 24) | 0xE8D8C0, sh_, f"{vt_}_m1")
+                        pz.mark(f"{vt_}_ng")
+                        pz.load(CZ_TGT).emit(f"jz {vt_}_nt")                     # (the mark: yellow)
+                        _mk(6, lambda: _px(CZ_TGT, 0), 3 - sh_, (14 << 24) | 0xF0D030, sh_, f"{vt_}_m2")
+                        pz.mark(f"{vt_}_nt")
+                        pz.load(CZ_MV).push(4).emit("and", f"jz {vt_}_nc")         # (the cursor: white, blinking fast)
+                        pz.load(spec.REG_FRAME).emit("shr 2").push(1).emit("and", f"jz {vt_}_nc")
+                        _mk(9, lambda: _px(CZ_CUR, 0), 1, (16 << 24) | 0xFFFFFF, sh_, f"{vt_}_m3")
+                        pz.mark(f"{vt_}_nc")
+                        pz.set(spec.CO_BASE, 4).emit(f"jmp {cm_}")
+                        pz.mark(vt_)
                 pz.load(CZ_MV).emit(f"jz {cm_}_near")
                 pz.set(spec.CAM_ORTHO, 0)
                 # (the whole: its own place; the pause's art and lines not laid under it)
@@ -20769,6 +20889,31 @@ for i_, B_ in enumerate(BUL):               # the bullets: each a streak along i
 # V2: THE PIECES -- flying (live 1): on by their pace, falling, a bounce off the floor that takes most of it, turning;
 # still in the air while the world is stopped; lying (live 2) once a bounce leaves them almost nothing. Drawn while
 # the list has room (the spark's two kept)
+if MAPMODE:
+    # THE GROUND LINE (the player: "Ground line"): a node marked on the map, in the city's live play -- a thin line four
+    # units along the street from his feet, toward it. Its bearing found every eighth frame (the bisection) and kept in
+    # the mark's bits 13 up; the laser's four-unit piece, laid flat. The bearing's scratch is put back as it was.
+    _g, cl_ = p_main, p_main.label("compass")
+    if FIGHTPAGE:
+        _g.load(PAGEC).push(2).emit("eq", f"jz {cl_}")
+    else:
+        _g.load(PAGEC).emit(f"jz {cl_}")
+    _g.load(CZ_NX).emit(f"jz {cl_}")
+    _g.load(NOBJ).push(OL_CAP - 14).emit("lt", f"jz {cl_}")
+    _g.load(spec.REG_FRAME).push(7).emit("and", f"jz {cl_}_b", f"jmp {cl_}_d")
+    _g.mark(f"{cl_}_b")
+    _g.load(F["brg"]).load(W["qx"]).load(W["qz"])
+    _g.push32(int((OYA - HT) * ONE)).load(CZ_NX).emit("shr 6").push(63).emit("and").load(CZ_OWN).emit("shr 6").push(63).emit("and", "sub")
+    _g.push(PY0).emit("add", f"shl {TSH}", "sub").load(PX).emit("sub").store(W["qx"])
+    _g.load(CZ_NX).push(63).emit("and").load(CZ_OWN).push(63).emit("and", "sub").push(PX0).emit("add", f"shl {TSH}")
+    _g.push32(int((HT - OXA) * ONE)).emit("add").load(PZ).emit("sub").store(W["qz"])
+    _g.emit(f"call {L_YAW}")
+    _g.load(CZ_NX).push(8191).emit("and").load(F["brg"]).emit("shl 13", "or").store(CZ_NX)
+    _g.store(W["qz"]).store(W["qx"]).store(F["brg"])
+    _g.mark(f"{cl_}_d")
+    _g.object(NOBJ, LASER[1][1], (f"load {int(PX)}",), int(0.05 * ONE), (f"load {int(PZ)}",),
+              (f"load {CZ_NX}", "shr 13", "push 256", "add", "push 1023", "and"), 0)
+    _g.mark(cl_)
 sd_ = p.label("stains")                    # (B1: the stains, flat on the floor, each turned by its place in the ring)
 p.set(STI, 0)
 p.mark(f"{sd_}_l")
