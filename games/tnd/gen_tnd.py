@@ -2943,6 +2943,7 @@ if ARENAS:
                 #  game?": a street 9.4 wall to wall of a node's sixteen, a narrow one (CITYTWIGS) 4.4, a courtyard's node
                 #  whole. Five cells a node each way: the edge, the wide street's rim, the narrow middle, rim, edge.)
                 SM_CH, SM_CW = 4, 4
+                _sm_base = lambda l_: tuple(0.86 * v_ * 8.2 + 0.14 * 255 for v_ in l_)
                 _GW, _GN = (1 - 2 * FAC / TILE) / 2, (1 - ALLEY_W / TILE) / 2
                 _latp = (0.0, _GW, _GN, 1 - _GN, 1 - _GW)
                 _lat = lambda i_: i_ // 5 + _latp[i_ % 5]
@@ -2952,8 +2953,12 @@ if ARENAS:
                     x_, y_ = u_ % _S2n, u_ // _S2n
                     s_ = _lab[u_]
                     l_ = CZ_LIGHT[_sc["theme"][s_]]
-                    k_ = (0.62 + 0.1 * (s_ * 7 % 3)) * (1.25 if _sc["cls"][s_] == _cs.COURT else 1.0)
-                    c_ = tuple(min(255, int(v_ * 8.2 * k_)) for v_ in l_)
+                    # (the palette, second round: a region's light with a seventh of white in it -- so its weakest channel can
+                    #  carry a GREY for where he has not been (_sm_grey, below); a sector's shade of three; a courtyard half
+                    #  white, a landmark -- they are to be his save points; a door blue)
+                    k_ = 0.66 + 0.1 * (s_ * 7 % 3)
+                    court_ = _sc["cls"][s_] == _cs.COURT
+                    c_ = tuple(min(255, int(_sm_base(l_)[i_] * (1.12 if court_ else k_))) for i_ in range(3))   # (a courtyard: its region's brightest)
                     door_ = (70, 140, 255)
                     lo_, hi_ = (2, 2) if u_ in CZ_TWIG else (1, 3)
                     nb_ = {}
@@ -3047,12 +3052,28 @@ if ARENAS:
                     for cx_ in range(_nc):
                         b_ = _chb[(cx_, cy_)]
                         _chv[(cx_, cy_)], _chf[(cx_, cy_)] = len(b_.v), len(b_.f)
-                        _chd += _thing_desc(b_, f"mapc{cy_}_{cx_}")
+                        _chd += _thing_desc(b_, f"mapc{cy_}_{cx_}") + [0]            # (the sixth: its grey, set below)
                 _wf = max(sum(_chf[(cx_ + i_, cy_ + j_)] for i_ in range(SM_CW) for j_ in range(SM_CW)) for cx_ in range(_nc - SM_CW + 1) for cy_ in range(_nc - SM_CW + 1))
                 print(f"streetmap: chunks without walls, for the frame's store: {_flat}")
                 print(f"streetmap: {_nc * _nc} chunks, {sum(_chv.values())} vertices, {sum(_chf.values())} faces; a chunk's most {max(_chv.values())}, {max(_chf.values())}; "
                       f"a window's most {_wv} vertices, {_wf} faces")
                 assert _wv + 32 <= spec.CM_VMAX and _wf + 48 <= spec.CM_FMAX
+                # (WHERE HE HAS NOT BEEN, GREY -- the player, of city37: "make everything gray if we haven't visited yet, but
+                #  still selectable": an object's tint only darkens, a channel at a time; so a chunk's tint brings each
+                #  channel of its region's colour down to the weakest: grey. A chunk of two regions takes the one with the
+                #  more of its nodes; the other's strip of it comes out dim and off its hue.)
+                _ctint = []
+                for cy_ in range(_nc):
+                    for cx_ in range(_nc):
+                        rs_ = [_sc["theme"][_lab[u_]] for u_ in _rt_pre if u_ % _S2n // SM_CH == cx_ and u_ // _S2n // SM_CH == cy_]
+                        # (every region with a node in the chunk: each channel down to the weakest of any of them -- one
+                        #  region, grey; two, each no brighter than that grey and all but drained)
+                        bs_ = [_sm_base(CZ_LIGHT[r_]) for r_ in sorted(set(rs_))] or [(128, 128, 128)]
+                        m_ = min(min(b_) for b_ in bs_)
+                        _ctint.append(spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT
+                                      | sum(min(31, int(round(31 * 0.95 * m_ / max(b_[i_] for b_ in bs_)))) << sh_ for i_, sh_ in enumerate((27, 22, 17))))
+                for i_, w_ in enumerate(_ctint):
+                    _chd[6 * i_ + 5] = w_
                 SM_CHUNKS = int(cart.cram(Table(_chd), "city_street_chunks"))
             # THE SECTORS' RECORDS (the player, of city34: "the selectable for targeting is at the sector level"): eight words
             # a sector -- its own mesh's descriptor (its tiles in its region's frame, a little proud of the scene's: laid over
@@ -18742,6 +18763,10 @@ if SECTORMAP:
         pz.load(CZ_MVE).push32(~4 & 0xFFFFFFFF).emit("and").store(CZ_MVE)
         pz.mark(f"{sx_}_pc")
     _fr(spec.PAD_SELECT); pz.emit(f"jz {sx_}_nsel")                # SELECT: the map's own button
+    if STREETMAP:                                                  # (STREETMAP: back on HIM -- the cursor, the lens's turn, the nearest
+        pz.load(CZ_MVE).push32(~(127 << 25) & 0xFFFFFFFF).emit("and").push32(4 | 1 << 25).emit("or").store(CZ_MVE)   #  streets -- from wherever
+        _on_him()                                                  #  the pad took the map)
+        pz.emit(f"jmp {pc_}_dr")
     if MAPPEACE:
         pz.load(W["dc"]).emit(f"jz {sx_}_sok", f"jmp {pc_}_dr")
         pz.mark(f"{sx_}_sok")
@@ -18798,6 +18823,9 @@ if SECTORMAP:
         pz.emit("shl 6").push(32).emit("add")
         pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63")
         pz.emit("shl 6").push(32).emit("add", "shl 12", "or").push32(1 << 24).emit("or").store(CZ_CUR)
+        # (opened as he was LOOKING: the map's lens at the game's own turn, so ahead on the glass is ahead in the street;
+        #  and from a little way out, eight frames in)
+        pz.load(CZ_MVE).push32(~(1023 << 11 | 31 << 3) & 0xFFFFFFFF).emit("and").load(CY).push(1023).emit("and", "shl 11", "or").push(8 << 3).emit("or").store(CZ_MVE)
         pz.emit(f"jmp {pc_}_dr")
         pz.mark(f"{sx_}_smv")
         _fget(25, 127); pz.emit(f"jz {pc_}_dr")                    # (his sector's view: the lens is on him; no cursor)
@@ -19221,9 +19249,13 @@ if PZ_NEW:
                     if STREETMAP:
                         st_ = f"{cm_}_stm"
                         _c16 = int(0.5 * ONE / 64)                   # (a sixty-fourth of a node, in the scenes' frame)
-                        SM_VF = SM_SCB + SM_W                        # (the window's sixteen words of the far memory: stood in, or not)
-                        SM_FRD = SM_DSC + 5 * (SM_CW * SM_CW)        # (the frame's descriptor: a chunk's place the window does not use)
-                        assert SM_VF + SM_CW * SM_CW <= SM_LK and SM_CW * SM_CW < SM_NE
+                        SM_VF = SM_DSC + 6 * SM_CW * SM_CW           # (the window's sixteen words of the far memory: stood in, or not)
+                        SM_PND = SM_VF + SM_CW * SM_CW               # (the pin's descriptor, the streets'; and the frame's)
+                        SM_FRD = SM_PND + 5
+                        assert SM_FRD + 5 <= SM_LK and SM_VF >= SM_SCB + SM_W - 1
+                        pz.load(CZ_MV).emit("shr 3").push(31).emit("and", f"jz {st_}_noease")           # (the opening's ease, a frame)
+                        pz.load(CZ_MV).push(-8).emit("add").store(CZ_MV)
+                        pz.mark(f"{st_}_noease")
                         # (nearest in: his sector and the sectors a door from it -- the streets' own search, below; the
                         #  window's words are its list's: brought again after)
                         pz.load(CZ_MV).emit("shr 25").push(127).emit("and", f"jz {st_}_sect", f"jmp {st_}_nsect")
@@ -19281,9 +19313,9 @@ if PZ_NEW:
                         pz.mark(f"{st_}_go")
                         pz.load(SM_LK + 1).push(255).emit("and").store(W["c"])
                         pz.load(W["z"]).load(W["c"]).emit("add").push(_S2n // SM_CH).emit("mul").load(W["s"]).emit("add").store(W["dc"])
-                        pz.load(W["dc"]).push(5).emit("mul").push32(SM_CHUNKS).emit("add").store(spec.DMA_SRC)
-                        pz.load(W["c"]).push(5 * SM_CW).emit("mul").push(SM_DSC).emit("add").store(spec.DMA_DST)
-                        pz.set(spec.DMA_LEN, 5 * SM_CW).set(spec.DMA_GO, 1)
+                        pz.load(W["dc"]).push(6).emit("mul").push32(SM_CHUNKS).emit("add").store(spec.DMA_SRC)
+                        pz.load(W["c"]).push(6 * SM_CW).emit("mul").push(SM_DSC).emit("add").store(spec.DMA_DST)
+                        pz.set(spec.DMA_LEN, 6 * SM_CW).set(spec.DMA_GO, 1)
                         pz.load(W["dc"]).push32(SM_VFAR).emit("add").store(spec.FAR_ADDR)
                         pz.load(W["c"]).push(SM_CW).emit("mul").push(SM_VF).emit("add").store(spec.FAR_DMEM)
                         pz.set(spec.FAR_LEN, SM_CW).set(spec.FAR_GO, spec.FAR_FETCH)
@@ -19298,7 +19330,7 @@ if PZ_NEW:
                         pz.load(SM_LK + 1).push(255).emit("and").store(W["z"])
                         for k_ in range(SM_CW * SM_CW):
                             e_ = SM_SCB + spec.OL_STRIDE * k_
-                            pz.set(e_, SM_DSC + 5 * k_).set(e_ + 1, 0).set(e_ + 3, 0).set(e_ + 4, 0)
+                            pz.set(e_, SM_DSC + 6 * k_).set(e_ + 1, 0).set(e_ + 3, 0).set(e_ + 4, 0)
                             if k_ % SM_CW == 0:
                                 # (the row's last landing is a frame behind its count)
                                 pz.push(k_ // SM_CW + 1).load(W["z"]).emit("lt").load(W["s"]).emit("or", "push 0", "eq").push32(-200 * ONE).emit("mul").store(W["c"])
@@ -19306,21 +19338,20 @@ if PZ_NEW:
                             pz.push32(spec.OBJ_CART | spec.OBJ_CULL)
                             pz.load(SM_VF + k_).push32(SM_VMAGIC).emit("eq", f"jz {st_}_u{k_}", f"jmp {st_}_v{k_}")
                             pz.mark(f"{st_}_u{k_}")
-                            pz.emit("drop").push32(_tks(13, 13, 14))
+                            pz.emit("drop").load(SM_DSC + 6 * k_ + 5)
                             pz.mark(f"{st_}_v{k_}")
                             pz.store(e_ + 5)
                         for i_, w_ in enumerate(_sm_pin):
-                            pz.push32(w_).store(SM_DSC + 5 * SM_NE + i_)
+                            pz.push32(w_).store(SM_PND + i_)
                         for i_, w_ in enumerate(_sm_frm):
                             pz.push32(w_).store(SM_FRD + i_)
-                        _spin(0, _hx, _hy, _tks(31, 31, 31), f"{st_}_p0", lambda: pz.load(spec.REG_FRAME).emit("shr 3").push(3).emit("and"))   # (him: white, a blink in four)
-                        _spin(1, _mkx, _mky, _tks(31, 27, 6), f"{st_}_p1", lambda: pz.load(CZ_TGT).push(4096).emit("and"))
+                        _spin(0, _hx, _hy, _tks(31, 31, 31), f"{st_}_p0", lambda: pz.push(1), SM_PND)   # (him: a white pin, and a white frame about his node, beating)
+                        _spin(1, _mkx, _mky, _tks(31, 27, 6), f"{st_}_p1", lambda: pz.load(CZ_TGT).push(4096).emit("and"), SM_PND)
                         # (the cursor: a green frame about the node under the glass's middle -- where A puts the mark)
                         _spin(2, lambda: pz.load(CZ_CUR).push(4095 & ~63).emit("and").push(32).emit("add"),
                               lambda: pz.load(CZ_CUR).emit("shr 12").push(4095 & ~63).emit("and").push(32).emit("add"),
                               _tks(6, 31, 8), f"{st_}_p2", _curon, SM_FRD)
-                        e_ = SM_OLB + 1 + spec.OL_STRIDE * 3
-                        pz.set(e_, SM_DSC + 5 * SM_NE).push32(-200 * ONE).store(e_ + 2).set(e_ + 1, 0).set(e_ + 3, 0).set(e_ + 4, 0).set(e_ + 5, 0)
+                        _spin(3, _hx, _hy, _tks(31, 31, 31), f"{st_}_p3", lambda: pz.load(spec.REG_FRAME).emit("shr 4").push(1).emit("and"), SM_FRD)
                         pz.set(V_SC, 1)
                         pz.set(SM_OLB, SM_MK + SM_CW * SM_CW).set(spec.OLX_PTR, SM_OLB).emit(f"jmp {cm_}_sm_cam")
                         # ---- FAR OUT: the regions' outlines -- the city's scene, brought once (bit 9 asked, bit 10 in)
@@ -19704,6 +19735,7 @@ if PZ_NEW:
                     if STREETMAP:        # (the streets 3 to 4.4 units; far out 22 to 51; his sector 12, below)
                         pz.load(CZ_MV).emit("shr 25").push(127).emit("and").push(SM_ZR).emit("lt", f"jz {cm_}_dfar")
                         pz.load(CZ_MV).emit("shr 25").push(127).emit("and").push(-1).emit("add", "maxi 0", "dup", "mul").push(int(47 * ONE / 16129)).emit("mul").push32(3 * ONE).emit("add")
+                        pz.load(CZ_MV).emit("shr 3").push(31).emit("and").push32(int(0.3 * ONE)).emit("mul", "add")
                         pz.emit(f"jmp {cm_}_dgot")
                         pz.mark(f"{cm_}_dfar")
                         pz.load(CZ_MV).emit("shr 25").push(127).emit("and").push(-SM_ZR).emit("add").push32(int(0.8 * ONE)).emit("mul").push32(22 * ONE).emit("add")
@@ -20033,6 +20065,8 @@ if ROOMLIGHT:
             if MAT:
                 _pc = [(_lv(c_ >> 3, k_) >> 3) << 3 for k_, c_ in enumerate(_pc)]
             p.load(PZF).emit(f"jz {rl_}_pc").emit("drop").push32(_pc[0] << 16 | _pc[1] << 8 | _pc[2] | 1).mark(f"{rl_}_pc")
+            if STREETMAP:                    # (the city's pause is its map: on the dark -- the pause's own colour dulled every region)
+                p.load(PZF).load(CITYF).emit("and", f"jz {rl_}_pm").emit("drop").push32(0x05050B).mark(f"{rl_}_pm")
         if os.environ.get("TND_GROUND") == "1":
             # (his "stronger red square on the bottom corners": a floor face with a corner so near the lens that it
             #  falls past the guard band is not drawn -- the machine's rule -- and behind it is the clear, which SKYCLEAR
