@@ -2734,7 +2734,11 @@ if ARENAS:
             b_.box(-hw_, hw_, -hw_, hw_, 0.0, hh_, _mpw)
             _mpd += _thing_desc(b_, "map_" + nm_)
         _t5 = lambda r_, g_, bl_: spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | int(r_) << 27 | int(g_) << 22 | int(bl_) << 17
-        _mpt = [_t5(*l_) for l_ in CZ_LIGHT] + [_t5(*(v_ * 0.45 for v_ in l_)) for l_ in CZ_LIGHT]
+        # (THE MAP'S OWN PALETTE -- the player, of city44's regions in the districts' lights: "its a bit arcady". The
+        #  streets keep their lights in play; on the map a region is a deep jewel tone, less bright and less pure, about
+        #  the Palace's crimson: oxblood, wine, violet, deep teal, absinthe, bone, steel. Levels of 31.)
+        SM_PAL = [(23, 4, 7), (19, 6, 13), (12, 9, 20), (5, 15, 16), (15, 17, 8), (25, 23, 19), (8, 13, 20)] if STREETMAP else CZ_LIGHT
+        _mpt = [_t5(*l_) for l_ in SM_PAL] + [_t5(*(v_ * 0.45 for v_ in l_)) for l_ in SM_PAL]
         _mpt += [_t5(9, 18, 31), _t5(31, 6, 6)]                          # (a door: blue, as Terminal Limit's; him: red)
         CZ_MPD = cart.cram(Table(_mpd), "city_sector_map")
         CZ_MPT = _mpt                                                    # (the tints: in the pause's program)
@@ -2858,7 +2862,7 @@ if ARENAS:
                     raise AssertionError((name_, len(objs_), nv_, nf_))
                 ent_, dsc_ = [], []
                 for i_, (b_, l_) in enumerate(objs_):
-                    ent_ += [SM_DSC + 5 * i_, 0, 0, 0, 0, _t5(*CZ_LIGHT[l_])]
+                    ent_ += [SM_DSC + 5 * i_, 0, 0, 0, 0, _t5(*SM_PAL[l_])]
                     dsc_ += _thing_desc(b_, f"{name_}_{i_}")
                 ent_ += [0] * (spec.OL_STRIDE * SM_NE - len(ent_))
                 dsc_ += [0] * (5 * SM_NE - len(dsc_)) + (_sm_pin_big if STREETMAP else _sm_pin)   # (the last: a mark's pin)
@@ -2977,20 +2981,20 @@ if ARENAS:
                 #  a sector's shade of three; where he has not, obsidian -- a dark, faintly violet grey; a courtyard a
                 #  CHECKER, node by node (the opus's black and white: his save points to be) -- white-hot and the
                 #  district's light, or two obsidians; a door blue, dimmed in the dark.)
-                _DOOR = ((60, 150, 255), (28, 58, 120))
+                _DOOR = ((78, 138, 204), (30, 54, 98))
                 for u_ in _rt_pre:
                     x_, y_ = u_ % _S2n, u_ // _S2n
                     s_ = _lab[u_]
-                    l_ = CZ_LIGHT[_sc["theme"][s_]]
+                    l_ = SM_PAL[_sc["theme"][s_]]
                     court_ = _sc["cls"][s_] == _cs.COURT
-                    k_ = 0.56 + 0.14 * (s_ * 7 % 3)
+                    k_ = 0.6 + 0.12 * (s_ * 7 % 3)
                     c_ = tuple(min(255, int(v_ * 8.2 * k_)) for v_ in l_)
                     g_ = tuple(int(v_ * (0.8 + 0.22 * (s_ * 7 % 3))) for v_ in (40, 37, 48))
                     if court_:
                         if (x_ + y_) & 1:
-                            c_, g_ = tuple(min(255, int(128 + v_ * 4.1)) for v_ in l_), (98, 94, 110)
+                            c_, g_ = (196, 186, 166), (98, 94, 110)      # (bone, in every region: the checker's white)
                         else:
-                            c_, g_ = tuple(min(255, int(v_ * 8.2 * 0.8)) for v_ in l_), (58, 54, 68)
+                            c_, g_ = tuple(min(255, int(v_ * 8.2 * 0.6)) for v_ in l_), (58, 54, 68)
                     lo_, hi_ = (2, 2) if u_ in CZ_TWIG else (1, 3)
                     nb_ = {}
                     for dx_, dy_ in ((1, 0), (-1, 0), (0, 1), (0, -1)):
