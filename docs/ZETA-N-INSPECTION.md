@@ -99,3 +99,25 @@ tutorial's scripts 10,582; other 22,560.
 - If the card's read at boot is too slow for the HUD (it was loaded in ~7 s from cartridge memory already), (3) costs
   his time at every boot: measure the card's rate first (`spec.SD_LATENCY`, the slot's size).
 - If any of (4)'s words is read on another tape, it stays.
+
+## Done (2026-12-16, the player: "start those now", "do all this")
+
+| step | switch | measured (law) |
+|---|---|---|
+| the landing arc 32 steps a frame | `TND_ARCSPREAD` | his floor 11, 1,000 frames: worst 60,802 -> 55,895; over 58,000: 16 -> 0; the mark the same in 974 |
+| the bowling's own cell | `TND_YBRFIX` | the trap removed; one allocated word used as named |
+| `sinq` (core 124) | `TND_SINQ` | city30 -> city30s, the same stretch: worst 55,895 -> **46,968**, median 36,673 -> 33,573; the mark the same in 1,000 of 1,000 (the same game) |
+| the HUD's packed runs 268..347 from the card | `TND_HUDCARD` | 41,363 words of CRAM freed; the HUD in the far memory the same word for word (1,425,408 words); the boot 41 frames longer (HUD done at 474, was 433) |
+| the fourth page: the city's live play | `TND_FIGHTPAGE` | 32,209 words (559 left); boot to page 2 at 283, the title's film to page 1 at 481; gangs, pause, courtyard as before |
+
+So his worst Forge frame, 63,733 at the start of the day, is ~47,000 with all three on (72% of the ceiling).
+
+**A caution about the instrument** (`swarm/audit/worst30.py`: a state captured on one cart run with another cart's
+page): it is valid only between carts whose CRAM layout is the same -- the state's pointers into the cartridge memory
+(pose banks, descriptors) are the old cart's. city31 (HUDCARD and FIGHTPAGE move the CRAM) read 6,000 instructions
+heavier from city24's state for that reason alone: the game diverged, not the cost. Measured instead on city30 and
+city30s, which share city24's layout.
+
+**Next**: the data memory's dead words proven on the long tapes (the 70-minute session's read under way), then the
+horizon crowd (H9 in `docs/ZETA-N-BODIES.md`): its due-wheel needs a few words of data memory that last across
+frames, which is what the demons' 171 would give.
