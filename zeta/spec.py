@@ -1132,6 +1132,35 @@ DITHER_ON = True                # (the suite's switch: a machine without it)
 LOD_FLAT = 12275
 OVL_MAX = IMEM_WORDS            # a whole program in one frame if wanted
 
+# ---- VIRTUAL PROGRAM MEMORY (build 125; docs/ZETA-N-BODIES.md H10) ------
+# IMEM is the Pocket's SRAM, and the SRAM is spoken for: 32,768 program
+# words in its low half, the tape in its high (128 KiB each). TND filled
+# all three of its pages to the word (2026-12-17: 32,584, 32,765, 32,766),
+# so the ceiling on a game's complication was the SRAM's half again.
+#
+# So the program may live in the CART, and the SRAM be its cache:
+#
+#   VPM_BASE   0: the program is IMEM, as ever (every cart written before).
+#              Otherwise: instruction pc is the cart segment's word
+#              VPM_BASE + pc (no SEG_BASE), for pc < VPM_WORDS.
+#
+# LATCHED AT THE FRAME'S START, as an overlay lands: a frame runs the
+# program it began in, and a store to VPM_BASE is the next frame's -- so
+# a cart changes its whole program, a page of a megaword, with one store.
+# While a frame runs on VPM_BASE the overlay mover moves nothing (it
+# would write the cache under the program); its GO still clears.
+#
+# THE SRAM IS THE CACHE, and the cache costs only time, never meaning:
+# 32 frames of VPM_PAGE words, the page v in frame v mod 32, filled from
+# the cart when the program reaches a page its frame does not hold -- the
+# machine stalls while a page comes in (~12,000 clocks). Nothing a cart
+# can observe depends on it, so the law has no cache: it reads the cart.
+VPM_BASE = 16283
+VPM_WORDS = 1 << 20             # a megaword of program
+VPM_BITS = 20                   # its address width (pc, return addresses)
+VPM_PAGE = 1024                 # words a page of the cache
+VPM_FRAMES = IMEM_WORDS // VPM_PAGE
+
 # ---- the backdrop: rooms the machine could never draw live ---------------
 # If BG_SRC is nonzero, the frame does not clear to CLEAR_RGB: it clears
 # to an IMAGE -- W*H words read from the cart's CRAM segment starting at
@@ -1957,7 +1986,9 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 124              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 125              # bumped per bitstream: word +7 of the
+                                # (125 = 124 and the program in the cart: VPM_BASE, the
+                                #  SRAM its cache -- docs/ZETA-N-BODIES.md H10)
                                 # (124 = 123 and one instruction, sinq: the quarter-wave
                                 #  sine from a cart's own table -- docs/ZETA-N-BODIES.md H8)
                                 # (123 = 122 and the stick's sideways depth in the pad

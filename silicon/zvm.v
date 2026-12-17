@@ -10,11 +10,12 @@
 `default_nettype none
 
 module zvm #(
-    parameter PAW = 15                // program address width: spec.IMEM_BITS
+    parameter PAW = 20                // program address width: spec.VPM_BITS (build 125: the program may be the cart's)
 ) (
     input  wire        clk,
     input  wire        rst_n,
     input  wire        start,        // pulse: run one frame from pc 0
+    input  wire        vpm,          // spec.VPM_BASE latched nonzero: pc reaches a megaword; else IMEM's 32,768
     output reg         running,
     output reg         trapped,      // sticky: a trapped core skips frames
     // external DMEM port (boot writes, pad latch, GPU display-list reads);
@@ -39,8 +40,8 @@ module zvm #(
     input  wire           ic_flush
 );
   `include "params.vh"
-  generate if (PAW != IMEM_BITS) begin : paw_check
-    PAW_must_equal_IMEM_BITS_from_params_vh u_fail();   // (an elaboration error)
+  generate if (PAW != VPM_BITS) begin : paw_check
+    PAW_must_equal_VPM_BITS_from_params_vh u_fail();    // (an elaboration error)
   end endgenerate
 
   // ---- THE INSTRUCTION CACHE (frontier 19) --------------------------------
@@ -91,9 +92,9 @@ module zvm #(
   //  240 registers and their sixteen-way choice -- the map report's "uninferred due to asynchronous read
   //  logic" -- on a device with no logic to spare; it is one logic memory, 32 x 20.)
   (* ramstyle = "MLAB, no_rw_check" *)
-  reg [IMEM_BITS-1:0] rstack [0:RSTACK_MAX-1];  // call/ret return addresses only;
+  reg [PAW-1:0] rstack [0:RSTACK_MAX-1];   // call/ret return addresses only;
   reg [4:0]  rsp;                      // resets every frame, like vm.py's rs
-  reg [IMEM_BITS-1:0] pc;
+  reg [PAW-1:0] pc;
   reg [16:0] fuel;   // sized to FUEL's RANGE, not to its value
   reg [31:0] iq;                     // fetched instruction
   reg [31:0] dq;                     // DMEM port A data (VM loads)
@@ -127,18 +128,21 @@ module zvm #(
   wire j2_taken = j2 && (sp >= 2) && j2_cond;
   wire signed [31:0] imm_z = {8'd0, iq[23:0]};
   wire ret_taken = (op == OP_RET) && (rsp != 0);
-  wire [IMEM_BITS-1:0] rtgt = rstack[rsp[3:0] - 4'd1];
+  wire [PAW-1:0] rtgt = rstack[rsp[3:0] - 4'd1];
+  // (build 125: a jump's target is the immediate's low twenty bits on the cart's program, its low fifteen on IMEM's)
+  wire [PAW-1:0] imm_pc = vpm ? imm[PAW-1:0] : {{(PAW - IMEM_BITS){1'b0}}, imm[IMEM_BITS-1:0]};
+  wire signed [31:0] pc_lim = vpm ? (32'sd1 <<< PAW) : IMEM_WORDS;   // (the law's: pc < VPM_WORDS, or IMEM_WORDS)
   // vm.py checks 0 <= pc < IMEM_WORDS after every step: running off the end
   // of IMEM this instruction is a trap (its effects still apply, as there)
-  wire pc_over = (pc == IMEM_WORDS[IMEM_BITS-1:0] - 1'b1) &&
+  wire pc_over = (vpm ? (pc == {PAW{1'b1}}) : (pc == {{(PAW - IMEM_BITS){1'b0}}, IMEM_WORDS[IMEM_BITS-1:0] - 1'b1})) &&
                  !(op == OP_HALT || op == OP_JMP || jz_taken || j2_taken ||
                    op == OP_CALL || ret_taken);
-  wire [IMEM_BITS-1:0] pc_seq = pc + 1'b1;
+  wire [PAW-1:0] pc_seq = pc + 1'b1;
 
   // synchronous read addresses, presented combinationally, latched each edge
-  wire [IMEM_BITS-1:0] fetch_addr = (vst == V_EXEC && op == OP_JMP) ? imm[IMEM_BITS-1:0] :
-                           (vst == V_EXEC && op == OP_CALL) ? imm[IMEM_BITS-1:0] :
-                           (vst == V_EXEC && jz_taken)     ? imm[IMEM_BITS-1:0] :
+  wire [PAW-1:0] fetch_addr = (vst == V_EXEC && op == OP_JMP) ? imm_pc :
+                           (vst == V_EXEC && op == OP_CALL) ? imm_pc :
+                           (vst == V_EXEC && jz_taken)     ? imm_pc :
                            (vst == V_EXEC && ret_taken)    ? rtgt :
                            (vst == V_EXEC)                 ? pc_seq :
                                                              pc;
@@ -326,8 +330,8 @@ module zvm #(
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
                 vst <= V_ST2;
                 if (j2_cond) begin
-                  if (imm < 0 || imm >= IMEM_WORDS) `TRAP
-                  else pc <= imm[IMEM_BITS-1:0];
+                  if (imm < 0 || imm >= pc_lim) `TRAP
+                  else pc <= imm_pc;
                 end
               end
             OP_SHL:
@@ -349,8 +353,8 @@ module zvm #(
               if (sp < 2 || sp == STACK_MAX) `TRAP
               else begin t0 <= t1; t1 <= t0; sp <= sp + 1'b1; end
             OP_JMP:
-              if (imm < 0 || imm >= IMEM_WORDS) `TRAP
-              else pc <= imm[IMEM_BITS-1:0];
+              if (imm < 0 || imm >= pc_lim) `TRAP
+              else pc <= imm_pc;
             OP_ADDK:                 // tos + imm: `push` then `add`
               if (sp == 0) `TRAP
               else t0 <= tos + imm;
@@ -360,22 +364,22 @@ module zvm #(
               else begin
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
                 if (jc_cond) begin
-                  if (imm < 0 || imm >= IMEM_WORDS) `TRAP
-                  else pc <= imm[IMEM_BITS-1:0];
+                  if (imm < 0 || imm >= pc_lim) `TRAP
+                  else pc <= imm_pc;
                 end
               end
             OP_CALL:
-              if (rsp == RSTACK_MAX || imm < 0 || imm >= IMEM_WORDS) `TRAP
+              if (rsp == RSTACK_MAX || imm < 0 || imm >= pc_lim) `TRAP
               else begin
                 rstack[rsp[3:0]] <= pc_seq;
                 rsp <= rsp + 1'b1;
-                pc <= imm[IMEM_BITS-1:0];
+                pc <= imm_pc;
               end
             OP_RET:                    // a stored address can only be out
               if (rsp == 0) `TRAP      // of range via a call at the last
               else begin               // IMEM word: vm.py's post-step pc
                 rsp <= rsp - 1'b1;     // check trips there, so trap too
-                if (rtgt >= IMEM_WORDS) `TRAP
+                if ({12'd0, rtgt} >= pc_lim) `TRAP
                 else pc <= rtgt;
               end
             default: `TRAP

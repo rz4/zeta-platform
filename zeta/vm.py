@@ -21,6 +21,27 @@ class Trap(Exception):
     obs_trapped high."""
 
 
+class _VProg:
+    """spec.VPM_BASE: the cart's words from `base`, read as the program THROUGH IMEM, as the silicon reads them --
+    IMEM is the cache: page v of the program is in frame v mod 32 (spec.VPM_FRAMES of spec.VPM_PAGE words), brought
+    from the cart when the program reaches a page its frame does not hold. What a cart can observe never depends on
+    it but one thing: IMEM itself, for a frame after the program is IMEM again -- so the law fills it as the machine
+    does, and IMEM is what the cache left."""
+    __slots__ = ("imem", "cram", "base", "tags")
+
+    def __init__(self, imem, cram, base):
+        self.imem, self.cram, self.base, self.tags = imem, cram, base, [-1] * spec.VPM_FRAMES
+
+    def __getitem__(self, pc):
+        f, t = (pc >> 10) & (spec.VPM_FRAMES - 1), pc >> 15
+        if self.tags[f] != t:
+            b, d = self.base + (pc & ~1023), f << 10
+            for i in range(spec.VPM_PAGE):
+                self.imem[d + i] = self.cram.get(b + i, 0)
+            self.tags[f] = t
+        return self.imem[pc & (spec.IMEM_WORDS - 1)]
+
+
 class VM:
     """The machine's state: IMEM, DMEM, and the cart's CRAM segment. The
     mover (spec.DMA_*) is the only path between the last two, and it runs
@@ -57,6 +78,7 @@ class VM:
         self.frame_no = 0
         self.seal = 0                    # spec.REG_SEAL: the running fold
         self.trapped = False
+        self.vpm, self._vp = 0, None     # spec.VPM_BASE as this frame latched it; the program read from it, kept
 
     # ---- THE MOVERS' INSTANT reads every request as the PROGRAM left it --
     # Latched together before any mover runs, exactly as the silicon's
@@ -172,6 +194,8 @@ class VM:
             return
         if dst < 0 or dst + n > spec.IMEM_WORDS:
             return
+        if self.vpm:                    # (spec.VPM_BASE: the SRAM is the program's cache -- nothing is written under it)
+            return
         for i in range(n):
             self.imem[dst + i] = self.cram.get(eff + i, 0)
 
@@ -248,6 +272,16 @@ class VM:
         self.seal = seal
         M = spec.WORD_MASK
         self.frame_no += 1
+        # spec.VPM_BASE, latched as the frame begins: the program is IMEM, or the cart's words from VPM_BASE
+        self.vpm = vpm = d[spec.VPM_BASE]
+        if vpm:                         # (the cache's tags kept while the base is; a new base, or the program back in
+            if self._vp is None or self._vp.base != vpm or self._vp.cram is not self.cram or self._vp.imem is not self.imem:
+                self._vp = _VProg(self.imem, self.cram, vpm)          #  IMEM between, and every frame is empty)
+            imem, pc_top = self._vp, spec.VPM_WORDS
+        else:
+            self._vp = None
+        if not vpm:
+            imem, pc_top = self.imem, spec.IMEM_WORDS
         pc, fuel, st, rs = 0, spec.FUEL, [], []
         push, pop = st.append, st.pop
 
@@ -272,7 +306,7 @@ class VM:
             while fuel > 0:
                 fuel -= 1
                 self.fuel_left = fuel
-                word = self.imem[pc]
+                word = imem[pc]
                 op, imm = word >> 24, word & 0xFFFFFF
                 if imm & 0x800000:
                     imm -= 0x1000000
@@ -343,8 +377,8 @@ class VM:
                     raise Trap(f"bad opcode {op:#04x} at pc {pc - 1}")
                 if len(st) > spec.STACK_MAX:
                     raise Trap(f"stack overflow at pc {pc - 1}")
-                if not 0 <= pc < spec.IMEM_WORDS:
-                    raise Trap(f"pc {pc} out of IMEM")
+                if not 0 <= pc < pc_top:
+                    raise Trap(f"pc {pc} out of IMEM" if not vpm else f"pc {pc} out of the cart's program")
         except IndexError:
             self.trapped = True
             raise Trap(f"stack underflow or bad address near pc {pc - 1}")

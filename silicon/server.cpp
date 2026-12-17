@@ -193,7 +193,10 @@ int main(int argc, char** argv) {
         if (seqhist) for (int i = 0; i < 8; i++) gw[i] = 0;
         if (seqhist) for (int i = 0; i < 128; i++) hist[i] = 0;
         if (seqhist) for (int i = 0; i < 16; i++) hold[i] = 0;
+        static const bool vpmdbg = getenv("ZETA_VPMDBG") != nullptr;
+        long pfn = 0;
         while (!dut->frame_done && guard-- > 0) {
+            if (vpmdbg && (dut->rootp->zeta_sim__DOT__u_top__DOT__st & 127) == 103) pfn++;
             tick();
             if (seqhist) {
                 unsigned q = dut->rootp->zeta_sim__DOT__u_top__DOT__u_seq__DOT__st & 127;
@@ -304,6 +307,16 @@ int main(int argc, char** argv) {
             }
         }
         if (dut->cram_violation) { fprintf(stderr, "CRAM VIOLATION\n"); return 5; }
+        if (vpmdbg) {
+            auto *r = dut->rootp;
+            fprintf(stderr, "VPM lat=%u pval=%08x trapped=%d pf_ticks=%ld ok=%u bad=%u nfr=%u mark0=%u\n",
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__vpm_lat, (unsigned)r->zeta_sim__DOT__u_top__DOT__pval,
+                    (int)dut->trapped, pfn,
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13000],
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13001],
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13003],
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13010]);
+        }
         fwrite(fbuf, 1, sizeof fbuf, stdout);
         static unsigned char abuf[800 * 2];
         for (int s = 0; s < 800; s++) {          // one tick per sample

@@ -1365,6 +1365,14 @@ CLAIMS: list[Claim] = [
           "either the cart no longer uses sinq, or it answered differently "
           "from the routine it stands for at some angle",
           frames=8),
+    # VIRTUAL PROGRAM MEMORY (build 125): IMEM one halt; a program of 200,000 words in the cart, its routines a page
+    # and more apart, called and chained five deep; the overlay mover refused under it; the store to VPM_BASE taken at
+    # the next frame. Green or the failures in red; a machine without it runs IMEM's halt and shows the clear.
+    Claim("vpm", "spec.VPM_BASE: the program in the cart, the SRAM its cache",
+          lambda o: (o.pictures[-1][..., 1] > 150).mean() > 0.95 and not (o.pictures[-1][..., 0] > 100).any(),
+          "the program in the cart did not run as the law ran it: a page came in wrong or late, a return address "
+          "past 32,768 was cut, the overlay mover wrote under the program, or the store to VPM_BASE took at once",
+          frames=12),
     Claim("litclip", "spec.OBJ_LIT through the clipper: a lit face cut by the lens",
           lambda o: o.any_flag(spec.OBJ_LIT) and o.clip_px > 5000,
           "either nothing is lit, or switching the clipper off changes "
