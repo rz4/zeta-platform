@@ -131,7 +131,10 @@ module zvm #(
   wire [PAW-1:0] rtgt = rstack[rsp[3:0] - 4'd1];
   // (build 125: a jump's target is the immediate's low twenty bits on the cart's program, its low fifteen on IMEM's)
   wire [PAW-1:0] imm_pc = vpm ? imm[PAW-1:0] : {{(PAW - IMEM_BITS){1'b0}}, imm[IMEM_BITS-1:0]};
-  wire signed [31:0] pc_lim = vpm ? (32'sd1 <<< PAW) : IMEM_WORDS;   // (the law's: pc < VPM_WORDS, or IMEM_WORDS)
+  // (the law's pc < VPM_WORDS, or < IMEM_WORDS: the bits above the program's width, not a compare -- the fit came
+  //  out ONE LAB over with five 32-bit compares against a chosen limit)
+  wire imm_far  = vpm ? (|imm[31:PAW]) : (|imm[31:IMEM_BITS]);
+  wire rtgt_far = !vpm && (|rtgt[PAW-1:IMEM_BITS]);
   // vm.py checks 0 <= pc < IMEM_WORDS after every step: running off the end
   // of IMEM this instruction is a trap (its effects still apply, as there)
   wire pc_over = (vpm ? (pc == {PAW{1'b1}}) : (pc == {{(PAW - IMEM_BITS){1'b0}}, IMEM_WORDS[IMEM_BITS-1:0] - 1'b1})) &&
@@ -330,7 +333,7 @@ module zvm #(
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
                 vst <= V_ST2;
                 if (j2_cond) begin
-                  if (imm < 0 || imm >= pc_lim) `TRAP
+                  if (imm < 0 || imm_far) `TRAP
                   else pc <= imm_pc;
                 end
               end
@@ -353,7 +356,7 @@ module zvm #(
               if (sp < 2 || sp == STACK_MAX) `TRAP
               else begin t0 <= t1; t1 <= t0; sp <= sp + 1'b1; end
             OP_JMP:
-              if (imm < 0 || imm >= pc_lim) `TRAP
+              if (imm < 0 || imm_far) `TRAP
               else pc <= imm_pc;
             OP_ADDK:                 // tos + imm: `push` then `add`
               if (sp == 0) `TRAP
@@ -364,12 +367,12 @@ module zvm #(
               else begin
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
                 if (jc_cond) begin
-                  if (imm < 0 || imm >= pc_lim) `TRAP
+                  if (imm < 0 || imm_far) `TRAP
                   else pc <= imm_pc;
                 end
               end
             OP_CALL:
-              if (rsp == RSTACK_MAX || imm < 0 || imm >= pc_lim) `TRAP
+              if (rsp == RSTACK_MAX || imm < 0 || imm_far) `TRAP
               else begin
                 rstack[rsp[3:0]] <= pc_seq;
                 rsp <= rsp + 1'b1;
@@ -379,7 +382,7 @@ module zvm #(
               if (rsp == 0) `TRAP      // of range via a call at the last
               else begin               // IMEM word: vm.py's post-step pc
                 rsp <= rsp - 1'b1;     // check trips there, so trap too
-                if ({12'd0, rtgt} >= pc_lim) `TRAP
+                if (rtgt_far) `TRAP
                 else pc <= rtgt;
               end
             default: `TRAP
