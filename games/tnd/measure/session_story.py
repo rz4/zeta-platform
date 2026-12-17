@@ -10,7 +10,8 @@ from zeta import measure, spec
 zol, T = sys.argv[1:3]
 S = {n: a for n, (a, w) in measure.names(zol).items()}
 w = lambda p: np.fromfile(p, "<u4").tolist()[:spec.SD_SIM_SLOT_WORDS]
-m = measure._machine(zol, {7: w(T + ".tnd-music.bin"), 6: w(T + ".film.bin"), 4: w(T + ".card4.bin")})
+wf = lambda p: np.fromfile(p, "<u4").tolist()        # (the music's file whole: HUDCARD's part lies past the record)
+m = measure._machine(zol, {7: wf(T + ".tnd-music.bin"), 6: w(T + ".film.bin"), 4: w(T + ".card4.bin")})
 d = m.vm.dmem
 s32 = lambda v: v - (1 << 32) if v >= 1 << 31 else v
 CT = citybox.generate(64, 666142); sec, doors = citybox.sectors(CT)

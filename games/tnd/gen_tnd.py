@@ -20890,9 +20890,10 @@ for i_, B_ in enumerate(BUL):               # the bullets: each a streak along i
 # still in the air while the world is stopped; lying (live 2) once a bounce leaves them almost nothing. Drawn while
 # the list has room (the spark's two kept)
 if MAPMODE:
-    # THE GROUND LINE (the player: "Ground line"): a node marked on the map, in the city's live play -- a thin line four
-    # units along the street from his feet, toward it. Its bearing found every eighth frame (the bisection) and kept in
-    # the mark's bits 13 up; the laser's four-unit piece, laid flat. The bearing's scratch is put back as it was.
+    # THE MARK'S BEARING: a node marked on the map, in the city's live play -- found every eighth frame (the bisection)
+    # and kept in the mark's bits 13 up; the bearing's scratch put back as it was. (It drew a line on the ground first,
+    # his "Ground line"; of that on the Pocket: "i dont like the way marker line, i think the old city had a better
+    # waypoint as an arrow over the player, use that" -- P19's pointer, below, where the display list is closed.)
     _g, cl_ = p_main, p_main.label("compass")
     if FIGHTPAGE:
         _g.load(PAGEC).push(2).emit("eq", f"jz {cl_}")
@@ -20911,8 +20912,6 @@ if MAPMODE:
     _g.load(CZ_NX).push(8191).emit("and").load(F["brg"]).emit("shl 13", "or").store(CZ_NX)
     _g.store(W["qz"]).store(W["qx"]).store(F["brg"])
     _g.mark(f"{cl_}_d")
-    _g.object(NOBJ, LASER[1][1], (f"load {int(PX)}",), int(0.05 * ONE), (f"load {int(PZ)}",),
-              (f"load {CZ_NX}", "shr 13", "push 256", "add", "push 1023", "and"), 0)
     _g.mark(cl_)
 sd_ = p.label("stains")                    # (B1: the stains, flat on the floor, each turned by its place in the ring)
 p.set(STI, 0)
@@ -21383,6 +21382,27 @@ p.load(spec.DL_BASE).emit(f"jz {pt_}_n1", f"jmp {pt_}")
 p.mark(f"{pt_}_n1")
 p.set(spec.DL_BASE, 1)
 p.mark(pt_)
+if MAPMODE:
+    # THE WAYPOINT (the player, of city32: "an arrow over the player", the old city's): P19's gold triangle at the top
+    # of the glass, one of its eight ways -- the mark's bearing against the lens's, clockwise from ahead -- one more
+    # triangle of the display list while the lease has room.
+    # (after P19's own pointer, which the palace still runs and which writes nothing here now; triangle 0 is the pointer's: each frame its way, or -- no mark, or not the live play -- the table's
+    #  ninth, nothing; the count at least one. Nothing else of the palace's play is in the display list.)
+    _g, ar_ = p_main, p_main.label("waypoint")
+    _g.push(8)
+    _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {ar_}")
+    _g.load(CZ_NX).emit(f"jz {ar_}")
+    _g.emit("drop")
+    _g.load(CY).load(CZ_NX).emit("shr 13", "sub").push(64).emit("add").push(1023).emit("and", "shr 7")
+    _g.mark(ar_)
+    _g.push(spec.DL_STRIDE).emit("mul").push(int(ARROWS)).emit("add")                       # ( its triangle's words )
+    for i_ in range(spec.DL_STRIDE):
+        _g.emit("dup")
+        if i_:
+            _g.push(i_).emit("add")
+        _g.emit("loadi").store(spec.DL_BASE + 1 + i_)
+    _g.emit("drop")
+    _g.load(spec.DL_BASE).emit("maxi 1").store(spec.DL_BASE)
 
 if CITYSEAM:
     # THE CITY, SEAMLESS: THE TURN. Another plaza a node nearer than the block's, and both movers free: before the HUD's own moves
