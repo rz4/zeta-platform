@@ -2743,13 +2743,17 @@ if ARENAS:
             assert _sc["C"].adj == CITY2.adj and _sc["C"].plaza == CITY2.plaza
             _S2n = CITY2.size
             SM_OLB = OL_AT + spec.OL_STRIDE * 40                         # (the pause's list: as the sector map's)
-            SM_MK, SM_NE = 3, 18                                         # (three marks' entries, then a scene's eighteen at most)
+            SM_MK, SM_NE = 4, 18                                         # (four marks' entries -- him, the mark, the cursor, the chosen
+            #                                                              sector's own mesh -- then a scene's eighteen at most)
             SM_SCB = SM_OLB + 1 + spec.OL_STRIDE * SM_MK                 # (a scene lands here: entries, four words, descriptors)
             SM_PRM = SM_SCB + spec.OL_STRIDE * SM_NE
             SM_DSC = SM_PRM + 4
             SM_W = spec.OL_STRIDE * SM_NE + 4 + 5 * (SM_NE + 1)
             SM_LK = SM_SCB + SM_W + 2                                     # (his node's word of the table, brought alone)
-            assert SM_LK + 2 <= OL_AT + 1 + spec.OL_STRIDE * OL_LONG
+            SM_REC, SM_RW = SM_LK + 2, 8                                  # (the cursor's sector: its record of eight)
+            SM_PV = SM_REC + SM_RW                                        # (the pause's own: the lens's aim x, z; sine, cosine; angle; scope)
+            assert SM_PV + 8 <= OL_AT + 1 + spec.OL_STRIDE * OL_LONG
+            _sm_frame = {}
             _hk = {_cs.COURT: 0.85, _cs.STREET: 0.5, _cs.ROOM: 0.42, _cs.ALLEY: 0.24}
 
             def _sm_scene(tiles, span, name_):
@@ -2784,8 +2788,9 @@ if ARENAS:
                     dsc_ += _thing_desc(b_, f"{name_}_{i_}")
                 ent_ += [0] * (spec.OL_STRIDE * SM_NE - len(ent_))
                 dsc_ += [0] * (5 * SM_NE - len(dsc_)) + _mpd[50:55]       # (the last: a mark's pillar -- the sector map's "him")
-                w_ = ent_ + [len(objs_), cx2_, cy2_, int(sc_ * ONE / 2)] + dsc_
+                w_ = ent_ + [len(objs_) | len(_sm_frame) << 8, cx2_, cy2_, int(sc_ * ONE / 2)] + dsc_   # (its count, and which scene)
                 assert len(w_) == SM_W
+                _sm_frame[name_] = (cx2_, cy2_, sc_)
                 print(f"sectormap: {name_}: {len(objs_)} objects, {nv_} vertices, {nf_} faces, {sc_:.2f} units a node, detail {lod_}")
                 return w_
             _scn = []
@@ -2803,6 +2808,58 @@ if ARENAS:
             SM_NREG = _sc["nreg"]
             SM_SCENES = int(cart.cram(Table([w_ & 0xFFFFFFFF for w_ in _scn]), "city_map_scenes"))
             SM_NODES = int(cart.cram(Table([_sc["lab"][u_] | _sc["region"][_sc["lab"][u_]] << 9 for u_ in range(_S2n * _S2n)]), "city_node_sector"))
+            # THE SECTORS' RECORDS (the player, of city34: "the selectable for targeting is at the sector level"): eight words
+            # a sector -- its own mesh's descriptor (its tiles in its region's frame, a little proud of the scene's: laid over
+            # it when it is chosen), the node nearest its middle with its region and its number, and the sector the cursor
+            # goes to each way (east, north, west; south): the nearest whose middle lies within the quarter turn that way
+            _cen = []
+            for s_ in range(_sc["S"]):
+                xs_, ys_ = [u_ % _S2n for u_ in _sc["nodes"][s_]], [u_ // _S2n for u_ in _sc["nodes"][s_]]
+                mx_, my_ = sum(xs_) / len(xs_), sum(ys_) / len(ys_)
+                _cen.append((mx_, my_, min(_sc["nodes"][s_], key=lambda u_: (u_ % _S2n - mx_) ** 2 + (u_ // _S2n - my_) ** 2)))
+            _rec = []
+            for s_ in range(_sc["S"]):
+                cx2_, cy2_, sc_ = _sm_frame[f"mapr{_sc['region'][s_]}"]
+                b_ = Build()
+                ns_ = set(_sc["nodes"][s_])
+                h_ = (_hk[_sc["cls"][s_]] + 0.12) * max(0.5, sc_)
+                for u_ in _sc["nodes"][s_]:
+                    x_, y_ = u_ % _S2n, u_ // _S2n
+                    if len(b_.v) + 8 > spec.MESH_NV_MAX or len(b_.f) + 12 > spec.MESH_NF_MAX:
+                        break                                             # (a sector past a mesh's size: as much of it as fits)
+                    b_.box((x_ - cx2_ / 2) * sc_, (x_ + 1 - cx2_ / 2) * sc_, (y_ - cy2_ / 2) * sc_, (y_ + 1 - cy2_ / 2) * sc_, 0.0, h_,
+                           (250, 250, 250), sides=[d_ for d_ in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (x_ + d_[0]) + (y_ + d_[1]) * _S2n not in ns_])
+                nb_ = []
+                for dx_, dy_ in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                    best_ = min(((((_cen[t_][0] - _cen[s_][0]) ** 2 + (_cen[t_][1] - _cen[s_][1]) ** 2), t_) for t_ in range(_sc["S"]) if t_ != s_
+                                 and (_cen[t_][0] - _cen[s_][0]) * dx_ + (_cen[t_][1] - _cen[s_][1]) * dy_ > 0
+                                 and abs((_cen[t_][0] - _cen[s_][0]) * dy_ - (_cen[t_][1] - _cen[s_][1]) * dx_)
+                                 <= (_cen[t_][0] - _cen[s_][0]) * dx_ + (_cen[t_][1] - _cen[s_][1]) * dy_), default=(0, s_))
+                    nb_.append(best_[1])
+                _rec += _thing_desc(b_, f"maps{s_}") + [_cen[s_][2] | _sc["region"][s_] << 12 | s_ << 16, nb_[0] | nb_[1] << 9 | nb_[2] << 18, nb_[3] | s_ << 9]
+            # (...and a record a REGION after them -- the player, of the zoom: "the selection is at a higher level": far
+            #  out the cursor goes region to region. The same eight words: no mesh; the node and the sector at its middle;
+            #  its neighbours the regions' records)
+            SM_NS = _sc["S"]
+            _rc = []
+            for r_ in range(_sc["nreg"]):
+                ss_ = [s_ for s_ in range(SM_NS) if _sc["region"][s_] == r_]
+                wt_ = sum(len(_sc["nodes"][s_]) for s_ in ss_)
+                mx_ = sum(_cen[s_][0] * len(_sc["nodes"][s_]) for s_ in ss_) / wt_
+                my_ = sum(_cen[s_][1] * len(_sc["nodes"][s_]) for s_ in ss_) / wt_
+                _rc.append((mx_, my_, min(ss_, key=lambda s_: (_cen[s_][0] - mx_) ** 2 + (_cen[s_][1] - my_) ** 2)))
+            for r_ in range(_sc["nreg"]):
+                nb_ = []
+                for dx_, dy_ in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                    best_ = min(((((_rc[t_][0] - _rc[r_][0]) ** 2 + (_rc[t_][1] - _rc[r_][1]) ** 2), t_) for t_ in range(_sc["nreg"]) if t_ != r_
+                                 and (_rc[t_][0] - _rc[r_][0]) * dx_ + (_rc[t_][1] - _rc[r_][1]) * dy_ > 0
+                                 and abs((_rc[t_][0] - _rc[r_][0]) * dy_ - (_rc[t_][1] - _rc[r_][1]) * dx_)
+                                 <= 1.5 * ((_rc[t_][0] - _rc[r_][0]) * dx_ + (_rc[t_][1] - _rc[r_][1]) * dy_)), default=(0, r_))
+                    nb_.append(SM_NS + best_[1])
+                _rec += [0, 0, 0, 0, 0, _cen[_rc[r_][2]][2] | r_ << 12 | _rc[r_][2] << 16, nb_[0] | nb_[1] << 9 | nb_[2] << 18, nb_[3] | (SM_NS + r_) << 9]
+            assert SM_NS + _sc["nreg"] < 512
+            SM_SECT = int(cart.cram(Table([w_ & 0xFFFFFFFF for w_ in _rec]), "city_sector_records"))
+            print(f"sectormap: {_sc['S']} sectors' records and meshes")
     print("courtyards: vertices", {k_: sum(len(t_[5].v) for t_ in _AR_BOX[k_]) for k_ in _AR_DESC},
           "faces", {k_: sum(len(t_[5].f) for t_ in _AR_BOX[k_]) for k_ in _AR_DESC})
 
@@ -5318,10 +5375,15 @@ if FILM:
         HUDCARD = HUDPACK and os.environ.get("TND_HUDCARD") == "1"
         if HUDCARD:
             assert ZNLOAD, "TND_HUDCARD reads the card under the name's film"
-            HUD_BUF, HUD_K, HUD_LAND = (ZN_LO + ZN_AT[k_] for k_ in ("hbuf", "hk", "hland"))
+            HUD_BUF = ZN_LO + ZN_AT["hbuf"]
+            HUD_K, HUD_LAND, HUD_PEND, HUD_RP, HUD_WB, HUD_NL = (cart._lo + 2 * spec.DMA_MAX + k_ for k_ in (5, 6, 7, 8, 9, 10))   # (beside the loader's five: the
+            #  name's page and the game's both read the card -- 130 blocks outlast the name's film -- and its cells go back
+            #  at the handoff, these do not)
             MUS_SLOT_HUD = 7
         HUDCARD_WORDS, HUD_CARD_OFF, HUD_STAGE = int(os.environ.get("TND_HUDCARD_WORDS", 41000)), 0x1C0000, 0xC00000
         _hpad = [int(w_) for w_ in _hw] + [0] * (HP_RUNS * spec.DMA_MAX - len(_hw))
+        if os.environ.get("ZETA_HUDDUMP"):       # (a measuring aid: the HUD's words as the far memory must hold them)
+            np.save(os.environ["ZETA_HUDDUMP"], np.array(_hpad, dtype=np.int64))
         if HUDPACK:
             _chunks = []
             for c_ in range(HP_RUNS):
@@ -7618,11 +7680,15 @@ def _hud_step(p, L_HALT, paint=True):
     machine's name's page, which runs the same frames while its film plays"""
     hl_ = p.label("hudload")
     p.load(HLD).emit(f"jz {hl_}")
-    if HUDCARD and not paint:
+    if HUDCARD:
         # (HUDCARD: the card's part to the stage, a block a request, from frame 64 while the card is idle; a frame that
         #  sends a block to the far memory takes the far mover, so the run waits a frame -- HLD is not counted. The name's
-        #  page only: its cells hold the block and the counts, and are put back at the handoff)
+        #  page asks for none in its last twelve frames: its cells, the block's among them, are put back at the handoff,
+        #  and the game's page goes on from the count)
         ck_ = p.label("hudcard")
+        if paint and CITYPAGE:                   # (the boot is the Forge's page's: the city's pages know theirs and carry none of it)
+            p.load(PAGEC).emit(f"jz {ck_}_pg", f"jmp {ck_}_skip")
+            p.mark(f"{ck_}_pg")
         p.load(HUD_K).push(HUD_NB + 1).emit("lt", f"jz {ck_}")
         p.push(63).load(spec.REG_FRAME).emit("lt", f"jz {ck_}")
         p.load(spec.SD_GO).emit(f"jz {ck_}_i", f"jmp {ck_}")
@@ -7631,14 +7697,43 @@ def _hud_step(p, L_HALT, paint=True):
         p.load(HUD_K).push(1).emit("sub").push(spec.SD_MAX).emit("mul").push32(HUD_STAGE).emit("add").store(spec.FAR_ADDR)
         p.set(spec.FAR_DMEM, HUD_BUF).set(spec.FAR_LEN, spec.SD_MAX).set(spec.FAR_GO, spec.FAR_STORE).set(HUD_LAND, 0)
         p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {ck_}_d")
+        if not paint:
+            p.load(spec.REG_FRAME).push(TL - 12).emit("lt", f"jz {ck_}_hold")
         _hud_card_read(p)
+        if not paint:
+            p.mark(f"{ck_}_hold")
         p.emit(f"jmp {L_HALT}")
         p.mark(f"{ck_}_d")
         p.set(HUD_K, HUD_NB + 1).emit(f"jmp {L_HALT}")
         p.mark(f"{ck_}_r")
         p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {ck_}")
+        if not paint:
+            p.load(spec.REG_FRAME).push(TL - 12).emit("lt", f"jz {ck_}")
         _hud_card_read(p)
         p.mark(ck_)
+        # (...and a run is not asked of the stage before the stage has it: the next one's words -- from the last run's
+        #  end, the length the run before brought -- against the blocks sent on)
+        # (THE STAGE IS READ A WINDOW AT A TIME: the far mover takes one request a frame, and the frame that lays a run out
+        #  sends it to the far memory -- a run asked of the stage in that frame replaced the store (cities 31 to 34 lost
+        #  every staged run so). So the buffer holds 4,096 words of the stage from HUD_WB, the runs in it are laid out one
+        #  a frame with no asking, and when the next is not wholly in it a frame of its own (HUD_PEND) brings the window
+        #  from that run on -- once the stage has it)
+        gd_ = p.label("hudstaged")
+        _in, _sp = FILM_LO + spec.DMA_MAX, FILM_LO + 2 * spec.DMA_MAX + 4
+        p.load(HUD_PEND).emit(f"jz {gd_}")
+        p.load(HUD_K).push(HUD_NB).emit("lt", f"jz {gd_}_all")
+        p.load(HUD_K).push(2).emit("sub", "maxi 0").push(spec.SD_MAX).emit("mul")
+        p.load(_sp).push32(int(HP_CRAM) + HUD_SPLIT).emit("sub").push(spec.DMA_MAX).emit("add", "lt", f"jz {gd_}_ask", f"jmp {L_HALT}")
+        p.mark(f"{gd_}_all")
+        p.load(HUD_LAND).emit(f"jz {gd_}_ask", f"jmp {L_HALT}")                          # (the last block not sent on yet)
+        p.mark(f"{gd_}_ask")
+        p.load(_sp).push32(HUD_STAGE - int(HP_CRAM) - HUD_SPLIT).emit("add").store(spec.FAR_ADDR)
+        p.set(spec.FAR_DMEM, _in).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_FETCH)
+        p.load(_sp).store(HUD_WB).set(HUD_RP, _in)
+        p.load(_sp).load(HUD_NL).emit("add").store(_sp).set(HUD_PEND, 0).emit(f"jmp {L_HALT}")
+        p.mark(gd_)
+        if paint and CITYPAGE:
+            p.mark(f"{ck_}_skip")
     p.addi(HLD, -1)
     if paint:
         for k_ in range(3):                            # (nothing of the game's is laid yet: three entries hidden, the fourth black)
@@ -7656,7 +7751,10 @@ def _hud_step(p, L_HALT, paint=True):
         p.push32(int(HP_CRAM)).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, HP_L0).set(spec.DMA_GO, 1)
         p.push32(int(HP_CRAM) + HP_L0).store(SP_).emit(f"jmp {L_HALT}")
         p.mark(f"{hl_}_x")
-        p.set(SI_, IN_ + 1).set(SO_, OUT_)
+        if HUDCARD:
+            p.load(HUD_RP).push(1).emit("add").store(SI_).set(SO_, OUT_)     # (HUDCARD: the run where it lies in the buffer)
+        else:
+            p.set(SI_, IN_ + 1).set(SO_, OUT_)
         p.mark(f"{hl_}_l")
         p.load(SO_).push(OUT_ + spec.DMA_MAX).emit("lt", f"jz {hl_}_d")
         p.load(SI_).emit("loadi")
@@ -7684,17 +7782,23 @@ def _hud_step(p, L_HALT, paint=True):
         else:
             p.push(spec.DMA_MAX).emit("mul").push32(HP_FAR).emit("add").store(spec.FAR_ADDR)
         p.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
-        p.load(IN_).emit(f"jz {L_HALT}")
-        if HUDCARD:                                                             # (past the split: from the stage)
+        if HUDCARD:                                                             # (past the split: from the stage's window)
             hs_ = p.label("hudstage")
+            p.load(HUD_RP).emit("loadi", "dup").store(HUD_NL).emit(f"jz {L_HALT}")          # (the next run's length; none: the last)
             p.load(SP_).push32(int(HP_CRAM) + HUD_SPLIT).emit("lt", f"jz {hs_}")
-            p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
-            p.emit(f"jmp {hs_}_e")
+            p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(HUD_NL).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
+            p.set(HUD_RP, IN_)
+            p.load(SP_).load(HUD_NL).emit("add").store(SP_).emit(f"jmp {L_HALT}")
             p.mark(hs_)
-            p.load(SP_).push32(HUD_STAGE - int(HP_CRAM) - HUD_SPLIT).emit("add").store(spec.FAR_ADDR)
-            p.set(spec.FAR_DMEM, IN_).load(IN_).store(spec.FAR_LEN).set(spec.FAR_GO, spec.FAR_FETCH)
-            p.mark(f"{hs_}_e")
+            # (wholly in the window: 0 <= SP - WB and SP - WB + its length <= 4,096 -- then it is there already)
+            p.load(HUD_WB).emit(f"jz {hs_}_ask")
+            p.load(SP_).load(HUD_WB).emit("sub").load(HUD_NL).emit("add").push(spec.DMA_MAX + 1).emit("lt", f"jz {hs_}_ask")
+            p.load(SP_).load(HUD_WB).emit("sub").push(IN_).emit("add").store(HUD_RP)
+            p.load(SP_).load(HUD_NL).emit("add").store(SP_).emit(f"jmp {L_HALT}")
+            p.mark(f"{hs_}_ask")
+            p.set(HUD_PEND, 1).emit(f"jmp {L_HALT}")                            # (asked next frame, above)
         else:
+            p.load(IN_).emit(f"jz {L_HALT}")
             p.load(SP_).store(spec.DMA_SRC).set(spec.DMA_DST, IN_).load(IN_).store(spec.DMA_LEN).set(spec.DMA_GO, 1)
         p.load(SP_).load(IN_).emit("add").store(SP_).emit(f"jmp {L_HALT}")
     else:
@@ -18246,7 +18350,138 @@ if TUNEPAUSE:
         pz.mark(f"{tu_}_v{b_}")
     pz.emit(f"jmp {pc_}_tdraw")
     pz.mark(f"{tu_}_off")
-if MAPMODE:
+if SECTORMAP:
+    # THE MAP, AS PRIME'S (the player, of city34: "move towards the prime. the selectable for targeting is at the sector
+    # level. rotate on the shoulders. x y are zoom in and out, if zooms out enough, it consolidates to a region map, the
+    # full map"; "the zoom out should still show the lowest level but the selection is at a higher level"). The view
+    # cell: bit 2 the map's cursor on, 8 the options open, 9-10 the bar's place, 11-20 the lens's turn, 21-23 the zoom
+    # (0 his streets; 1-3 his region, a node a tile; 4-5 the city), 24 set once. The cursor is a RECORD's number -- a
+    # sector's, or far out a region's -- its eight words brought when it moves; the mark is the sector's middle node
+    # with its number above the bearing.
+    assert CITYBOX and PZ_NEW
+    CZ_MVE, CZ_TGT, CZ_CUR = CMAP + _cz_own + 5, CZ_NX, CZ_NY
+    sx_ = pz.label("smapin")
+
+    def _fr(b_):                                                  # ( -- 1 if b_ is down now and was not )
+        pz.emit("load 1").push(b_).emit("and").push(0).emit("eq").load(PV).push(b_).emit("and", "or").push(0).emit("eq")
+
+    def _fget(sh_, mask_):
+        return pz.load(CZ_MVE).emit(f"shr {sh_}").push(mask_).emit("and")
+
+    def _fset(sh_, mask_):                                        # ( v -- )
+        pz.push(mask_).emit("and", f"shl {sh_}").load(CZ_MVE).push32(~(mask_ << sh_) & 0xFFFFFFFF).emit("and", "or").store(CZ_MVE)
+
+    def _rec_ok(no_):                                             # (the record brought is the cursor's, or to no_)
+        pz.load(SM_REC + 7).emit("shr 9").push(511).emit("and").load(CZ_CUR).emit("eq", f"jz {no_}")
+
+    def _back(head_, cell_=False):                                # (to the game, or the retry, or the leaving)
+        pz.load(CZ_MVE).push32(~(4 | 256 | 3 << 9) & 0xFFFFFFFF).emit("and").store(CZ_MVE)
+        (pz.load(head_) if cell_ else pz.push(head_)).store(W["head"]).emit(f"jmp {pc_}_go")
+
+    _hn = [0]
+
+    def _on_him():                                                # the cursor on his sector -- or, far out, his region
+        _hn[0] += 1
+        lab_ = f"{sx_}_hr{_hn[0]}"
+        pz.load(SM_LK).push(511).emit("and")
+        _fget(21, 7); pz.push(4).emit("lt", f"jz {lab_}")
+        pz.emit(f"jmp {lab_}_e")
+        pz.mark(lab_)
+        pz.emit("drop").load(SM_LK).emit("shr 9").push(15).emit("and").push(SM_NS).emit("add")
+        pz.mark(f"{lab_}_e")
+        pz.store(CZ_CUR)
+    pz.load(CITYF).emit(f"jz {sx_}")
+    pz.set(W["head"], -1)
+    pz.load(CZ_MVE).emit("shr 24").push(1).emit("and", f"jz {sx_}_init", f"jmp {sx_}_ok")
+    pz.mark(f"{sx_}_init")
+    pz.push32(1 << 24 | 128 << 11 | 2 << 21).store(CZ_MVE)
+    pz.mark(f"{sx_}_ok")
+    for b_, d_ in ((spec.PAD_L, 8), (spec.PAD_R, 1016)):           # the shoulders turn the lens
+        pz.emit("load 1").push(b_).emit("and", f"jz {sx_}_r{b_}")
+        _fget(11, 1023); pz.push(d_).emit("add"); _fset(11, 1023)
+        pz.mark(f"{sx_}_r{b_}")
+    for b_, d_ in ((spec.PAD_X, -1), (spec.PAD_Y, 1)):             # X in, Y out; across the city's line the cursor changes its kind
+        zt_ = f"{sx_}_z{b_}"
+        _fr(b_); pz.emit(f"jz {zt_}")
+        _fget(21, 7); pz.push(d_).emit("add", "maxi 0", "mini 5").store(W["c"])
+        _fget(21, 7); pz.push(4).emit("lt").load(W["c"]).push(4).emit("lt", "eq", f"jz {zt_}_x", f"jmp {zt_}_s")
+        pz.mark(f"{zt_}_x")                                        # (crossed: a region's record for a sector's, or its middle sector's)
+        _rec_ok(f"{zt_}_him")
+        if d_ > 0:
+            pz.load(SM_REC + 5).emit("shr 12").push(15).emit("and").push(SM_NS).emit("add").store(CZ_CUR)
+        else:
+            pz.load(SM_REC + 5).emit("shr 16").push(511).emit("and").store(CZ_CUR)
+        pz.load(W["c"]); _fset(21, 7)
+        pz.emit(f"jmp {zt_}")
+        pz.mark(f"{zt_}_him")
+        pz.load(W["c"]); _fset(21, 7)
+        _on_him()
+        pz.emit(f"jmp {zt_}")
+        pz.mark(f"{zt_}_s")
+        pz.load(W["c"]); _fset(21, 7)
+        pz.mark(zt_)
+    _fr(spec.PAD_START); pz.emit(f"jz {sx_}_ns")
+    _back(0)
+    pz.mark(f"{sx_}_ns")
+    _fr(spec.PAD_SELECT); pz.emit(f"jz {sx_}_nsel")                # SELECT: the map's own button
+    pz.load(CZ_MVE).push(4).emit("and", f"jz {sx_}_in")
+    pz.load(CZ_MVE).push32(~4 & 0xFFFFFFFF).emit("and").store(CZ_MVE).emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_nsel")
+    pz.load(CZ_MVE).push(4).emit("and", f"jz {sx_}_bar", f"jmp {sx_}_foc")
+    pz.mark(f"{sx_}_in")                                           # (into the map: the cursor on him)
+    pz.load(CZ_MVE).push(4).emit("or").store(CZ_MVE)
+    _on_him()
+    pz.emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_bar")                                          # THE BAR
+    pz.load(CZ_MVE).push(256).emit("and", f"jz {sx_}_top")
+    _fr(spec.PAD_LEFT); _fr(spec.PAD_RIGHT); pz.emit("or", f"jz {sx_}_o1")
+    pz.push(3).load(P_CUR).emit("sub", "maxi 1", "mini 2").store(P_CUR)
+    pz.mark(f"{sx_}_o1")
+    _fr(spec.PAD_B); pz.emit(f"jz {sx_}_o2")
+    pz.load(CZ_MVE).push32(~256 & 0xFFFFFFFF).emit("and").store(CZ_MVE)
+    pz.mark(f"{sx_}_o2")
+    _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")
+    _back(P_CUR, True)
+    pz.mark(f"{sx_}_top")
+    _fr(spec.PAD_RIGHT); pz.emit(f"jz {sx_}_t1")
+    _fget(9, 3); pz.push(1).emit("add", "mini 2"); _fset(9, 3)
+    pz.mark(f"{sx_}_t1")
+    _fr(spec.PAD_LEFT); pz.emit(f"jz {sx_}_t2")
+    _fget(9, 3); pz.push(1).emit("sub", "maxi 0"); _fset(9, 3)
+    pz.mark(f"{sx_}_t2")
+    _fr(spec.PAD_B); pz.emit(f"jz {sx_}_t3")
+    _back(0)
+    pz.mark(f"{sx_}_t3")
+    _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")
+    _fget(9, 3); pz.emit(f"jz {sx_}_in")
+    _fget(9, 3); pz.push(1).emit("eq", f"jz {sx_}_ex")
+    pz.load(CZ_MVE).push(256).emit("or").store(CZ_MVE).set(P_CUR, 1).emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_ex")
+    _back(0)
+    pz.mark(f"{sx_}_foc")                                          # THE CURSOR
+    _fr(spec.PAD_B); pz.emit(f"jz {sx_}_nb")
+    pz.load(CZ_MVE).push32(~4 & 0xFFFFFFFF).emit("and").store(CZ_MVE).emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_nb")
+    _rec_ok(f"{pc_}_dr")                                           # (its record not in yet: the pad waits a frame or three)
+    for b_, k0_ in ((spec.PAD_RIGHT, 0), (spec.PAD_UP, 1), (spec.PAD_LEFT, 2), (spec.PAD_DOWN, 3)):
+        _fr(b_); pz.emit(f"jz {sx_}_d{b_}")
+        _fget(19, 3); pz.push(k0_).emit("add").push(3).emit("and").store(W["c"])     # (the way on the glass, by the lens's quarter)
+        pz.load(SM_REC + 7).push(511).emit("and")                                    # (south, unless...)
+        for k_ in range(3):
+            pz.load(W["c"]).push(k_).emit("eq", f"jz {sx_}_d{b_}k{k_}")
+            pz.emit("drop").load(SM_REC + 6).emit(f"shr {9 * k_}").push(511).emit("and")
+            pz.mark(f"{sx_}_d{b_}k{k_}")
+        pz.store(CZ_CUR).emit(f"jmp {pc_}_dr")
+        pz.mark(f"{sx_}_d{b_}")
+    _fr(spec.PAD_A); pz.emit(f"jz {pc_}_dr")                       # A: the mark on this sector (a region's: its middle one), or off it
+    pz.load(CZ_TGT).emit("shr 23").push(511).emit("and").load(SM_REC + 5).emit("shr 16").push(511).emit("and", "eq")
+    pz.load(CZ_TGT).push(4096).emit("and", "push 0", "eq", "push 1", "xor", "and", f"jz {sx_}_mk")
+    pz.set(CZ_TGT, 0).emit(f"jmp {pc_}_dr")
+    pz.mark(f"{sx_}_mk")
+    pz.load(SM_REC + 5).push(4095).emit("and").push(4096).emit("or").load(SM_REC + 5).emit("shr 16").push(511).emit("and", "shl 23", "or").store(CZ_TGT)
+    pz.emit(f"jmp {pc_}_dr")
+    pz.mark(sx_)
+if MAPMODE and not SECTORMAP:
     assert CITYBOX and PZ_NEW
     CZ_MVE, CZ_TGT, CZ_CUR = CMAP + _cz_own + 5, CZ_NX, CZ_NY      # (the view and the mode; the mark: 4096 | y << 6 | x; the cursor)
     mm_ = pz.label("mapmode")
@@ -18580,7 +18815,87 @@ if PZ_NEW:
                     xs_(); pz.emit("dup").push(r_).emit("sub", "swap").push(r_).emit("add", "shl 10", "or").store(_co + o_)
                     ys_(); pz.emit("dup").push(r_).emit("sub", "swap").push(r_).emit("add", "shl 10", "or").store(_co + o_ + 1)
                     pz.push32(rgb_).store(_co + o_ + 2)
-                if MAPMODE:
+                if SECTORMAP:
+                    V_TX, V_TZ, V_S, V_C, V_ANG, V_SC, V_LX, V_LZ = (SM_PV + i_ for i_ in range(8))
+                    _PHI, _DS, _LIFT = 2 * math.pi * 100 / 1024, 60.0, 24.0
+                    sv_ = f"{cm_}_pv"
+                    pz.load(CZ_MV).emit("shr 11").push(1023).emit("and").store(V_ANG)
+                    sin_of(pz, 0, cell=V_ANG); pz.store(V_S)
+                    sin_of(pz, 256, cell=V_ANG); pz.store(V_C)
+                    pz.load(V_S).push32(int(_LIFT * math.cos(_PHI) * ONE)).emit("mulq").store(V_LX)      # (a mark's step toward the
+                    pz.push(0).load(V_C).push32(int(_LIFT * math.cos(_PHI) * ONE)).emit("mulq", "sub").store(V_LZ)   #  lens: before every tile)
+                    pz.set(V_TX, 0).set(V_TZ, 0)
+                    pz.load(CZ_MV).emit("shr 21").push(7).emit("and", "dup").push(0).emit("swap", "lt").emit("swap").push(3).emit("swap", "lt", "add").store(V_SC)
+                    pz.load(V_SC).emit(f"jz {cm_}_near")                 # (0: his streets, below)
+                    GX_, GY_ = W["x"], W["y"]
+                    pz.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_OWN).push(63).emit("and", "add").push(-PX0).emit("add", "maxi 0", "mini 63").store(GX_)
+                    pz.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63").store(GY_)
+                    # (the record's: W c 1 if the cursor's is in and the cursor on)
+                    pz.load(SM_REC + 7).emit("shr 9").push(511).emit("and").load(CZ_CUR).emit("eq").load(CZ_MV).emit("shr 2").push(1).emit("and", "and").store(W["c"])
+                    pz.load(spec.DMA_GO).emit(f"jz {sv_}_free", f"jmp {sv_}_m")
+                    pz.mark(f"{sv_}_free")
+                    pz.load(spec.REG_FRAME).push(3).emit("and").store(W["s"])
+                    pz.load(W["s"]).emit(f"jz {sv_}_lk")
+                    pz.load(W["s"]).push(2).emit("eq", f"jz {sv_}_scene")
+                    pz.load(CZ_CUR).push(SM_RW).emit("mul").push32(SM_SECT).emit("add").store(spec.DMA_SRC)   # (2: the cursor's record)
+                    pz.set(spec.DMA_DST, SM_REC).set(spec.DMA_LEN, SM_RW).set(spec.DMA_GO, 1).emit(f"jmp {sv_}_m")
+                    pz.mark(f"{sv_}_lk")                                                                  # (0: his node's word)
+                    pz.load(GY_).emit("shl 6").load(GX_).emit("add").push32(SM_NODES).emit("add").store(spec.DMA_SRC)
+                    pz.set(spec.DMA_DST, SM_LK).set(spec.DMA_LEN, 1).set(spec.DMA_GO, 1).emit(f"jmp {sv_}_m")
+                    pz.mark(f"{sv_}_scene")                                                               # (1, 3: the scene)
+                    pz.push(SM_NREG).load(V_SC).push(2).emit("eq", f"jz {sv_}_reg", f"jmp {sv_}_id")
+                    pz.mark(f"{sv_}_reg")                                # (his region's -- or, the cursor on, its)
+                    pz.emit("drop").load(SM_LK).emit("shr 9").push(15).emit("and")
+                    pz.load(W["c"]).emit(f"jz {sv_}_id")
+                    pz.emit("drop").load(SM_REC + 5).emit("shr 12").push(15).emit("and")
+                    pz.mark(f"{sv_}_id")
+                    pz.emit(f"mini {SM_NREG}").push(SM_W).emit("mul").push32(SM_SCENES).emit("add").store(spec.DMA_SRC)
+                    pz.set(spec.DMA_DST, SM_SCB).set(spec.DMA_LEN, SM_W).set(spec.DMA_GO, 1)
+                    pz.mark(f"{sv_}_m")
+                    _tk = lambda r_, g_, b_: spec.OBJ_CART | spec.OBJ_CULL | spec.OBJ_OTINT | r_ << 27 | g_ << 22 | b_ << 17
+
+                    def _sxz(xn_, yn_):              # ( -- x z ) a node's place in the scene
+                        pz.load(SM_PRM + 2); yn_(); pz.emit("shl 1", "sub").load(SM_PRM + 3).emit("mul")
+                        xn_(); pz.emit("shl 1").load(SM_PRM + 1).emit("sub").load(SM_PRM + 3).emit("mul")
+
+                    def _pillar(slot_, xn_, yn_, tint_, tag_, when_):    # an entry: a pillar at a node, stepped toward the lens; or hidden
+                        e_ = SM_OLB + 1 + spec.OL_STRIDE * slot_
+                        pz.set(e_, SM_DSC + 5 * SM_NE).set(e_ + 4, 0).push32(tint_).store(e_ + 5)
+                        pz.push32(-200 * ONE).store(e_ + 2)
+                        when_()
+                        pz.emit(f"jz {tag_}")
+                        pz.push32(int(_LIFT * math.sin(_PHI) * ONE)).store(e_ + 2)
+                        _sxz(xn_, yn_)
+                        pz.load(V_LZ).emit("add").store(e_ + 3).load(V_LX).emit("add").store(e_ + 1)
+                        pz.mark(tag_)
+                    _blink = lambda sh_: (lambda: pz.load(spec.REG_FRAME).emit(f"shr {sh_}").push(1).emit("and"))
+                    _pillar(0, lambda: pz.load(GX_), lambda: pz.load(GY_), _tk(31, 6, 6), f"{sv_}_p0", _blink(4))
+                    _pillar(1, lambda: pz.load(CZ_TGT).push(63).emit("and"), lambda: pz.load(CZ_TGT).emit("shr 6").push(63).emit("and"),
+                            _tk(31, 27, 6), f"{sv_}_p1", lambda: pz.load(CZ_TGT).push(4096).emit("and"))
+                    _pillar(2, lambda: pz.load(SM_REC + 5).push(63).emit("and"), lambda: pz.load(SM_REC + 5).emit("shr 6").push(63).emit("and"),
+                            _tk(31, 31, 31), f"{sv_}_p2", lambda: pz.load(W["c"]).load(spec.REG_FRAME).emit("shr 2").push(1).emit("and", "and"))
+                    # (the chosen sector's own mesh over the scene's, bright, in and out: his region's scene, a sector's record)
+                    e_ = SM_OLB + 1 + spec.OL_STRIDE * 3
+                    pz.set(e_, SM_REC).set(e_ + 1, 0).set(e_ + 3, 0).set(e_ + 4, 0).push32(_tk(31, 31, 31)).store(e_ + 5)
+                    pz.push32(-200 * ONE).store(e_ + 2)
+                    pz.load(W["c"]).load(V_SC).push(1).emit("eq", "and").load(CZ_CUR).push(SM_NS).emit("lt", "and")
+                    pz.load(SM_PRM).emit("shr 8").load(SM_REC + 5).emit("shr 12").push(15).emit("and", "eq", "and")
+                    pz.load(spec.REG_FRAME).emit("shr 3").push(1).emit("and", "and", f"jz {sv_}_nh")
+                    pz.set(e_ + 2, 0)
+                    pz.mark(f"{sv_}_nh")
+                    # (the lens's aim: in his region the cursor's sector, or him; far out, the middle)
+                    pz.load(V_SC).push(1).emit("eq", f"jz {sv_}_aim")
+                    pz.load(W["c"]).emit(f"jz {sv_}_ah")
+                    _sxz(lambda: pz.load(SM_REC + 5).push(63).emit("and"), lambda: pz.load(SM_REC + 5).emit("shr 6").push(63).emit("and"))
+                    pz.emit(f"jmp {sv_}_as")
+                    pz.mark(f"{sv_}_ah")
+                    _sxz(lambda: pz.load(GX_), lambda: pz.load(GY_))
+                    pz.mark(f"{sv_}_as")
+                    pz.store(V_TZ).store(V_TX)
+                    pz.mark(f"{sv_}_aim")
+                    pz.load(SM_PRM).push(255).emit("and", f"mini {SM_NE}").push(SM_MK).emit("add").store(SM_OLB)
+                    pz.set(spec.OLX_PTR, SM_OLB).emit(f"jmp {cm_}_sm_cam")
+                if MAPMODE and not SECTORMAP:
                     # (three views: 0 his sector, below; 1 the region -- a window of the eight-pixel city about the cursor,
                     #  or him; 2 the whole. The marks by the compositor: him, the far end, the cursor, the mark)
                     VX_, VY_, SX_, SY_ = W["x"], W["y"], W["s"], W["z"]
@@ -18824,6 +19139,22 @@ if PZ_NEW:
                 pz.mark(f"{sm_}_nh")
                 pz.load(CN_).store(OLB_).set(spec.OLX_PTR, OLB_)
                 pz.mark(f"{cm_}_sm_cam")
+                if SECTORMAP:
+                    # (the lens, turned and drawn back by the pad: about its aim at sixty units, tipped 35 degrees; its
+                    #  depth the zoom's)
+                    pz.load(V_S).push32(int(_DS * math.cos(_PHI) * ONE)).emit("mulq").load(V_TX).emit("add").store(spec.CAM_X)
+                    pz.load(V_TZ).load(V_C).push32(int(_DS * math.cos(_PHI) * ONE)).emit("mulq", "sub").store(spec.CAM_Z)
+                    pz.push32(int((_DS * math.sin(_PHI) + 0.35) * ONE)).store(spec.CAM_Y)
+                    pz.load(V_ANG).store(spec.CAM_YAW).set(spec.CAM_PITCH, 100).set(spec.CAM_ROLL, 0)
+                    pz.push32(int(36.0 * ONE))
+                    for z_, dp_ in ((1, 12.0), (2, 19.0), (3, 30.0), (4, 30.0), (5, 44.0)):
+                        pz.load(CZ_MV).emit("shr 21").push(7).emit("and").push(z_).emit("eq", f"jz {cm_}_dz{z_}")
+                        pz.emit("drop").push32(int(dp_ * ONE))
+                        pz.mark(f"{cm_}_dz{z_}")
+                    pz.store(spec.CAM_ORTHO)
+                    pz.push32(int(200 * 512)).store(spec.FOG_NEAR)
+                    pz.set(_PB + 15, 0)
+                    pz.set(spec.CO_BASE, 0).emit(f"jmp {cm_}")
                 # (the camera: no perspective, a quarter turn and a half from north, tipped 35 degrees; him a little
                 #  right of the glass's middle, the art on the left)
                 _yw, _pt, _zo, _ds = 128, 100, CZ_MAPZO / ONE, 60.0
@@ -19162,7 +19493,10 @@ if _SMK:                                         # (PAUSEFIX: the pause's page l
     #  the sector map's frame goes to the frame's end, its list untouched; any other to the black page's emptying.
     #  The audit (swarm/audit/pausediff.py, his tape 20261215-220749): behind the menu the bodies' seen and the
     #  glass's answers changed in 34-40 of his 52 pauses -- the first frames back fought by them -- and the lean eased)
-    pz.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {_SMK}_bk")
+    if SECTORMAP:                                # (the map's lens at any depth: its zoom)
+        pz.load(spec.CAM_ORTHO).emit(f"jz {_SMK}_bk")
+    else:
+        pz.load(spec.CAM_ORTHO).push32(CZ_MAPZO).emit("eq", f"jz {_SMK}_bk")
     if PERC_ON:
         pz.set(GSTALE, 1)                        # (the map's frame paints no world: the glass's answers kept, as the black page's)
     pz.emit(f"jmp {_SMK}")
@@ -21088,7 +21422,7 @@ if MAPMODE:
     _g.load(CZ_NX).push(63).emit("and").load(CZ_OWN).push(63).emit("and", "sub").push(PX0).emit("add", f"shl {TSH}")
     _g.push32(int((HT - OXA) * ONE)).emit("add").load(PZ).emit("sub").store(W["qz"])
     _g.emit(f"call {L_YAW}")
-    _g.load(CZ_NX).push(8191).emit("and").load(F["brg"]).emit("shl 13", "or").store(CZ_NX)
+    _g.load(CZ_NX).push32(~(1023 << 13) & 0xFFFFFFFF).emit("and").load(F["brg"]).push(1023).emit("and", "shl 13", "or").store(CZ_NX)
     _g.store(W["qz"]).store(W["qx"]).store(F["brg"])
     _g.mark(f"{cl_}_d")
     _g.mark(cl_)
@@ -21572,7 +21906,7 @@ if MAPMODE:
     _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {ar_}")
     _g.load(CZ_NX).emit(f"jz {ar_}")
     _g.emit("drop")
-    _g.load(CY).load(CZ_NX).emit("shr 13", "sub").push(64).emit("add").push(1023).emit("and", "shr 7")
+    _g.load(CY).load(CZ_NX).emit("shr 13").push(1023).emit("and", "sub").push(64).emit("add").push(1023).emit("and", "shr 7")
     _g.mark(ar_)
     _g.push(spec.DL_STRIDE).emit("mul").push(int(ARROWS)).emit("add")                       # ( its triangle's words )
     for i_ in range(spec.DL_STRIDE):
@@ -25078,6 +25412,9 @@ if CITYPAGE:
                      f"push {PAGEC}", "loadi", "push 1", "eq", "jz citypage_go1", "jmp citypage_x",
                      "citypage_w2:", f"push {PAGEC}", "loadi", "push 2", "eq", "jz citypage_go2", "jmp citypage_x",
                      "citypage_f:",
+                     *((f"load {int(HLD)}", "jz citypage_fh", "jmp citypage_x", "citypage_fh:") if HUDCARD else ()),   # (HUDCARD:
+                     #  the boot's loader is the Forge's page's own -- the city's pages carry none of the card's part -- so
+                     #  the city's page waits for the HUD)
                      f"load {int(CITYF)}", "jz citypage_x", f"load {int(YCRU)}", "jz citypage_f2", "jmp citypage_x",
                      "citypage_f2:", f"load {int(MSET)}", "jz citypage_go", "jmp citypage_x",
                      "citypage_go:", f"push {int(OLDF)}", "loadi", "jz citypage_go2",
@@ -25393,6 +25730,10 @@ if ZNAME:
     if ZNLOAD:                                   # (the boot's loader, its frames under the film: the same words, no paint)
         assert HUDPL and HUDPACK and FILM_LO == cart._lo and ZN_LO > FILM_LO + 2 * spec.DMA_MAX + 4
         assert ZN_LO + ZN_N <= FILM_HI and not (int(HLD) >= ZN_LO and int(HLD) < ZN_LO + ZN_N)
+        if HUDCARD:                              # (the card's three counts lie in the state's region and boot as the game's
+            zn.load(rf).push(4).emit("lt", "jz zn_hk")   # own cells: nothing, in the film's first frames)
+            zn.set(HUD_K, 0).set(HUD_LAND, 0).set(HUD_PEND, 0).set(HUD_RP, FILM_LO + spec.DMA_MAX).set(HUD_WB, 0)
+            zn.mark("zn_hk")
         zn.emit("jmp zn_hud")
         zn.mark("zn_halt")
         zn.emit("halt")
