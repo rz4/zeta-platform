@@ -6369,6 +6369,12 @@ DVR, DVD, DVQ, DVI, DVN = (cart.var("div_" + k) for k in ("r", "d", "q", "neg", 
 L_QDIV = p.label("qdiv")
 # P48: where he will come down (and whether he is on his way there); how far the lens looks down for it
 LNDX, LNDZ, LNDON, AIRP = (cart.var("land_" + k) for k in ("x", "z", "on", "look"))
+# ARCSPREAD (the inspection, 2026-12-16, docs/ZETA-N-INSPECTION.md: his worst Forge frames, 63,733 of 65,536
+# instructions, walked the landing arc 120 steps a frame, an obstacle test of eight slots twice a step -- ~7,900
+# instructions; the player: "start those now"): the arc's walk at most ARC_STEPS a frame; one not done goes on the next
+# frame from where it stopped, and the mark is laid when it is done. An arc that lands inside ARC_STEPS is as it was.
+ARCSPREAD = os.environ.get("TND_ARCSPREAD") == "1"
+ARC_STEPS = 32
 RLND, RFLIP, RCEN = cart.var("run_land"), cart.var("run_flipped"), cart.var("spin_centre")   # P50
 RPH, CAMP = cart.var("run_last_step"), cart.var("cam_pitch_base")   # P51: the stride's pose as he left the floor; the lens's pitch
 # P52: the pull up and down; the rise he left with and the leap's scale over it; the long jump; A held in the run
@@ -6759,6 +6765,7 @@ OUT_TINT = spec.OBJ_OTINT | 9 << 27 | 6 << 22 | 6 << 17       # (OUT_FOR is DOWN
 # P98: A BODY THROWN INTO ANOTHER (below): frames a body is not bowled again
 YBMP = cart.var("yard_bowled", len(ENEMY))
 YBJ, YBR = cart.var("yard_bowl_j"), cart.var("yard_bowl_rec")
+YBOWL = YBR                                      # (YBRFIX: kept -- the yard's own names YBR its bearing's scratch, below)
 BUMP_V, BUMP_R = int(0.02 * ONE), int(0.6 * ONE)        # (0.02 a frame: a sixth of a unit still to go; never a jab's)
 L_BUMP = p.label("yardbowl")
 # (a move that THROWS a body, whatever it met: the hooks, the haymaker, the uppercuts, the charged round)
@@ -10567,16 +10574,21 @@ p.push(BUMP_V).emit("lt", f"jz {ys_}_bf", "ret")
 p.mark(f"{ys_}_bf")
 frame_of(p).push(int(YBMP)).load(YK).emit("add", "loadi", "lt", f"jz {ys_}_bg", "ret")   # (frame < its count)
 p.mark(f"{ys_}_bg")
+# YBRFIX (the inspection, 2026-12-16, docs/ZETA-N-INSPECTION.md; the player: "start those now"): P98's bowling meant its
+# own yard_bowl_rec, and the yard's names took YBR again for its bearing's scratch -- harmless while nothing ran
+# between its store and its use, a trap for the next edit. TND_YBRFIX=1: its own cell (allocated, unused till now).
+YBRFIX = os.environ.get("TND_YBRFIX") == "1"
+_YBW = YBOWL if YBRFIX else YBR
 p.set(YBJ, 0)
 p.mark(f"{ys_}_bl")
 p.load(YBJ).load(YK).emit("eq", f"jz {ys_}_bo", f"jmp {ys_}_bn")
 p.mark(f"{ys_}_bo")
-p.push(int(YREC)).load(YBJ).emit("add", "loadi").store(YBR)
-p.load(YBR).push(5).emit("add", "loadi").push(1).emit("eq", f"jz {ys_}_bn")
+p.push(int(YREC)).load(YBJ).emit("add", "loadi").store(_YBW)
+p.load(_YBW).push(5).emit("add", "loadi").push(1).emit("eq", f"jz {ys_}_bn")
 frame_of(p).push(int(YBMP)).load(YBJ).emit("add", "loadi", "lt", f"jz {ys_}_bc", f"jmp {ys_}_bn")
 p.mark(f"{ys_}_bc")
-p.load(YBR).emit("loadi").load(YAB).emit("loadi", "sub", "abs").push(BUMP_R).emit("lt", f"jz {ys_}_bn")
-p.load(YBR).push(1).emit("add", "loadi").load(YAB).push(1).emit("add", "loadi", "sub", "abs").push(BUMP_R).emit("lt", f"jz {ys_}_bn")
+p.load(_YBW).emit("loadi").load(YAB).emit("loadi", "sub", "abs").push(BUMP_R).emit("lt", f"jz {ys_}_bn")
+p.load(_YBW).push(1).emit("add", "loadi").load(YAB).push(1).emit("add", "loadi", "sub", "abs").push(BUMP_R).emit("lt", f"jz {ys_}_bn")
 for arr_ in (EVX, EVZ):                                # (half its speed to the one it met; half kept)
     p.push(int(arr_)).load(YK).emit("add", "loadi").push(ONE >> 1).emit("mulq", "dup")
     p.push(int(arr_)).load(YK).emit("add", "storei")
@@ -10587,24 +10599,24 @@ if KIN_FLY:                                # (K3: by how fast it came; and the o
     p.load(YAB).push(6).emit("add", "loadi").push(1).emit("sub", "maxi 1").load(YAB).push(6).emit("add", "storei")
     p.push(8).load(YAB).push(8).emit("add", "storei")
     p.mark(f"{ys_}_bh")
-    p.load(YBR).push(6).emit("add", "loadi").push(1).emit("sub").load(KFX).emit("sub", "dup").load(YBR).push(6).emit("add", "storei")
+    p.load(_YBW).push(6).emit("add", "loadi").push(1).emit("sub").load(KFX).emit("sub", "dup").load(_YBW).push(6).emit("add", "storei")
 else:
-    p.load(YBR).push(6).emit("add", "loadi").push(1).emit("sub", "dup").load(YBR).push(6).emit("add", "storei")
-p.push(8).load(YBR).push(8).emit("add", "storei")
+    p.load(_YBW).push(6).emit("add", "loadi").push(1).emit("sub", "dup").load(_YBW).push(6).emit("add", "storei")
+p.push(8).load(_YBW).push(8).emit("add", "storei")
 if TYRANT:                                 # (K6: a body thrown into the anchor costs him the one, and he stands -- unless it was his last)
     p.load(YBJ).push(ENEMY[-1]["k"]).emit("eq").load(TYPH).push(1).emit("eq", "and", f"jz {ys_}_ta")
     p.emit("dup").push(1).emit("lt", f"jz {ys_}_tb", f"jmp {ys_}_ta")
     p.mark(f"{ys_}_tb")
     p.emit("drop", f"jmp {ys_}_bd")
     p.mark(f"{ys_}_ta")
-p.push(2).load(YBR).push(5).emit("add", "storei")                                 # down
+p.push(2).load(_YBW).push(5).emit("add", "storei")                                 # down
 p.push(3).push(int(YFALL)).load(YBJ).emit("add", "storei")                        # ...its legs taken
 p.push(1).emit("lt", f"jz {ys_}_bt")                                              # (nothing left: the whole count)
-p.push(0).load(YBR).push(12).emit("add", "storei")
+p.push(0).load(_YBW).push(12).emit("add", "storei")
 p.push(0).push(int(YF0)).load(YBJ).emit("add", "storei")
 p.emit(f"jmp {ys_}_bd")
 p.mark(f"{ys_}_bt")
-p.push(DOWN_FOR - TRIP).load(YBR).push(12).emit("add", "storei")
+p.push(DOWN_FOR - TRIP).load(_YBW).push(12).emit("add", "storei")
 p.push(DOWN_FOR - TRIP).push(int(YF0)).load(YBJ).emit("add", "storei")
 p.mark(f"{ys_}_bd")
 for i_ in (YBJ, YK):                                   # (K3: the one met may meet a third at once)
@@ -13888,6 +13900,9 @@ p.load(PARK_LJC).emit(f"jz {lp}")
 p.load(F["sty"]).push(1).emit("eq", f"jz {lp}")
 p.set(PGR, LONG_G).set(PGF, LONG_G)
 p.mark(f"{lp}_o")
+if ARCSPREAD:                                            # (ARCSPREAD: a walk begun and not done goes on where it stopped)
+    p.load(PRN).emit(f"jz {lp}_fresh", f"jmp {lp}_go")
+    p.mark(f"{lp}_fresh")
 # the step a frame: at the pace he has, and (a flip in the RUN) at the run's own once the flip is over
 for k2_, vel_ in ((0, F["vx"]), (1, F["vz"])):
     p.load(vel_).load(W["stop"]).emit("mulq").store(int(PRD) + k2_)
@@ -13928,6 +13943,9 @@ p.store(PRVY)
 p.mark(f"{pv_}_e")
 p.mark(f"{lp}_l")
 p.addi(PRN, 1)
+if ARCSPREAD:                                            # (its steps a frame: ARC_STEPS, then the frame goes on)
+    p.load(PRN).push(ARC_STEPS - 1).emit("and", f"jz {lp}")
+    p.mark(f"{lp}_go")                                   # (where a walk stopped goes on: this step not yet taken)
 if MARKTRUE:
     mb_ = p.label("markbrake")
     p.load(AX_MKS).emit(f"jz {mb_}")
@@ -14035,6 +14053,8 @@ p.mark(ax_)
 p.load(LNDY).load(PRY).emit("lt", f"jz {lp}_d")                     # (down to it)
 p.load(PRN).push(120).emit("lt", f"jz {lp}_d", f"jmp {lp}_l")
 p.mark(f"{lp}_d")
+if ARCSPREAD:
+    p.set(PRN, 0)                                        # (done: the next frame's walk begins anew)
 p.load(PRX).store(LNDX).load(PRZ).store(LNDZ)
 p.set(LNDON, 1)
 # (P55: ONE marker -- "either it lands on a wall or floor": a wall met first is where the marker is)
