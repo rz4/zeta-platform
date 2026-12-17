@@ -675,6 +675,12 @@ MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 # which the Forge's page knows is 0. TND_CITYPAGE=1.
 CITYPAGE = PALACE and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY", "TND_ARENAS"))
 CITY_PROG = cart.cram(Table([0] * PAGE), "city_prog") if CITYPAGE else None
+# FIGHTPAGE (docs/ZETA-N-INSPECTION.md; the player: "do all this" -- the fourth page, for the rooms at the leaves and the
+# crowd): THE CITY'S LIVE PLAY HAS ITS OWN PAGE. The same body cut a third time, knowing no film is playing (film_cut 0):
+# city_page 2. The city's page (1) keeps the title and its films; at the top of a frame, a film on goes to 1, a film off
+# to 2, the city left to the Forge's. Its room is the cartridge memory HUDCARD freed. TND_FIGHTPAGE=1.
+FIGHTPAGE = CITYPAGE and os.environ.get("TND_FIGHTPAGE") == "1"
+FIGHT_PROG = cart.cram(Table([0] * PAGE), "fight_prog") if FIGHTPAGE else None
 # GANG6 (the player, 2026-12-15, "a then b": six at once, the first step before true pawns): a street's gang fills the
 # elite's and the common's slots too, and in the streets those two are DRAWN as pawns -- their far form, the pawn's
 # body in their own clips -- however near; they fight as they are (harder pawns). The city's page only (city_page is
@@ -18240,6 +18246,12 @@ pz.set(spec.DMA_LEN, B_END).set(spec.DMA_GO, 1)
 if CITYPAGE:                                     # (CITYPAGE: home to the page it came from)
     hm_ = pz.label("pausehome")
     pz.load(PAGEC).emit(f"jz {hm_}_m")
+    if FIGHTPAGE:                                # (FIGHTPAGE: page 2 home to its own)
+        pz.load(PAGEC).push(2).emit("eq", f"jz {hm_}_c")
+        pz.push(int(FIGHT_PROG)).store(spec.OVL_SRC)
+        page_len(pz, "FIGHT")
+        pz.emit(f"jmp {hm_}")
+        pz.mark(f"{hm_}_c")
     pz.push(int(CITY_PROG)).store(spec.OVL_SRC)
     page_len(pz, "CITY")
     pz.emit(f"jmp {hm_}")
@@ -24693,7 +24705,7 @@ def _imem(g, lens=None, consts=None, keep=True):
     return words
 
 
-_lens = {"MAIN": PAGE, "INTRO": PAGE, "PAUSE": PAGE, "CITY": PAGE} if LAB else None
+_lens = {"MAIN": PAGE, "INTRO": PAGE, "PAUSE": PAGE, "CITY": PAGE, **({"FIGHT": PAGE} if FIGHTPAGE else {})} if LAB else None
 if CITYPAGE:
     # (the city's page: what a city run never sees. And the top of each frame: the page that is not this run's pages
     #  the other in, and the frame is over. The city's page reads its cells by loadi there -- the cut cannot know them)
@@ -24709,6 +24721,24 @@ if CITYPAGE:
                  "push 1", f"store {PAGEC}", f"push {int(CITY_PROG)}", f"store {spec.OVL_SRC}", "push 0", f"store {spec.OVL_DST}",
                  "push PAGE_CITY", f"store {spec.OVL_LEN}", "push 1", f"store {spec.OVL_GO}", "halt",
                  "citypage_x:"]
+    if FIGHTPAGE:
+        # (FIGHTPAGE: three ways. On a city page: the city left, the Forge's; else a film on, page 1; off, page 2. From the
+        #  Forge's: into the city, by the film the same. Every cell by loadi -- each page knows its own)
+        _ov = lambda prog_, n_, pc_: ["push " + str(pc_), f"store {PAGEC}", f"push {int(prog_)}", f"store {spec.OVL_SRC}",
+                                      "push 0", f"store {spec.OVL_DST}", f"push PAGE_{n_}", f"store {spec.OVL_LEN}",
+                                      "push 1", f"store {spec.OVL_GO}", "halt"]
+        _cp_lines = [f"load {PAGEC}", "jz citypage_f",
+                     f"push {int(CITYF)}", "loadi", "push 0", "eq", f"push {int(YCRU)}", "loadi", "or",
+                     f"push {int(MSET)}", "loadi", "or", "jz citypage_s"] + _ov(MAIN_PROG, "MAIN", 0) + [
+                     "citypage_s:", f"push {int(OLDF)}", "loadi", "jz citypage_w2",
+                     f"push {PAGEC}", "loadi", "push 1", "eq", "jz citypage_go1", "jmp citypage_x",
+                     "citypage_w2:", f"push {PAGEC}", "loadi", "push 2", "eq", "jz citypage_go2", "jmp citypage_x",
+                     "citypage_f:",
+                     f"load {int(CITYF)}", "jz citypage_x", f"load {int(YCRU)}", "jz citypage_f2", "jmp citypage_x",
+                     "citypage_f2:", f"load {int(MSET)}", "jz citypage_go", "jmp citypage_x",
+                     "citypage_go:", f"push {int(OLDF)}", "loadi", "jz citypage_go2",
+                     "citypage_go1:"] + _ov(CITY_PROG, "CITY", 1) + ["citypage_go2:"] + _ov(FIGHT_PROG, "FIGHT", 2) + [
+                     "citypage_x:"]
     _zi = p_main._out.index("zname_no:") + 1 if "zname_no:" in p_main._out else 0
     p_main._out[_zi:_zi] = _cp_lines
     # (CITYDRIFT, the player: "make the default film at start be the camera walk through of the city and make the city
@@ -24716,6 +24746,7 @@ if CITYPAGE:
     #  played by the city's own code. The city's page keeps the title, its films and its menu; what it does not keep is
     #  a page of the menu's -- the Crucible's, the settings', the tutorial's -- nor the Crucible: for those, the Forge's)
     CITY_CONSTS = {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0}
+    FIGHT_CONSTS = {PAGEC: 2, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0} if FIGHTPAGE else None
     MAIN_CONSTS = {PAGEC: 0}
 else:
     MAIN_CONSTS = None
@@ -24723,6 +24754,9 @@ _main_w, _intro_w, _pause_w = _imem(p_main, _lens, MAIN_CONSTS), _imem(q, _lens)
 if CITYPAGE:
     _city_w = _imem(p_main, _lens, CITY_CONSTS, keep=False)
     print(f"citypage: the Forge's page {len(_main_w)} words, the city's {len(_city_w)}")
+    if FIGHTPAGE:
+        _fight_w = _imem(p_main, _lens, FIGHT_CONSTS, keep=False)
+        print(f"fightpage: the city's live play {len(_fight_w)} words")
     if os.environ.get("ZETA_PAGETRY"):                # (a measuring aid: other cuts of the same body)
         for nm_, cs_ in (("city-fight", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0}),
                          ("city-fight-nofilm", {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, int(FLM): 0}),
@@ -24741,14 +24775,17 @@ if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
         _sw0 = [_g0._named_body[_i0 - 1] for _i0, _ln0 in enumerate(_g0._named_body)   # pages in only the other)
                 if _ln0 == f"store {spec.OVL_SRC}"]
         assert _sw0 == ([f"push {int(ZN_PROG)}"] if ZNAME and _g0 is p_main else []) \
+            + ([f"push {int(FIGHT_PROG)}"] if FIGHTPAGE and _g0 is pz else []) \
             + ([f"push {int(CITY_PROG)}"] if CITYPAGE else []) \
+            + ([f"push {int(FIGHT_PROG)}"] if FIGHTPAGE and _g0 is p_main else []) \
             + [f"push {int(MAIN_PROG if _g0 is pz else PAUSE_PROG)}"], _sw0
         for _i0, _ln0 in enumerate(_g0._named_body):
             assert _nothing not in map(int, _re0.findall(r"\d+", _ln0.split(";")[0])), \
                 f"palace_nothing is named: {_g0._named_body[max(0, _i0 - 12):_i0 + 6]}"
     assert PALACE_DEAD - set(PALACE_GONE) <= {"music_notes"}, sorted(PALACE_DEAD - set(PALACE_GONE))   # (the record's build has no notes)
     print(f"L1: {len(PALACE_GONE)} names the palace cannot read, {sum(PALACE_GONE.values())} words, not placed")
-_lens = {"MAIN": len(_main_w), "INTRO": len(_intro_w), "PAUSE": len(_pause_w), "CITY": len(_city_w) if CITYPAGE else 0}
+_lens = {"MAIN": len(_main_w), "INTRO": len(_intro_w), "PAUSE": len(_pause_w), "CITY": len(_city_w) if CITYPAGE else 0,
+         **({"FIGHT": len(_fight_w)} if FIGHTPAGE else {})}
 _again = _imem(p_main, _lens, MAIN_CONSTS), _imem(q, _lens), _imem(pz, _lens)
 assert [len(w) for w in _again] == [len(_main_w), len(_intro_w), len(_pause_w)]
 _main_w, _intro_w, _pause_w = _again
@@ -24756,11 +24793,16 @@ if CITYPAGE:
     _c2 = _imem(p_main, _lens, CITY_CONSTS, keep=False)
     assert len(_c2) == len(_city_w)
     _city_w = _c2
+    if FIGHTPAGE:
+        _f2 = _imem(p_main, _lens, FIGHT_CONSTS, keep=False)
+        assert len(_f2) == len(_fight_w)
+        _fight_w = _f2
 if os.environ.get("TND_LIST"):          # (a debugging aid: each program's ZOL)
     for nm, g in (("main", p_main), ("intro", q), ("pause", pz)):
         (OUT.parent / f"tnd-{nm}.lst").write_text("\n".join(g.lines()) + "\n")
 cart_tables = {**({} if NO_INTRO else {int(INTRO_PROG): _intro_w}), int(MAIN_PROG): _main_w, int(PAUSE_PROG): _pause_w,
                **({int(CITY_PROG): _city_w} if CITYPAGE else {}),
+               **({int(FIGHT_PROG): _fight_w} if FIGHTPAGE else {}),
                int(END_MAIN): cart.borrowed("end")[1],
                int(FRONT_MAIN): cart.borrowed("front")[1]}
 if os.environ.get("ZETA_CRAMLIST"):              # (a debugging aid: what fills the CRAM, by name, largest first)
