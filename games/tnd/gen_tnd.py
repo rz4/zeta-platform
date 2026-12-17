@@ -2806,13 +2806,31 @@ if ARENAS:
                     #  9.4) and narrow (4.4). Its descriptors written each frame at the long list's last two entries -- the
                     #  fields are listed only while the list is short of them; the pause's own words end before them.)
                     _fw = []
-                    for half_ in (FAC,):                    # (the street's width: in an alley its bars are in the walls)
+                    # (IN TND'S OWN LOOK -- the player, of city49: "improve them make them fit in TND". The Palace's seal
+                    #  across the street: crimson pylons and a lintel, and between them rows of RUNES -- each row its own
+                    #  broken script, as the courtyards' rings are written -- in the Palace's crimson, OUTLINED in the
+                    #  bone the bodies are outlined in (OBJ_EDGE: no clocks, and no fog on the line), so through the
+                    #  fog the seal still reads, a neon script hung in the street.)
+                    import random as _frand
+                    _fr2 = _frand.Random(1313)
+                    _CRIM, _DEEP = (255, 36, 58), (150, 14, 30)
+                    for half_ in (FAC,):                    # (the street's width: in an alley its runes are in the walls)
                         fb_ = Build()
-                        for k_ in range(8):
-                            z0_ = 0.5 + 1.0 * k_
-                            fb_.quad([(-half_, 0.0, z0_), (half_, 0.0, z0_), (half_, 0.0, z0_ + 0.3), (-half_, 0.0, z0_ + 0.3)], (0, 1, 0), (150, 230, 255))
-                        for x_ in (-half_, half_):          # (the pylons it hangs between)
-                            fb_.quad([(x_ - 0.12, 0.0, 0.0), (x_ + 0.12, 0.0, 0.0), (x_ + 0.12, 0.0, 8.6), (x_ - 0.12, 0.0, 8.6)], (0, 1, 0), (40, 90, 170))
+                        for k_ in range(5):                 # (five rows of script)
+                            z0_ = 1.0 + 1.2 * k_
+                            x_ = -half_ + 0.35
+                            while x_ < half_ - 0.6:
+                                w_ = _fr2.choice((0.5, 1.1, 1.6, 2.2))
+                                x1_ = min(x_ + w_, half_ - 0.35)
+                                th_ = _fr2.choice((0.22, 0.22, 0.4))
+                                # (each rune leans back half its height: lit near whole, as the rings on the ground are)
+                                fb_.quad([(x_, 0.0, z0_), (x1_, 0.0, z0_), (x1_, -th_, z0_ + th_), (x_, -th_, z0_ + th_)], (0, -1, 1), _CRIM)
+                                x_ = x1_ + _fr2.choice((0.3, 0.45, 0.7))
+                        for x_ in (-half_, half_):          # (the pylons, and the lintel over the script)
+                            fb_.quad([(x_ - 0.2, 0.0, 0.0), (x_ + 0.2, 0.0, 0.0), (x_ + 0.2, 0.0, 7.6), (x_ - 0.2, 0.0, 7.6)], (0, 1, 0), _DEEP)
+                        fb_.quad([(-half_, 0.0, 7.2), (half_, 0.0, 7.2), (half_, 0.0, 7.6), (-half_, 0.0, 7.6)], (0, 1, 0), _DEEP)
+                        assert len(fb_.v) <= 120, len(fb_.v)
+                        print(f"fields: the seal {len(fb_.v)} vertices, {len(fb_.f)} faces")
                         _fw += _thing_desc(fb_, f"field{len(_fw) // 5}")
                     FIELD_W = _fw
                     FIELD_CR = int(cart.cram(Table(_fw), "field_descriptors"))
@@ -22412,7 +22430,7 @@ if MAPMODE:
                  lambda g_: g_.push32(int(GROUND_Y * ONE)).load(W["y"]).emit("sub"),
                  lambda g_: g_.load(FZ_),
                  lambda g_: g_.load(W["s"]).emit("shl 8"),
-                 lambda g_: g_.push32(spec.OBJ_CART))
+                 lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
         p.mark(f"{fl_}_nx")
         p.addi(FI_, 1).load(FI_).push(50).emit("lt", f"jz {fl_}", f"jmp {fl_}_l")
         p.mark(fl_)
