@@ -1845,6 +1845,14 @@ def _keys_short(g_, code_):
         g_.load(KEYS).emit(*sh_).push(3).emit("and").load(code_).emit(*sh_).push(3).emit("and").emit("lt", "or")
 
 
+# CITYSAVE (the player, 2026-12-18: "resident evil style we need saves and when you die you go to the start menu"): a
+# save point in a ROOM of each region (a pedestal, the tell's outline); stood on, the game is written to the card -- the
+# save point, his keys, the sectors he has been in. Dying in the city goes to the start menu; THE CITY then opens its own,
+# CONTINUE (from that save point) and NEW GAME. TND_CITYSAVE=1 (on CITYLOCKS: a 126 cart).
+CITYSAVE = CITYLOCKS and os.environ.get("TND_CITYSAVE") == "1"
+CS_MAGIC, CS_VER, CS_OFF, CS_VMAGIC, CS_VFAR = 0x544E4453, 1, 64, 0x5A17ED01, 0xF00000   # (slot 6, the film's file: words 64..79)
+
+
 YAWM = 768 if CITYLOCKS else 1020                                  # (a box node's turn: CITYLOCKS's combo is in bits 10-15)
 FIELD_OPEN = float(os.environ.get("TND_FIELD_OPEN", "9"))         # (open to the bodies while he is this near its middle)
 FIELD_SINK = float(os.environ.get("TND_FIELD_SINK", "12"))        # (it begins to sink this near, gone some 7 nearer)   # (the whole city at its streets, a window of it about the cursor)
@@ -1958,6 +1966,15 @@ if CITYBOX:
                             _nx.append(m)
             _ring = _nx
         print(f"citytwigs: {len(CZ_TWIG)} of {sum(1 for n in range(_S2 * _S2) if _st(n))} street nodes narrow ({CZ_TWIGS} peels from the dead ends)")
+        if os.environ.get("TND_SECWIDTH") == "1":
+            # SECWIDTH (the player, 2026-12-18: "make a whole sector width be the same, so wide for all cells in a sector or
+            # narrow for all cells in a sector"): the sector's class decides -- an ALLEY or a ROOM narrow at every node, a
+            # STREET wide at every node (a courtyard is a plaza, as it was). citysectors' sectors, the fields' and the map's.
+            import citysectors as _wcs
+            _wc = _wcs.build(CITY2.size, CITY2.seed)
+            CZ_TWIG = {n for n in range(_S2 * _S2) if _st(n) and _wc["cls"][_wc["lab"][n]] in (_wcs.ALLEY, _wcs.ROOM)}
+            print(f"secwidth: {len(CZ_TWIG)} street nodes narrow, by their sectors' class "
+                  f"({sum(1 for c_ in _wc['cls'] if c_ in (_wcs.ALLEY, _wcs.ROOM))} narrow sectors of {_wc['S']})")
     CMAP2_W = []
     if FIELDS:
         # (THE FORCE FIELDS -- the player's epiphany of 2026-12-16: "a transparent force field that closed off behind
@@ -1971,6 +1988,22 @@ if CITYBOX:
         if CITYLOCKS:
             LK_CODE, LK_KEYS, _lkc = _fcs.cart_locks(_fcity)
             print(f"citylocks: {sum(1 for c_ in LK_CODE if c_)} locked crossing nodes, {len(LK_KEYS)} keys {LK_KEYS}")
+        SV_NODES = []
+        if CITYSAVE:
+            # (a save point a region: in its ROOM nearest the region's middle, at one of the room's dead ends -- a safe
+            #  room's typewriter, as Resident Evil's)
+            _kn = {n_ for n_, _ in LK_KEYS}
+            for r_ in range(_fcity["nreg"]):
+                ss_ = [s_ for s_ in range(_fcity["S"]) if _fcity["region"][s_] == r_]
+                ns_ = [u_ for s_ in ss_ for u_ in _fcity["nodes"][s_]]
+                mx_, my_ = sum(u_ % _S2 for u_ in ns_) / len(ns_), sum(u_ // _S2 for u_ in ns_) / len(ns_)
+                ctr_ = lambda s_: (sum(u_ % _S2 for u_ in _fcity["nodes"][s_]) / len(_fcity["nodes"][s_]) - mx_) ** 2 + \
+                                  (sum(u_ // _S2 for u_ in _fcity["nodes"][s_]) / len(_fcity["nodes"][s_]) - my_) ** 2
+                rm_ = min((s_ for s_ in ss_ if _fcity["cls"][s_] == _fcs.ROOM), key=ctr_)
+                en_ = [u_ for u_ in _fcity["nodes"][rm_] if len(CITY2.adj[u_]) == 1 and u_ not in _kn] or \
+                      [u_ for u_ in _fcity["nodes"][rm_] if u_ not in _kn]
+                SV_NODES.append(min(en_))
+            print(f"citysave: save points at {SV_NODES}")
         CZ_DOORS = {frozenset((u_, v_)) for u_ in range(_S2 * _S2) for v_ in CITY2.adj[u_] if _flab[u_] != _flab[v_]}
         print(f"fields: {len(CZ_DOORS)} crossings between sectors")
     for n in range(_S2 * _S2):
@@ -2884,6 +2917,15 @@ if ARENAS:
                                     kb_.quad([a_, b_, tp_, tp_], tuple((a_[i_] + b_[i_] + tp_[i_]) / 3 for i_ in range(3)), cc_)
                             KY_W += _thing_desc(kb_, f"key{len(KY_W) // 5}")
                         KY_W += [w_ if i_ % 5 != 4 else w_ + 1 for i_, w_ in enumerate(KY_W)]   # (lying in the street: twice the size)
+                        SV_W = []
+                        if CITYSAVE:
+                            # (A SAVE POINT: a pedestal of bone, a slab leaning on it -- the typewriter's place; saved,
+                            #  its slab the key's green while he stands there)
+                            for top_ in ((196, 186, 166), (40, 230, 90)):
+                                sb_ = Build()
+                                sb_.box(-0.5, 0.5, -0.5, 0.5, -0.6, 0.5, (120, 112, 100))
+                                sb_.quad([(-0.6, -0.45, 0.55), (0.6, -0.45, 0.55), (0.6, 0.3, 0.95), (-0.6, 0.3, 0.95)], (0, -0.5, 1), top_)
+                                SV_W += _thing_desc(sb_, f"savepoint{len(SV_W) // 5}")
                     FIELD_W = _fw
                     FIELD_CR = int(cart.cram(Table(_fw), "field_descriptors"))
                     FIELD_DW = OL_AT + 1 + spec.OL_STRIDE * (OL_LONG - 2)
@@ -5133,6 +5175,7 @@ FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
 HUDPL = False                                                 # (P127: the HUD in plates -- the film's boot carries it)
 BEST = False
 FARSTATE = False                     # (TND_FARSTATE: set below, with the title film)
+FLD_N = None
 TITLEBLANK = False
 TITLEMOVE = False
 # (the body rows, the glass's detail, and VI-1's switches: read before the film's keeping, which keeps the glass too)
@@ -5627,6 +5670,53 @@ if FILM:
     FS_FAR, FS_MAGIC = 0xE00000, 0x5A465331                      # ('ZFS1')
     FS_LO, FS_N = int(FRUNS), len(_film_runs)                    # (the words the city's state may take: after the title)
 
+    def _magic_ok(g_, no_):
+        """( -- ) to no_ unless the title's runs are out (the city's words are the film's until then)"""
+        g_.push32(FS_FAR).emit("ldf").push32(FS_MAGIC).emit("eq", f"jz {no_}")
+
+    def _visited_put(g_, l_, from_rec_):
+        """every sector's been-in word in the far memory: from REC's bits (CONTINUE), or none (NEW GAME). REC+14 (the
+        spare) is the bit's mask as it walks: shifts are by an immediate only"""
+        g_.set(SVK, 0).set(REC + 14, 1)
+        g_.mark(f"{l_}l")
+        if from_rec_:
+            g_.load(SVK).emit("shr 5").push(REC + 4).emit("add", "loadi").load(REC + 14).emit("and").push(0).emit("eq", "push 1", "xor")
+            g_.push32(CS_VMAGIC).emit("mul")
+        else:
+            g_.push(0)
+        g_.load(SVK).push32(CS_VFAR).emit("add", "stf")
+        _mask_step(g_, f"{l_}m")
+        g_.load(SVK).push(320).emit("lt", f"jz {l_}e", f"jmp {l_}l")
+        g_.mark(f"{l_}e")
+        g_.set(REC + 14, 0)
+
+    def _mask_step(g_, l_):
+        """SVK += 1, and the mask in REC+14 with it: doubled, or 1 again at a word's start"""
+        g_.addi(SVK, 1).load(REC + 14).emit("shl 1").store(REC + 14)
+        g_.load(SVK).push(31).emit("and", f"jz {l_}w", f"jmp {l_}k")
+        g_.mark(f"{l_}w")
+        g_.set(REC + 14, 1)
+        g_.mark(f"{l_}k")
+
+    def _rec_build(g_, l_, q_):
+        """REC from the game as it stands at save point q_ (its index): the sectors he has been in from the far memory"""
+        g_.push32(CS_MAGIC).store(REC).set(REC + 1, CS_VER).set(REC + 2, q_).load(KEYS).store(REC + 3)
+        for i_ in range(10):
+            g_.set(REC + 4 + i_, 0)
+        g_.set(SVK, 0).set(REC + 14, 1)
+        g_.mark(f"{l_}l")
+        g_.load(SVK).push32(CS_VFAR).emit("add", "ldf").push32(CS_VMAGIC).emit("eq").load(REC + 14).emit("mul")
+        g_.load(SVK).emit("shr 5").push(REC + 4).emit("add", "loadi", "or")                  # ( bit|word )
+        g_.load(SVK).emit("shr 5").push(REC + 4).emit("add", "storei")
+        _mask_step(g_, f"{l_}m")
+        g_.load(SVK).push(320).emit("lt", f"jz {l_}e", f"jmp {l_}l")
+        g_.mark(f"{l_}e")
+        g_.set(REC + 14, 0).push(0)
+        for i_ in range(15):
+            g_.load(REC + i_).emit("add")
+        g_.store(REC + 15)
+        g_.load(SVF).push(16).emit("or").store(SVF)                  # (owed to the card)
+
     def _film_far_copy(g_, l_):
         """the title's runs out to the far memory, once (FS_MAGIC says done): at the title film's first start, or at a city
         run's -- whichever comes first, so no word of them is the city's before it is copied. FT counts: neither place
@@ -5639,6 +5729,11 @@ if FILM:
         g_.addi(FT, 1).load(FT).push(FS_N).emit("lt", f"jz {l_}e", f"jmp {l_}l")
         g_.mark(f"{l_}e")
         g_.push32(FS_MAGIC).push32(FS_FAR).emit("stf")
+        if CITYLOCKS:                                    # (and the city's words, from the film's to nothing)
+            g_.set(FT, 0)
+            g_.mark(f"{l_}z")
+            g_.push(0).load(FT).push(int(FRUNS)).emit("add", "storei")
+            g_.addi(FT, 1).load(FT).push(80).emit("lt", f"jz {l_}c", f"jmp {l_}z")
         g_.mark(f"{l_}c")
     if CITYLOCKS:
         assert FARSTATE
@@ -5646,6 +5741,16 @@ if FILM:
         #  LDW: the locked seal's descriptor, then the three keys'. Written on the city's page, before any is drawn.)
         KEYS, LDW = FS_LO, FS_LO + 1
         assert LDW + 35 <= FS_LO + FS_N
+    # (the fields' own cell for his node: it was CZ_DR -- the street gang's count of bodies left, written over every frame
+    #  since city49. FARSTATE has a word for it; without, as it was)
+    FLD_N = FS_LO + 36 if FARSTATE else None
+    if CITYSAVE:
+        # (SVD the save point's two descriptors; SVF: bits 0-3 the save point he stands on (+1), 4 a save owed to the
+        #  card, 5 the card's save asked, 6 a save is held, 7 the asked one checked, 8-11 CONTINUE's save point (+1),
+        #  16-31 the frame it was asked; SVK a count; REC the record: magic, version, save point, keys, ten words of
+        #  sectors been in, a spare, the sum)
+        SVD, SVF, SVK, REC = FS_LO + 37, FS_LO + 47, FS_LO + 48, FS_LO + 49
+        assert REC + 16 <= FS_LO + FS_N
     FILM_FRAMES = int(sum(int(w) >> 16 for w in _film_runs))
     # FLM: 0 off; 1, 2 the stretch's state moving in; 3 playing; 4, 5 the boot image moving in. FIMG the image moving;
     # FT frames played; FP the run being read, FR its frames left, FPD its pad; FRP the REAL pad last frame; FOFS what
@@ -6099,6 +6204,11 @@ GANGHP = int(os.environ.get("TND_GANGHP", "2"))
 # peace to access it"): in the city's pause the map is shown, and its cursor taken, only if the glass showed no
 # standing body when he paused; the bar's OPTIONS and EXIT as ever. TND_MAPPEACE=1.
 MAPPEACE = os.environ.get("TND_MAPPEACE") == "1"
+# HUNT (the player, 2026-12-18: "when i run through the maze i nearly dont confront any enemies"): measured on his tape
+# 20261217-205346, moving, half the gang's bodies came behind him -- FOGSWARM's "behind him first" -- and a body behind a
+# running man never reaches him. Every one of a gang now comes the way he faces, one node off in the fog, as the gang's
+# first three always did: he runs into them. TND_HUNT=1.
+HUNT = FOGSWARM and os.environ.get("TND_HUNT") == "1"
 assert not FOGSWARM or os.environ.get("TND_GANG6") == "2", "TND_FOGSWARM is built on GANG6=2's street loop"
 SPENT_KEYS = 0xFF0 if PAUSEFIX else -1     # (A B X Y L R Start Select: the twelve bits less the four directions)
 # TUTORIAL (the ladder's second rung; the player chose SCRIPTED: the game does each move itself): A on TUTORIAL begins a
@@ -8147,6 +8257,35 @@ for i_ in range(8):
     p.set(int(PRC) + i_, 0)
 p.push32(PREC_MAGIC).store(int(PRC)).set(int(PRC) + 1, PREC_VER)
 p.mark(pc_)
+if CITYSAVE:
+    # (CITYSAVE: THE CITY'S SAVE on the card -- slot 6, the film's file, words 64..79. Asked once, past frame 700 (the
+    #  title's runs out, the HUD in); checked a dozen frames on; written when a save point owes it)
+    cs_ = p.label("citycard")
+    _magic_ok(p, cs_)
+    p.load(spec.SD_GO).emit(f"jz {cs_}_free", f"jmp {cs_}")
+    p.mark(f"{cs_}_free")
+    if CITYPAGE:                                                                    # (owed only on the city's pages)
+        p.load(PAGEC).emit(f"jz {cs_}_nw")
+    p.load(SVF).push(16).emit("and", f"jz {cs_}_nw")
+    p.load(SVF).push(16).emit("sub").push(64).emit("or").store(SVF)                 # (written: not owed, and held)
+    p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, CS_OFF).set(spec.SD_DST, REC).set(spec.SD_LEN, 16)
+    p.set(spec.SD_GO, spec.sd_go(spec.SD_SAVE, 15)).emit(f"jmp {cs_}")
+    p.mark(f"{cs_}_nw")
+    p.load(SVF).push(32).emit("and", f"jz {cs_}_ask")
+    p.load(SVF).push(128).emit("and", f"jz {cs_}_chk", f"jmp {cs_}")
+    p.mark(f"{cs_}_chk")
+    p.load(spec.REG_FRAME).load(SVF).emit("shr 16", "sub").push(0xFFFF).emit("and").push(12).emit("lt", f"jz {cs_}_val", f"jmp {cs_}")
+    p.mark(f"{cs_}_val")
+    p.load(SVF).push(128).emit("or").store(SVF)
+    p.load(REC).push32(CS_MAGIC).emit("eq").load(REC + 1).push(CS_VER).emit("eq", "and")
+    p.load(REC + 2).push(len(SV_NODES)).emit("lt", "and", f"jz {cs_}")             # (the sum is written; the Forge's page has no room to add it)
+    p.load(SVF).push(64).emit("or").store(SVF).emit(f"jmp {cs_}")                 # (a save: THE CITY opens its own)
+    p.mark(f"{cs_}_ask")
+    p.push(700).load(spec.REG_FRAME).emit("lt", f"jz {cs_}")
+    p.load(spec.REG_FRAME).emit("shl 16").load(SVF).emit("or").push(32).emit("or").store(SVF)
+    p.set(spec.SD_SLOT, BF_SLOT).set(spec.SD_OFF, CS_OFF).set(spec.SD_DST, REC).set(spec.SD_LEN, 16)
+    p.set(spec.SD_GO, spec.sd_go(spec.SD_READ, 2))
+    p.mark(cs_)
 def _hud_card_read(g_):
     """( -- ) HUDCARD: block HUD_K of the card's part into HUD_BUF, landing the frame after"""
     g_.set(spec.SD_SLOT, MUS_SLOT_HUD).load(HUD_K).push(spec.SD_MAX).emit("mul").push32(HUD_CARD_OFF).emit("add").store(spec.SD_OFF)
@@ -8573,6 +8712,10 @@ if FILM:
                 p.load(LS2).push(b_).emit("and", f"jz {mn_}_t{b_}")
                 p.load(MSEL).push(d_).emit("add", "maxi 0", f"mini {len(_hp.MAIN_ITEMS) - 1}")
                 p.load(MSUB).emit(f"jz {mn_}_k{b_}")
+                if CITYSAVE:                                       # (the city's own: two lines)
+                    p.load(MSUB).push(2).emit("eq", f"jz {mn_}_cf{b_}")
+                    p.emit(f"mini {len(_hp.CITY_ITEMS) - 1}", f"jmp {mn_}_k{b_}")
+                    p.mark(f"{mn_}_cf{b_}")
                 p.emit(f"mini {len(_hp.FORGE_ITEMS) - 1}")
                 p.mark(f"{mn_}_k{b_}")
                 p.store(MSEL)
@@ -8582,6 +8725,19 @@ if FILM:
                 p.load(LS2).push(SA_ | spec.PAD_B).emit("and", f"jz {mn_}")
                 p.set(MRPL, 0).emit(f"jmp {mn_}")
                 p.mark(f"{mn_}_np")
+            if CITYSAVE:
+                # (THE CITY's own: B back up; A on CONTINUE -- his keys, the sectors he had been in, and the save point to
+                #  stand at; on NEW GAME -- none, and the start)
+                p.load(MSUB).push(2).emit("eq", f"jz {mn_}_ncs")
+                p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_cb")
+                p.set(MSUB, 0).set(MSEL, 0).emit(f"jmp {mn_}")
+                p.mark(f"{mn_}_cb")
+                p.load(LS2).push(SA_).emit("and", f"jz {mn_}")
+                p.load(MSEL).emit(f"jz {mn_}_cc", f"jmp {mn_}_cty")
+                p.mark(f"{mn_}_cc")
+                p.load(SVF).push32(~(31 << 8) & 0xFFFFFFFF).emit("and").load(REC + 2).push(1).emit("add", "shl 8", "or").store(SVF)
+                p.emit(f"jmp {mn_}_cty")                          # (the run's start, as THE CITY's: CONTINUE's bits set)
+                p.mark(f"{mn_}_ncs")
             p.load(MSUB).emit(f"jz {mn_}_top")
             p.load(LS2).push(spec.PAD_B).emit("and", f"jz {mn_}_fa")
             p.set(MSUB, 0).set(MSEL, 1).emit(f"jmp {mn_}")
@@ -8612,9 +8768,20 @@ if FILM:
                     p.load(SETW).emit("shr 12").push(1).emit("and").store(CINE)
                 if NOBLEED:
                     p.emit("load 1").store(SPENT)
+                if CITYSAVE:                                       # (CONTINUE: its keys, and on; a save held, and not yet in the city's own: open it)
+                    p.load(SVF).push(15 << 8).emit("and", f"jz {mn_}_ck")
+                    p.load(REC + 3).store(KEYS).emit(f"jmp {mn_}_cgo")
+                    p.mark(f"{mn_}_ck")
+                    p.load(MSUB).emit(f"jz {mn_}_c0", f"jmp {mn_}_cn")
+                    p.mark(f"{mn_}_c0")
+                    p.load(SVF).push(64).emit("and", f"jz {mn_}_cn")
+                    p.set(MSUB, 2).set(MSEL, 0).emit(f"jmp {mn_}")
+                    p.mark(f"{mn_}_cn")
+                    p.load(SVF).push32(~(31 << 8) & 0xFFFFFFFF).emit("and").push(1 << 12).emit("or").store(SVF)   # (NEW GAME: nowhere been -- the city's page clears them)
                 if CITYLOCKS:
-                    _film_far_copy(p, f"{mn_}_ff")                # (the title's runs out first, if the title has not)
                     p.set(KEYS, 0)                                 # (CITYLOCKS: a run begins with no keys)
+                if CITYSAVE:
+                    p.mark(f"{mn_}_cgo")
                 p.set(CITYF, 1).set(MSUB, 0).set(MSEL, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
                 p.mark(f"{mn_}_ncty")
                 if CITYPAGE:                                       # (on the city's page: the mode off, and the frame over --
@@ -15344,6 +15511,15 @@ if CITYSEAM:                                     # (the player, of city9: "when 
     rt_ = p.label("cityretry")                   #  random arena" -- the retry stood him in the block he was in. Now its
     p.load(CITYF).emit(f"jz {rt_}")              #  first block is asked again: the city's start, the run's cells new)
     p.set(AR_IDX, 0)
+    if CITYSAVE:                                 # (CITYSAVE: "when you die you go to the start menu" -- as the pause's QUIT)
+        if CITYPAGE:
+            p.load(PAGEC).emit(f"jz {rt_}")
+        p.set(int(MODE), 0).set(TT, 0).set(CITYF, 0)      # (the city left: the next frame's page is the Forge's, its title)
+        if FILM:
+            p.set(FLM, 1).push(int(FILM_IMG)).store(FIMG)
+        if SONG:
+            for c in ("cur", "pos", "pend", "acc", "bib", "phr", "ref", "ret", "j", "last"):
+                p.set(SM[c], 0)
     p.mark(rt_)
 for k in range(0 if L8 or ARENAS else len(GATES)):    # (P19: and every gate shut again; not in an arena's turned map -- its gates are its own)
     for half in (0, 2):
@@ -20929,7 +21105,7 @@ if ARENAS:                                       # (ARENAS: where each tile stan
                 g2_.mark(f"{no_}_sd")
                 g2_.load(CZ_KB).push(3).emit("and", f"jz {no_}")
             g_.load(YAW).push(128).emit("add", "shr 8").push(3).emit("and").push(5).emit("swap", "sub").push(3).emit("and").store(CZ_I)
-            if CITYBOX:                                  # (a gang's next: behind him first)
+            if CITYBOX and not HUNT:                     # (a gang's next: behind him first -- HUNT: ahead, as the first)
                 g_.load(CZ_SB).emit(f"jz {pq_}_fw")
                 g_.load(CZ_I).push(2).emit("add").push(3).emit("and").store(CZ_I)
                 g_.mark(f"{pq_}_fw")
@@ -22494,7 +22670,8 @@ if MAPMODE:
         FI_, FU_, FV_, FX_, FZ_ = W["bx"], W["bz"], W["qy"], W["qx"], W["qz"]
         # (on the city's live page: the compass's own test has passed)
         city_node(p, PRVX, PRVZ)                         # (where he stood: city_node answers -1 for PX itself -- P77's hall)
-        p.load(CT["n"]).store(CZ_DR)
+        FLD_N = globals()["FLD_N"] or CZ_DR              # (FARSTATE: its own word; else the gang's count, as it was)
+        p.load(CT["n"]).store(FLD_N)
         if CITYLOCKS:                                    # (the locked seal's and the keys' descriptors: once, by their first word)
             p.load(LDW).push32(LK_W[0]).emit("sub", f"jz {fl_}_kd")
             for i_, w_ in enumerate(LK_W + KY_W):
@@ -22509,8 +22686,8 @@ if MAPMODE:
         p.mark(f"{fl_}_l")
         # (FI: two a node, the north crossing and the east; the node -2..2 each way of his)
         p.load(FI_).emit("shr 1").push(205).emit("mul", "shr 10").store(FV_)          # (FI // 2 // 5, for FI < 50)
-        p.load(FI_).emit("shr 1").load(FV_).push(5).emit("mul", "sub").push(-2).emit("add").load(CZ_DR).push(15).emit("and", "add").store(FU_)
-        p.load(FV_).push(-2).emit("add").load(CZ_DR).emit("shr 4", "add").store(FV_)
+        p.load(FI_).emit("shr 1").load(FV_).push(5).emit("mul", "sub").push(-2).emit("add").load(FLD_N).push(15).emit("and", "add").store(FU_)
+        p.load(FV_).push(-2).emit("add").load(FLD_N).emit("shr 4", "add").store(FV_)
         p.load(FU_).load(FV_).emit("or").push(-16).emit("and", f"jz {fl_}_in", f"jmp {fl_}_nx")   # (0..15 both: the window)
         p.mark(f"{fl_}_in")
         p.push(int(CMAP)).load(FV_).emit("shl 4").load(FU_).emit("add", "add", "loadi").store(W["c"])
@@ -22585,6 +22762,38 @@ if MAPMODE:
                          lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(97 * q_).emit("add", "shl 2").push(1023).emit("and").push32(1 << 30).emit("or"),
                          lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
                 p.mark(kq_)
+            if CITYSAVE:
+                # (THE SAVE POINTS: drawn within forty units; the one he stands on, if he was not on it, saves -- and its
+                #  slab is green while he stays. Walked off, it may save again)
+                p.load(SVD).push32(SV_W[0]).emit("sub", f"jz {fl_}_sd")
+                for i_, w_ in enumerate(SV_W):
+                    p.push32(w_).store(SVD + i_)
+                p.mark(f"{fl_}_sd")
+                for q_, n_ in enumerate(SV_NODES):         # (off the one he stood on: free to save there again)
+                    p.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq").load(W["c"]).push(n_).emit("eq", "push 1", "xor", "and", f"jz {fl_}_so{q_}")
+                    p.load(SVF).push32(~15 & 0xFFFFFFFF).emit("and").store(SVF)
+                    p.mark(f"{fl_}_so{q_}")
+                for q_, n_ in enumerate(SV_NODES):
+                    sq_ = f"{fl_}_sv{q_}"
+                    p.load(W["c"]).push(n_).emit("eq", f"jz {sq_}_d")
+                    p.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq", f"jz {sq_}_s", f"jmp {sq_}_d")
+                    p.mark(f"{sq_}_s")
+                    _rec_build(p, f"{sq_}_r", q_)
+                    p.load(SVF).push32(~15 & 0xFFFFFFFF).emit("and").push(q_ + 1).emit("or").store(SVF)
+                    p.mark(f"{sq_}_d")
+                    kx_, ky_ = n_ % 64, n_ // 64
+                    p.push(kx_ + PX0).load(CZ_OWN).push(63).emit("and", "sub", "shl 4").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
+                    p.push(int(OYA) - 16 * (ky_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16").store(FX_)
+                    p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(40 * ONE)).emit("lt", f"jz {sq_}")
+                    p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {sq_}")
+                    p.object(NOBJ,
+                             lambda g_, q_=q_: g_.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq").push(5).emit("mul").push(SVD).emit("add"),
+                             lambda g_: g_.load(FX_),
+                             lambda g_: g_.push(0),
+                             lambda g_: g_.load(FZ_),
+                             lambda g_: g_.push32(1 << 30),
+                             lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
+                    p.mark(sq_)
     _g, cl_ = p_main, p_main.label("compass")
     if SECTORMAP:
         # (THE WAY, EXACT: the mark's number in the streets' walk is brought once (the mark's bits 13 up, bit 25 when it is
@@ -23203,6 +23412,45 @@ if CITYSEAM:
     #  wall he met, the arc's, an execution's place and a stomp's.
     CITYSEAM_X = [PX, AR["ox"], PRVX, BCX, HX, LNDX, LWX, PRX, EXX, YSX] + ([SM_PX] if SEAM_ON else [])
     CITYSEAM_Z = [PZ, AR["oz"], PRVZ, BCZ, HZ, LNDZ, LWZ, PRZ, EXZ, YSZ] + ([SM_PZ] if SEAM_ON else [])
+    if CITYSAVE:
+        # (CONTINUE: on the city's first frame with its block in, he is stood at the save point -- every place that moves
+        #  with him put there, in this block's terms -- and the turn to that point's block is asked: the turn below
+        #  moves it all into the new block's terms, as it moves him at every block he walks into)
+        ct_ = p_main.label("continue")
+        g_ = p_main
+        if CITYPAGE:
+            g_.load(PAGEC).emit(f"jz {ct_}")
+        g_.load(CITYF).emit(f"jz {ct_}")
+        g_.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {ct_}")
+        g_.load(AR_IDX).push(CY_BASE + len(CITY2.anchors)).emit("lt", f"jz {ct_}")
+        _magic_ok(g_, ct_)
+        g_.load(SVF).push(1 << 12).emit("and", f"jz {ct_}_nn")             # (NEW GAME: every sector not been in)
+        _visited_put(g_, f"{ct_}_vn", False)
+        g_.load(SVF).push(1 << 12).emit("sub").store(SVF).emit(f"jmp {ct_}")
+        g_.mark(f"{ct_}_nn")
+        g_.load(SVF).emit("shr 8").push(15).emit("and", f"jz {ct_}")
+        g_.load(CZ_RB).load(spec.DMA_GO).emit("or", f"jz {ct_}_go", f"jmp {ct_}")
+        g_.mark(f"{ct_}_go")
+        _visited_put(g_, f"{ct_}_vr", True)                                  # (CONTINUE: where he had been)
+        for q_, n_ in enumerate(SV_NODES):
+            gx_, gy_ = n_ % _S2, n_ // _S2
+            bi_ = min((i_ for i_, (ax_, ay_) in enumerate(CITY2.anchors)
+                       if 1 - PX0 <= gx_ - ax_ <= CS - 2 - PX0 and 1 - PY0 <= gy_ - ay_ <= CS - 2 - PY0),
+                      key=lambda i_: abs(gx_ - CITY2.anchors[i_][0] + PX0 - 7.5) + abs(gy_ - CITY2.anchors[i_][1] + PY0 - 7.5))
+            g_.load(SVF).emit("shr 8").push(15).emit("and").push(q_ + 1).emit("eq", f"jz {ct_}_n{q_}")
+            g_.push(int(OYA) - 16 * (gy_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16")
+            for c_ in CITYSEAM_X:
+                g_.emit("dup").store(c_)
+            g_.emit("drop")
+            g_.push((gx_ + PX0) * 16 - int(OXA)).load(CZ_OWN).push(63).emit("and", "shl 4", "sub", "shl 16")
+            for c_ in CITYSEAM_Z:
+                g_.emit("dup").store(c_)
+            g_.emit("drop")
+            g_.set(CZ_RB, bi_ + 1).push32(CZ_PW[bi_]).store(CZ_BW).emit(f"jmp {ct_}_d")
+            g_.mark(f"{ct_}_n{q_}")
+        g_.mark(f"{ct_}_d")
+        g_.load(SVF).push32(~(15 << 8) & 0xFFFFFFFF).emit("and").store(SVF)
+        g_.mark(ct_)
     rb_ = p_main.label("cityturn")
     g_ = p_main
     if CITYPAGE:
@@ -23519,6 +23767,11 @@ if HUDPL:
         p.load(MSEL).push(_L["msel1"][0] - _L["msel0"][0]).emit("mul").push32(HP_FAR + _L["msel0"][0]).emit("add").store(PB + 9)
         if LADDER:                                                            # (the Forge's own: its blocks, its chosen one)
             p.load(MSUB).emit(f"jz {hp_}_lm")
+            if CITYSAVE:                                                      # (the city's own: CONTINUE, NEW GAME)
+                p.load(MSUB).push(2).emit("eq", f"jz {hp_}_lf")
+                p.push32(HP_FAR + _L["city_all"][0]).store(PB + 5).push((_L["city_all"][2] << 16) | _hp.MB_W).store(PB + 7)
+                p.load(PB + 9).push32(_L["csel0"][0] - _L["msel0"][0]).emit("add").store(PB + 9).emit(f"jmp {hp_}_lm")
+                p.mark(f"{hp_}_lf")
             p.push32(HP_FAR + _L["forge_all"][0]).store(PB + 5).push((_L["forge_all"][2] << 16) | _hp.MB_W).store(PB + 7)
             p.load(PB + 9).push32(_L["fsel0"][0] - _L["msel0"][0]).emit("add").store(PB + 9)
             p.mark(f"{hp_}_lm")
@@ -26832,6 +27085,9 @@ for k, v in (("INTRO_PROG", INTRO_PROG), ("MAIN_PROG", MAIN_PROG), ("INTRO_LEN",
     cart.const(k, int(v))                       # (for the gates: games/tnd/tests/test_tnd.py)
 if CITYLOCKS:                                    # (for the measures: swarm/citylocks)
     for k, v in (("CZ_OWN_AT", CZ_OWN), ("KEYS_AT", KEYS), ("LDW_AT", LDW), ("CITY_PX0", PX0), ("CITY_PY0", PY0)):
+        cart.const(k, int(v))
+if CITYSAVE:
+    for k, v in (("SVF_AT", SVF), ("REC_AT", REC), *((f"SV_NODE_{i_}", n_) for i_, n_ in enumerate(SV_NODES))):
         cart.const(k, int(v))
 for k, v in (_lens or {}).items():               # (P57: the lab's page swaps, by length)
     cart.const(f"PAGE_{k}", int(v))

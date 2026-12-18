@@ -610,6 +610,10 @@ TN_AT, TN_ROW0, TN_PITCH, TN_W, TN_H = (16, 12), 32, 12, 196, 216
 TD_W, TD_H, TD_AT = 288, 9, (16, 228)
 ST_W, ST_H = 256, 104
 FORGE_ITEMS, FORGE_SHUT = ("ENTER", "RECORDS", "REPLAY", "RESET RECORD"), ((2,) if os.environ.get("TND_REPLAY") != "1" else ())
+# CITYSAVE (the player, 2026-12-18: "resident evil style we need saves and when you die you go to the start menu"): THE CITY
+# opens its own when the card holds a save -- CONTINUE (from the last save point) and NEW GAME
+CITYSAVE = os.environ.get("TND_CITYSAVE") == "1"
+CITY_ITEMS = ("CONTINUE", "NEW GAME")
 if LADDER:
     MB_W, FILL_N = 128, 3
 if HUDSTYLE and os.environ.get("TND_HUDPACK") == "1":     # (HUDPACK: the plates packed, the CRAM back -- the letter's six steps again)
@@ -854,6 +858,10 @@ def images():
             add("forge_all", _mb_all(FORGE_ITEMS, FORGE_SHUT))
             for k in range(len(FORGE_ITEMS)):
                 add(f"fsel{k}", _mb_sel(k, FORGE_ITEMS, FORGE_SHUT))
+            if CITYSAVE:
+                add("city_all", _mb_all(CITY_ITEMS))
+                for k in range(len(CITY_ITEMS)):
+                    add(f"csel{k}", _mb_sel(k, CITY_ITEMS))
             add("rec_art", _jd_art(0, "THE FORGE / RECORDS"))
             if SETTINGS:
                 add("st_page", _st_page("SETTINGS", ST_LINES, (8, 8, 8, 0)))
