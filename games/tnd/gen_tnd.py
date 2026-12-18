@@ -26895,6 +26895,40 @@ p.emit("ret")
 ISA = int(os.environ.get("TND_ISA", "2" if LAB else "1"))
 
 
+# PAGELAYOUT (performance, 2026-12-18): the city's live page is past the 32 frames of the program's cache (VPM: page v in
+# frame v mod 32), so its last pages and its first take turns at the same frames -- measured on his tape on city56, 7.1
+# faults a frame, ~12,000 clocks each. The page's blocks that a profile of his play never ran are laid AFTER the rest,
+# each block that fell into a moved neighbour given its jump: what runs is the same code, and what runs every frame is
+# in 32 pages. The profile only places code (a block it calls cold that runs costs a fault, never a different game).
+# TND_PAGELAYOUT=<file of cold labels> (swarm/perf/prof.py writes it).
+PAGELAYOUT = os.environ.get("TND_PAGELAYOUT", "")
+
+
+def _page_layout(body, path_):
+    cold_ = set(Path(path_).read_text().split())
+    segs_, cur_ = [], []
+    for ln_ in body:                                     # (a block: its labels, then its instructions to the next label)
+        if ln_.endswith(":") and cur_ and not cur_[-1].endswith(":"):
+            segs_.append(cur_)
+            cur_ = []
+        cur_.append(ln_)
+    segs_.append(cur_)
+    labs_ = lambda sg_: [l_[:-1] for l_ in sg_ if l_.endswith(":")]
+    is_cold = lambda i_: i_ > 0 and labs_(segs_[i_]) and all(l_ in cold_ for l_ in labs_(segs_[i_]))
+    order_ = [i_ for i_ in range(len(segs_)) if not is_cold(i_)] + [i_ for i_ in range(len(segs_)) if is_cold(i_)]
+    out_ = []
+    for k_, i_ in enumerate(order_):
+        sg_ = list(segs_[i_])
+        last_ = next((l_ for l_ in reversed(sg_) if not l_.endswith(":")), "")
+        falls_ = last_.split()[0] not in ("jmp", "ret", "halt") if last_ else True
+        if falls_ and i_ + 1 < len(segs_) and (k_ + 1 >= len(order_) or order_[k_ + 1] != i_ + 1):
+            sg_.append(f"jmp {labs_(segs_[i_ + 1])[0]}")
+        out_ += sg_
+    nh_ = sum(sum(1 for l_ in segs_[i_] if not l_.endswith(":")) for i_ in order_ if not is_cold(i_))
+    print(f"pagelayout: {sum(1 for i_ in order_ if is_cold(i_))} cold blocks of {len(segs_)} laid last; the rest {nh_} words")
+    return out_
+
+
 def _imem(g, lens=None, consts=None, keep=True):
     import tempfile
     from zeta import asm
@@ -26938,6 +26972,8 @@ def _imem(g, lens=None, consts=None, keep=True):
         body = _vb
     if ISA >= 3:                                 # (build 118's three: addk, seti, jnz -- the same stores in the same order.
         body = isa3(body)                        #  AFTER the cuts: reach() walks the first two sets' idioms and no others)
+    if not keep and VPM and consts is FIGHT_CONSTS and PAGELAYOUT:
+        body = _page_layout(body, PAGELAYOUT)
     if not keep and os.environ.get("ZETA_CITYDUMP"):   # (a measuring aid: the city's page, an instruction a line)
         Path(os.environ["ZETA_CITYDUMP"]).write_text("\n".join(body) + "\n")
     with tempfile.NamedTemporaryFile("w", suffix=".zol", delete=False) as f:
@@ -27002,7 +27038,7 @@ if CITYPAGE:
     #  played by the city's own code. The city's page keeps the title, its films and its menu; what it does not keep is
     #  a page of the menu's -- the Crucible's, the settings', the tutorial's -- nor the Crucible: for those, the Forge's)
     CITY_CONSTS = {PAGEC: 1, int(CITYF): 1, int(YCRU): 0, int(MSET): 0}
-    FIGHT_CONSTS = {PAGEC: 2, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, **({int(globals()[n_]): 0 for n_ in os.environ.get("ZETA_TRYC", "").split(",") if n_})} if FIGHTPAGE else None
+    FIGHT_CONSTS = {PAGEC: 2, int(CITYF): 1, int(YCRU): 0, int(MSET): 0, int(OLDF): 0, **({int(globals()[n_]): 0 for n_ in os.environ.get("ZETA_TRYC", "").split(",") if n_}), **({int(globals()[n_]): 1 for n_ in os.environ.get("ZETA_TRY1", "").split(",") if n_})} if FIGHTPAGE else None
     MAIN_CONSTS = {PAGEC: 0}
 else:
     MAIN_CONSTS = None
