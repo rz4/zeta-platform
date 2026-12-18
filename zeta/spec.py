@@ -1709,7 +1709,7 @@ AU_BASE = 14480                 # channels x 2 words: inc, ctrl
 # every cart written before it stays exact. It cannot be skipped either:
 # without it a loud sixteen-voice frame wraps to the opposite sign, which
 # is the ugliest failure an audio path has.
-AU_CHANNELS = 16
+AU_CHANNELS = 8                 # (A MEASURING BRANCH: what eight voices cost -- never a machine)
 AU_TONE_CHANNELS = 4            # 0..3 have oscillators; 4..15 are voices
 AU_CLAMP = 32767
 
