@@ -1127,15 +1127,16 @@ module zeta_top #(
     .tc0(tc0), .tcxr(tcxr), .tcyr(tcyr), .tcxg(tcxg), .tcyg(tcyg),
     .tcxb(tcxb), .tcyb(tcyb), .tz0(tz0), .tzx(tzx), .tzy(tzy));
 
-  // ISA 5 (build 126): while the VM runs the movers are idle, and the far
-  // memory is the program's -- a word a request, ldf's run of one
+  // ISA 5 (build 126): while the VM runs the far mover is idle, and its own
+  // request registers carry the VM's word (I_VW, below): no new path to zfar
+  // -- the first fits came out six to ten LABs over with one
   wire vm_far = (st == I_VW) && !pf_act;
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
     .clk(clk), .clk_rd(far_clk_rd), .rst_n(rst_n),
-    .req(f_req | pf_req | (vm_far && vf_req)), .wr(vm_far ? vf_wr : (f_store && !tf_on && !pf_act)),
-    .rlen(vm_far ? 13'd1 : pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
-    .addr(vm_far ? vf_addr : pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
-    .wdata(vm_far ? vf_wd : f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
+    .req(f_req | pf_req), .wr(f_store && !tf_on && !pf_act),
+    .rlen(pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
+    .addr(pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
+    .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
     .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
     .sd_dq_oe(dram_dq_oe), .sd_dq_i(dram_dq_i),
     .sd_ras_n(dram_ras_n), .sd_cas_n(dram_cas_n), .sd_we_n(dram_we_n));
@@ -1392,7 +1393,12 @@ module zeta_top #(
         st <= I_VK;
       end
       I_VK: begin st <= I_VW; vpm_new <= 1'b0; end   // vm start pulse
-      I_VW: if (vm_running && ic_req && !page_in) begin
+      I_VW: if (vm_far && vf_req) begin
+        // ISA 5: the VM's far word, through the far mover's own registers (they
+        // are read anew from their cells after the VM halts)
+        d_fa <= {8'd0, vf_addr}; d_fl <= 32'd1; d_fg <= vf_wr ? 32'd2 : 32'd1;
+        f_wd <= vf_wd; f_i <= 13'd0; f_req <= 1'b1;
+      end else if (vm_running && ic_req && !page_in) begin
         // A PAGE FAULT: the VM wants a line of a page its frame does not hold.
         // The mover brings the page -- the cart's words from VPM_BASE + v*1,024
         // into frame v mod 32 -- through the overlay's queue, and the VM waits.
