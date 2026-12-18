@@ -2,7 +2,10 @@ name: fit
 
 # The silicon fit on CI (SLICE stage 1): compile the Pocket bitstream
 # in the pinned Quartus image and hold it to all four timing corners.
-# Runs when the silicon, the template, or the law moves, or by hand.
+# Runs by hand (gh workflow run fit.yml --ref BRANCH [-f seed=N]) and when a core is
+# tagged for release (v0.BUILD.N). It ran on every push that touched the silicon or
+# the law -- forty minutes of Quartus a push, most of them for comments; a core is
+# fitted when it is asked for, as every generation since 111 was.
 # Until ghcr.io/rz4/zeta-quartus:25.1std exists (a human must download
 # Intel's installers into infra/quartus-dist/ and build it -- see
 # infra/README.md), this job fails loudly at the pull step. A gate
@@ -10,13 +13,7 @@ name: fit
 
 on:
   push:
-    branches: [main]
-    paths:
-      - "silicon/**"
-      - "pocket/**"
-      - "zeta/spec.py"
-      - "infra/fit_ci.py"
-      - ".github/workflows/fit.yml"
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       seed:

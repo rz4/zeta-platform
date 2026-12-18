@@ -43,7 +43,9 @@ def main():
            "",
            ".const A 16",
            "",
-           ".data 8 0 91750 -262144 0",
+           ".data 8 0 52428 -262144 0",            # (the eye 0.8 up, tipped down: the ground under it
+           f".data {spec.CAM_PITCH} 50",           #  is cut by the lens IN VIEW -- at 1.4 and level, the cut
+                                                    #  pieces fell off the glass and the claim saw no clip)
            f".data {spec.FOG_RGB} {FOG | spec.FOG_DITHER}",
            f".data 20 {FOG | spec.FOG_DITHER}",       # (a word wider than a push's twenty-four bits)
            f".data {spec.FOG_NEAR} {NEAR}",
