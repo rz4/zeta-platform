@@ -659,6 +659,13 @@ PAGE = spec.IMEM_WORDS                    # the machine holds 32,768; a page-in 
 # (the palace's intro and pause are ~10,000 words: their images hold 12,288, CHECKED where they are filled -- a page-in
 #  still copies PAGE words, and what it copies past a program's end is never reached; the room is the boot film's, Z1)
 SMALL_PAGE = 12288 if PALACE else PAGE
+# VIRTUAL PROGRAM MEMORY (build 125, spec.VPM_BASE; docs/ZETA-N-BODIES.md H10) -- the player: "can we expand the
+# program space". Every page is the cart's words from its image; a page swap is a store of the image's place into
+# VPM_BASE (the next frame runs it), the SRAM its cache. The pages that are not the boot's may pass 32,768 words:
+# the city's live play is given VPM_FIGHT.
+VPM = os.environ.get("TND_VPM") == "1"
+VPM_FIGHT = int(os.environ.get("TND_VPM_FIGHT", "49152")) if VPM else PAGE
+VPM_CITY = PAGE + 2048 if VPM else PAGE          # (the title's page: its swaps' words, a little over)
 # (C1: the palace has no flight -- P101 -- and L1 proved neither of its pages pages the intro in: its page is not carried)
 assert NO_INTRO == (PALACE and os.environ.get("TND_KEEPDEAD") != "1")
 INTRO_PROG = cart.cram(Table([0] * (1 if NO_INTRO else SMALL_PAGE)), "intro_prog")
@@ -674,13 +681,13 @@ MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 # off; the pause goes home to the page it came from. Code for the city alone is behind the page's own cell (city_page),
 # which the Forge's page knows is 0. TND_CITYPAGE=1.
 CITYPAGE = PALACE and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY", "TND_ARENAS"))
-CITY_PROG = cart.cram(Table([0] * PAGE), "city_prog") if CITYPAGE else None
+CITY_PROG = cart.cram(Table([0] * VPM_CITY), "city_prog") if CITYPAGE else None
 # FIGHTPAGE (docs/ZETA-N-INSPECTION.md; the player: "do all this" -- the fourth page, for the rooms at the leaves and the
 # crowd): THE CITY'S LIVE PLAY HAS ITS OWN PAGE. The same body cut a third time, knowing no film is playing (film_cut 0):
 # city_page 2. The city's page (1) keeps the title and its films; at the top of a frame, a film on goes to 1, a film off
 # to 2, the city left to the Forge's. Its room is the cartridge memory HUDCARD freed. TND_FIGHTPAGE=1.
 FIGHTPAGE = CITYPAGE and os.environ.get("TND_FIGHTPAGE") == "1"
-FIGHT_PROG = cart.cram(Table([0] * PAGE), "fight_prog") if FIGHTPAGE else None
+FIGHT_PROG = cart.cram(Table([0] * VPM_FIGHT), "fight_prog") if FIGHTPAGE else None
 # GANG6 (the player, 2026-12-15, "a then b": six at once, the first step before true pawns): a street's gang fills the
 # elite's and the common's slots too, and in the streets those two are DRAWN as pawns -- their far form, the pawn's
 # body in their own clips -- however near; they fight as they are (harder pawns). The city's page only (city_page is
@@ -26513,13 +26520,25 @@ def _imem(g, lens=None, consts=None, keep=True):
         body = reach(body)
     if keep:
         g._named_body = body                     # (what the page NAMES, an instruction a line: the L1 checks read this)
+    if VPM:                                      # (before the third set: its seti would hide the stores)
+        # (VPM: a page swap is the image's place into VPM_BASE -- the same frame's own words, the next frame's program;
+        #  the overlay refused under it -- only the boot's first frame runs IMEM, and its overlay is the name's page,
+        #  the same words; its GO still the frame's mark that a page is coming)
+        _vb = []
+        for ln_ in body:
+            if ln_ == f"store {spec.OVL_SRC}":
+                _vb += ["dup", f"store {spec.VPM_BASE}", ln_]
+            else:
+                _vb.append(ln_)
+        body = _vb
     if ISA >= 3:                                 # (build 118's three: addk, seti, jnz -- the same stores in the same order.
         body = isa3(body)                        #  AFTER the cuts: reach() walks the first two sets' idioms and no others)
     if not keep and os.environ.get("ZETA_CITYDUMP"):   # (a measuring aid: the city's page, an instruction a line)
         Path(os.environ["ZETA_CITYDUMP"]).write_text("\n".join(body) + "\n")
     with tempfile.NamedTemporaryFile("w", suffix=".zol", delete=False) as f:
         f.write("\n".join(head + body) + "\n")
-    words = asm.assemble(f.name)["imem"]
+    _big = (VPM_FIGHT if consts is FIGHT_CONSTS else VPM_CITY) if VPM and g is p_main and not keep else None   # (the live page,
+    words = asm.assemble(f.name, _big)["imem"]                                                             #  and the title's, may pass IMEM's size)
     os.unlink(f.name)
     if keep:
         g._paged_body = body                     # (ASCENSION A3: what the page holds, for the boot to be the same)
@@ -26529,7 +26548,7 @@ def _imem(g, lens=None, consts=None, keep=True):
         Path(os.environ["ZETA_PAUSEDUMP"]).write_text("\n".join(body) + "\n")
     if keep and g is p_main and os.environ.get("ZETA_MAINDUMP"):
         Path(os.environ["ZETA_MAINDUMP"]).write_text("\n".join(body) + "\n")
-    assert len(words) <= PAGE, f"a program of {len(words)} words"
+    assert len(words) <= (_big or PAGE), f"a program of {len(words)} words"
     return words
 
 

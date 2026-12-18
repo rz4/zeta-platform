@@ -30,7 +30,9 @@ class AsmError(SystemExit):
         super().__init__(f"{path}:{line_no}: {msg}")
 
 
-def assemble(path: str | Path) -> dict:
+def assemble(path: str | Path, limit: int | None = None) -> dict:
+    """`limit`: the most words the program may be -- IMEM's, unless the caller places it in the cart (spec.VPM_BASE:
+    a program of up to spec.VPM_WORDS)."""
     path = Path(path)
     consts: dict[str, int] = {}
     labels: dict[str, int] = {}
@@ -98,8 +100,10 @@ def assemble(path: str | Path) -> dict:
             raise AsmError(path, line_no, f"{op} takes no argument")
         imem.append((code << 24) | (imm & 0xFFFFFF))
 
-    if len(imem) > spec.IMEM_WORDS:
-        raise AsmError(path, 0, f"cart is {len(imem)} words; IMEM holds {spec.IMEM_WORDS}")
+    lim = spec.IMEM_WORDS if limit is None else limit
+    if len(imem) > lim:
+        raise AsmError(path, 0, f"cart is {len(imem)} words; IMEM holds {spec.IMEM_WORDS}" if limit is None
+                       else f"program is {len(imem)} words; the limit is {lim}")
     return {"name": path.stem, "imem": imem,
             "dmem": {str(a): v for a, v in sorted(dmem.items())},
             "cram": {str(a): v for a, v in sorted(cram.items())},
