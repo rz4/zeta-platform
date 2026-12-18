@@ -183,8 +183,8 @@ if PALACE and os.environ.get("TND_KEEPDEAD") != "1":
             + ([f"push {int(FIGHT_PROG)}"] if FIGHTPAGE and _g0 is p_main else []) \
             + [f"push {int(MAIN_PROG if _g0 is pz else PAUSE_PROG)}"], _sw0
         for _i0, _ln0 in enumerate(_g0._named_body):
-            assert _nothing not in map(int, _re0.findall(r"\d+", _ln0.split(";")[0])), \
-                f"palace_nothing is named: {_g0._named_body[max(0, _i0 - 12):_i0 + 6]}"
+            assert _nothing not in map(int, _re0.findall(r"(?<![\w])\d+(?![\w])", _ln0.split(";")[0])), \
+                f"palace_nothing ({_nothing}) is named: {_ln0!r} in {_g0._named_body[max(0, _i0 - 12):_i0 + 6]}"
     assert PALACE_DEAD - set(PALACE_GONE) <= {"music_notes"}, sorted(PALACE_DEAD - set(PALACE_GONE))   # (the record's build has no notes)
     print(f"L1: {len(PALACE_GONE)} names the palace cannot read, {sum(PALACE_GONE.values())} words, not placed")
 _lens = {"MAIN": len(_main_w), "INTRO": len(_intro_w), "PAUSE": len(_pause_w), "CITY": len(_city_w) if CITYPAGE else 0,

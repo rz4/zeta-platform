@@ -2166,6 +2166,34 @@ if MAPMODE:
     # and kept in the mark's bits 13 up; the bearing's scratch put back as it was. (It drew a line on the ground first,
     # his "Ground line"; of that on the Pocket: "i dont like the way marker line, i think the old city had a better
     # waypoint as an arrow over the player, use that" -- P19's pointer, below, where the display list is closed.)
+    def _cs_build():
+        """CSTATE: games/tnd/c/citystate.c, its cells the title film's freed words past the city's own (FS_LO+65 on)"""
+        global CS_MOD
+        if CS_MOD is not None:
+            return
+        from zeta import zcc
+        pool_ = [FS_LO + 65]
+
+        def alloc_(name_, n_=1):
+            a_ = pool_[0]
+            pool_[0] += n_
+            assert pool_[0] <= FS_LO + FS_N, f"citystate.c: the freed words are spent at {name_}"
+            return a_
+        defs_ = dict(NKEYS=len(LK_KEYS), NSAVES=len(SV_NODES), PX0=PX0, PY0=PY0, OXA=int(OXA), OYA=int(OYA),
+                     NEAR=int(40 * ONE), BOB=int(0.3 * ONE) // 256, BOB0=int(0.5 * ONE), LDW=LDW, SVD=SVD, OL_CAP=OL_CAP,
+                     OBJFLAGS=spec.OBJ_CART | spec.OBJ_EDGE, CS_MAGIC=spec.s32(CS_MAGIC), CS_VER=CS_VER,
+                     CS_VFAR=CS_VFAR, CS_VMAGIC=spec.s32(CS_VMAGIC))
+        lists_ = {"KEY_NODES": [n_ for n_, _ in LK_KEYS], "KEY_KINDS": [k_ for _, k_ in LK_KEYS],
+                  "KEY_BITS": [1 << (8 + q_) for q_ in range(len(LK_KEYS))],
+                  "KEY_COUNTS": [1 << (2 * k_) for _, k_ in LK_KEYS], "SAVE_NODES": list(SV_NODES)}
+        src_ = "".join(f"#define {k_} {', '.join(map(str, v_))}\n" for k_, v_ in lists_.items())
+        src_ += (HERE / "c" / "citystate.c").read_text()
+        CS_MOD = zcc.Module(src_, prefix="cs", defines=defs_, alloc=alloc_,
+                            externs={"KEYS": KEYS, "SVF": SVF, "REC": REC, "PX": int(PX), "PZ": int(PZ), "CZ_OWN": CZ_OWN,
+                                     "FRAME": spec.REG_FRAME, "NOBJ": int(NOBJ)},
+                            objects=(NOBJ, lambda g_, n_, f_: g_.object(n_, *f_)))
+        print(f"citystate.c: {len(CS_MOD.fns)} functions, cells to {pool_[0] - FS_LO} of the freed words")
+
     def _fields_draw(p, fl_):
         # THE FORCE FIELDS, DRAWN: the crossings of the 5x5 nodes about him (his node kept in CZ_DR, for the walls' test),
         # each a field of bars; it sinks into the street as he comes within 22 units -- open -- and rises as he goes; the
@@ -2176,10 +2204,14 @@ if MAPMODE:
         city_node(p, PRVX, PRVZ)                         # (where he stood: city_node answers -1 for PX itself -- P77's hall)
         FLD_N = globals()["FLD_N"] or CZ_DR              # (FARSTATE: its own word; else the gang's count, as it was)
         p.load(CT["n"]).store(FLD_N)
+        if CSTATE:
+            _cs_build()
         if CITYLOCKS:                                    # (the locked seal's and the keys' descriptors: once, by their first word)
             p.load(LDW).push32(LK_W[0]).emit("sub", f"jz {fl_}_kd")
             for i_, w_ in enumerate(LK_W + KY_W):
                 p.push32(w_).store(LDW + i_)
+            if CSTATE:                                   # (and the C module's tables, the same once)
+                CS_MOD.init(p)
             p.mark(f"{fl_}_kd")
         p.load(FIELD_DW).push32(FIELD_W[0]).emit("sub", f"jz {fl_}_dd")       # (its descriptor, only when it is not there -- the
         p.load(spec.DMA_GO).emit(f"jz {fl_}_dm", f"jmp {fl_}_dd")             #  mover is the way's and the HUD's every other frame)
@@ -2247,25 +2279,28 @@ if MAPMODE:
             p.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63", "shl 6")
             p.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_OWN).push(63).emit("and", "add").push(-PX0).emit("add", "maxi 0", "mini 63", "add")
             p.store(W["c"])
-            for q_, (kn_, kk_) in enumerate(LK_KEYS):
-                kq_ = f"{fl_}_k{q_}"
-                p.load(KEYS).emit(f"shr {8 + q_}").push(1).emit("and", f"jz {kq_}_h", f"jmp {kq_}")     # (taken)
-                p.mark(f"{kq_}_h")
-                p.load(W["c"]).push(kn_).emit("eq", f"jz {kq_}_d")
-                p.load(KEYS).push32((1 << (8 + q_)) + (1 << (2 * kk_))).emit("add").store(KEYS).emit(f"jmp {kq_}")
-                p.mark(f"{kq_}_d")
-                kx_, ky_ = kn_ % 64, kn_ // 64
-                p.push(kx_ + PX0).load(CZ_OWN).push(63).emit("and", "sub", "shl 4").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
-                p.push(int(OYA) - 16 * (ky_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16").store(FX_)
-                p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(40 * ONE)).emit("lt", f"jz {kq_}")
-                p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {kq_}")
-                p.object(NOBJ, LDW + 20 + 5 * kk_,
-                         lambda g_: g_.load(FX_),
-                         lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(37 * q_).emit("add", "shl 3").push(1023).emit("and").push(511).emit("sub", "abs").push32(int(0.3 * ONE) // 256).emit("mul").push32(int(0.5 * ONE)).emit("add"),
-                         lambda g_: g_.load(FZ_),
-                         lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(97 * q_).emit("add", "shl 2").push(1023).emit("and").push32(1 << 30).emit("or"),
-                         lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
-                p.mark(kq_)
+            if CSTATE:                                   # (CSTATE: the keys in C -- games/tnd/c/citystate.c)
+                CS_MOD.call(p, "keys_frame", lambda g_: g_.load(W["c"]))
+            else:
+                for q_, (kn_, kk_) in enumerate(LK_KEYS):
+                    kq_ = f"{fl_}_k{q_}"
+                    p.load(KEYS).emit(f"shr {8 + q_}").push(1).emit("and", f"jz {kq_}_h", f"jmp {kq_}")     # (taken)
+                    p.mark(f"{kq_}_h")
+                    p.load(W["c"]).push(kn_).emit("eq", f"jz {kq_}_d")
+                    p.load(KEYS).push32((1 << (8 + q_)) + (1 << (2 * kk_))).emit("add").store(KEYS).emit(f"jmp {kq_}")
+                    p.mark(f"{kq_}_d")
+                    kx_, ky_ = kn_ % 64, kn_ // 64
+                    p.push(kx_ + PX0).load(CZ_OWN).push(63).emit("and", "sub", "shl 4").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
+                    p.push(int(OYA) - 16 * (ky_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16").store(FX_)
+                    p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(40 * ONE)).emit("lt", f"jz {kq_}")
+                    p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {kq_}")
+                    p.object(NOBJ, LDW + 20 + 5 * kk_,
+                             lambda g_: g_.load(FX_),
+                             lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(37 * q_).emit("add", "shl 3").push(1023).emit("and").push(511).emit("sub", "abs").push32(int(0.3 * ONE) // 256).emit("mul").push32(int(0.5 * ONE)).emit("add"),
+                             lambda g_: g_.load(FZ_),
+                             lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(97 * q_).emit("add", "shl 2").push(1023).emit("and").push32(1 << 30).emit("or"),
+                             lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
+                    p.mark(kq_)
             if CITYSAVE:
                 # (THE SAVE POINTS: drawn within forty units; the one he stands on, if he was not on it, saves -- and its
                 #  slab is green while he stays. Walked off, it may save again)
@@ -2273,31 +2308,34 @@ if MAPMODE:
                 for i_, w_ in enumerate(SV_W):
                     p.push32(w_).store(SVD + i_)
                 p.mark(f"{fl_}_sd")
-                for q_, n_ in enumerate(SV_NODES):         # (off the one he stood on: free to save there again)
-                    p.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq").load(W["c"]).push(n_).emit("eq", "push 1", "xor", "and", f"jz {fl_}_so{q_}")
-                    p.load(SVF).push32(~15 & 0xFFFFFFFF).emit("and").store(SVF)
-                    p.mark(f"{fl_}_so{q_}")
-                for q_, n_ in enumerate(SV_NODES):
-                    sq_ = f"{fl_}_sv{q_}"
-                    p.load(W["c"]).push(n_).emit("eq", f"jz {sq_}_d")
-                    p.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq", f"jz {sq_}_s", f"jmp {sq_}_d")
-                    p.mark(f"{sq_}_s")
-                    _rec_build(p, f"{sq_}_r", q_)
-                    p.load(SVF).push32(~15 & 0xFFFFFFFF).emit("and").push(q_ + 1).emit("or").store(SVF)
-                    p.mark(f"{sq_}_d")
-                    kx_, ky_ = n_ % 64, n_ // 64
-                    p.push(kx_ + PX0).load(CZ_OWN).push(63).emit("and", "sub", "shl 4").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
-                    p.push(int(OYA) - 16 * (ky_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16").store(FX_)
-                    p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(40 * ONE)).emit("lt", f"jz {sq_}")
-                    p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {sq_}")
-                    p.object(NOBJ,
-                             lambda g_, q_=q_: g_.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq").push(5).emit("mul").push(SVD).emit("add"),
-                             lambda g_: g_.load(FX_),
-                             lambda g_: g_.push(0),
-                             lambda g_: g_.load(FZ_),
-                             lambda g_: g_.push32(1 << 30),
-                             lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
-                    p.mark(sq_)
+                if CSTATE:                               # (CSTATE: the save points in C)
+                    CS_MOD.call(p, "saves_frame", lambda g_: g_.load(W["c"]))
+                else:
+                    for q_, n_ in enumerate(SV_NODES):         # (off the one he stood on: free to save there again)
+                        p.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq").load(W["c"]).push(n_).emit("eq", "push 1", "xor", "and", f"jz {fl_}_so{q_}")
+                        p.load(SVF).push32(~15 & 0xFFFFFFFF).emit("and").store(SVF)
+                        p.mark(f"{fl_}_so{q_}")
+                    for q_, n_ in enumerate(SV_NODES):
+                        sq_ = f"{fl_}_sv{q_}"
+                        p.load(W["c"]).push(n_).emit("eq", f"jz {sq_}_d")
+                        p.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq", f"jz {sq_}_s", f"jmp {sq_}_d")
+                        p.mark(f"{sq_}_s")
+                        _rec_build(p, f"{sq_}_r", q_)
+                        p.load(SVF).push32(~15 & 0xFFFFFFFF).emit("and").push(q_ + 1).emit("or").store(SVF)
+                        p.mark(f"{sq_}_d")
+                        kx_, ky_ = n_ % 64, n_ // 64
+                        p.push(kx_ + PX0).load(CZ_OWN).push(63).emit("and", "sub", "shl 4").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
+                        p.push(int(OYA) - 16 * (ky_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16").store(FX_)
+                        p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(40 * ONE)).emit("lt", f"jz {sq_}")
+                        p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {sq_}")
+                        p.object(NOBJ,
+                                 lambda g_, q_=q_: g_.load(SVF).push(15).emit("and").push(q_ + 1).emit("eq").push(5).emit("mul").push(SVD).emit("add"),
+                                 lambda g_: g_.load(FX_),
+                                 lambda g_: g_.push(0),
+                                 lambda g_: g_.load(FZ_),
+                                 lambda g_: g_.push32(1 << 30),
+                                 lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
+                        p.mark(sq_)
     _g, cl_ = p_main, p_main.label("compass")
     if SECTORMAP:
         # (THE WAY, EXACT: the mark's number in the streets' walk is brought once (the mark's bits 13 up, bit 25 when it is
@@ -2312,6 +2350,12 @@ if MAPMODE:
         _g.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {cl_}_all" if FIELDS else f"jz {cl_}")
         if FIELDS:
             _fields_draw(_g, _g.label("fields"))
+            if CSTATE:                                   # (its functions' bodies, jumped over)
+                cso_ = _g.label("csover")
+                _g.emit(f"jmp {cso_}")
+                CS_MOD.emit(_g)
+                _g.mark(cso_)
+                print(f"citystate.c: {CS_MOD.words_emitted} words of program")
         _g.load(CZ_NX).push(4096).emit("and", f"jz {cl_}")
         _g.load(CZ_NX).emit("shr 26").push(1).emit("and", f"jz {cl_}_np")          # (its number asked: in)
         _g.load(CZ_NX).emit("shr 25").push(1).emit("and", f"jz {cl_}_tin", f"jmp {cl_}_np")

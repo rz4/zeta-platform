@@ -496,6 +496,10 @@ def _keys_short(g_, code_):
 # save point, his keys, the sectors he has been in. Dying in the city goes to the start menu; THE CITY then opens its own,
 # CONTINUE (from that save point) and NEW GAME. TND_CITYSAVE=1 (on CITYLOCKS: a 126 cart).
 CITYSAVE = CITYLOCKS and os.environ.get("TND_CITYSAVE") == "1"
+# CSTATE (the player, 2026-12-18: "have it in C, so it works towards implementing Zeta games in C"): the city's keys and
+# save points from games/tnd/c/citystate.c, compiled by zeta/zcc.py -- the same game. TND_CSTATE=1 (on CITYSAVE).
+CSTATE = CITYSAVE and os.environ.get("TND_CSTATE") == "1"
+CS_MOD = None
 CS_MAGIC, CS_VER, CS_OFF, CS_VMAGIC, CS_VFAR = 0x544E4453, 1, 64, 0x5A17ED01, 0xF00000   # (slot 6, the film's file: words 64..79)
 
 
