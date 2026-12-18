@@ -363,10 +363,8 @@ module zsnd (
              + {{6{av[2][15]}}, av[2]}   + {{6{av[3][15]}}, av[3]};
     mixp[1] <= {{6{av[4][15]}}, av[4]}   + {{6{av[5][15]}}, av[5]}
              + {{6{av[6][15]}}, av[6]}   + {{6{av[7][15]}}, av[7]};
-    mixp[2] <= {{6{av[8][15]}}, av[8]}   + {{6{av[9][15]}}, av[9]}
-             + {{6{av[10][15]}}, av[10]} + {{6{av[11][15]}}, av[11]};
-    mixp[3] <= {{6{av[12][15]}}, av[12]} + {{6{av[13][15]}}, av[13]}
-             + {{6{av[14][15]}}, av[14]} + {{6{av[15][15]}}, av[15]};
+    mixp[2] <= 22'sd0;               // (the measuring branch: eight voices)
+    mixp[3] <= 22'sd0;
   end
   reg tick_d;                        // the clock after an accepted tick
   wire signed [21:0] mix = mixp[0] + mixp[1] + mixp[2] + mixp[3];
