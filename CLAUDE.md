@@ -31,14 +31,12 @@ for the loop you are about to touch before changing anything in it.
   the law does not legislate.
 - **The fit is real only at four corners**, on CI
   (`gh workflow run fit.yml --ref <branch>`). Estimate logic; count bits.
-- **TEAR NOT DEMON is the palace** (`TND_LAYER=15`, the only layer
-  `games/tnd/gen_tnd.py` builds; `games/tnd/build_palace.sh` builds THE
-  DEFINITIVE PALACE, `games/tnd/definitive.txt`'s switches, his verdict of
-  2026-12-10; `TND_TRY=none` builds it without them). Layers 0-14 and the old whole game are retired:
-  their last carts and hashes are in `games/tnd/LAYERS.md`, and
-  `games/tnd/tnd.zol` is kept as it was, not regenerated. The cart stamps
-  its generator's bytes; to show a change of source is not a change of
-  game, use `games/tnd/measure/same_palace.py`.
+- **TEAR NOT DEMON** (`games/tnd/README.md`): `games/tnd/gen_tnd.py` runs `games/tnd/gen/NN_*.py`
+  in one namespace, with C in `games/tnd/c/` (`zeta/zcc.py`). Every change is a switch, off by
+  default; `games/tnd/definitive.txt` (the Forge) and `games/tnd/city-card.txt` (the city) are
+  the chosen sets. Layers 0-14 are retired (`games/tnd/LAYERS.md`). To show a change of source
+  is not a change of game, build with `ZETA_STAMP_SRC=<the old parts' bytes>` and compare the
+  carts byte for byte (`games/tnd/measure/same_palace.py` does it for the Forge).
 
 ## When reading a player's session
 
