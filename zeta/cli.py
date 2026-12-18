@@ -150,6 +150,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("needs", help="the oldest core a cart runs on, and why")
     p.add_argument("cart")
 
+    p = sub.add_parser("ledger", help="what each memory holds and when; what a schedule could lend "
+                                      "(zeta/ledger.py)")
+    p.add_argument("fit", help="a fit's output_files directory (ap_core.fit.rpt)")
+
     p = sub.add_parser("deploy", help="package an openFPGA core for the Pocket")
     p.add_argument("cart")
     p.add_argument("-o", "--out")
@@ -349,6 +353,15 @@ def main(argv=None) -> int:
                            wit.read_shot(shot_path), args.frames,
                            tape, None, args.diff,
                            capture=wit.capture_for(shot_path))
+
+    if args.cmd == "ledger":
+        from . import ledger as _ledger
+        bad = _ledger.check()
+        if bad:
+            print("\n".join(bad))
+            return 1
+        print(_ledger.report(Path(args.fit)))
+        return 0
 
     from . import cabinet, carts
     args.cart = str(carts.resolve(args.cart))    # a path, or just a name

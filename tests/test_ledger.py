@@ -1,51 +1,21 @@
-# The estimate ledger, schema-checked. The rule it encodes is the
-# discovery tree's hardest-won: ESTIMATES ARE WORTH SOMETHING FOR LOGIC
-# AND NOTHING FOR STORAGE -- anything that stores state gets its BITS
-# counted, and a ledger row claiming storage without bit arithmetic is
-# refused. New silicon work appends a row BEFORE it is built (the
-# estimate) and completes it after (the measurement); the ledger is how
-# the project knows what its own guesses are worth.
-
-import csv
-from pathlib import Path
-
-LEDGER = (Path(__file__).resolve().parent.parent
-          / "methods" / "ledger" / "ledger.tsv")
-KINDS = {"logic", "storage", "mixed"}
+"""The ledger (zeta/ledger.py, silicon/ledger.json) names only memories the RTL declares, in the ledger's own
+terms -- a ledger that is wrong about what exists is wrong about what is free."""
+from zeta import ledger
 
 
-def _rows():
-    with open(LEDGER, newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+def test_every_entry_is_in_the_rtl():
+    assert ledger.check() == []
 
 
-def test_schema():
-    rows = _rows()
-    assert rows, "the ledger is empty"
-    for r in rows:
-        assert r["kind"] in KINDS, f"{r['item']}: kind '{r['kind']}'"
-        int(r["est_alm"]); int(r["measured_alm"])   # must parse
-        assert r["note"].strip(), f"{r['item']}: a measurement needs a note"
+def test_a_memory_that_must_survive_exists_in_every_phase():
+    e = {"name": "x|y", "phases": ["geom"], "lifetime": "persistent"}
+    assert all(ledger.exists_in(e, p) for p in ledger.PHASES)
+    e = {"name": "x|y", "phases": ["geom"], "lifetime": "frame"}
+    assert [p for p in ledger.PHASES if ledger.exists_in(e, p)] == ["geom"]
 
 
-def test_storage_rows_count_their_bits():
-    for r in _rows():
-        if r["kind"] in ("storage", "mixed"):
-            assert r["bits"].strip(), (
-                f"{r['item']}: a storage estimate with no bit count is "
-                f"the exact mistake this ledger exists to prevent")
-
-
-def test_the_rule_still_holds_in_the_data():
-    # the ledger's own witness: if the historical record stops showing
-    # storage estimates missing worse than logic ones, the rule should
-    # be re-examined rather than recited.
-    def miss(r):
-        est, got = abs(int(r["est_alm"])), abs(int(r["measured_alm"]))
-        return max(est, got) / max(1, min(est, got))
-    rows = _rows()
-    logic = [miss(r) for r in rows if r["kind"] == "logic"]
-    storage = [miss(r) for r in rows if r["kind"] == "storage"]
-    assert max(storage) > max(logic), (
-        "storage estimates no longer miss worse than logic ones -- "
-        "the count-the-bits rule has lost its evidence; re-derive it")
+def test_the_vertex_cache_is_idle_while_the_vm_runs():
+    by = {e["name"]: e for e in ledger.load()}
+    assert not ledger.exists_in(by["zseq|vc"], "vm")
+    assert ledger.exists_in(by["zgpu|tmem"], "vm")          # texture pages persist (spec.py)
+    assert ledger.exists_in(by["zmesh|vmem"], "vm")         # a trapped frame draws it again

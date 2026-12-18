@@ -1,0 +1,625 @@
+{
+ "about": "what each placed memory holds and when: zeta/ledger.py. phases: vm, setup (after the VM halts: sweeps, DMA, movers, loaders), geom (band by band), tail (after the paint: pick, gaze, audio, events), always, boot. Classified from the RTL 2026-12-18 (swarm/ledger/lifetimes.md has the evidence in full).",
+ "memories": [
+  {
+   "name": "card_apf|fifo",
+   "purpose": "card read capture FIFO: APF bridge words -> console domain",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "frame",
+   "domain": "dual clock clk_74a write / clk_zeta read",
+   "evidence": "pocket/card_apf.v:151,299-300 (bclk write, cclk read); core_top.v:717 bclk=clk_74a",
+   "confidence": "read"
+  },
+  {
+   "name": "card_apf|sbuf",
+   "purpose": "card SAVE buffer: words handed to APF before a save command",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "frame",
+   "domain": "dual clock clk_zeta write / clk_74a read",
+   "evidence": "pocket/card_apf.v:92-93,116; zeta_top.v:1692-1706 (I_CSV/I_CSV2)",
+   "confidence": "read"
+  },
+  {
+   "name": "cart_loader|fifo",
+   "purpose": "boot cart stream: bridge words -> boot port (async gray FIFO)",
+   "phases": [
+    "boot"
+   ],
+   "lifetime": "boot",
+   "domain": "dual clock clk_74a write / clk_zeta read",
+   "evidence": "pocket/cart_loader.v:140,155 (posedge bclk write); core_top.v:606-611",
+   "confidence": "read"
+  },
+  {
+   "name": "core_bridge_cmd|idt",
+   "purpose": "APF data-slot table (mf_datatable, template IP)",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "clk_74a (both ports)",
+   "evidence": "pocket/template/core/core_bridge_cmd.v:565-570 (clock_a/b = clk); core_top.v:425-427 clk=clk_74a",
+   "confidence": "read"
+  },
+  {
+   "name": "cram_fb|cb0c0",
+   "purpose": "boot segment write bank 0, chip 0 copy",
+   "phases": [
+    "boot"
+   ],
+   "lifetime": "boot",
+   "domain": "core",
+   "evidence": "silicon/cram_fb.v:213,308,323-327 (ldpush = boot ld_we)",
+   "confidence": "read"
+  },
+  {
+   "name": "cram_fb|cb0c1",
+   "purpose": "boot segment write bank 0, chip 1 copy",
+   "phases": [
+    "boot"
+   ],
+   "lifetime": "boot",
+   "domain": "core",
+   "evidence": "silicon/cram_fb.v:214,309,323-327",
+   "confidence": "read"
+  },
+  {
+   "name": "cram_fb|cb1c0",
+   "purpose": "boot segment write bank 1, chip 0 copy",
+   "phases": [
+    "boot"
+   ],
+   "lifetime": "boot",
+   "domain": "core",
+   "evidence": "silicon/cram_fb.v:215,308,323-327",
+   "confidence": "read"
+  },
+  {
+   "name": "cram_fb|cb1c1",
+   "purpose": "boot segment write bank 1, chip 1 copy",
+   "phases": [
+    "boot"
+   ],
+   "lifetime": "boot",
+   "domain": "core",
+   "evidence": "silicon/cram_fb.v:216,309,323-327",
+   "confidence": "read"
+  },
+  {
+   "name": "cram_fb|fbody",
+   "purpose": "paint write FIFO body: zgpu flush -> CRAM back buffer",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "silicon/cram_fb.v:129,149-154; wr_we only from zgpu fb_we (zeta_top.v:1217); I_GW leaves last band only when fb_widle (zeta_top.v:1936-1941)",
+   "confidence": "read"
+  },
+  {
+   "name": "cram_fb|lb",
+   "purpose": "scanout line buffer (two lines)",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "silicon/cram_fb.v:445-446,463-465",
+   "confidence": "read"
+  },
+  {
+   "name": "zcard|stage",
+   "purpose": "card read staging: SD words held until the legislated frame",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "silicon/zcard.v:52-56; zeta_top.v:1730-1741 (I_CRD/I_CWR)",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_glass|gtab",
+   "purpose": "video grading curve (one per channel, 3 slices of 32x8)",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "pocket/zeta_glass.v:233-243; zeta_top.v:2043-2048 (I_GRC)",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_top|ofifo",
+   "purpose": "overlay/page-fault queue: CRAM bursts -> SRAM program (zimem)",
+   "phases": [
+    "vm",
+    "setup"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zeta_top.v:1052,1059-1070; I_PF 1612-1621, I_OVL 1629-1644",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_top|pff",
+   "purpose": "plate pump FIFO: far-memory row words -> zgpu pump",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zeta_top.v:362,394,374",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_top|plm",
+   "purpose": "placed plates: per-plate cursor, judged once a frame",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zeta_top.v:333-340,392,423-434,1872-1880",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_top|plt",
+   "purpose": "light table copy for lit plates (LIGHT_TAB levels)",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zeta_top.v:319-322 (lt_we = st==I_PLT4), 393, 1884-1894",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_top|ptag",
+   "purpose": "VPM page tags: which program page each SRAM frame holds",
+   "phases": [
+    "vm"
+   ],
+   "lifetime": "cache",
+   "domain": "core",
+   "evidence": "zeta_top.v:1040-1044,1625-1627",
+   "confidence": "read",
+   "refill": "MLAB. Cache of SRAM residency; refilled by page faults."
+  },
+  {
+   "name": "zeta_top|skid",
+   "purpose": "backdrop pump skid: CRAM BG words -> zgpu clear",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zeta_top.v:811,833-834,1306-1316 (pointers reset at I_GK 1921-1922)",
+   "confidence": "read"
+  },
+  {
+   "name": "zeta_top|tq_mem",
+   "purpose": "triangle queue zseq -> zgpu",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zeta_top.v:708,719-729 (pointers reset at I_GK)",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|cmem",
+   "purpose": "band colour plane (on-die band before CRAM flush)",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:607,983 (s3_v write),996-997 (read); flush armed only for bands after the first (fl_arm <= !first_band, 1303/1330); I_GW waits !gpu_flush_busy && fb_widle (zeta_top.v:1936-1941)",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|gzans",
+   "purpose": "gaze answers (owner, depth at asked pixels)",
+   "phases": [
+    "geom",
+    "tail"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:1187,1201-1203; zeta_top.v:1000,1162-1165",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|gzin",
+   "purpose": "gaze request list",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zgpu.v:1186,1191,1194; zeta_top.v:1465-1470",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zgpu|icmem",
+   "purpose": "owner's outline colour + material per pixel",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:631,977,1011",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|idmem",
+   "purpose": "identity plane: owner id per pixel (outline, tally, gaze)",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:624,976,1011",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|iprev",
+   "purpose": "outline delay line: the owner one row up",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:639,647-651 (row 0 masked: 'holds the tail of the previous FRAME. The law declines'),1013-1014",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|mat_b",
+   "purpose": "material curve, blue",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zgpu.v:1273-1289",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zgpu|mat_g",
+   "purpose": "material curve, green",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zgpu.v:1272-1287",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zgpu|mat_r",
+   "purpose": "material curve, red",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zgpu.v:1271-1286; zeta_top.v:1481-1501",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zgpu|pmem",
+   "purpose": "perception boxes per object (PERC_BASE)",
+   "phases": [
+    "geom",
+    "tail"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:1219,1236-1242 (vzero from start&&first_band 1148); zeta_top.v:998-999,1162",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|tmem",
+   "purpose": "texture pages (TEX_PAGES=20 x 1,360 texels)",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zgpu.v:712,894,925; zeta_top.v:1760-1770,1802-1817,1947; spec.py:1411-1413 'they then persist until overwritten'",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|vmem",
+   "purpose": "visibility tally per object (VIS_BASE)",
+   "phases": [
+    "geom",
+    "tail"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:1116,1140-1152; zeta_top.v:1995-2013",
+   "confidence": "read"
+  },
+  {
+   "name": "zgpu|zmem",
+   "purpose": "band depth plane",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zgpu.v:659,931,975",
+   "confidence": "read"
+  },
+  {
+   "name": "zmesh|cmem",
+   "purpose": "cart-mesh store: face colours",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zmesh.v:55,80,148; zeta_top.v:1104 (ld_we = dma_we && dma_mesh!=0), 1533-1585; dma_we only in I_DWAIT (1296)",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zmesh|fmem",
+   "purpose": "cart-mesh store: face indices",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zmesh.v:54,81,147",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zmesh|tab",
+   "purpose": "cart-mesh per-object table (ok, bases, counts)",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zmesh.v:64,83-85",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zmesh|vmem",
+   "purpose": "cart-mesh store: vertices",
+   "phases": [
+    "setup",
+    "geom"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zmesh.v:50,79,146",
+   "confidence": "read",
+   "note": "a TRAPPED frame skips the loader and draws from it again: it survives a frame"
+  },
+  {
+   "name": "zseq|clx",
+   "purpose": "clipper polygon x",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v:730",
+   "confidence": "read"
+  },
+  {
+   "name": "zseq|cly",
+   "purpose": "clipper polygon y",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v:732",
+   "confidence": "read"
+  },
+  {
+   "name": "zseq|clz",
+   "purpose": "clipper polygon z",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v:734",
+   "confidence": "read"
+  },
+  {
+   "name": "zseq|fbin",
+   "purpose": "face band bin: first/last band of each face",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v:258,272-279,1501,1844; fb_base reset at S_OLN 1062",
+   "confidence": "read"
+  },
+  {
+   "name": "zseq|orec",
+   "purpose": "per-object record from band 0 (bases, cached flags, places, rows)",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v:200,317-320,1155-1164,1856-1860",
+   "confidence": "read"
+  },
+  {
+   "name": "zseq|vc",
+   "purpose": "transformed-vertex buffer (3,832 cache + 256 scratch + 8 clipper)",
+   "phases": [
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v:163-168,296-299,1360-1387; vb_base reset per walk at S_OLN 1061, advanced only first_pass 1865",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|amem",
+   "purpose": "mixer readback banks (AUD_BASE)",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zsnd.v:131,155,160",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|avm",
+   "purpose": "per-voice contribution",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zsnd.v:60,143,288",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|evm0",
+   "purpose": "audio event list word 0",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zsnd.v:76,97,103",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|evm1",
+   "purpose": "audio event list word 1",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zsnd.v:77,98,104",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|phm",
+   "purpose": "voice phase",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zsnd.v:57,259,283",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|pnm",
+   "purpose": "voice next phase",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zsnd.v:59,259,282",
+   "confidence": "read"
+  },
+  {
+   "name": "zsnd|wmem",
+   "purpose": "wave pages, one per voice",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zsnd.v:218-219,281; zeta_top.v:2049-2072 ('every voice keeps what it had')",
+   "confidence": "read"
+  },
+  {
+   "name": "zvm|cdata",
+   "purpose": "VM instruction cache data",
+   "phases": [
+    "vm"
+   ],
+   "lifetime": "cache",
+   "domain": "core",
+   "evidence": "zvm.v:72,246-247",
+   "confidence": "read",
+   "refill": "Live during VM; idle and lendable as a CACHE during setup+geometry+tail (survives frames, cval only cleared on flush/new VPM base; refill = SRAM line fills, measured 1,144 misses ~29,744 clocks on the worst frame at the 1K size, zvm.v:56-59)."
+  },
+  {
+   "name": "zvm|ctag",
+   "purpose": "VM instruction cache tags",
+   "phases": [
+    "vm"
+   ],
+   "lifetime": "cache",
+   "domain": "core",
+   "evidence": "zvm.v:73,248,252",
+   "confidence": "read",
+   "refill": "As cdata: cache-during-geometry. Valid bits are flops (cval), so a lease must also clear cval."
+  },
+  {
+   "name": "zvm|dmem",
+   "purpose": "DMEM: all machine state",
+   "phases": [
+    "always"
+   ],
+   "lifetime": "persistent",
+   "domain": "core",
+   "evidence": "zvm.v:80,226-233; zeta_top.v:884-950",
+   "confidence": "read"
+  },
+  {
+   "name": "zvm|rstack",
+   "purpose": "VM return stack",
+   "phases": [
+    "vm"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zvm.v:104,142,404 (rsp reset at start, 262)",
+   "confidence": "read"
+  },
+  {
+   "name": "zvm|sbody",
+   "purpose": "VM data stack body (below tos/nos)",
+   "phases": [
+    "vm"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zvm.v:94,200-204; sp <= 0 at start (262)",
+   "confidence": "read"
+  }
+ ]
+}
