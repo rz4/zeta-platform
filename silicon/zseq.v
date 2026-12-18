@@ -477,12 +477,16 @@ module zseq (
   endfunction
   // u5*w' and v5*w' at 17 bits: both operands widened, or the products
   // land at the operands' width (12 bits) and the page reads one texel
-  wire [16:0] mua = {10'd0, uvf(ca_r[6:0])}  * {5'd0, wp_a};
-  wire [16:0] mva = {10'd0, uvf(ca_r[14:8])} * {5'd0, wp_a};
-  wire [16:0] mub = {10'd0, uvf(cb_r[6:0])}  * {5'd0, wp_b};
-  wire [16:0] mvb = {10'd0, uvf(cb_r[14:8])} * {5'd0, wp_b};
-  wire [16:0] muc = {10'd0, uvf(cc_r[6:0])}  * {5'd0, wp_c};
-  wire [16:0] mvc = {10'd0, uvf(cc_r[14:8])} * {5'd0, wp_c};
+  // ONE PAIR, THREE CORNERS IN TURN (build 127). Six products on six DSP blocks, each used one clock a
+  // textured face. Corner a at S_TM (tc0 needs it there); corner c the clock after, while S_GZ runs (cc_r is
+  // still S_TW's word: S_GZ's own write to it lands at that clock's end); corner b the clock after that.
+  // Nothing reads ub17..vc17 before the ladder reaches gch=1, past the whole depth pass. No state added.
+  reg  [1:0]  tm_k;                 // 0: corner a (S_TM), 1: c next, 2: b next
+  wire [6:0]  tm_u = (tm_k == 2'd1) ? cc_r[6:0]  : (tm_k == 2'd2) ? cb_r[6:0]  : ca_r[6:0];
+  wire [6:0]  tm_v = (tm_k == 2'd1) ? cc_r[14:8] : (tm_k == 2'd2) ? cb_r[14:8] : ca_r[14:8];
+  wire [11:0] tm_w = (tm_k == 2'd1) ? wp_c       : (tm_k == 2'd2) ? wp_b       : wp_a;
+  wire [16:0] mua = {10'd0, uvf(tm_u)} * {5'd0, tm_w};
+  wire [16:0] mva = {10'd0, uvf(tm_v)} * {5'd0, tm_w};
 
   // ---- rotate datapath (operands latched into rs/rc before each use) ------
   reg signed [15:0] rs, rc;
@@ -575,7 +579,12 @@ module zseq (
   wire signed [16:0] bx = {pb[47], pb[47:32]}, by = {pb[31], pb[31:16]};
   wire signed [16:0] gx = {pc[47], pc[47:32]},
                      gy = {pc[31], pc[31:16]};
-  wire signed [36:0] area = (bx - ax) * (gy - ay) - (by - ay) * (gx - ax);
+  // SIZED TO THE OPERANDS (build 127). Written in area's 37-bit context, each subtraction and product was
+  // widened to 37 bits and the fitter built two 37 x 37 multiplies from three 27 x 27 blocks apiece. The
+  // differences of two 16-bit coordinates are 17 bits exactly; the products, 34.
+  wire signed [16:0] ar_bx = bx - ax, ar_gy = gy - ay, ar_by = by - ay, ar_gx = gx - ax;
+  wire signed [33:0] ar_p = ar_bx * ar_gy, ar_q = ar_by * ar_gx;
+  wire signed [36:0] area = ar_p - ar_q;
 
   // THE FRUSTUM CULL. The guard band is +/-2048 PIXELS -- six screens
   // either side -- so a face far off to the left survives every check
@@ -671,10 +680,13 @@ module zseq (
   //
   // WIDTHS SPELLED OUT because 18x18 needs 36 and Verilog would size
   // this to 18 if either operand were left narrow.
-  wire signed [35:0] gp_a = (gph ? (fc_c - fa_c) : (fb_c - fa_c))
-                          * (gph ? e01x : e02y);
-  wire signed [35:0] gp_b = (gph ? (fb_c - fa_c) : (fc_c - fa_c))
-                          * (gph ? e02x : e01y);
+  // ...AND THE OPERANDS TOO (build 127): the subtractions were in the products' 36-bit context, so each
+  // multiply took 36-bit inputs and two DSP blocks. fa_c..fc_c are 0..2^17-1, so a difference is 18 bits.
+  wire signed [17:0] gd_ca = fc_c - fa_c, gd_ba = fb_c - fa_c;
+  wire signed [17:0] gd_1 = gph ? gd_ca : gd_ba, gd_2 = gph ? gd_ba : gd_ca;
+  wire signed [17:0] ge_1 = gph ? e01x : e02y,   ge_2 = gph ? e02x : e01y;
+  wire signed [35:0] gp_a = gd_1 * ge_1;
+  wire signed [35:0] gp_b = gd_2 * ge_2;
   reg  signed [35:0] gm_a, gm_b;
   wire signed [35:0] gnum = gm_a - gm_b;
   wire       far_w = (lod_flat != 16'd0) && (pa[15:0] >= lod_flat);
@@ -943,6 +955,13 @@ module zseq (
   assign m_act = (st != S_IDLE);
   assign m_blk = ((st == S_DLE) || (st == S_FE)) && !tri_rdy;
 
+  // the texture pair's turn (see mua): corners c, then b, after S_TM
+  always @(posedge clk) begin
+    if (!rst_n) tm_k <= 2'd0;
+    else if (st == S_TM) tm_k <= 2'd1;
+    else if (tm_k == 2'd1) begin uc17 <= mua; vc17 <= mva; tm_k <= 2'd2; end
+    else if (tm_k == 2'd2) begin ub17 <= mua; vb17 <= mva; tm_k <= 2'd0; end
+  end
   always @(posedge clk) begin
     done <= 1'b0;
     tri_go <= 1'b0;
@@ -1529,9 +1548,7 @@ module zseq (
         st <= S_TM;
       end
       S_TM: begin                     // the affine-legal trio per corner
-        ua17 <= mua;  va17 <= mva;
-        ub17 <= mub;  vb17 <= mvb;
-        uc17 <= muc;  vc17 <= mvc;
+        ua17 <= mua;  va17 <= mva;    // (b and c follow in turn: tm_k)
         tc0 <= {mua, mva, {5'd0, wp_a}};
         st <= S_GZ;
       end
