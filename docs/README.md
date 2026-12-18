@@ -2,6 +2,8 @@
 
 ## Start here
 
+- **[../README.md](../README.md)** -- what Zeta is, in a page, with pictures.
+
 - **[GETTING-STARTED.md](GETTING-STARTED.md)** -- install, your first cart in assembly, generating carts from Python
   with the forge, and the ladder from your desk to the Pocket (build, run, budget, cross, deploy).
 - **[MACHINE.md](MACHINE.md)** -- the machine on one page: its numbers, how a frame runs, the memory map, the
@@ -42,7 +44,8 @@ Plans and assessments kept as they were written:
 
 ## The flagship game
 
-TEAR NOT DEMON's design documents live with the game, in [games/tnd/docs/](../games/tnd/docs/):
+Start at [games/tnd/README.md](../games/tnd/README.md): what the game is, how to build it, its switches and its folder.
+Its design documents live with it, in [games/tnd/docs/](../games/tnd/docs/):
 [TND-PORT.md](../games/tnd/docs/TND-PORT.md) (the port, generation by generation),
 [TND-WORLD.md](../games/tnd/docs/TND-WORLD.md), [TND-WORLD-STREAM.md](../games/tnd/docs/TND-WORLD-STREAM.md),
 [TND-ASCENSION.md](../games/tnd/docs/TND-ASCENSION.md), [TND-AFTER-ASCENSION.md](../games/tnd/docs/TND-AFTER-ASCENSION.md),

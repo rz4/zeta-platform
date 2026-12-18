@@ -29,7 +29,7 @@ def test_the_cross_across_the_launch():
     """240 frames of fighting after the handoff, both machines driven
     by the same pads: every framebuffer and every sample identical."""
     shelf = _launch()
-    direct = cabinet.VirtualMachine(cabinet.load_cart(ROOT / "games/tear/tear.zol"))
+    direct = cabinet.VirtualMachine(cabinet.load_cart(ROOT / "carts/examples/tear.zol"))
     direct.vm.frame_no = HANDOFF
     for f in range(240):
         pad = spec.PAD_RIGHT | (spec.PAD_A if f % 9 == 0 else 0) \
@@ -131,7 +131,7 @@ def test_the_hall_launches_relocated():
     m = cabinet.VirtualMachine(cabinet.load_cart(ROOT / "carts/system/shelf.zol"))
     for f in range(HANDOFF):
         m.frame(spec.PAD_B if f == PRESS else 0)
-    direct = cabinet.VirtualMachine(cabinet.load_cart(ROOT / "games/hall/hall.zol"))
+    direct = cabinet.VirtualMachine(cabinet.load_cart(ROOT / "carts/examples/hall.zol"))
     direct.vm.frame_no = HANDOFF
     saw_backdrop = False
     for f in range(120):
@@ -301,7 +301,8 @@ def test_the_film_opens_any_game(game, tmp_path):
         assert np.array_equal(m.framebuffer(), direct.framebuffer()), (
             f"{game} behind the film diverges {f} frames after the hand-off")
         assert np.array_equal(m.audio(), direct.audio()), f"audio diverges at {f}"
-    skip = {spec.SEG_BASE, spec.OVL_SRC, spec.OVL_LEN}
+    # (REG_SEAL folds every store a frame makes: behind the film it has folded the film's own, by its definition)
+    skip = {spec.SEG_BASE, spec.OVL_SRC, spec.OVL_LEN, spec.REG_SEAL}
     diff = [a for a in range(spec.DMEM_WORDS)
             if a not in skip and m.vm.dmem[a] != direct.vm.dmem[a]]
     assert not diff, f"cells differ after the film: {diff[:8]}"

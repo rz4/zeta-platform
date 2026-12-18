@@ -1,6 +1,6 @@
 # FLAGSHIP — TEAR, assessed
 
-An assessment of TEAR (`games/tear/tear.zol`) as the candidate flagship
+An assessment of TEAR (`carts/examples/tear.zol`) as the candidate flagship
 first-party title, against the project's own charge: "thirty-nine
 carts, zero with a goal, a fail state and a player loop." Written
 2026-11-18, from the code, the tests, the July 2026 archive, and the
@@ -8,15 +8,15 @@ spec (`zeta-sdk/docs/ZETA0.md` §7, `AXES.md`).
 
 ## a. What TEAR is today
 
-`games/tear/tear.zol` is 611 lines of pure ZOL, no generator script. It is
+`carts/examples/tear.zol` is 611 lines of pure ZOL, no generator script. It is
 the only cart in the tree with a goal, a fail state and a loop — small,
 but real on all three counts.
 
 The machine's own frames, dumped headless under the balance test's
-pads (`docs/images/gen_shots.py` — the frames are found by reading the
+pads (`docs/history/images/gen_shots.py` — the frames are found by reading the
 cart's state cells, so the shots regenerate from any build):
 
-| ![stance](../images/tear-stance.png) | ![a landed hit](../images/tear-hit.png) | ![the KO](../images/tear-ko.png) |
+| ![stance](images/tear-stance.png) | ![a landed hit](images/tear-hit.png) | ![the KO](images/tear-ko.png) |
 |---|---|---|
 | frame 24: the stance. Two fighters, two health bars. | frame 64: a hit lands — the fist's one active frame, the enemy flashed white, its bar already shorter. | frame 195: the KO. The banner takes the winner's colour; the emptied bar is gone. |
 
@@ -63,10 +63,10 @@ from a game you would name.
 
 `archive/TND/` is the pre-SDK TEAR — **TEAR NOT DEMON**, as its own
 start menu spells it. Captured from the archive, running headless
-today (`docs/images/gen_shots_tnd.py`, scripted keys, the game's own
+today (`docs/history/images/gen_shots_tnd.py`, scripted keys, the game's own
 renderer):
 
-| ![the start menu](../images/tnd-menu.png) | ![the street](../images/tnd-street.png) | ![the fight](../images/tnd-fight.png) |
+| ![the start menu](images/tnd-menu.png) | ![the street](images/tnd-street.png) | ![the fight](images/tnd-fight.png) |
 |---|---|---|
 | The gothic start menu — START/LOAD/OPTIONS/QUIT, the fighter sprinting the crosswalk behind it. | Bancroft and Shattuck: the rigged boxer mid-stride, an enemy's angular mass in the foreground, segmented health, the RANK meter, TANK mode. | The aftermath — a downed enemy at the kerb, the style trail still hanging off the swing. |
 

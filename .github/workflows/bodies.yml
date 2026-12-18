@@ -5,9 +5,7 @@ name: bodies
 # layout -- the record itself never leaves his desk), then each experiment runs on the law and the simulated silicon.
 
 on:
-  push:
-    branches: [exp/body-budget]
-  workflow_dispatch:
+  workflow_dispatch:                   # (asked for: five hours a run -- not on every push to main)
     inputs:
       switches:
         description: "switches on top of the city's (games/tnd/measure/build_city_measure.sh)"

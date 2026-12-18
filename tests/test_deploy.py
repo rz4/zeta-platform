@@ -11,7 +11,7 @@ from zeta import asm, deploy, spec
 
 
 def test_zbin_layout(tmp_path):
-    cart = asm.assemble(Path(__file__).parents[1] / "games/tear/tear.zol")
+    cart = asm.assemble(Path(__file__).parents[1] / "carts/examples/tear.zol")
     out = tmp_path / "cart.zbin"
     deploy.write_zbin(cart, out)
     data = out.read_bytes()
@@ -107,7 +107,7 @@ def test_staging_writes_one_file_a_game(tmp_path):
     (core / "Platforms").mkdir()
     out = tmp_path / "menu"
     root = Path(__file__).parents[1]
-    made = deploy.stage_menu(out, {"TEAR": root / "games/tear/tear.zol",
+    made = deploy.stage_menu(out, {"TEAR": root / "carts/examples/tear.zol",
                                    "Bounce": root / "carts/examples/bounce.zol"}, core,
                              film=False)
     assert sorted(p.name for p in made) == ["Bounce.zbin", "TEAR.zbin"]
@@ -115,5 +115,5 @@ def test_staging_writes_one_file_a_game(tmp_path):
     import json
     slots = json.loads((out / cdir.relative_to(core) / "data.json").read_text())
     assert "filename" not in slots["data"]["data_slots"][0]
-    deploy.stage_menu(out, {"TEAR": root / "games/tear/tear.zol"}, core, film=False)
+    deploy.stage_menu(out, {"TEAR": root / "carts/examples/tear.zol"}, core, film=False)
     assert [p.name for p in (out / "Assets/zeta/common").glob("*.zbin")] == ["TEAR.zbin"]

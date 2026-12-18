@@ -291,7 +291,7 @@ bounded number of words per frame, at instants the law defines.
 - `carts/` — a graded curriculum in working code: `examples/bounce.zol`
   (2D, pad, state), `witness/gen_cube.py` (first 3D), `witness/gen_tex.py`
   (textures), `witness/gen_lit.py` (per-vertex light), `examples/gen_room.py`
-  and `games/hall/gen_hall.py` (backdrop plates), `witness/gen_voice.py` and
+  and `examples/gen_hall.py` (backdrop plates), `witness/gen_voice.py` and
   `witness/gen_choir.py` (audio), `witness/gen_stream.py` and
   `probes/gen_save.py` (the SD card), `witness/gen_overlay.py` (programs
   bigger than IMEM).

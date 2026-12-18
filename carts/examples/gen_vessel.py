@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen_vessel.py -- writes games/vessel/vessel.zol: THE GAME LOOP.
+"""gen_vessel.py -- writes carts/examples/vessel.zol: THE GAME LOOP.
 
 Thirty-nine carts and not one of them has a goal, a fail state, a score
 or a player loop. Every one proves a subsystem; none of them is a game,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen_hall.py -- writes games/hall/hall.zol: offline light, and something to
+"""gen_hall.py -- writes carts/examples/hall.zol: offline light, and something to
 walk through it.
 
 The roadmap's flagship, now PLAYABLE. room.zol proved the mechanism --

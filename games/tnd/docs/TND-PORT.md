@@ -64,7 +64,7 @@ The wave of three -- brute, lean, heavy, the archive's own builds and
 palettes -- closing in, squaring up, and swinging.
 
 ![The wave on the Zeta: the brute squared up ahead, the lean demon
-throwing its cross](../../../docs/images/tnd-zeta-wave.png)
+throwing its cross](images/tnd-zeta-wave.png)
 
 **On glass, 2026-11-19:** the column cart on a Pocket (build 102), film
 -> shelf -> X -> TND untouched, captured with Menu+Start: the law's

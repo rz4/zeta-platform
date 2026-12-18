@@ -1,0 +1,28 @@
+# The city card's switches -- the cart on the Pocket (city58, 2026-12-18): the definitive palace's (definitive.txt) are
+# laid under these by measure/build_city_card.sh. One switch a line; a line starting # is a note.
+TND_GANG6=2
+TND_PAUSEFIX=1
+TND_YGSFIX=1
+TND_LASTFIND=1
+TND_CITYTWIGS=2
+TND_FOGSWARM=1
+TND_YBRFIX=1
+TND_ARCSPREAD=1
+TND_HUDCARD=1
+TND_HUDCARD_WORDS=150000
+TND_FIGHTPAGE=1
+TND_MAPMODE=1
+TND_SECTORMAP=1
+TND_GANGHP=5
+TND_MAPPEACE=1
+TND_STREETMAP=1
+TND_FIELDS=1
+TND_VPM=1
+TND_SINQ=1
+TND_FARSTATE=1
+TND_CITYLOCKS=1
+TND_SECWIDTH=1
+TND_HUNT=1
+TND_CITYSAVE=1
+TND_CSTATE=1
+TND_PAGELAYOUT=games/tnd/measure/fight_cold.txt
