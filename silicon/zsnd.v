@@ -46,8 +46,19 @@ module zsnd (
 );
   `include "params.vh"
 
-  reg [23:0] ph  [0:AU_CHANNELS-1];
-  reg [23:0] inc [0:AU_CHANNELS-1];
+  // THE SOUND IN TURN (build 127; docs/ZETA-1-DESIGN.md G0b). Each voice had
+  // its own phase adder, its own volume product and its own leaf of a
+  // sixteen-way sum, all on every clock, for a sample due every ~1,080.
+  // Priced on the fit (exp/sndprice-125): eight voices cost 706 ALMs. Now a
+  // voice's phase, step and next phase are words of logic memories, and
+  // ONE adder, ONE product and ONE accumulator visit the sixteen in turn --
+  // the round the wave tables already took. The stream is the same to the
+  // bit: the cross holds it.
+  (* ramstyle = "MLAB, no_rw_check" *) reg [23:0] phm [0:AU_CHANNELS-1];   // the phase, as the last sample left it
+  (* ramstyle = "MLAB, no_rw_check" *) reg [23:0] incm [0:AU_CHANNELS-1];  // the step
+  (* ramstyle = "MLAB, no_rw_check" *) reg [23:0] pnm [0:AU_CHANNELS-1];   // the next sample's phase (the round's)
+  (* ramstyle = "MLAB, no_rw_check" *) reg signed [15:0] avm [0:AU_CHANNELS-1];   // ...and its contribution
+  reg [AU_CHANNELS-1:0] coldv;      // spec.AU_RESET: this voice's phase reads zero until it is next written
   reg [3:0]  vol [0:AU_CHANNELS-1];
   reg [1:0]  duty [0:1];
   reg [14:0] lfsr;
@@ -129,7 +140,7 @@ module zsnd (
   // adds up are the ones that round is fetching
   wire        aw_go = walking && !aud_rd && !ev_due && !rounding;
   wire [4:0]  ar_a  = aud_rd ? {~abank, aud_a} : {abank, wi[3:0]};
-  wire signed [15:0] asel = av[wi[3:0]];
+  wire signed [15:0] asel = avm[wi[3:0]];
   wire [15:0] amag = asel[15] ? (~asel + 16'd1) : asel;
   reg  [23:0] aq;
   reg  [4:0]  aw_a;
@@ -201,106 +212,18 @@ module zsnd (
   assign aud_q = aq;
 
   // the walk holds the harness the same way a pending event does
-  assign busy = ev_due || walking || rounding;
+  assign busy = ev_due || walking || rounding || pend;
   reg        wmode [0:AU_CHANNELS-1];   // ctrl bit 6 (channels 0..3 only:
                                         // 4..15 are voices unconditionally)
-
-  // ---- THE VOICE: the sampled field at 48 kHz ---------------------------
-  // The same primitive the rasterizer runs at 43.2 MHz -- an accumulator
-  // indexing a bounded table -- and the page costs 2 Kbit, so each channel
-  // simply gets its own copy and its own read port.
-  //
-  // The read is registered, so the address presented is always the one the
-  // NEXT tick will want. On glass the ticks are 900 clocks apart and this
-  // is trivially settled; in the cross they arrive back to back, one per
-  // clock, and the answer must already be waiting. The `tick ? inc : 0`
-  // term is what serves both: when a tick lands this very clock the phase
-  // is about to advance, so the address skips an extra increment.
-
-  // next phases (spec: advance, THEN synthesize from the new phase)
-  // (in the cold-start clock the phase about to be advanced is ZERO: the
-  // wave read below runs one sample ahead, so its address must already
-  // come from the cold phase, or the first sample after a reset reads the
-  // old one; and a tick landing in that same clock advances FROM the cold
-  // state -- reset, then advance, then synthesize, the law's order)
-  wire        cold = phase_rst;
-  wire [23:0] p0 = (cold ? 24'd0 : ph[0]) + inc[0];
-  wire [23:0] p1 = (cold ? 24'd0 : ph[1]) + inc[1];
-  wire [23:0] p2 = (cold ? 24'd0 : ph[2]) + inc[2];
-  wire [24:0] p3 = {1'b0, cold ? 24'd0 : ph[3]} + {1'b0, inc[3]};
-
-  wire [23:0] pn [0:AU_CHANNELS-1];
-  assign pn[0] = p0, pn[1] = p1, pn[2] = p2, pn[3] = p3[23:0];
-  genvar gv;
-  generate for (gv = AU_TONE_CHANNELS; gv < AU_CHANNELS; gv = gv + 1)
-    begin : vph
-      assign pn[gv] = (cold ? 24'd0 : ph[gv]) + inc[gv];
-    end
-  endgenerate
-  // ---- SIXTEEN TABLES, ONE MEMORY, READ IN TURN (2026-11-28) ------------
-  // Each voice had its own copy of its page and its own read port, and
-  // the note above asked for them in LUT RAM: "2 Kbit in a 10 Kbit block
-  // ... is four blocks this device cannot spare". The fitter did not
-  // oblige. Its ledger (CI run 46189365470) shows sixteen M10K, one a
-  // voice, for four blocks' worth of bits -- a table read every clock
-  // while it may be written cannot be an MLAB without leaving that
-  // collision undefined on the device.
-  //
-  // So the tables are one memory, 1,024 words, and the voices take turns
-  // at its one port. Nothing is lost by the wait: a voice's address moves
-  // only when its phase or its step does -- on a tick, an event, a
-  // register write, a reset -- and its table only on a page load. Any of
-  // those starts a ROUND: sixteen clocks presenting each voice's word,
-  // one more for the last to land in its sample register. `busy` is held
-  // through it, exactly as it is through the amplitude walk, and that
-  // walk waits for the round, because it reads these same samples.
-  //
-  // On glass the ticks are a thousand clocks apart and a round is
-  // seventeen. In the cross the harness waits, as it already does.
   (* ramstyle = "M10K" *) reg [31:0] wmem [0:AU_CHANNELS * WAV_WORDS - 1];
-  reg  [31:0] wq;                    // the port's answer, a clock late
-  reg  [4:0]  ri;                    // 0..15 presenting; 16 the last landing
-  localparam [4:0] R_DONE = 5'd17;
-  reg  [3:0]  rv;                    // whose word is on its way
-  reg  [1:0]  rb;                    // ...and which byte of it
-  reg         rl;                    // ...and whether one is
-  reg  signed [7:0] smpv [0:AU_CHANNELS-1];
-  wire [23:0] rpn = pn[ri[3:0]];
-  wire        round_go = frame_go || reg_we || wav_we || phase_rst
-                      || ev_due || tick;
-  wire        rounding = (ri != R_DONE);
-  wire [7:0]  wbyte = (rb == 2'd0) ? wq[7:0]   :
-                      (rb == 2'd1) ? wq[15:8]  :
-                      (rb == 2'd2) ? wq[23:16] : wq[31:24];
-  always @(posedge clk) begin
-    if (wav_we) wmem[{wav_ch, wav_a}] <= wav_d;
-    wq <= wmem[{ri[3:0], rpn[23:18]}];
-    // a word presented on one clock is in wq, with its owner's name
-    // beside it, on the next -- and in that voice's sample the clock after
-    // (the first cut carried the name a stage further than the word, and
-    // gave every voice its neighbour's sample)
-    rv <= ri[3:0];  rb <= rpn[17:16];  rl <= rst_n && !ri[4] && !round_go;
-    if (rl && !round_go) smpv[rv] <= wbyte;
-    if (!rst_n || round_go) ri <= 5'd0;
-    else if (rounding) ri <= ri + 5'd1;
-  end
+  always @(posedge clk) if (wav_we) wmem[{wav_ch, wav_a}] <= wav_d;
 
   function [2:0] duty_th(input [1:0] d);
     duty_th = (d == 2'd0) ? 3'd1 : (d == 2'd1) ? 3'd2 :
               (d == 2'd2) ? 3'd4 : 3'd6;
   endfunction
-
-  // SHIFT-AND-ADD, NOT A MULTIPLIER. Sixteen voices asked for seventeen
-  // 8x4 products and Quartus obliged with seventeen DSP blocks -- on a
-  // die whose DSPs have been 66/66 since the crown, that one change put
-  // the fit eighteen over on its own. vol is FOUR BITS, so the product
-  // is four conditional adds: exactly the shape fog's tmul already uses,
-  // and the second time this project has answered a DSP overflow with a
-  // trick already written down inside it.
-  //   Sized to the RESULT, not the operands: 8-bit signed times 15
-  // reaches -1,920, and every term below is a full 16 bits wide on
-  // purpose. Three wrong pictures in this project came from forgetting
-  // that Verilog does not do it for you.
+  // SHIFT-AND-ADD, NOT A MULTIPLIER (the DSPs are 66/66): vol is four bits,
+  // so the product is four conditional adds -- sized to the RESULT
   function signed [15:0] vmul(input signed [7:0] s, input [3:0] v);
     begin
       vmul = (v[0] ? {{8{s[7]}}, s}       : 16'sd0)
@@ -310,67 +233,67 @@ module zsnd (
     end
   endfunction
 
-  // wave output shares the triangle's scale, so the mix still fits int16
-  wire signed [15:0] wm0 = vmul(smpv[0], vol[0]);
-  wire signed [15:0] wm1 = vmul(smpv[1], vol[1]);
-  wire signed [15:0] wm2 = vmul(smpv[2], vol[2]);
-  wire signed [15:0] wm3 = vmul(smpv[3], vol[3]);
-  wire signed [15:0] a0 = wmode[0] ? (wm0 <<< 3)
-                        : (p0[23:21] < duty_th(duty[0]))
-                          ? {2'd0, vol[0], 10'd0} : -{2'd0, vol[0], 10'd0};
-  wire signed [15:0] a1 = wmode[1] ? (wm1 <<< 3)
-                        : (p1[23:21] < duty_th(duty[1]))
-                          ? {2'd0, vol[1], 10'd0} : -{2'd0, vol[1], 10'd0};
-  wire [7:0]  trw = p2[23] ? ~p2[22:15] : p2[22:15];
-  wire signed [8:0]  trc = {1'b0, trw} - 9'sd128;
-  // trc spans -128..127 exactly, so its low eight bits ARE the value
-  wire signed [15:0] a2 = wmode[2] ? (wm2 <<< 3)
-                                   : (vmul($signed(trc[7:0]), vol[2]) <<< 3);
-  // the spec steps the LFSR first, then the sample reads it -- so the
-  // wrap-sample must already hear the new bit
-  wire [14:0] lcur  = cold ? 15'd1 : lfsr;
-  wire [14:0] lnext = p3[24] ? {lcur[0] ^ lcur[1], lcur[14:1]} : lcur;
-  wire signed [15:0] a3 = wmode[3] ? (wm3 <<< 3)
-                        : lnext[0] ? {2'd0, vol[3], 10'd0}
-                                   : -{2'd0, vol[3], 10'd0};
-  // ---- the twelve pure voices, and THE CLAMP -------------------------
-  // Channels 4..15 have no oscillator: they read the page always. A
-  // cart that never writes them leaves inc and vol zero, so they add
-  // exactly nothing and every older cart's stream is unchanged.
-  wire signed [15:0] av [0:AU_CHANNELS-1];
-  genvar gm;
-  generate for (gm = AU_TONE_CHANNELS; gm < AU_CHANNELS; gm = gm + 1)
-    begin : vmix
-      assign av[gm] = vmul(smpv[gm], vol[gm]) <<< 3;
-    end
-  endgenerate
-  assign av[0] = a0; assign av[1] = a1;
-  assign av[2] = a2; assign av[3] = a3;
-  // 22 bits: sixteen channels at +/-15,360 reach +/-245,760, which needs
-  // 19 signed. Written wide on purpose -- a sum sized to its addends is
-  // the same trap as a product sized to its operands.
-  // THE SUM IN TWO BEATS (frontier B5). At 51.84 MHz the page read, the
-  // byte select, the volume's four adds, a sixteen-way sum and the clamp
-  // ran 1.63 ns over into `sample` (798 paths). The four-voice partial
-  // sums are registered EVERY clock; the tick's edge therefore captures
-  // exactly the contributions the old single beat summed -- an event the
-  // clock before a tick included -- and `sample` takes their sum one clock
-  // later. On glass nothing can tell: the bus crosses to the audio clock
-  // through synchronisers, a thousand clocks before it is next read.
-  reg signed [21:0] mixp [0:3];
+  // ---- THE ROUND ----------------------------------------------------------
+  // Started by anything under it -- a tick, an event, a register or page
+  // load, the cold start, a new frame -- and seventeen steps long:
+  //   A (ri = v):  v's phase (or, the round a tick starts, the next phase it
+  //                just played -- which becomes its phase), plus its step: the
+  //                next sample's phase, kept; its page's word asked
+  //   B (v a step later): the word in hand, v's contribution -- pulse,
+  //                triangle, noise or page, times its volume -- kept, and
+  //                summed
+  // A tick's round (adv) is never cut short: what asks meanwhile waits for
+  // it (pend). The sample a tick plays is the sum of the round before it.
+  reg  [4:0]  ri = 5'd17;            // 0..15 the step A's voice; 16 the last B; 17 done
+  localparam [4:0] R_DONE = 5'd17;
+  reg         adv, pend;
+  reg         vb;                    // a B this clock
+  reg  [3:0]  rv;                    // B's voice
+  reg  [1:0]  rb;                    // ...the byte of its word
+  reg  [23:0] pnr;                   // ...its next phase
+  reg         c3;                    // the noise voice's carry, this round
+  reg  signed [21:0] acc, total;     // the round's sum; the last whole one
+  reg  [31:0] wq;
+  wire        rounding = (ri != R_DONE);
+  wire [3:0]  va = ri[3:0];
+  wire [23:0] base = adv ? pnm[va] : (coldv[va] ? 24'd0 : phm[va]);
+  wire [24:0] pa = {1'b0, base} + {1'b0, incm[va]};
+  wire        stepA = rounding && !ri[4];
+  wire        trig = frame_go || reg_we || wav_we || phase_rst || ev_due;
+  wire [7:0]  wbyte = (rb == 2'd0) ? wq[7:0]   : (rb == 2'd1) ? wq[15:8] :
+                      (rb == 2'd2) ? wq[23:16] : wq[31:24];
+  // B's contribution, for voice rv (spec order: advance, THEN synthesize from the new phase)
+  wire [14:0] lnext = c3 ? {lfsr[0] ^ lfsr[1], lfsr[14:1]} : lfsr;
+  wire [3:0]  bv = vol[rv];
+  wire signed [15:0] bwm = vmul($signed(wbyte), bv);
+  wire [7:0]  trw = pnr[23] ? ~pnr[22:15] : pnr[22:15];
+  wire signed [8:0] trc = {1'b0, trw} - 9'sd128;
+  wire signed [15:0] bpos = {2'd0, bv, 10'd0};
+  wire signed [15:0] bav =
+      wmode[rv] ? (bwm <<< 3) :
+      (rv == 4'd0 || rv == 4'd1) ? ((pnr[23:21] < duty_th(duty[rv[0]])) ? bpos : -bpos) :
+      (rv == 4'd2) ? (vmul($signed(trc[7:0]), bv) <<< 3) :
+      (rv == 4'd3) ? (lnext[0] ? bpos : -bpos) :
+                     (bwm <<< 3);
   always @(posedge clk) begin
-    mixp[0] <= {{6{av[0][15]}}, av[0]}   + {{6{av[1][15]}}, av[1]}
-             + {{6{av[2][15]}}, av[2]}   + {{6{av[3][15]}}, av[3]};
-    mixp[1] <= {{6{av[4][15]}}, av[4]}   + {{6{av[5][15]}}, av[5]}
-             + {{6{av[6][15]}}, av[6]}   + {{6{av[7][15]}}, av[7]};
-    mixp[2] <= {{6{av[8][15]}}, av[8]}   + {{6{av[9][15]}}, av[9]}
-             + {{6{av[10][15]}}, av[10]} + {{6{av[11][15]}}, av[11]};
-    mixp[3] <= {{6{av[12][15]}}, av[12]} + {{6{av[13][15]}}, av[13]}
-             + {{6{av[14][15]}}, av[14]} + {{6{av[15][15]}}, av[15]};
+    vb <= 1'b0;
+    if (stepA) begin
+      wq  <= wmem[{va, pa[23:18]}];
+      pnm[va] <= pa[23:0];
+      if (adv) begin phm[va] <= base; end
+      rv <= va; rb <= pa[17:16]; pnr <= pa[23:0]; vb <= 1'b1;
+      if (va == 4'd3) c3 <= pa[24];
+    end
+    if (vb) begin
+      avm[rv] <= bav;
+      acc <= ((rv == 4'd0) ? 22'sd0 : acc) + {{6{bav[15]}}, bav};
+      if (rv == AU_CHANNELS[3:0] - 4'd1) total <= ((rv == 4'd0) ? 22'sd0 : acc) + {{6{bav[15]}}, bav};
+    end
   end
-  reg tick_d;                        // the clock after an accepted tick
-  wire signed [21:0] mix = mixp[0] + mixp[1] + mixp[2] + mixp[3];
-  wire signed [19:0] mix_s = mix[21:2];          // >> 2, as it always was
+
+  // ---- THE MIX: the last whole round's sum, >> 2, clamped (spec.AU_CLAMP) -
+  reg tick_d;
+  wire signed [19:0] mix_s = total[21:2];
   wire signed [15:0] mix_c =
       (mix_s < -20'sd32768) ? -16'sd32768 :
       (mix_s >  20'sd32767) ?  16'sd32767 : mix_s[15:0];
@@ -379,34 +302,31 @@ module zsnd (
   always @(posedge clk) begin
     if (!rst_n) begin
       for (i = 0; i < AU_CHANNELS; i = i + 1) begin
-        ph[i] <= 0; inc[i] <= 0; vol[i] <= 0; wmode[i] <= 1'b0;
+        vol[i] <= 0; wmode[i] <= 1'b0;
       end
+      coldv <= {AU_CHANNELS{1'b1}};    // (power-on: every phase zero, as the law's)
       duty[0] <= 0; duty[1] <= 0;
       lfsr <= 15'd1;
       sample <= 0;
       tick_d <= 1'b0;
+      ri <= R_DONE; adv <= 1'b0; pend <= 1'b1;
     end else begin
       tick_d <= 1'b0;
-      if (tick_d) sample <= mix_c;  // >> 2 then saturate (spec.AU_CLAMP)
+      if (tick_d) sample <= mix_c;
+      // the step: from a register load, or an event; the volume and its kin
       if (reg_we) begin
         if (reg_idx[0]) begin
           vol[reg_idx[4:1]] <= reg_data[3:0];
           wmode[reg_idx[4:1]] <= reg_data[6];
-          // duty belongs to the two pulses only
           if (reg_idx[4:1] < 4'd2) duty[reg_idx[1]] <= reg_data[5:4];
         end else
-          inc[reg_idx[4:1]] <= reg_data[23:0];
+          incm[reg_idx[4:1]] <= reg_data[23:0];
       end
-      // EVENTS FIRE BEFORE THE SAMPLE THEY ARE STAMPED FOR, one per
-      // clock. On glass the ticks are ~900 clocks apart so a whole
-      // frame's worth drains between them; in the cross they are back to
-      // back, so `tick` is gated while any event is still due -- which is
-      // what keeps the two machines bit-equal.
-      if (phase_rst) begin                    // spec.AU_RESET (a tick in
-        for (i = 0; i < AU_CHANNELS; i = i + 1)   // this clock overrides
-          ph[i] <= 24'd0;                     // below, from the cold state)
+      if (phase_rst) begin                    // spec.AU_RESET
+        coldv <= {AU_CHANNELS{1'b1}};
         lfsr <= 15'd1;
       end
+      if (stepA && adv) coldv[va] <= 1'b0;    // (a phase written: no longer cold)
       if (frame_go) begin ev_p <= 7'd0; ev_s <= 10'd0; end
       else if (ev_due) begin
         ev_p <= ev_p + 7'd1;
@@ -415,26 +335,20 @@ module zsnd (
           wmode[ev_ch] <= ev_w1[6];
           if (ev_ch < 4'd2) duty[ev_ch[0]] <= ev_w1[5:4];
         end else
-          inc[ev_ch] <= ev_w1[23:0];
+          incm[ev_ch] <= ev_w1[23:0];
       end else if (tick) begin
         ev_s <= ev_s + 10'd1;
-        ph[0] <= p0; ph[1] <= p1; ph[2] <= p2; ph[3] <= p3[23:0];
-        for (i = AU_TONE_CHANNELS; i < AU_CHANNELS; i = i + 1)
-          ph[i] <= pn[i];
-        lfsr <= lnext;
-        tick_d <= 1'b1;             // the partial sums are being captured NOW
+        lfsr <= lnext;                        // (the noise steps with the sample it played)
+        tick_d <= 1'b1;
       end
-      // A NEW LIST STARTS AT ITS FIRST EVENT (2026-11-28). frame_go zeroes
-      // the pointer, but the list it then points into is still the LAST
-      // frame's: this frame's is loaded after the draw. Any of the old
-      // list's events stamped for sample 0 fire again at once and step
-      // the pointer past them -- and when the new list was armed, the
-      // pointer stayed there. The first events of a frame were skipped,
-      // as many as the frame before had at sample 0. A voice whose pitch
-      // is set by an event at the top of every frame lost it every frame:
-      // glide.zol, 794 samples of 800, on exp/yard as it stood. Envelopes
-      // hid it -- pulse.zol's hits seldom land on sample 0 twice running.
       if (ev_we && ev_a == 2 * AU_EV_MAX) ev_p <= 7'd0;
+      // the round's own clock
+      if (tick && !ev_due && !phase_rst) begin ri <= 5'd0; adv <= 1'b1; pend <= 1'b0; end
+      else if (trig) begin
+        if (rounding && adv) begin pend <= 1'b1; ri <= ri + 5'd1; end   // (an advancing round is never cut, nor stalled)
+        else begin ri <= 5'd0; adv <= 1'b0; end
+      end else if (rounding) ri <= ri + 5'd1;
+      else if (pend) begin ri <= 5'd0; adv <= 1'b0; pend <= 1'b0; end
     end
   end
 

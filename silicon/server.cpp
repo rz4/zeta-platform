@@ -114,7 +114,8 @@ static void load_state(const char* path) {
            sizeof r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__cval);     // forgets it all
     for (int i = 0; i < Z_DMEM; i++, o += 4)
         r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[i] = u32(o);
-    for (int c = 0; c < 16; c++, o += 4) ZSND(ph)[c] = u32(o) & 0xFFFFFF;
+    for (int c = 0; c < 16; c++, o += 4) ZSND(phm)[c] = u32(o) & 0xFFFFFF;
+    ZSND(coldv) = 0;                        // (build 127: the phases are words now)
     // THE HEARD RING. heard[0] is what the next frame's program reads: the
     // silicon wrote it into DMEM during the frame just ended, where the law
     // writes it at the top of the next. heard[1] is the bank the frame
@@ -134,7 +135,7 @@ static void load_state(const char* path) {
     for (int i = 0; i < 16; i++)
         for (int w = 0; w < 64; w++)
             ZSND(wmem)[64 * i + w] = u32(o + 256 * i + 4 * w);
-    ZSND(ri) = 0;
+    ZSND(ri) = 0; ZSND(adv) = 0; ZSND(pend) = 0;
     dut->eval();
 }
 
