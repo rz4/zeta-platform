@@ -284,6 +284,25 @@ if fail:
     sys.exit("FIT FAIL: a timing corner is violated. A fit quoted at one "
              "corner is not a fit.")
 
+# A THIN MARGIN NAMES ITS PATH TOO. A fit that passes hold by picoseconds is a fit the next seed may fail,
+# and the testimony above ran only on failure: build 127's DSP batch passed at +0.009 ns (Fast 0C, CI run
+# 50404323052) with nothing to say which path. Under THIN ns of hold, the worst hold paths are printed.
+THIN = 0.05
+thin = [(k, s) for k, s in worst.items() if k[3] == "Hold" and s < THIN]
+if thin:
+    print(f"\n---- thin hold margin (< {THIN} ns): the worst hold paths (infra/worst_paths.tcl) ----")
+    w = subprocess.run(["quartus_sta", "-t", "../../infra/worst_paths.tcl"],
+                       cwd=template, capture_output=True, text=True)
+    sec, n_sec = None, 0
+    for l in (w.stdout + w.stderr).splitlines():
+        if l.startswith("========"):
+            sec, n_sec = ("HOLD" in l), 0
+            if sec:
+                print(l)
+        elif sec and n_sec < 24 and ("Slack" in l or "From Node" in l or "To Node" in l or "Path #" in l):
+            n_sec += 1
+            print(l)
+
 # Write the deploy stamp exactly as deploy.run would, so a packaging
 # pass after this does not pay a second identical compile. Honest to
 # write only here: the compile above was verified by exit code, flow,
