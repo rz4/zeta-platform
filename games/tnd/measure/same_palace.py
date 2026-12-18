@@ -27,8 +27,17 @@ def main():
         raise SystemExit(__doc__)
     rev = sys.argv[1]
     ref = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "build" / "layer15-retina" / "tnd-time.zol"
-    then = subprocess.run(["git", "show", f"{rev}:games/tnd/gen_tnd.py"], cwd=ROOT, check=True, capture_output=True).stdout
-    now = GEN.read_bytes()
+    # (2026-12-18: the generator is in parts, games/tnd/gen/NN_*.py; its stamp is their bytes end to end. A revision
+    #  before the split is its one file's)
+    def src_at(rev_):
+        ls_ = subprocess.run(["git", "ls-tree", "--name-only", f"{rev_}:games/tnd/gen"], cwd=ROOT, capture_output=True, text=True)
+        names_ = sorted(n_ for n_ in ls_.stdout.split() if n_[:2].isdigit() and n_.endswith(".py")) if ls_.returncode == 0 else []
+        if not names_:
+            return subprocess.run(["git", "show", f"{rev_}:games/tnd/gen_tnd.py"], cwd=ROOT, check=True, capture_output=True).stdout
+        return b"".join(subprocess.run(["git", "show", f"{rev_}:games/tnd/gen/{n_}"], cwd=ROOT, check=True,
+                                       capture_output=True).stdout for n_ in names_)
+    then = src_at(rev)
+    now = b"".join(p_.read_bytes() for p_ in sorted((GEN.parent / "gen").glob("[0-9][0-9]_*.py")))
     pal = os.environ.get("TND_EDGEPAL")
     body = os.environ.get("TND_BODY", str(ROOT / "build" / "him" / "body"))
     for k in [k for k in os.environ if k.startswith("TND_")]:
