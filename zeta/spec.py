@@ -2189,6 +2189,13 @@ OPS = {  # name: (code, takes_immediate)
     "jnz":   (0x36, True),   # if pop != 0: pc = imm                        -- `jz` over a `jmp`
     # ---- ISA GENERATION 4 (build 124, zeta-platform exp/sinq-124; docs/ZETA-N-BODIES.md H8) ----
     "sinq":  (0x0A, True),   # a=pop; i = a&255, or 256-(a&255) if a&256; v = DMEM[imm+i]; push (a&512 ? -v : v)
+    # ---- ISA GENERATION 5 (build 126; docs/ZETA-N-BODIES.md H11): THE FAR MEMORY, A WORD AT A TIME ----------------
+    # The far memory (spec.FAR_GO: sixteen million words) was the mover's alone: a run asked in a frame, landing in
+    # DMEM after it. DMEM is 16,384 words and full; a game's state that does not fit had to be asked for a frame
+    # ahead. So the program may read and write it, a word, as loadi and storei do DMEM: the machine waits on the
+    # word (some dozens of clocks), and an address past FAR_WORDS traps.
+    "ldf":   (0x0B, False),  # a=pop; push far[a]
+    "stf":   (0x0C, False),  # a=pop; v=pop; far[a] = v
 }
 SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
 

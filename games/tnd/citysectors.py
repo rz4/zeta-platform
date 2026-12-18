@@ -249,6 +249,59 @@ def solve(city):
     return steps
 
 
+def cart_locks(city):
+    """THE LOCKS AS THE CART WALKS THEM (TND_CITYLOCKS). A node's word has six free bits (10-15); they hold a lock's
+    combo, c0 | c1 << 2 | c2 << 4, and it governs BOTH the node's crossings (north, east -- the lower node of each
+    crossing carries it). Four nodes had one crossing locked and the other not; those four locks are dropped (a lock
+    dropped can only widen what is reached, so the city stays solvable -- proved below, over the streets themselves).
+    Shortcuts have no street yet and are not here. -> (code by node, keys [(node, kind)], locks kept)"""
+    C, lab, combo, size = city["C"], city["lab"], dict(city["combo"]), city["size"]
+    N = size * size
+
+    def crossings(u):
+        return [v for v in (u + size, u + 1) if v < N and (v != u + 1 or (u + 1) % size) and v in C.adj[u]
+                and lab[u] != lab[v]]
+    while True:
+        drop = set()
+        for u in range(N):
+            st = [combo.get(tuple(sorted((lab[u], lab[v])))) for v in crossings(u)]
+            lk = {x for x in st if x}
+            if lk and (len(lk) > 1 or None in st):
+                drop |= {tuple(sorted((lab[u], lab[v]))) for v in crossings(u)} & set(combo)
+        if not drop:
+            break
+        for k in drop:
+            del combo[k]
+    code = [0] * N
+    for u in range(N):
+        for v in crossings(u):
+            c = combo.get(tuple(sorted((lab[u], lab[v]))))
+            if c:
+                code[u] = c[0] | c[1] << 2 | c[2] << 4
+    keys = [(k["node"], k["kind"]) for k in city["keys"]]
+    # the proof, over the streets: from the start, take every key in reach, again, until none is new
+    start = city["nodes"][city["root"]][0]
+    ok = lambda h, c: all((h >> 2 * i & 3) >= (c >> 2 * i & 3) for i in range(3))
+    held, got = 0, set()
+    while True:
+        seen, st = {start}, [start]
+        while st:
+            a = st.pop()
+            for b in C.adj[a]:
+                c = code[min(a, b)] if lab[a] != lab[b] else 0
+                if b not in seen and (not c or ok(held, c)):
+                    seen.add(b)
+                    st.append(b)
+        new = [i for i, (n, _) in enumerate(keys) if i not in got and n in seen]
+        for i in new:
+            got.add(i)
+            held += 1 << 2 * keys[i][1]
+        if not new:
+            break
+    assert len({lab[u] for u in seen}) == city["S"], f"the cart's locks: {len({lab[u] for u in seen})} of {city['S']} sectors"
+    return code, keys, combo
+
+
 def summary(city):
     cl = collections.Counter(city["cls"])
     out = [f"sectors {city['S']}: " + ", ".join(f"{cl[c]} {c}s" for c in (COURT, ROOM, ALLEY, STREET)),

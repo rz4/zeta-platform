@@ -365,6 +365,17 @@ class VM:
                     if a & 256: i = 256 - i
                     v = d[adr(imm + i)]
                     push(((0 - v) if a & 512 else v) & spec.WORD_MASK)
+                elif op == 0x0B:                                        # ldf: the far memory's word
+                    a = pop()
+                    if a >= spec.FAR_WORDS:
+                        raise Trap(f"far address {a} out of range")
+                    push(self.far.get(a, 0))
+                elif op == 0x0C:                                        # stf
+                    a = pop(); v = pop()
+                    if a >= spec.FAR_WORDS:
+                        raise Trap(f"far address {a} out of range")
+                    self.far[a] = v
+                    self.far_stores += 1          # (a count, for readers that cache)
                 elif op == 0x32:                                        # call
                     if len(rs) == spec.RSTACK_MAX:
                         raise Trap(f"return stack overflow at pc {pc - 1}")

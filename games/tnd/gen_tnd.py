@@ -1831,6 +1831,21 @@ CZ_TWIGS = int(os.environ.get("TND_CITYTWIGS", "0"))
 SECTORMAP = all(os.environ.get(k_) == "1" for k_ in ("TND_SECTORMAP", "TND_MAPMODE", "TND_FOGSWARM"))   # (below, at MAPMODE)
 STREETMAP = SECTORMAP and os.environ.get("TND_STREETMAP") == "1"
 FIELDS = STREETMAP and os.environ.get("TND_FIELDS") == "1"         # (the sectors' crossings closed by force fields)
+# CITYLOCKS (the player's sector city, 2026-12-16: "certain passage ways are locked until you've gathered the needed keys
+# for that sector", a lock "a combo of 3 kinds", keys "lying in sectors"): citysectors.cart_locks's locks on the fields --
+# a locked field stays shut, to him and to them, until he holds its combo -- and its nine keys lying in the streets. The
+# keys he holds are a word of the title film's freed data (FARSTATE: a 126 cart). TND_CITYLOCKS=1.
+CITYLOCKS = FIELDS and os.environ.get("TND_CITYLOCKS") == "1"
+assert not CITYLOCKS or os.environ.get("TND_FARSTATE") == "1", "CITYLOCKS keeps its keys in FARSTATE's words"
+def _keys_short(g_, code_):
+    """( -- short ): 1 if the keys he holds (KEYS, two bits a kind) fall short of the combo in code_, in any kind"""
+    g_.push(0)
+    for k_ in range(3):
+        sh_ = (f"shr {2 * k_}",) if k_ else ()
+        g_.load(KEYS).emit(*sh_).push(3).emit("and").load(code_).emit(*sh_).push(3).emit("and").emit("lt", "or")
+
+
+YAWM = 768 if CITYLOCKS else 1020                                  # (a box node's turn: CITYLOCKS's combo is in bits 10-15)
 FIELD_OPEN = float(os.environ.get("TND_FIELD_OPEN", "9"))         # (open to the bodies while he is this near its middle)
 FIELD_SINK = float(os.environ.get("TND_FIELD_SINK", "12"))        # (it begins to sink this near, gone some 7 nearer)   # (the whole city at its streets, a window of it about the cursor)
 CZ_DESCN = {}
@@ -1950,14 +1965,20 @@ if CITYBOX:
         #  from one SECTOR to another -- the map's sectors, its seams -- so the door bits, north and east, are those
         #  crossings: no reader of the old doors is left in the play, and the old map's search is not reached.)
         import citysectors as _fcs
-        _flab = _fcs.build(CITY2.size, CITY2.seed)["lab"]
+        _fcity = _fcs.build(CITY2.size, CITY2.seed)
+        _flab = _fcity["lab"]
+        LK_CODE, LK_KEYS = [0] * (_S2 * _S2), []
+        if CITYLOCKS:
+            LK_CODE, LK_KEYS, _lkc = _fcs.cart_locks(_fcity)
+            print(f"citylocks: {sum(1 for c_ in LK_CODE if c_)} locked crossing nodes, {len(LK_KEYS)} keys {LK_KEYS}")
         CZ_DOORS = {frozenset((u_, v_)) for u_ in range(_S2 * _S2) for v_ in CITY2.adj[u_] if _flab[u_] != _flab[v_]}
         print(f"fields: {len(CZ_DOORS)} crossings between sectors")
     for n in range(_S2 * _S2):
         kd, q = canon(SIDES2[n])
         CMAP2_W.append(sum(s << (2 * k) for k, s in enumerate(SIDES2[n])) | ((1024 - 256 * q) & 1023) << 8
                        | (KINDS.index(kd) + (16 if n in CZ_TWIG else 0)) << 18 | CITY2.district[n] << 23 | (CITY2.plaza[n] + 1) << 26
-                       | int(frozenset((n, n + _S2)) in CZ_DOORS) << 8 | int(frozenset((n, n + 1)) in CZ_DOORS) << 9)
+                       | int(frozenset((n, n + _S2)) in CZ_DOORS) << 8 | int(frozenset((n, n + 1)) in CZ_DOORS) << 9
+                       | (LK_CODE[n] << 10 if FIELDS else 0))
     # (CITYBOX's MAP, the player of city16: "i cant read the map well"; RE's status screen as the model, and "more
     #  couryards but not make them look so obvious in the map". A byte a node -- north, east, its district, a plaza's --
     #  four a word: the name's page paints from it, at boot, two images in the far memory: the city at eight pixels a
@@ -2289,7 +2310,7 @@ if ARENAS:
                 m_ = _piece_n(kd_) if (cx_, cz_) in na_ and not box_ else PIECE_M[(w_ >> 18) & 15]
                 if m_ not in PIECE_FAR:                            # (a kind the first plaza never shows has no plain form --
                     PIECE_FAR[m_] = PIECE_FAR[PIECE_M[KINDS.index(_PLAIN_ALT[kd_])]]   # no data memory for one: the nearest's)
-                tl_.append((max(abs(cx_), abs(cz_)), [int(round(cx_ * ONE)), int(round(cz_ * ONE)), m_, PIECE_FAR[m_], (w_ >> 8) & (1020 if box_ else 1023)]))
+                tl_.append((max(abs(cx_), abs(cz_)), [int(round(cx_ * ONE)), int(round(cz_ * ONE)), m_, PIECE_FAR[m_], (w_ >> 8) & (YAWM if box_ else 1023)]))
         tl_ = [r_ for _, r_ in sorted(tl_, key=lambda t_: t_[0])[:_NT]] if k_ or box_ else [r_ for _, r_ in tl_]
         tl_ += [_FARROW] * (_NT - len(tl_))
         for far_ in (0, 1):                                                # (the corner's two words are the arena's)
@@ -2821,10 +2842,10 @@ if ARENAS:
                     #  bone the bodies are outlined in (OBJ_EDGE: no clocks, and no fog on the line), so through the
                     #  fog the seal still reads, a neon script hung in the street.)
                     import random as _frand
-                    _fr2 = _frand.Random(1313)
-                    _G0 = -0.6                              # (GROUND_Y, defined below: the street's own height -- the seal stands on it)
-                    _CRIM, _DEEP = (255, 36, 58), (150, 14, 30)
-                    for half_ in (FAC,):                    # (the street's width: in an alley its runes are in the walls)
+                    def _seal(crim_, deep_, name_):
+                        _fr2 = _frand.Random(1313)          # (the same script in every seal's colours)
+                        _G0 = -0.6                          # (GROUND_Y, defined below: the street's own height -- the seal stands on it)
+                        half_ = FAC                         # (the street's width: in an alley its runes are in the walls)
                         fb_ = Build()
                         for k_ in range(5):                 # (five rows of script)
                             z0_ = 1.0 + 1.2 * k_
@@ -2834,14 +2855,35 @@ if ARENAS:
                                 x1_ = min(x_ + w_, half_ - 0.35)
                                 th_ = _fr2.choice((0.22, 0.22, 0.4))
                                 # (each rune leans back half its height: lit near whole, as the rings on the ground are)
-                                fb_.quad([(x_, 0.0, _G0 + z0_), (x1_, 0.0, _G0 + z0_), (x1_, -th_, _G0 + z0_ + th_), (x_, -th_, _G0 + z0_ + th_)], (0, -1, 1), _CRIM)
+                                fb_.quad([(x_, 0.0, _G0 + z0_), (x1_, 0.0, _G0 + z0_), (x1_, -th_, _G0 + z0_ + th_), (x_, -th_, _G0 + z0_ + th_)], (0, -1, 1), crim_)
                                 x_ = x1_ + _fr2.choice((0.3, 0.45, 0.7))
                         for x_ in (-half_, half_):          # (the pylons, and the lintel over the script)
-                            fb_.quad([(x_ - 0.2, 0.0, _G0), (x_ + 0.2, 0.0, _G0), (x_ + 0.2, 0.0, _G0 + 7.6), (x_ - 0.2, 0.0, _G0 + 7.6)], (0, 1, 0), _DEEP)
-                        fb_.quad([(-half_, 0.0, _G0 + 7.2), (half_, 0.0, _G0 + 7.2), (half_, 0.0, _G0 + 7.6), (-half_, 0.0, _G0 + 7.6)], (0, 1, 0), _DEEP)
+                            fb_.quad([(x_ - 0.2, 0.0, _G0), (x_ + 0.2, 0.0, _G0), (x_ + 0.2, 0.0, _G0 + 7.6), (x_ - 0.2, 0.0, _G0 + 7.6)], (0, 1, 0), deep_)
+                        fb_.quad([(-half_, 0.0, _G0 + 7.2), (half_, 0.0, _G0 + 7.2), (half_, 0.0, _G0 + 7.6), (-half_, 0.0, _G0 + 7.6)], (0, 1, 0), deep_)
                         assert len(fb_.v) <= 120, len(fb_.v)
                         print(f"fields: the seal {len(fb_.v)} vertices, {len(fb_.f)} faces")
-                        _fw += _thing_desc(fb_, f"field{len(_fw) // 5}")
+                        return _thing_desc(fb_, name_)
+                    _CRIM, _DEEP = (255, 36, 58), (150, 14, 30)
+                    _fw += _seal(_CRIM, _DEEP, "field0")
+                    if CITYLOCKS:
+                        # (A LOCKED SEAL: the same script in bone, on pylons of iron -- shut to him and to them until he
+                        #  holds its combo; above the lintel, the keys it asks, a crystal each in its kind's colour)
+                        LK_W = _seal((214, 204, 184), (58, 56, 64), "field_locked")
+                        # (A KEY: a crystal -- an octahedron, half a unit tall -- in each kind's colour, his alchemical
+                        #  three; it turns and bobs where it lies, and is taken by standing on its node)
+                        KEY_RGB = [(255, 40, 52), (40, 230, 90), (255, 214, 40)]
+                        KY_W = []
+                        for kr_ in KEY_RGB:
+                            kb_ = Build()
+                            dk_ = tuple(int(c_ * 0.55) for c_ in kr_)
+                            top_, bot_ = (0.0, 0.0, 0.42), (0.0, 0.0, -0.42)
+                            rim_ = [(0.26, 0.0, 0.0), (0.0, 0.26, 0.0), (-0.26, 0.0, 0.0), (0.0, -0.26, 0.0)]
+                            for q_ in range(4):
+                                a_, b_ = rim_[q_], rim_[(q_ + 1) % 4]
+                                for tp_, cc_ in ((top_, kr_), (bot_, dk_)):     # (a face: a quad with its tip twice, normal outward)
+                                    kb_.quad([a_, b_, tp_, tp_], tuple((a_[i_] + b_[i_] + tp_[i_]) / 3 for i_ in range(3)), cc_)
+                            KY_W += _thing_desc(kb_, f"key{len(KY_W) // 5}")
+                        KY_W += [w_ if i_ % 5 != 4 else w_ + 1 for i_, w_ in enumerate(KY_W)]   # (lying in the street: twice the size)
                     FIELD_W = _fw
                     FIELD_CR = int(cart.cram(Table(_fw), "field_descriptors"))
                     FIELD_DW = OL_AT + 1 + spec.OL_STRIDE * (OL_LONG - 2)
@@ -5090,6 +5132,7 @@ FILMF = ROOT / "assets" / "tnd" / "title_film.npz"
 FILM = PALACE and FILMF.is_file() and os.environ.get("TND_FILM", "1") != "0"
 HUDPL = False                                                 # (P127: the HUD in plates -- the film's boot carries it)
 BEST = False
+FARSTATE = False                     # (TND_FARSTATE: set below, with the title film)
 TITLEBLANK = False
 TITLEMOVE = False
 # (the body rows, the glass's detail, and VI-1's switches: read before the film's keeping, which keeps the glass too)
@@ -5576,6 +5619,33 @@ if FILM:
     # (B1: on the new body his recorded stretch plays as he played it for about 150 frames, then by a hair otherwise --
     #  his pads on fists that are elsewhere. It is left whole: his first run on the cart records a new one, B4.)
     FRUNS = _above("film_runs", _film_runs)
+    # FARSTATE (core 126, ldf/stf): the title film's runs are read from the far memory, a word at a time, so their
+    # data words are free for the city's state once the title has first played. The first title copies them out
+    # (stf, a word each) and leaves FS_MAGIC at FS_FAR; every later title finds it and copies nothing -- the far
+    # memory outlives the film's images, as the words above the mirror do. TND_FARSTATE=1 (a 126 cart: traps on 125).
+    FARSTATE = os.environ.get("TND_FARSTATE") == "1"
+    FS_FAR, FS_MAGIC = 0xE00000, 0x5A465331                      # ('ZFS1')
+    FS_LO, FS_N = int(FRUNS), len(_film_runs)                    # (the words the city's state may take: after the title)
+
+    def _film_far_copy(g_, l_):
+        """the title's runs out to the far memory, once (FS_MAGIC says done): at the title film's first start, or at a city
+        run's -- whichever comes first, so no word of them is the city's before it is copied. FT counts: neither place
+        has a film running that needs it (the title's is starting; the city's run stops it)."""
+        g_.push32(FS_FAR).emit("ldf").push32(FS_MAGIC).emit("eq", f"jz {l_}n", f"jmp {l_}c")
+        g_.mark(f"{l_}n")
+        g_.set(FT, 0)
+        g_.mark(f"{l_}l")
+        g_.load(FT).push(int(FRUNS)).emit("add", "loadi").load(FT).push32(FS_FAR + 1).emit("add", "stf")
+        g_.addi(FT, 1).load(FT).push(FS_N).emit("lt", f"jz {l_}e", f"jmp {l_}l")
+        g_.mark(f"{l_}e")
+        g_.push32(FS_MAGIC).push32(FS_FAR).emit("stf")
+        g_.mark(f"{l_}c")
+    if CITYLOCKS:
+        assert FARSTATE
+        # (KEYS: the keys he holds -- a count a kind in bits 0-5, two bits each; bits 8-16 which of the nine he has taken.
+        #  LDW: the locked seal's descriptor, then the three keys'. Written on the city's page, before any is drawn.)
+        KEYS, LDW = FS_LO, FS_LO + 1
+        assert LDW + 35 <= FS_LO + FS_N
     FILM_FRAMES = int(sum(int(w) >> 16 for w in _film_runs))
     # FLM: 0 off; 1, 2 the stretch's state moving in; 3 playing; 4, 5 the boot image moving in. FIMG the image moving;
     # FT frames played; FP the run being read, FR its frames left, FPD its pad; FRP the REAL pad last frame; FOFS what
@@ -8542,6 +8612,9 @@ if FILM:
                     p.load(SETW).emit("shr 12").push(1).emit("and").store(CINE)
                 if NOBLEED:
                     p.emit("load 1").store(SPENT)
+                if CITYLOCKS:
+                    _film_far_copy(p, f"{mn_}_ff")                # (the title's runs out first, if the title has not)
+                    p.set(KEYS, 0)                                 # (CITYLOCKS: a run begins with no keys)
                 p.set(CITYF, 1).set(MSUB, 0).set(MSEL, 0).set(MGO, 1).emit(f"jmp {fh_}_go")
                 p.mark(f"{mn_}_ncty")
                 if CITYPAGE:                                       # (on the city's page: the mode off, and the frame over --
@@ -8625,7 +8698,14 @@ if FILM:
         p.emit(f"jz {fh_}_go")
     p.load(FR).emit(f"jz {fh_}_r", f"jmp {fh_}_p")                              # his pad, from the runs
     p.mark(f"{fh_}_r")
-    p.load(FP).emit("loadi", "dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
+    if FARSTATE:                                                                # (the title's runs: far; the best film's: here)
+        p.load(FP).emit("dup").push(spec.DMEM_WORDS).emit("lt", f"jz {fh_}_rf", "loadi", f"jmp {fh_}_rw")
+        p.mark(f"{fh_}_rf")
+        p.emit("ldf")
+        p.mark(f"{fh_}_rw")
+        p.emit("dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
+    else:
+        p.load(FP).emit("loadi", "dup").push(0xFFFF).emit("and").store(FPD).emit("shr 16").store(FR).addi(FP, 1)
     p.mark(f"{fh_}_p")
     p.addi(FR, -1).load(FPD).store(spec.REG_PAD)
     if BEST and GLASS_ON:                              # (VI-1/2: the best film -- what HIS glass showed, from its runs)
@@ -8692,7 +8772,11 @@ if FILM:
     if RELOADBUF:
         p.set(RB_PEND, 0)                         # (K26: a run, or the title's film, starts with no shot pressed into a reload)
     p.load(FIMG).push(int(FILM_IMG)).emit("eq", f"jz {L_HALT}")                 # (the boot image: the title is next)
-    p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP).set(OLDF, 1)
+    if FARSTATE:
+        _film_far_copy(p, f"{fh_}_f")
+        p.set(FLM, 3).set(FT, 0).set(FR, 0).push32(FS_FAR + 1).store(FP).set(OLDF, 1)
+    else:
+        p.set(FLM, 3).set(FT, 0).set(FR, 0).push(int(FRUNS)).store(FP).set(OLDF, 1)
     if BEST:
         p.set(BPLAY, 0).set(FLEN, FILM_FRAMES)
     p.load(BFO).emit(f"jz {fh_}_bf", f"jmp {fh_}_bn")
@@ -20032,7 +20116,7 @@ if PZ_NEW:
                     _put(1, lambda: pz.load(TYH_).load(CS_).emit("shr 4", "sub", "shl 17"))
                     _put(2, lambda: pz.load(rcell_).emit("shl 8").load(CS_).emit("or"))
                     _put(3, lambda: pz.load(CS_).push(15).emit("and").load(TXH_).emit("sub", "shl 17"))
-                    _put(4, lambda: pz.load(CT_).emit("shr 8").push(1020).emit("and"))
+                    _put(4, lambda: pz.load(CT_).emit("shr 8").push(YAWM).emit("and"))
                     _put(5, lambda: _tint(lambda: pz.load(CT_).emit("shr 23").push(7).emit("and").load(rcell_).push(7).emit("mul", "add")))
                     pz.addi(CN_, 1)
 
@@ -20685,7 +20769,7 @@ if ARENAS:                                       # (ARENAS: where each tile stan
         g_.load(CZ_TY).emit("shl 4").load(CZ_TX).emit("add").push(int(CMAP)).emit("add", "loadi").store(CZ_T)
         if CITYLOOK:
             g_.load(CZ_T).store(CZ_DB)                                                      # (the node's word, kept)
-        g_.load(CZ_T).emit("shr 8").push(1020 if CITYBOX else 1023).emit("and").load(CZ_P).push(4).emit("add", "storei")
+        g_.load(CZ_T).emit("shr 8").push(YAWM if CITYBOX else 1023).emit("and").load(CZ_P).push(4).emit("add", "storei")
         g_.load(CZ_T).emit("shr 18").push(31).emit("and").push(CZ_KTW).emit("add", "loadi").store(CZ_T)
         g_.load(CZ_T).push(0x3FFF).emit("and").load(CZ_P).push(2).emit("add", "storei")
         g_.load(CZ_T).emit("shr 14").push(0x3FFF).emit("and")
@@ -21069,7 +21153,7 @@ def city_subs():
              lambda h: h.load(CT["w"]).emit("shr 18").push(31).emit("and")
              .push(int(PIECE_T)).emit("add", "loadi"),
              (f"load {int(CT['x'])}",), 0, (f"load {int(CT['z'])}",),
-             lambda h: h.load(CT["w"]).emit("shr 8").push(1023).emit("and"),
+             lambda h: h.load(CT["w"]).emit("shr 8").push(YAWM if CITYLOCKS else 1023).emit("and"),
              (lambda h: h.load(CT["w"]).emit("shr 18").push(31).emit("and").push(int(PFLAG_T)).emit("add", "loadi"))
              if L7 else spec.OBJ_CULL | (spec.OBJ_LIT if BASE else 0))
     g.mark(ex)
@@ -22411,6 +22495,11 @@ if MAPMODE:
         # (on the city's live page: the compass's own test has passed)
         city_node(p, PRVX, PRVZ)                         # (where he stood: city_node answers -1 for PX itself -- P77's hall)
         p.load(CT["n"]).store(CZ_DR)
+        if CITYLOCKS:                                    # (the locked seal's and the keys' descriptors: once, by their first word)
+            p.load(LDW).push32(LK_W[0]).emit("sub", f"jz {fl_}_kd")
+            for i_, w_ in enumerate(LK_W + KY_W):
+                p.push32(w_).store(LDW + i_)
+            p.mark(f"{fl_}_kd")
         p.load(FIELD_DW).push32(FIELD_W[0]).emit("sub", f"jz {fl_}_dd")       # (its descriptor, only when it is not there -- the
         p.load(spec.DMA_GO).emit(f"jz {fl_}_dm", f"jmp {fl_}_dd")             #  mover is the way's and the HUD's every other frame)
         p.mark(f"{fl_}_dm")
@@ -22438,8 +22527,31 @@ if MAPMODE:
         # (sunk by his nearness: 22 units off it stands, 12 it is gone; and the light's climb)
         p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(FIELD_SINK * ONE)).emit("sub", "mini 0")
         p.emit("dup", "shr 1", "add").store(W["y"])         # (minus the sink: half again as fast as he comes -- gone 7 units nearer)
+        if CITYLOCKS:
+            # (LOCKED -- its combo in the node's bits 10-15, and he short of it: the bone seal, standing, and above it the
+            #  keys it asks for -- a kind a group, red, green, yellow, a crystal for each)
+            p.push(FIELD_DW).store(FV_)
+            p.load(W["c"]).emit("shr 10").push(63).emit("and").store(CZ_DRV)
+            p.load(CZ_DRV).emit(f"jz {fl_}_op")
+            _keys_short(p, CZ_DRV)
+            p.emit(f"jz {fl_}_op")
+            p.push(LDW).store(FV_).set(W["y"], 0)
+            for k_ in range(3):
+                for j_ in range(3):
+                    pp_ = f"{fl_}_p{k_}{j_}"
+                    p.push(j_).load(CZ_DRV).emit(*((f"shr {2 * k_}",) if k_ else ())).push(3).emit("and", "lt", f"jz {pp_}")
+                    p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {pp_}")
+                    d_ = int(((k_ - 1) * 2.4 + (j_ - 1) * 0.7) * ONE)
+                    p.object(NOBJ, LDW + 5 + 5 * k_,
+                             lambda g_, d_=d_: g_.load(FX_).load(W["s"]).push32(d_).emit("mul", "add"),
+                             lambda g_: g_.push32(int(6.1 * ONE)),      # (under the lintel, over the script)
+                             lambda g_, d_=d_: g_.load(FZ_).push(1).load(W["s"]).emit("sub").push32(d_).emit("mul", "add"),
+                             lambda g_: g_.load(spec.REG_FRAME).emit("shl 3").push(1023).emit("and").push32(1 << 30).emit("or"),
+                             lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
+                    p.mark(pp_)
+            p.mark(f"{fl_}_op")
         p.object(NOBJ,
-                 FIELD_DW,
+                 (lambda g_: g_.load(FV_)) if CITYLOCKS else FIELD_DW,
                  lambda g_: g_.load(FX_),
                  lambda g_: g_.load(W["y"]),
                  lambda g_: g_.load(FZ_),
@@ -22448,6 +22560,31 @@ if MAPMODE:
         p.mark(f"{fl_}_nx")
         p.addi(FI_, 1).load(FI_).push(50).emit("lt", f"jz {fl_}", f"jmp {fl_}_l")
         p.mark(fl_)
+        if CITYLOCKS:
+            # (THE KEYS: his node, the city's own; one he stands on is his -- its bit, and its kind's count; the rest within
+            #  forty units are drawn, turning and bobbing, outlined in the tell's yellow)
+            p.push32(int((OYA + HT) * ONE)).load(PX).emit("sub", f"shr {TSH}").load(CZ_OWN).emit("shr 6").push(63).emit("and", "add").push(-PY0).emit("add", "maxi 0", "mini 63", "shl 6")
+            p.load(PZ).push32(int((OXA + HT) * ONE)).emit("add", f"shr {TSH}").load(CZ_OWN).push(63).emit("and", "add").push(-PX0).emit("add", "maxi 0", "mini 63", "add")
+            p.store(W["c"])
+            for q_, (kn_, kk_) in enumerate(LK_KEYS):
+                kq_ = f"{fl_}_k{q_}"
+                p.load(KEYS).emit(f"shr {8 + q_}").push(1).emit("and", f"jz {kq_}_h", f"jmp {kq_}")     # (taken)
+                p.mark(f"{kq_}_h")
+                p.load(W["c"]).push(kn_).emit("eq", f"jz {kq_}_d")
+                p.load(KEYS).push32((1 << (8 + q_)) + (1 << (2 * kk_))).emit("add").store(KEYS).emit(f"jmp {kq_}")
+                p.mark(f"{kq_}_d")
+                kx_, ky_ = kn_ % 64, kn_ // 64
+                p.push(kx_ + PX0).load(CZ_OWN).push(63).emit("and", "sub", "shl 4").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
+                p.push(int(OYA) - 16 * (ky_ + PY0)).load(CZ_OWN).emit("shr 6").push(63).emit("and", "shl 4", "add", "shl 16").store(FX_)
+                p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(40 * ONE)).emit("lt", f"jz {kq_}")
+                p.load(NOBJ).push(OL_CAP - 12).emit("lt", f"jz {kq_}")
+                p.object(NOBJ, LDW + 20 + 5 * kk_,
+                         lambda g_: g_.load(FX_),
+                         lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(37 * q_).emit("add", "shl 3").push(1023).emit("and").push(511).emit("sub", "abs").push32(int(0.3 * ONE) // 256).emit("mul").push32(int(0.5 * ONE)).emit("add"),
+                         lambda g_: g_.load(FZ_),
+                         lambda g_, q_=q_: g_.load(spec.REG_FRAME).push(97 * q_).emit("add", "shl 2").push(1023).emit("and").push32(1 << 30).emit("or"),
+                         lambda g_: g_.push32(spec.OBJ_CART | spec.OBJ_EDGE))
+                p.mark(kq_)
     _g, cl_ = p_main, p_main.label("compass")
     if SECTORMAP:
         # (THE WAY, EXACT: the mark's number in the streets' walk is brought once (the mark's bits 13 up, bit 25 when it is
@@ -24811,6 +24948,12 @@ if FIELDS:
         t_ = f"{fw_}_{edge_}"
         p.push32(int((HT - 1.0) * ONE)).load(cell_).emit("lt", f"jz {t_}")    # (within a unit of the hi side)
         p.load(CT["w"]).emit(f"shr {bit_}").push(1).emit("and", f"jz {t_}")
+        if CITYLOCKS:                              # (LOCKED, and he short of its combo: shut, however near he stands)
+            p.load(CT["w"]).emit("shr 10").push(63).emit("and").store(CZ_DRV)
+            p.load(CZ_DRV).emit(f"jz {t_}_ul")
+            _keys_short(p, CZ_DRV)
+            p.emit(f"jz {t_}_ul", f"jmp {t_}_shut")
+            p.mark(f"{t_}_ul")
         # (open while HE is within FIELD_OPEN of its middle -- the player, of city52: "the gate should open and close
         #  when im really close"; it was the two nodes it parts, sixteen units and more)
         p.load(CT["n"]).push(15).emit("and", "shl 4").push(int((HT if edge_ == "u" else 0) - OXA)).emit("add", "shl 16")
@@ -26687,6 +26830,9 @@ for k, v in (("INTRO_PROG", INTRO_PROG), ("MAIN_PROG", MAIN_PROG), ("INTRO_LEN",
              ("PAGE", PAGE), ("DL_LEASE", DL_LEASE), ("CITY_OXA", OXA), ("CITY_OYA", OYA), ("AR_W", AR_W),
              ("CITY_TILE", int(TILE))):
     cart.const(k, int(v))                       # (for the gates: games/tnd/tests/test_tnd.py)
+if CITYLOCKS:                                    # (for the measures: swarm/citylocks)
+    for k, v in (("CZ_OWN_AT", CZ_OWN), ("KEYS_AT", KEYS), ("LDW_AT", LDW), ("CITY_PX0", PX0), ("CITY_PY0", PY0)):
+        cart.const(k, int(v))
 for k, v in (_lens or {}).items():               # (P57: the lab's page swaps, by length)
     cart.const(f"PAGE_{k}", int(v))
 if FILM:
