@@ -1027,6 +1027,9 @@ module zeta_top #(
   // SRAM takes it, so its words queue in OFIFO and drain one at a time;
   // the mover asks for its next burst only once the queue is empty.
   wire        ic_req, ic_we, ic_done, ic_flush;
+  wire        vf_req, vf_wr;                // ISA 5: the VM's far word
+  wire [23:0] vf_addr;
+  wire [31:0] vf_wd;
   wire [VPM_BITS-1:2] ic_line;          // (the VM's line: a virtual address on the cart's program)
   // ---- THE PAGES (build 125): the SRAM's 32 frames of 1,024 words, page v in
   // frame v mod 32 while spec.VPM_BASE is latched nonzero. A line is passed to
@@ -1090,7 +1093,9 @@ module zeta_top #(
     .ext_rdata(dl_data),
     .seal_ext(st == I_WF || st == I_WP || st == I_WPX), .seal(seal),
     .ic_req(ic_req), .ic_line(ic_line), .ic_we(ic_we), .ic_wo(ic_wo),
-    .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush || vpm_new));
+    .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush || vpm_new),
+    .vf_req(vf_req), .vf_wr(vf_wr), .vf_addr(vf_addr), .vf_wd(vf_wd),
+    .vf_ack(vm_far && f_ack), .vf_rd(f_rd));
 
   zmesh u_mesh (
     .clk(clk),
@@ -1122,12 +1127,15 @@ module zeta_top #(
     .tc0(tc0), .tcxr(tcxr), .tcyr(tcyr), .tcxg(tcxg), .tcyg(tcyg),
     .tcxb(tcxb), .tcyb(tcyb), .tz0(tz0), .tzx(tzx), .tzy(tzy));
 
+  // ISA 5 (build 126): while the VM runs the movers are idle, and the far
+  // memory is the program's -- a word a request, ldf's run of one
+  wire vm_far = (st == I_VW) && !pf_act;
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
     .clk(clk), .clk_rd(far_clk_rd), .rst_n(rst_n),
-    .req(f_req | pf_req), .wr(f_store && !tf_on && !pf_act),
-    .rlen(pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
-    .addr(pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
-    .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
+    .req(f_req | pf_req | (vm_far && vf_req)), .wr(vm_far ? vf_wr : (f_store && !tf_on && !pf_act)),
+    .rlen(vm_far ? 13'd1 : pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
+    .addr(vm_far ? vf_addr : pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
+    .wdata(vm_far ? vf_wd : f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
     .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
     .sd_dq_oe(dram_dq_oe), .sd_dq_i(dram_dq_i),
     .sd_ras_n(dram_ras_n), .sd_cas_n(dram_cas_n), .sd_we_n(dram_we_n));

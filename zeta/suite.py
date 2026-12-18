@@ -1373,6 +1373,14 @@ CLAIMS: list[Claim] = [
           "the program in the cart did not run as the law ran it: a page came in wrong or late, a return address "
           "past 32,768 was cut, the overlay mover wrote under the program, or the store to VPM_BASE took at once",
           frames=12),
+    # ISA GENERATION 5 (build 126): ldf and stf against the far mover both ways and across frames, and a counter
+    # kept in the far memory; green or the failures in red; a machine without them traps.
+    Claim("far", "the fifth instruction set: ldf stf, the far memory a word at a time",
+          lambda o: {spec.OPS[k][0] for k in ("ldf", "stf")} <= o.ops
+          and (o.pictures[-1][..., 1] > 150).mean() > 0.95 and not (o.pictures[-1][..., 0] > 100).any(),
+          "either the cart no longer uses ldf and stf, or a word the program wrote did not read back, or the "
+          "mover and the program saw different far memories",
+          frames=12),
     Claim("litclip", "spec.OBJ_LIT through the clipper: a lit face cut by the lens",
           lambda o: o.any_flag(spec.OBJ_LIT) and o.clip_px > 5000,
           "either nothing is lit, or switching the clipper off changes "

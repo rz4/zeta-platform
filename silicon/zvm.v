@@ -37,7 +37,16 @@ module zvm #(
     input  wire [1:0]     ic_wo,
     input  wire [31:0]    ic_wd,
     input  wire           ic_done,
-    input  wire           ic_flush
+    input  wire           ic_flush,
+    // ISA GENERATION 5 (build 126): THE FAR MEMORY A WORD AT A TIME. ldf/stf
+    // ask (vf_req, a pulse) and wait for the word's ack; the top level hands
+    // the request to zfar while the VM runs (the movers are idle then)
+    output reg            vf_req,
+    output reg            vf_wr,
+    output reg  [23:0]    vf_addr,
+    output reg  [31:0]    vf_wd,
+    input  wire           vf_ack,
+    input  wire [31:0]    vf_rd
 );
   `include "params.vh"
   generate if (PAW != VPM_BITS) begin : paw_check
@@ -104,7 +113,8 @@ module zvm #(
   assign ext_rdata = eq;
 
   localparam V_FETCH = 3'd0, V_EXEC = 3'd1, V_LOAD = 3'd2, V_ST2 = 3'd3,
-             V_MISS = 3'd4;                 // waiting on a line from the SRAM
+             V_MISS = 3'd4,                 // waiting on a line from the SRAM
+             V_FARL = 3'd5, V_FARS = 3'd6;  // waiting on the far memory's word: ldf's, stf's
   reg [2:0] vst;
 
   wire [7:0]  op  = iq[31:24];
@@ -114,6 +124,7 @@ module zvm #(
   wire signed [63:0] prod = nos * tos;    // operands extend to 64 bits
   wire imm_bad_addr = (imm < 0) || (imm >= DMEM_WORDS);
   wire tos_bad_addr = (tos < 0) || (tos >= DMEM_WORDS);
+  wire tos_bad_far  = |tos[31:24];        // (FAR_WORDS: 2^24 -- the law's a >= FAR_WORDS, unsigned)
   wire imm_bad_sh   = (imm < 0) || (imm > 31);
   // ISA GENERATION 3: jnz is jz with the test turned over; they share
   // every wire of it
@@ -171,11 +182,12 @@ module zvm #(
   wire do_lpush = running && (vst == V_LOAD) && !ld_replace;
   wire do_pop = (ex && ((op == OP_STORE  && !(imm_bad_addr || sp == 0)) ||
                         (op == OP_STOREI && !(sp < 2 || tos_bad_addr)) ||
+                        (op == OP_STF && !(sp < 2 || tos_bad_far)) ||
                         (op == OP_DROP && sp != 0) ||
                         (jc && sp != 0) ||
                         (j2 && sp >= 2) ||
                         (binop && sp >= 2))) ||
-                (running && (vst == V_ST2));   // storei's second pop
+                (running && (vst == V_ST2));   // storei's (and stf's) second pop
   wire [6:0] sp_nxt = (do_push || do_lpush) ? sp + 1'b1 :
                       do_pop                ? sp - 1'b1 : sp;
   wire [5:0] rd_i = sp_nxt[5:0] - 6'd3;
@@ -238,16 +250,19 @@ module zvm #(
       ic_req <= 1'b0;
     end
     if (ic_flush) cval <= {(1 << (CI-2)){1'b0}};
+    vf_req <= 1'b0;                  // (a pulse: set again only by ldf / stf below)
 
     if (!rst_n) begin
       running <= 1'b0; trapped <= 1'b0; sp <= 0; pc <= 0; fuel <= 0;
-      vst <= V_FETCH; ic_req <= 1'b0;
+      vst <= V_FETCH; ic_req <= 1'b0; vf_wr <= 1'b0;
     end else if (start && !trapped && !running) begin
       running <= 1'b1; pc <= 0; sp <= 0; rsp <= 0; fuel <= FUEL[16:0];
       vst <= V_FETCH;                // one cycle to latch imem[0] into iq
     end else if (running) case (vst)
       V_FETCH: vst <= V_EXEC;
       V_MISS:  if (ic_done) vst <= V_FETCH;   // the line is in: fetch it again
+      V_FARL:  if (vf_ack) begin t0 <= vf_rd; vst <= V_EXEC; end   // ldf: the word replaces the address
+      V_FARS:  if (vf_ack) vst <= V_ST2;      // stf: written; its second pop as storei's
       V_LOAD: begin                  // dq now holds the loaded word
         t0 <= ld_neg ? (32'd0 - dq) : dq;   // (the body write rides do_lpush; sinq's lower half negated)
         if (!ld_replace) begin t1 <= t0; sp <= sp + 1'b1; end
@@ -285,6 +300,16 @@ module zvm #(
             OP_STORE:                // the write itself rides DMEM port A
               if (imm_bad_addr || sp == 0) `TRAP
               else begin sp <= sp - 1'b1; t0 <= t1; t1 <= below; end
+            OP_LDF:                  // ISA 5: the far memory's word, the machine waiting on it
+              if (sp == 0 || tos_bad_far) `TRAP
+              else begin vf_req <= 1'b1; vf_wr <= 1'b0; vf_addr <= tos[23:0]; vst <= V_FARL; end
+            OP_STF:                  // ISA 5: nos into far[tos]; pops two, as storei
+              if (sp < 2 || tos_bad_far) `TRAP
+              else begin
+                vf_req <= 1'b1; vf_wr <= 1'b1; vf_addr <= tos[23:0]; vf_wd <= nos;
+                sp <= sp - 1'b1; t0 <= t1; t1 <= below;
+                vst <= V_FARS;
+              end
             OP_STOREI:               // pops two: one here, one in V_ST2
               if (sp < 2 || tos_bad_addr) `TRAP
               else begin

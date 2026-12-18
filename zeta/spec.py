@@ -1986,7 +1986,9 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 125              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 126              # bumped per bitstream: word +7 of the
+                                # (126 = 125 and ldf / stf: the far memory a word at a
+                                #  time, from the program -- docs/ZETA-N-BODIES.md H11)
                                 # (125 = 124 and the program in the cart: VPM_BASE, the
                                 #  SRAM its cache -- docs/ZETA-N-BODIES.md H10)
                                 # (124 = 123 and one instruction, sinq: the quarter-wave
@@ -2221,6 +2223,13 @@ OPS = {  # name: (code, takes_immediate)
     # 178 calls with four pawns. The routine's own steps, in one instruction, reading the cart's own table: the same
     # value to the bit. A cart that uses it not is the same cart) ------------------------------------------------------
     "sinq":  (0x0A, True),   # a=pop; i = a&255, or 256-(a&255) if a&256; v = DMEM[imm+i]; push (a&512 ? -v : v)
+    # ---- ISA GENERATION 5 (build 126; docs/ZETA-N-BODIES.md H11): THE FAR MEMORY, A WORD AT A TIME ----------------
+    # The far memory (spec.FAR_GO: sixteen million words) was the mover's alone: a run asked in a frame, landing in
+    # DMEM after it. DMEM is 16,384 words and full; a game's state that does not fit had to be asked for a frame
+    # ahead. So the program may read and write it, a word, as loadi and storei do DMEM: the machine waits on the
+    # word (some dozens of clocks), and an address past FAR_WORDS traps.
+    "ldf":   (0x0B, False),  # a=pop; push far[a]
+    "stf":   (0x0C, False),  # a=pop; v=pop; far[a] = v
 }
 SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
 
