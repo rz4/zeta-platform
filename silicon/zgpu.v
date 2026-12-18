@@ -593,7 +593,25 @@ module zgpu (
   // THIS STEP ADDS NO BLENDING. It moves the writes on die and flushes
   // them, and the picture must not change by a pixel. Blending is a
   // read-modify-write on top, once cross says the move itself is exact.
-  (* ramstyle = "M10K" *) reg [14:0] cmem [0:(ZW + 2) * TH - 1];
+  // ---- THE BAND, PACKED (build 127) ----------------------------------
+  // The four planes below were four arrays -- colour 15, depth 16, owner
+  // 10, owner's colour and material 4: 45 bits a pixel in 64 blocks, at
+  // 70% of their bits, because each width fell into the M10K's 10/20/40
+  // shapes on its own. They are one word now, cut where the block is:
+  //   bpa (40, x40 256 deep: 41 blocks) = {depth 16, colour 15, owner[8:0]}
+  //   bpb  (5, x5 2048 deep:  6 blocks) = {owner[13:9]}
+  // 47 blocks. One read port (the colour's, the depth's and the outline's
+  // reads were already at the same address whenever each was used) and
+  // ONE WRITE, at stage 3 with the colour: a blended face writes back the
+  // depth and owner it read, unchanged -- the same read-modify-write the
+  // colour has always been, safe for the reason given at s3 below.
+  (* ramstyle = "M10K", max_depth = 256 *)  reg [39:0] bpa [0:(ZW + 2) * TH - 1];
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [4:0]  bpb [0:(ZW + 2) * TH - 1];
+  reg [39:0] bqa;
+  reg [4:0]  bqb;
+  wire [14:0] cq = bqa[23:9];
+  wire [15:0] zq = bqa[39:24];
+  wire [13:0] bq_id = {bqb, bqa[8:0]};
   // THE IDENTITY PLANE (spec.OBJ_EDGE): who owns each pixel of this
   // band. Written where the depth is written -- only by OPAQUE faces,
   // for the same reason: a blended face is a veil, and outlining the
@@ -610,14 +628,14 @@ module zgpu (
   // the way out. This plane's way out is the flush and the outline, a
   // clock from anything urgent, so it is told to stack 1,024 deep: ten
   // bits across in one block, eleven of them.
-  (* ramstyle = "M10K", max_depth = 1024 *) reg [9:0] idmem [0:(ZW + 2) * TH - 1];
+  // (was idmem: now bq_id[9:0], in the packed band above)
   // ...AND WHICH OUTLINE COLOUR ITS OWNER ASKED FOR (spec.EDGE_PAL, build
   // 110): two bits a pixel, beside the plane and not in it -- the plane's
   // blocks are ten across and full. COUNTED IN BITS: 10,304 x 2 = 20,608;
   // stacked 4,096 deep that is three blocks of the four the device had left.
   // ...AND WHICH MATERIAL (spec.MAT_SRC, build 119): two bits more, the same way. COUNTED IN BITS: 10,304 x 4 =
   // 41,216; stacked 4,096 deep (two bits a block) that is six blocks where the colour alone was three.
-  (* ramstyle = "M10K", max_depth = 4096 *) reg [3:0] icmem [0:(ZW + 2) * TH - 1];
+  // (was icmem: now bq_id[13:10])
   // ...and ONE ROW of it, delayed. The band is already walked pixel by
   // pixel on its way out (the previous band's flush rides the next
   // band's clear), and that walk is continuous in SCREEN order across
@@ -627,7 +645,10 @@ module zgpu (
   // it is written at the same address -- frontier 39.)
   (* ramstyle = "M10K" *) reg [11:0] iprev [0:ZW + 1];
   reg [11:0] iq_l, iq_u;
-  reg [13:0] iq;                    // (13:12 its material: this pixel's only)        // this pixel, its left, its up (11:10 the colour asked for)
+  // iq IS THE OUTLINE'S READ, held between the beats it advances on: the packed read lands every clock
+  reg        iadv_d;
+  reg [13:0] iq_h;
+  wire [13:0] iq = iadv_d ? bq_id : iq_h;                    // (13:12 its material: this pixel's only)        // this pixel, its left, its up (11:10 the colour asked for)
   reg [8:0]  ip;                    // the delay line's pointer
   reg [8:0]  fcol, wcol;            // the column, walking and delayed
   reg        wrow0;                 // ...and whether this is screen row 0
@@ -638,13 +659,11 @@ module zgpu (
                                  : (pv_base  == 17'd0 && clr < (ZW + 2));
   wire [8:0] wcol_w = (st == S_FLUSH) ? fcol : ccol;
   wire iadv = (st == S_FLUSH) || ((st == S_CLR) && cadv);
-  reg [14:0] cq;
 
   // ONE BAND of depth, not a screen: (ZW+2)*TH instead of (ZW+2)*ZH.
   // This array was 61% of the device's block memory; at TH=144 it is
   // half that, and the shrink funds everything queued behind it.
-  reg [15:0] zmem [0:(ZW + 2) * TH - 1];
-  reg [15:0] zq;
+  // (was zmem: now zq, in the packed band above)
 
   // ---- two-stage commit pipeline ----------------------------------------
   // stage 1 (walk/clear cycle): cover the pixel, read its stored depth;
@@ -730,6 +749,7 @@ module zgpu (
   reg        s3_v;
   reg [16:0] s3_za;
   reg [14:0] s3_c;
+  reg [29:0] s3_zi, s2_dzi;          // {depth, owner}: what stage 3 writes, and what a blend read
   reg [15:0] s2_z;
   reg [14:0] s2_col, s2_dst;
   reg [4:0]  s2_alpha;
@@ -901,7 +921,11 @@ module zgpu (
     // here, at clr, a clock before the clear lays its own down -- the
     // gaze takes it from where it was. Only the frame's last band
     // leaves through S_FLUSH, and for that one the read follows fl.
-    zq     <= zmem[(st == S_CLR) ? clr : (st == S_FLUSH) ? fl : zwalk];
+    bqa    <= bpa[(st == S_CLR) ? clr : (st == S_FLUSH) ? fl : zwalk];
+    bqb    <= bpb[(st == S_CLR) ? clr : (st == S_FLUSH) ? fl : zwalk];
+    iadv_d <= iadv;
+    s2_dzi <= {zq, bq_id};
+    iq_h   <= iq;
     // ---- A THIRD COMMIT STAGE, and the blend is why ------------------
     // The chain tmem -> texel -> tint(tmod) -> fog(tmul) -> blend(tmul)
     // -> cmem is TWO conditional-add multipliers in series behind a
@@ -942,17 +966,14 @@ module zgpu (
     // THE BLEND-ORDER LAW (spec.py): a blended face tests depth and
     // writes NONE, so blended faces cannot occlude each other and their
     // composite order is exactly the display-list order the cart chose.
-    if (s2_v) begin
-      if (!s2_blend) begin
-        zmem[s2_za]  <= s2_z;
-        idmem[s2_za] <= s2_clr ? 10'd0 : s2_oid[9:0];   // the clear owns nobody
-        icmem[s2_za] <= s2_clr ? 4'd0 : s2_oid[13:10];
-      end
-    end
     s3_v  <= s2_v;
     s3_za <= s2_za;
     s3_c  <= s2_blend ? bl_out : s2_col;
-    if (s3_v) cmem[s3_za] <= s3_c;
+    s3_zi <= s2_blend ? s2_dzi : {s2_z, s2_clr ? 14'd0 : s2_oid};   // the clear owns nobody
+    if (s3_v) begin
+      bpa[s3_za] <= {s3_zi[29:14], s3_c, s3_zi[8:0]};
+      bpb[s3_za] <= s3_zi[13:9];
+    end
     // reading the OLD band while the clear writes the new one behind it,
     // plus one standalone pass for the last band of the frame
     // ADDRESS AND DATA MUST BE SAMPLED FROM THE SAME CYCLE. cq lands one
@@ -965,8 +986,7 @@ module zgpu (
     // S_CLR and S_FLUSH, the blend during S_WALK, and those never
     // overlap. Issued with the same address the s1 stage latches, so the
     // destination pixel is waiting exactly when the commit needs it.
-    if (!stall) cq <= cmem[(st == S_FLUSH) ? fl
-                         : (st == S_WALK)  ? zwalk : clr];
+    // (cq is the packed read above: its address there is this one in S_CLR, S_FLUSH and S_WALK)
     // THE OUTLINE, riding the same walk (spec.OBJ_EDGE). iq is this
     // pixel's owner, iq_l the one to its left (a single register, because
     // the walk is left to right) and iq_u the one above, out of a delay
@@ -980,7 +1000,6 @@ module zgpu (
     // and nowhere between. The colour read above it is stateless and did
     // not care; this does.
     if (!stall && iadv) begin
-      iq   <= {icmem[(st == S_FLUSH) ? fl : clr], idmem[(st == S_FLUSH) ? fl : clr]};
       iq_l <= iq[11:0];
       iq_u <= iprev[ip];
       iprev[ip] <= iq[11:0];
