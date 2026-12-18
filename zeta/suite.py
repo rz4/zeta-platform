@@ -1375,7 +1375,7 @@ CLAIMS: list[Claim] = [
           frames=12),
     # ISA GENERATION 5 (build 126): ldf and stf against the far mover both ways and across frames, and a counter
     # kept in the far memory; green or the failures in red; a machine without them traps.
-    Claim("far", "the fifth instruction set: ldf stf, the far memory a word at a time",
+    Claim("farword", "the fifth instruction set: ldf stf, the far memory a word at a time",
           lambda o: {spec.OPS[k][0] for k in ("ldf", "stf")} <= o.ops
           and (o.pictures[-1][..., 1] > 150).mean() > 0.95 and not (o.pictures[-1][..., 0] > 100).any(),
           "either the cart no longer uses ldf and stf, or a word the program wrote did not read back, or the "

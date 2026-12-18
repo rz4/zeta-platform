@@ -22,7 +22,7 @@ def _run(tmp_path, lines, frames=1):
 
 
 def test_witness_is_green():
-    m = cabinet.VirtualMachine(asm.assemble(ROOT / "carts/witness/far.zol"))
+    m = cabinet.VirtualMachine(asm.assemble(ROOT / "carts/witness/farword.zol"))
     for _ in range(12):
         m.frame(0)
     assert not m.vm.trapped and m.vm.far.get(777) == 10 and m.vm.dmem[m.vm.dmem.index(0x00C040)] == 0x00C040
