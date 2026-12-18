@@ -40,6 +40,6 @@ ENV PATH=/opt/verilator/bin:$PATH \
 # Pinned to the discovery desktop (2026-11 survey): the law ran on these.
 RUN pip install --no-cache-dir "setuptools<81" \
     && pip install --no-cache-dir \
-        pytest==9.1.1 pytest-cov==7.1.0 numpy==2.5.3 pygame==2.6.1 pillow
+        pytest==9.1.1 pytest-cov==7.1.0 numpy==2.5.3 pygame==2.6.1 pillow pycparser==3.0
 
 RUN verilator --version && python --version

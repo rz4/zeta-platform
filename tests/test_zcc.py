@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from zeta import cabinet, spec, zcc
+pytest.importorskip("pycparser")                  # (zcc's parser; the gates image carries it from its next build)
+from zeta import cabinet, spec, zcc  # noqa: E402
 from zeta.forge import Cart
 
 

@@ -1,0 +1,7 @@
+# The SDK's Python packages, as the gates image pins them (infra/gates.Dockerfile). Python 3.14.
+#   python3 -m venv .venv && .venv/bin/pip install "setuptools<81" -r requirements.txt
+pytest==9.1.1
+numpy==2.5.3
+pygame==2.6.1
+pillow
+pycparser==3.0

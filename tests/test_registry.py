@@ -26,7 +26,7 @@ PAGE_MASK = spec.OBJ_PAGE_MASK << spec.OBJ_PAGE_SHIFT
 # bits 0 and 4 -- i.e. as a collision with CULL and LODSPAN -- and that is
 # the exact shape of mistake this file exists to catch, so the list of
 # things exempt from the reading has to be kept honest.
-SELECTORS = ("OBJ_PAGE_SHIFT", "OBJ_PAGE_MASK", "OBJ_OTINT_SHIFT")
+SELECTORS = ("OBJ_PAGE_SHIFT", "OBJ_PAGE_MASK", "OBJ_OTINT_SHIFT", "OBJ_MAT_SHIFT", "OBJ_MAT_MASK")
 
 
 def claimed():
@@ -43,14 +43,27 @@ def claimed():
     for b in range(spec.OBJ_PAGE_SHIFT,
                    spec.OBJ_PAGE_SHIFT + spec.OBJ_PAGE_MASK.bit_length()):
         owners.setdefault(b, []).append("OBJ_PAGE")
+    for b in range(spec.OBJ_MAT_SHIFT,               # the material's FIELD (build 119): MASK is its width, unshifted
+                   spec.OBJ_MAT_SHIFT + spec.OBJ_MAT_MASK.bit_length()):
+        owners.setdefault(b, []).append("OBJ_MAT")
     for b in range(spec.OBJ_OTINT_SHIFT, 32):       # the 5:5:5 tint FIELD
         owners.setdefault(b, []).append("OBJ_OTINT_TINT")
     return owners
 
 
+# Fields that share bits BY LAW, each read only when the other cannot be: the material (spec.obj_material) is read
+# only when OBJ_TEX is clear, the texture page only when it is set.
+EXCLUSIVE = ({"OBJ_MAT", "OBJ_PAGE"},)
+
+
 def test_no_two_object_flags_share_a_bit():
     for bit, owners in claimed().items():
-        assert len(owners) == 1, f"bit {bit} is claimed by {owners}"
+        assert len(owners) == 1 or set(owners) in EXCLUSIVE, f"bit {bit} is claimed by {owners}"
+
+
+def test_the_material_is_read_only_without_a_texture():
+    assert spec.obj_material(spec.OBJ_TEX | (3 << spec.OBJ_MAT_SHIFT)) == 0
+    assert spec.obj_material(3 << spec.OBJ_MAT_SHIFT) == 3
 
 
 def test_the_page_selector_does_not_overlap_a_flag():
