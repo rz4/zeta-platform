@@ -1830,7 +1830,9 @@ CZ_DESC = {}
 CZ_TWIGS = int(os.environ.get("TND_CITYTWIGS", "0"))
 SECTORMAP = all(os.environ.get(k_) == "1" for k_ in ("TND_SECTORMAP", "TND_MAPMODE", "TND_FOGSWARM"))   # (below, at MAPMODE)
 STREETMAP = SECTORMAP and os.environ.get("TND_STREETMAP") == "1"
-FIELDS = STREETMAP and os.environ.get("TND_FIELDS") == "1"         # (the sectors' crossings closed by force fields)   # (the whole city at its streets, a window of it about the cursor)
+FIELDS = STREETMAP and os.environ.get("TND_FIELDS") == "1"         # (the sectors' crossings closed by force fields)
+FIELD_OPEN = float(os.environ.get("TND_FIELD_OPEN", "9"))         # (open to the bodies while he is this near its middle)
+FIELD_SINK = float(os.environ.get("TND_FIELD_SINK", "12"))        # (it begins to sink this near, gone some 7 nearer)   # (the whole city at its streets, a window of it about the cursor)
 CZ_DESCN = {}
 if CITYLOOK:
     _cz_keep = (TOWN, SHOPS, WIN_LIT, WIN_DARK, CURB_C, LAMP_C, SIDEWALK)
@@ -22434,7 +22436,8 @@ if MAPMODE:
         p.load(FU_).emit("shl 4").load(W["s"]).emit("shl 3", "add").push(int(-OXA)).emit("add", "shl 16").store(FZ_)
         p.load(W["s"]).emit("shl 3").push(int(OYA - 8)).emit("add").load(FV_).emit("shl 4", "sub", "shl 16").store(FX_)
         # (sunk by his nearness: 22 units off it stands, 12 it is gone; and the light's climb)
-        p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(28 * ONE)).emit("sub", "mini 0").store(W["y"])   # (minus the sink)
+        p.load(PX).load(FX_).emit("sub", "abs").load(PZ).load(FZ_).emit("sub", "abs", "add").push32(int(FIELD_SINK * ONE)).emit("sub", "mini 0")
+        p.emit("dup", "shr 1", "add").store(W["y"])         # (minus the sink: half again as fast as he comes -- gone 7 units nearer)
         p.object(NOBJ,
                  FIELD_DW,
                  lambda g_: g_.load(FX_),
@@ -24800,6 +24803,7 @@ if FIELDS:
     #  he stands in one of the two nodes it parts -- then it is open, for him and for them: the horde that pressed on
     #  it while he was away comes through with him. Not the lens.)
     fw_ = p.label("fieldwall")
+    assert TILE == 16 and HT == 8 and OXA == int(OXA) and OYA == int(OYA)
     p.load(PAGEC).push(2 if FIGHTPAGE else 1).emit("eq", f"jz {fw_}")
     for cell_, step_, bit_, edge_ in ((AR["u"], 1, 9, "u"), (AR["v"], CS, 8, "v")):
         # (the band is the lower node's last unit before the crossing: a body cannot enter it from either side, so
@@ -24807,8 +24811,13 @@ if FIELDS:
         t_ = f"{fw_}_{edge_}"
         p.push32(int((HT - 1.0) * ONE)).load(cell_).emit("lt", f"jz {t_}")    # (within a unit of the hi side)
         p.load(CT["w"]).emit(f"shr {bit_}").push(1).emit("and", f"jz {t_}")
-        p.load(CZ_DR).load(CT["n"]).emit("sub").store(CZ_DRV).load(CZ_DRV).emit(f"jz {t_}")
-        p.load(CZ_DRV).push(step_).emit("sub", f"jz {t_}")
+        # (open while HE is within FIELD_OPEN of its middle -- the player, of city52: "the gate should open and close
+        #  when im really close"; it was the two nodes it parts, sixteen units and more)
+        p.load(CT["n"]).push(15).emit("and", "shl 4").push(int((HT if edge_ == "u" else 0) - OXA)).emit("add", "shl 16")
+        p.load(PZ).emit("sub", "abs").store(CZ_DRV)
+        p.push(int(OYA - (HT if edge_ == "v" else 0))).load(CT["n"]).emit("shr 4", "shl 4", "sub", "shl 16")
+        p.load(PX).emit("sub", "abs").load(CZ_DRV).emit("add").push32(int(FIELD_OPEN * ONE)).emit("lt", f"jz {t_}_shut", f"jmp {t_}")
+        p.mark(f"{t_}_shut")
         p.push(0).emit("ret")
         p.mark(t_)
     p.mark(fw_)
