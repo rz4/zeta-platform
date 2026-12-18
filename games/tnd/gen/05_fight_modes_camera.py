@@ -672,7 +672,7 @@ DVR, DVD, DVQ, DVI, DVN = (cart.var("div_" + k) for k in ("r", "d", "q", "neg", 
 L_QDIV = p.label("qdiv")
 # P48: where he will come down (and whether he is on his way there); how far the lens looks down for it
 LNDX, LNDZ, LNDON, AIRP = (cart.var("land_" + k) for k in ("x", "z", "on", "look"))
-# ARCSPREAD (the inspection, 2026-12-16, docs/ZETA-N-INSPECTION.md: his worst Forge frames, 63,733 of 65,536
+# ARCSPREAD (the inspection, 2026-12-16, docs/research/ZETA-N-INSPECTION.md: his worst Forge frames, 63,733 of 65,536
 # instructions, walked the landing arc 120 steps a frame, an obstacle test of eight slots twice a step -- ~7,900
 # instructions; the player: "start those now"): the arc's walk at most ARC_STEPS a frame; one not done goes on the next
 # frame from where it stopped, and the mark is laid when it is done. An arc that lands inside ARC_STEPS is as it was.

@@ -71,8 +71,14 @@ module zgpu (
     input  wire        t_tex,       // this triangle samples the page
     input  wire [14:0] t_tint,      // ...and is LIT by this, per face
     input  wire        t_tinton,
-    input  wire [11:0] t_oid,       // {colour, edged, index+1}: nine bits of owner
+    input  wire [13:0] t_oid,       // {colour, edged, index+1}: nine bits of owner
     input  wire [44:0] edge_pal,    // spec.EDGE_PAL: outline colours 1, 2, 3 (5:5:5 each)
+    // THE MATERIALS (spec.MAT_SRC, build 119): whether any is read this frame,
+    // and the table's loader (a word a level: 5:5:5, what each channel's level becomes)
+    input  wire        mat_on,
+    input  wire        mat_we,
+    input  wire [4:0]  mat_a,       // a LEVEL
+    input  wire [44:0] mat_d,       // ...and the three materials' words of it, {3, 2, 1}
     input  wire  [8:0] vis_a,       // THE SENSOR's readout port
     output wire [16:0] vis_q,       // (spec.VIS_BASE)
     // THE GAZE (spec.GAZE_BASE): the watched pixels the law accepted,
@@ -101,6 +107,8 @@ module zgpu (
     input  wire        t_add,       // ...ADDITIVELY, if BLEND_ADD
     // ---- FOG (spec.FOG_*): the z-buffer already knows the distance ----
     input  wire [14:0] fog_rgb,     // what distance fades toward, 555
+    input  wire        fog_dither,  // spec.FOG_DITHER: the fog's sum rounded by the pixel's place
+    input  wire        fog_dinv,    // spec.FOG_DITHER_INV: ...by the pattern's complement
     input  wire [15:0] fog_near,    // where it begins
     input  wire [4:0]  fog_shift,   // 0 = off; else how fast it thickens
     input  wire        tex_we,      // the page's load port (one texel)
@@ -607,7 +615,9 @@ module zgpu (
   // 110): two bits a pixel, beside the plane and not in it -- the plane's
   // blocks are ten across and full. COUNTED IN BITS: 10,304 x 2 = 20,608;
   // stacked 4,096 deep that is three blocks of the four the device had left.
-  (* ramstyle = "M10K", max_depth = 4096 *) reg [1:0] icmem [0:(ZW + 2) * TH - 1];
+  // ...AND WHICH MATERIAL (spec.MAT_SRC, build 119): two bits more, the same way. COUNTED IN BITS: 10,304 x 4 =
+  // 41,216; stacked 4,096 deep (two bits a block) that is six blocks where the colour alone was three.
+  (* ramstyle = "M10K", max_depth = 4096 *) reg [3:0] icmem [0:(ZW + 2) * TH - 1];
   // ...and ONE ROW of it, delayed. The band is already walked pixel by
   // pixel on its way out (the previous band's flush rides the next
   // band's clear), and that walk is continuous in SCREEN order across
@@ -616,7 +626,8 @@ module zgpu (
   // (It was "one MLAB" and was eleven: 322 deep. One M10K, read before
   // it is written at the same address -- frontier 39.)
   (* ramstyle = "M10K" *) reg [11:0] iprev [0:ZW + 1];
-  reg [11:0] iq, iq_l, iq_u;        // this pixel, its left, its up (11:10 the colour asked for)
+  reg [11:0] iq_l, iq_u;
+  reg [13:0] iq;                    // (13:12 its material: this pixel's only)        // this pixel, its left, its up (11:10 the colour asked for)
   reg [8:0]  ip;                    // the delay line's pointer
   reg [8:0]  fcol, wcol;            // the column, walking and delayed
   reg        wrow0;                 // ...and whether this is screen row 0
@@ -660,7 +671,7 @@ module zgpu (
   reg        lod_dirty;   // this span still owes a level
   reg        ttinton;
   reg        totint;
-  reg [11:0] toid;
+  reg [13:0] toid;
   // EIGHT PAGES + THEIR MIP CHAINS, 2,048 texels of stride each (1,360
   // used; a power-of-two stride makes the page index a concatenation
   // instead of a multiply, and this die has no multiplier to spare).
@@ -702,7 +713,7 @@ module zgpu (
   reg        s1_tinton;
   reg        s1_otint;
   reg        s1_sh;      // the plate's shadow bit, riding the z write
-  reg [11:0] s1_oid, s2_oid;   // ...and the owner, riding beside it
+  reg [13:0] s1_oid, s2_oid;   // ...and the owner, riding beside it
   reg        s2_clr;
   reg        s1_blend;
   reg [4:0]  s1_alpha;
@@ -812,11 +823,24 @@ module zgpu (
   wire signed [12:0] fmul_10 = tmul(fdif_10, fg_t);
   wire signed [12:0] fmul_5  = tmul(fdif_5,  fg_t);
   wire signed [12:0] fmul_0  = tmul(fdif_0,  fg_t);
-  wire signed [12:0] facc_10 = ($signed({2'b0, wq_raw[14:10]}) <<< 4)
+  // THE DITHER (spec.FOG_DITHER, build 120): c5 * 16 has four low bits of
+  // zero, and the 4 x 4 ordered pattern of this pixel's place is WRITTEN INTO
+  // THEM -- the same adders, the same width, no new sum. s1_xy is the walk's
+  // cursor (its two low bits each way), riding beside s1_a.
+  reg  [3:0] s1_xy;                  // {py[1:0], px[1:0]}
+  reg  [3:0] fg_by;                  // spec.FOG_BAYER[y & 3][x & 3]
+  always @(*) case (s1_xy)
+    4'd0:  fg_by = 4'd0;   4'd1:  fg_by = 4'd8;   4'd2:  fg_by = 4'd2;   4'd3:  fg_by = 4'd10;
+    4'd4:  fg_by = 4'd12;  4'd5:  fg_by = 4'd4;   4'd6:  fg_by = 4'd14;  4'd7:  fg_by = 4'd6;
+    4'd8:  fg_by = 4'd3;   4'd9:  fg_by = 4'd11;  4'd10: fg_by = 4'd1;   4'd11: fg_by = 4'd9;
+    4'd12: fg_by = 4'd15;  4'd13: fg_by = 4'd7;   4'd14: fg_by = 4'd13;  default: fg_by = 4'd5;
+  endcase
+  wire [3:0] fg_b = fog_dither ? (fg_by ^ {4{fog_dinv}}) : 4'd0;   // (15 - B is B's complement)
+  wire signed [12:0] facc_10 = $signed({4'b0, wq_raw[14:10], fg_b})
                              + fmul_10;
-  wire signed [12:0] facc_5  = ($signed({2'b0, wq_raw[9:5]}) <<< 4)
+  wire signed [12:0] facc_5  = $signed({4'b0, wq_raw[9:5], fg_b})
                              + fmul_5;
-  wire signed [12:0] facc_0  = ($signed({2'b0, wq_raw[4:0]}) <<< 4)
+  wire signed [12:0] facc_0  = $signed({4'b0, wq_raw[4:0], fg_b})
                              + fmul_0;
   wire [14:0] wq_fog = {facc_10[8:4], facc_5[8:4], facc_0[8:4]};
 
@@ -849,6 +873,7 @@ module zgpu (
                     || ((st == S_PUMP) && pump_we && !pump_word[15]));
     s1_pmp <= (st == S_PUMP);
     s1_a   <= (st == S_CLR) ? (clr + tile_base) : walk_addr;
+    s1_xy  <= {py[1:0], px[1:0]};
     s1_za  <= (st == S_CLR) ? clr : zwalk;
     s1_d   <= (st == S_CLR) ? (bpix ? blit_word[14:0] : clear555)
             : (st == S_PUMP) ? pump_word[14:0]
@@ -861,7 +886,7 @@ module zgpu (
     // where the room's sun falls does not change because an actor walked
     // in front of it.
     s1_sh  <= (st == S_CLR) && bpix && blit_word[15];
-    s1_oid <= (st == S_CLR || st == S_PUMP) ? 12'd0 : toid;
+    s1_oid <= (st == S_CLR || st == S_PUMP) ? 14'd0 : toid;
     s1_t   <= tcur;
     s1_tex <= (st == S_WALK) && ttex;
     s1_tinton <= (st == S_WALK) && ttinton;
@@ -921,7 +946,7 @@ module zgpu (
       if (!s2_blend) begin
         zmem[s2_za]  <= s2_z;
         idmem[s2_za] <= s2_clr ? 10'd0 : s2_oid[9:0];   // the clear owns nobody
-        icmem[s2_za] <= s2_clr ? 2'd0 : s2_oid[11:10];
+        icmem[s2_za] <= s2_clr ? 4'd0 : s2_oid[13:10];
       end
     end
     s3_v  <= s2_v;
@@ -956,9 +981,9 @@ module zgpu (
     // not care; this does.
     if (!stall && iadv) begin
       iq   <= {icmem[(st == S_FLUSH) ? fl : clr], idmem[(st == S_FLUSH) ? fl : clr]};
-      iq_l <= iq;
+      iq_l <= iq[11:0];
       iq_u <= iprev[ip];
-      iprev[ip] <= iq;
+      iprev[ip] <= iq[11:0];
       // ZW+1 ENTRIES, NOT ZW+2. The line is fed with `iq`, which is
       // already one pixel behind the read, so the stage the register
       // itself contributes makes the total delay ZW+2 -- the row stride.
@@ -1207,7 +1232,35 @@ module zgpu (
   wire [14:0] edge_col = (edge_sel == 2'd0) ? edge_rgb
                        : (edge_sel == 2'd1) ? edge_pal[14:0]
                        : (edge_sel == 2'd2) ? edge_pal[29:15] : edge_pal[44:30];
-  assign fb_wdata = edge_hit ? edge_col : cq;
+  // THE MATERIAL (spec.MAT_SRC): a pixel whose owner named one leaves the band through that material's
+  // curve -- each channel's level looked up on its own -- unless the outline takes the pixel.
+  // THREE SMALL MEMORIES, ONE A CHANNEL, 32 LEVELS DEEP AND ALL THREE MATERIALS WIDE: a level's fifteen
+  // bits are one word of a logic memory (32 x 20), so the table is three of them and the material is a
+  // choice among what came back. (It was written 128 deep and five wide, a material in the address: four
+  // logic memories a channel, twelve in all, 120 of the device's logic -- and build 119 was refused at
+  // placement on all three seeds, 18,810 of 18,480.) Read where they stand: the flush is a clock from
+  // anything urgent (the plane's own note).
+  (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] mat_r [0:31];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] mat_g [0:31];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] mat_b [0:31];
+  always @(posedge clk) if (mat_we) begin
+    mat_r[mat_a] <= {mat_d[44:40], mat_d[29:25], mat_d[14:10]};
+    mat_g[mat_a] <= {mat_d[39:35], mat_d[24:20], mat_d[9:5]};
+    mat_b[mat_a] <= {mat_d[34:30], mat_d[19:15], mat_d[4:0]};
+  end
+  wire [1:0]  mat_s  = mat_on ? iq[13:12] : 2'd0;
+  // KEPT, a wire of its own: read straight from cq, synthesis took cq for these memories' address register
+  // and left the band's colour memory (cmem) without its read register -- "uninferred due to asynchronous
+  // read logic", 10,304 x 15 as registers, and no fit at all (CI run 48864173832).
+  (* keep *) wire [14:0] mat_in = cq;
+  wire [14:0] mat_qr = mat_r[mat_in[14:10]], mat_qg = mat_g[mat_in[9:5]], mat_qb = mat_b[mat_in[4:0]];
+  wire [4:0]  mat_cr = (mat_s == 2'd0) ? cq[14:10] : (mat_s == 2'd1) ? mat_qr[4:0]
+                     : (mat_s == 2'd2) ? mat_qr[9:5] : mat_qr[14:10];
+  wire [4:0]  mat_cg = (mat_s == 2'd0) ? cq[9:5]   : (mat_s == 2'd1) ? mat_qg[4:0]
+                     : (mat_s == 2'd2) ? mat_qg[9:5] : mat_qg[14:10];
+  wire [4:0]  mat_cb = (mat_s == 2'd0) ? cq[4:0]   : (mat_s == 2'd1) ? mat_qb[4:0]
+                     : (mat_s == 2'd2) ? mat_qb[9:5] : mat_qb[14:10];
+  assign fb_wdata = edge_hit ? edge_col : {mat_cr, mat_cg, mat_cb};
   assign zw_we    = s2_pass && !stall;
   assign zw_addr  = s1_a;
   assign zw_data  = s1_z;

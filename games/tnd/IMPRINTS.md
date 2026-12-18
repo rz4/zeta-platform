@@ -1,7 +1,7 @@
 # TEAR NOT DEMON: imprints
 
 What has been found with the player and kept in the game, each with
-where it came from and where it is held. (`docs/EXPERIENCE-IMPRINTING.md`
+where it came from and where it is held. (`docs/research/EXPERIENCE-IMPRINTING.md`
 says what an imprint is. What was turned down is
 `games/tnd/experiments/REJECTED.md`.)
 

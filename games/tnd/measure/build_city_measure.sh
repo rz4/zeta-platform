@@ -1,5 +1,5 @@
 #!/bin/bash
-# THE BOX CITY'S CART FOR MEASURING (docs/ZETA-N-BODIES.md): the switches of the card's city build (city22). The record
+# THE BOX CITY'S CART FOR MEASURING (docs/research/ZETA-N-BODIES.md): the switches of the card's city build (city22). The record
 # is third-party and never leaves his desk: ci/tnd-assets/assets/tnd/song*.npz are SILENT copies -- its sections, frame
 # counts and levels as they are, every sample zero -- so the cart is laid out as his (the synth's own tables would not
 # fit), and no body's price depends on what plays. Builds where the assets are (build/him/body-k, build/tiers,

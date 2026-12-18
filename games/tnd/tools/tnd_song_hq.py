@@ -1,7 +1,7 @@
 # THE TND RECORD, FOR THE CARD: the same cut as games/tnd/tools/tnd_song.py (the archive's sections, its bars, its folded seams)
 # but baked for SEVERAL PAGES A FRAME, each walked by its own voices a fraction of a sample apart, their values chosen
 # together -- least squares against the 48 kHz original, through the machine's own walk -- so that what the mixer sums
-# is the record and not its staircase. (docs/SD-LIBRARY.md: the music from the card; the player: "improve the quality
+# is the record and not its staircase. (docs/research/SD-LIBRARY.md: the music from the card; the player: "improve the quality
 # if you can too".)
 #
 # WHY PAGES APART IN TIME AND NOT FINER SAMPLES: measured on the record's chorus (signal over error, dB; under 4 kHz /

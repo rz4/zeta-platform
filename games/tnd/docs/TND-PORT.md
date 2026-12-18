@@ -574,7 +574,7 @@ keeping as design checks for P4, not as bit-exact goldens.
 
 ## P16: what the first tape of real play asked for (2026-11-20; not yet on glass)
 
-The recorder's first tape (docs/ZETA0-FRONTIER.md, 18) was replayed with
+The recorder's first tape (docs/research/ZETA0-FRONTIER.md, 18) was replayed with
 the game's own cells logged every frame. 181 seconds of fighting, 15
 waves, 44 kills.
 
@@ -2266,9 +2266,9 @@ a HELD jab chooses the next special.
 
 The developer's proposal of this date ("Zeta Experience Imprinting and
 Architectural Evolution") asked for the loop this file has been running
-by hand to be made a thing with records. Now: `docs/ZETA-N-HYPOTHESIS.md`
+by hand to be made a thing with records. Now: `docs/research/ZETA-N-HYPOTHESIS.md`
 (the machine's loop: the hypothesis, and what is established against
-what is hoped), `docs/EXPERIENCE-IMPRINTING.md` (the player's loop),
+what is hoped), `docs/research/EXPERIENCE-IMPRINTING.md` (the player's loop),
 `CLAUDE.md` (a session's orientation), `zeta/experience.py` (a tape and
 its cart to a record), `games/tnd/axes.json` (the lab's knobs as named
 axes), `games/tnd/observe.py`, `games/tnd/experiments/tnd-lab-0001.json` (the
@@ -4305,7 +4305,7 @@ The player, shown the palace's frames on the new core and asked whether the enem
 what the law's 4,096 gives: "larger duh, also fix the laser on the boxer side jump gun shoot".
 
 THE LAW UNDER IT. P109-P116 merged onto `retina/law` (68 commits: the vertex cache at 3,832, 4,096 cart faces, the
-far memory, plates, anchors and more; `docs/ZETA0-FRONTIER.md` 21-43) with no conflict. Layers 0, 4, 8, 10, 11, 12 and
+far memory, plates, anchors and more; `docs/research/ZETA0-FRONTIER.md` 21-43) with no conflict. Layers 0, 4, 8, 10, 11, 12 and
 the full cart byte-identical to their baselines; 13, 14 and 15 are NOT: they read `spec.CM_FMAX`, so the board's
 faces went from 1,287 to 3,335 by the merge alone. His P113 session, the cart it was played on, on the new silicon's
 meter (the law's state the same on both): the busiest sampled frame 97.4% -> 81.0%, a dense one 85.3% -> 75.5%, one
@@ -4324,7 +4324,7 @@ Palace only (121 words of data, 123 of program). Before and after on the same fr
 ## P118: on glass with the new core; the flip's kick is a dive; a flip's shot goes the laser's way (2026-12-01)
 
 ON GLASS. The first core from `retina/law` gave a blank screen. Found with thirteen test cores side by side on the
-card and the tapes' cart sums (docs/ZETA0-FRONTIER.md, the far memory's clear): the loader was made to wait for the
+card and the tapes' cart sums (docs/research/ZETA0-FRONTIER.md, the far memory's clear): the loader was made to wait for the
 far memory's power-on clear and the Pocket does not wait. Mended on `fix/far-boot` (fitted at two seeds); the card's
 core is its seed-19 build (+1.07 ns worst setup; seed 3 has +0.085). His sessions on both replay with every seal held.
 
@@ -4625,7 +4625,7 @@ Palace only (every other layer and the full cart byte-identical):
 - **A cut taken back, and why.** A2 as first committed also dropped the knobs' panel (SELECT held turns the d-pad
   into the tuner), on the belief that from layer 8 SELECT is medicine and the panel unreachable. Wrong for the
   palace: layer 15 is built as layer 13 (`LAYER = 13` under STYLE), and `L8` is layer 8 alone -- so in the palace
-  SELECT IS the tuner, the experience loop's own instrument (docs/EXPERIENCE-IMPRINTING.md). The tapes could not
+  SELECT IS the tuner, the experience loop's own instrument (docs/research/EXPERIENCE-IMPRINTING.md). The tapes could not
   catch it: he did not hold SELECT in them, and a tape only proves what it exercises. Restored; the rule for what
   follows: a cut needs a reason it CANNOT run, read off the flags as layer 15 actually sets them, not a tape's
   silence.
@@ -5244,7 +5244,7 @@ events); the phases the law's (-1 a frame); and the equality below.
 
 ## ASCENSION S1 -- the record's second page, from the card
 
-docs/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality if you can too".
+docs/research/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality if you can too".
 - WHAT WAS WRONG WITH THE RECORD'S SOUND, measured on its chorus against the 48 kHz original (signal over error, dB,
   under 4 kHz / 4-7.5 kHz / 7.5-15 kHz): one page a frame 27.6 / 7.8 / none. A second page of FINER values at the same
   instants: no better -- the error is the hold's, not the byte's. A second page HALF A SAMPLE LATER: 39.9 / 18.7 / 5.1.
@@ -5305,7 +5305,7 @@ better still a bit of crackling, most noticable on the D rank. also the game pla
 ## ASCENSION S3 -- the record in three pages (for build 109's wait)
 
 The player, of S2 on glass (tape 20261203-152552, 2 m 34 s): "its a bit better, but since it makes sense to widen
-anyway for other SD streaming lets do that next". Build 109 lets a request name its wait (docs/SD-LIBRARY.md); the
+anyway for other SD streaming lets do that next". Build 109 lets a request name its wait (docs/research/SD-LIBRARY.md); the
 record's bake and its player take as many pages as the bake has.
 - THREE: the cart's page on three voices, the card's two on a pair each, a third and two thirds of a sample behind
   (gains 264, 176, 176; the whole record's signal over error 24.7 dB where two pages are 19.3). The card gives 128
@@ -5317,7 +5317,7 @@ record's bake and its player take as many pages as the bake has.
   two frames): the card's pages there in every frame of two renders (900 of 900 at rank D, 1,000 of 1,000 in a run);
   the mixer's samples the bake's model exactly, each voice on its page at its dealt level; the cart's page alone
   when the file is not there. NOT STAGED: it needs build 109, and the probe's word on a wait of two.
-- S3 ON HIS CARD (2026-12-03), after the probe's word (docs/SD-LIBRARY.md: a wait of two, none wrong in 1,088).
+- S3 ON HIS CARD (2026-12-03), after the probe's word (docs/research/SD-LIBRARY.md: a wait of two, none wrong in 1,088).
   Before the push: the tests' cart byte-identical to the one both tapes proved; the cross of the film's cart, 420
   frames, the card's blocks asked at a wait of two on the silicon; S2's cart and S3's on the same pads, every picture
   compared identical and no cell differing but addresses, the events' and the music's own.
@@ -5845,7 +5845,7 @@ footwork's poses are stepped from the bar's frame, not their own clock.
 
 **Outlines (E1-E5).** Every body outlined black (E1); bodies meet him (E2, `TND_TOUCH`); the outline's colour tells
 the fight (E3); the colour only on the body it is about, cart-side, on build 109 (E4, `TND_EDGE1`); each body its own
-colour in the machine, build 110 and on (E5, `TND_EDGEPAL=1`, docs/ZETA0-FRONTIER.md 44), the chosen body red for as
+colour in the machine, build 110 and on (E5, `TND_EDGEPAL=1`, docs/research/ZETA0-FRONTIER.md 44), the chosen body red for as
 long as it is chosen (`TND_EDGESTAY`). E5 is NOT on the card: build 110's fit misbehaved on the Pocket and build 111
 is not yet seen.
 

@@ -1132,7 +1132,7 @@ DITHER_ON = True                # (the suite's switch: a machine without it)
 LOD_FLAT = 12275
 OVL_MAX = IMEM_WORDS            # a whole program in one frame if wanted
 
-# ---- VIRTUAL PROGRAM MEMORY (build 125; docs/ZETA-N-BODIES.md H10) ------
+# ---- VIRTUAL PROGRAM MEMORY (build 125; docs/research/ZETA-N-BODIES.md H10) ------
 # IMEM is the Pocket's SRAM, and the SRAM is spoken for: 32,768 program
 # words in its low half, the tape in its high (128 KiB each). TND filled
 # all three of its pages to the word (2026-12-17: 32,584, 32,765, 32,766),
@@ -1815,7 +1815,7 @@ AU_EV_CTRL_BIT = 1 << 14        # w0 bit 14     0 = inc, 1 = ctrl
 # exactly. Reads past the end of a slot deliver zeros, which is a
 # defined answer, not an error.
 SD_SLOT, SD_OFF, SD_DST, SD_LEN, SD_GO = 12280, 12281, 12282, 12283, 12284
-# THE WAIT IS THE CART'S TO NAME (build 109; docs/SD-LIBRARY.md). SD_LATENCY was one number for every cart, set with
+# THE WAIT IS THE CART'S TO NAME (build 109; docs/research/SD-LIBRARY.md). SD_LATENCY was one number for every cart, set with
 # a 4x margin before the card had ever been measured under load. Measured on glass (2026-12-03: 1,408 back-to-back
 # reads through a 16 MiB file) the card was ready one frame after the latch 1,407 times and two frames after once.
 # So SD_GO carries the wait:
@@ -1986,9 +1986,40 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 111              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 126              # bumped per bitstream: word +7 of the
+                                # (126 = 125 and ldf / stf: the far memory a word at a
+                                #  time, from the program -- docs/research/ZETA-N-BODIES.md H11)
+                                # (125 = 124 and the program in the cart: VPM_BASE, the
+                                #  SRAM its cache -- docs/research/ZETA-N-BODIES.md H10)
+                                # (124 = 123 and one instruction, sinq: the quarter-wave
+                                #  sine from a cart's own table -- docs/research/ZETA-N-BODIES.md H8)
+                                # (123 = 122 and the stick's sideways depth in the pad
+                                #  word's top four bits: the pad's source only; and
+                                #  the dock's pads 2-4 no longer wired -- REG_PAD2..4
+                                #  read 0 -- for the room: 122 filled every LAB)
+                                # (122 = 121 and a docked analog stick baked into the
+                                #  d-pad's bits before the machine sees the pad: no law moved)
+                                # (121 = 120 and the dither's pattern turned over:
+                                #  FOG_DITHER_INV, a bit beside it)
+                                # (120 = 119 and the fog dithered: FOG_DITHER,
+                                #  a bit over the fog's colour; a cart that
+                                #  leaves it clear is 119's cart)
+                                # (116 = a view: spec.VIEW_TAG in CAM_ORTHO's
+                                #  unread space; a cart that asks for none
+                                #  is 115's cart, and tape.SAME_LAW says so)
                                 # signature, so a cart can say WHICH core
                                 # it is running on.
+                                # (115 = 114 and the ZTP2 recorder: halves,
+                                #  one for a run that flips one button, and
+                                #  a seal every eighth run -- about three
+                                #  times the play in the same 128 KiB)
+                                # (114 = 113, the far memory's read taken
+                                #  on the falling edge and its clock from
+                                #  the pin's DDIO; constrained at last)
+                                # (113 = 111 and 112's card bridge: a
+                                #  command held until the last is done)
+                                # (112 = 109 and that card bridge: not
+                                #  this line, exp/card-hold)
                                 # (110 = an outline colour per object:
                                 #  EDGE_PAL, the angles word's top two
                                 #  bits; a cart that leaves them nothing
@@ -2187,9 +2218,12 @@ OPS = {  # name: (code, takes_immediate)
     "seti":  (0x09, True),   # DMEM[imm & 0x3FFF] = (imm >> 14) & 0x3FF     -- `push v` then `store a`: a store,
                              #                                                 sealed as one; the stack untouched
     "jnz":   (0x36, True),   # if pop != 0: pc = imm                        -- `jz` over a `jmp`
-    # ---- ISA GENERATION 4 (build 124, zeta-platform exp/sinq-124; docs/ZETA-N-BODIES.md H8) ----
+    # ---- ISA GENERATION 4 (build 124; docs/research/ZETA-N-BODIES.md H8: in a street of the box city, half a body's instructions
+    # were finding an angle -- TND's quarter-wave sine routine, ~21 instructions a call, called ~40 times a pawn a frame,
+    # 178 calls with four pawns. The routine's own steps, in one instruction, reading the cart's own table: the same
+    # value to the bit. A cart that uses it not is the same cart) ------------------------------------------------------
     "sinq":  (0x0A, True),   # a=pop; i = a&255, or 256-(a&255) if a&256; v = DMEM[imm+i]; push (a&512 ? -v : v)
-    # ---- ISA GENERATION 5 (build 126; docs/ZETA-N-BODIES.md H11): THE FAR MEMORY, A WORD AT A TIME ----------------
+    # ---- ISA GENERATION 5 (build 126; docs/research/ZETA-N-BODIES.md H11): THE FAR MEMORY, A WORD AT A TIME ----------------
     # The far memory (spec.FAR_GO: sixteen million words) was the mover's alone: a run asked in a frame, landing in
     # DMEM after it. DMEM is 16,384 words and full; a game's state that does not fit had to be asked for a frame
     # ahead. So the program may read and write it, a word, as loadi and storei do DMEM: the machine waits on the

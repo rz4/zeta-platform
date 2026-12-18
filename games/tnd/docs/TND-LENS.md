@@ -21,7 +21,7 @@ The camera must remain playable on the Pocket's 320 × 288 display. Favor silhou
 
 ## 1. Start from the actual repository
 
-Before editing, read `CLAUDE.md`, `games/tnd/docs/TND-PORT.md`, `TND-KINETIC.md`, `TND-DIRECTION.md`, `TND-STYLE.md`, `TND-ASCENSION.md`, `TND-AFTER-ASCENSION.md`, `games/tnd/IMPRINTS.md`, `games/tnd/experiments/REJECTED.md`, `games/tnd/measure/README.md`, and `docs/EXPERIENCE-IMPRINTING.md`. Read INCARNATION and GENESIS if present. Resolve discrepancies in favor of the latest approved player decision and current source, not the wording of this proposal.
+Before editing, read `CLAUDE.md`, `games/tnd/docs/TND-PORT.md`, `TND-KINETIC.md`, `TND-DIRECTION.md`, `TND-STYLE.md`, `TND-ASCENSION.md`, `TND-AFTER-ASCENSION.md`, `games/tnd/IMPRINTS.md`, `games/tnd/experiments/REJECTED.md`, `games/tnd/measure/README.md`, and `docs/research/EXPERIENCE-IMPRINTING.md`. Read INCARNATION and GENESIS if present. Resolve discrepancies in favor of the latest approved player decision and current source, not the wording of this proposal.
 
 The pinned baseline has a single Palace generator. Layers 0–14 have been retired; do not revive the obsolete contract to rebuild all layers. Preserve `games/tnd/tnd.zol`, the retired hashes and the pinned tag. For an allegedly behavior-preserving source change, use `games/tnd/measure/same_palace.py` and the repository's actual build conventions. A generator CRC change is not itself proof of gameplay change, but affects the compatibility of the title film. Account for this explicitly.
 

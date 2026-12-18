@@ -3,7 +3,7 @@
 zeta/experience.py replays a tape on the law and reads the cells named here
 after every frame; observe() turns that trace into the OBSERVED half of an
 experiment record. Counts, rates and where in the tape they are -- nothing
-about what the player wanted (docs/EXPERIENCE-IMPRINTING.md: an observation
+about what the player wanted (docs/research/EXPERIENCE-IMPRINTING.md: an observation
 is not an intention).
 
 It reads what the build has: a cell a layer lacks is simply not measured.

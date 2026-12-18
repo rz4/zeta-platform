@@ -1,4 +1,4 @@
-"""THE WORST FRAMES, BY ROUTINE (docs/ZETA-N-INSPECTION.md). A tape on its cart on the law, frames FROM..TO: every frame
+"""THE WORST FRAMES, BY ROUTINE (docs/research/ZETA-N-INSPECTION.md). A tape on its cart on the law, frames FROM..TO: every frame
 over OVER instructions profiled by the routines of the page's listing (the build's ZETA_MAINDUMP or ZETA_CITYDUMP: the
 listing must be of THIS cart -- the same switches, the same generator). Replays from the tape's start unless STATE (a
 pickled snapshot) is given; with --keep it is written there for next time. The card's files beside the tape.

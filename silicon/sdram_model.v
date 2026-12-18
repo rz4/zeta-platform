@@ -29,7 +29,7 @@ module sdram_model #(
     input  wire [1:0]  ba,
     input  wire [15:0] dq_i,            // from the controller
     input  wire        dq_oe,           // ...when it drives
-    output reg  [15:0] dq_o,            // to the controller
+    output reg  [15:0] dq_o,            // to the controller (below: late)
     input  wire        ras_n, cas_n, we_n,
     output reg         violation
 );
@@ -44,6 +44,16 @@ module sdram_model #(
   reg [12:0] row [0:3];
   integer    since_act [0:3], since_pre [0:3], since_wr [0:3];
   integer    since_ref, ref_t, owed;
+  // THE WORD ARRIVES LATE AND STAYS A LITTLE (build 114). The part drives a
+  // READ's word from its edge after the READ's, but valid only an access
+  // time later, and holds it a hold time past the edge after that. Here:
+  // on the bus from the controller's rising edge between the two (as late
+  // as the access time could make it, over the trip out and back) until
+  // its next rising edge. A controller that samples on its rising edge two
+  // clocks after the READ (builds 109-113) reads the word before; zfar's
+  // falling edge between reads this one.
+  reg [15:0] dq_n;                      // ...on the part's own pins
+  always @(posedge clk) dq_o <= dq_n;
   reg [15:0] p1;                        // the CAS-latency pipe: a READ taken
   reg        v1, vo;                    // at one edge is on the bus from the
                                         // next until the one after (CL 2)
@@ -51,7 +61,7 @@ module sdram_model #(
 
   initial begin
     violation = 1'b0; moded = 1'b0; palled = 1'b0; refs = 4'd0;
-    open = 4'd0; v1 = 1'b0; vo = 1'b0; dq_o = 16'd0;
+    open = 4'd0; v1 = 1'b0; vo = 1'b0; dq_o = 16'd0; dq_n = 16'd0;
     since_ref = 1000; ref_t = 0; owed = 0;
     for (k = 0; k < 4; k = k + 1) begin
       since_act[k] = 1000; since_pre[k] = 1000; since_wr[k] = 1000;
@@ -77,7 +87,7 @@ module sdram_model #(
       if (owed > MAX_OWED) bad("refresh starved");
     end
     // read data out, CAS latency 2
-    dq_o <= p1; vo <= v1; v1 <= 1'b0;
+    dq_n <= p1; vo <= v1; v1 <= 1'b0;
     if (vo && dq_oe) bad("bus fight: controller drives during read data");
 
     if (c != C_NOP && since_ref < T_RFC) bad("command inside tRFC");

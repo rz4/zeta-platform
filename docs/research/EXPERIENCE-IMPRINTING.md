@@ -1,6 +1,6 @@
 # Experience imprinting
 
-The second loop. `docs/ZETA-N-HYPOTHESIS.md` is about what the machine
+The second loop. `docs/research/ZETA-N-HYPOTHESIS.md` is about what the machine
 can be made to do; this is about finding, with the player, what is worth
 making it do -- and keeping what is found.
 
@@ -18,7 +18,7 @@ experience is always produced by the same machine it is judged on.
 |---|---|---|
 | The recorder: one pad word a frame, from power-on | `pocket/zeta_tape.v`, `zeta/tape.py` (ZTP0; ZTP1, four pads, from the build after 107) | on the Pocket since build 106 |
 | Bringing a tape home, naming its game by its sum | `zeta sd tape` (`zeta/sdcard.py`) | used every session |
-| The session again, exactly, on the law | `zeta replay`, `tape.replay` | exact: every delay is legislated (`docs/PLATFORM.md`, Replays) |
+| The session again, exactly, on the law | `zeta replay`, `tape.replay` | exact: every delay is legislated (`docs/research/PLATFORM.md`, Replays) |
 | What it cost, frame by frame, on the silicon's meter | `zeta profile`, `zeta budget` | used |
 | The knobs: SELECT held, the pad turns them, on the glass | `games/tnd/gen_tnd.py` (`KNOBS*`, the tuner) | pages for the base, layers 1-2, the lab |
 | A turn of a knob is on the tape | (the tuner is in the game) | so knob history needs no second recorder |

@@ -2362,19 +2362,79 @@ a register that does nothing else (in the I/O cell too), taken into
 was. No law changes. Crossed: the suite, 58 of 58; the palace's film
 cart, 420 frames. Whether it cures what the player saw is glass's to say.
 
-**Build 111, fitted twice, HALF DONE (2026-12-07).** Runs 47853670640 and
-47860061775: every corner met, 18,107 ALMs placed, 307 M10K. The output
-and enable registers are in the I/O cells (34 + 1, "Packed Register").
-The INPUT register is not, in either: the fit report still says "Input
-Register no" on dram_dq, with one combinational fan-out between the pin
-and `dq_in`; the attribute in zfar.v and the assignment on dram_dq[*] in
-ap_core.qsf were both without effect, and the report's Ignored
-Assignments panel lists cram_burst's own Fast Input Register lines too
-(so frontier 40's "it stays in the I/O cell now" should be checked
-against its fit). Not found: what the logic between pin and register is.
-Build 111 has not been on the Pocket; the card is on build 109.
+## 45. Three times the tape (2026-12-09)
 
-## 45. A view: the picture, smaller, where the cart says (2026-12-10)
+**Observed.** His two sessions of 2026-12-08 (`build/tapes/20261208-225445.ztp`,
+`20261208-233628.ztp`) both stopped at 16,381 runs -- ZTP1's 128 KiB full
+-- at 33.4 and 26.9 minutes, and he played on past it. In those 32,762
+runs: no frame with company; 93% of runs changed exactly one button of
+pad 1 (15,349 and 15,268); 92-95% were 15 frames or shorter; none longer
+than 2,047. Every run paid a 32-bit word and a 32-bit seal. He said yes
+to a recorder that holds longer sessions.
+
+**ZTP2** (`zeta/tape.py`, `pocket/zeta_tape.v`, build 115). The same
+header under 'ZTP2' (word 3: SEALED | 8 << 16), then 16-bit halves --
+the SRAM's own width. A run that flips one button of pad 1 from the last
+run's, nobody else speaking, is ONE half: `1 | bit << 11 | frames`
+(to 2,047). Any other run is `0 | more << 14 | frames` (to 16,383), pad 1,
+and pads 2-4 when `more`. The form is chosen when the run begins; a run
+held to its limit goes on as a new run. Runs 0, 8, 16, ... carry the seal
+(two halves), rewritten each frame it is held. A zero half ends the tape.
+Whole at every instant as before: the zero after, then the body, then
+the run's first half last.
+
+**Measured on his two tapes** (re-encoded; `encode` round-trips both,
+seals included):
+
+| encoding | halves for 225445 (33.4 min) | holds | 233628 (26.9 min) | holds |
+|---|---:|---:|---:|---:|
+| ZTP1, a seal a run | 65,524 | 33 min | 65,524 | 27 min |
+| ZTP2, a seal a run | 50,176 | 44 min | 50,256 | 35 min |
+| ZTP2, a seal every 4th | 25,606 | 86 min | 25,686 | 69 min |
+| **ZTP2, a seal every 8th** | **21,510** | **102 min** | **21,590** | **82 min** |
+| ZTP2, a seal every 16th | 19,462 | 113 min | 19,542 | 90 min |
+
+Eight was chosen: about three times the play, and a parting still named
+to within eight runs (under a second of his fighting). Going further buys
+little; the seals were the bulk, the half-word runs the rest.
+
+**Supposed, not shown.** That later sessions look like these two (one
+pad, mostly single-button changes). A session of two-button chords costs
+2 halves a run plus seals: 29,122 runs, 1.78x ZTP1, at worst for one
+pad (`test_a_tape_of_whole_runs_fills_and_stops_whole`).
+
+(The recorder's header comment cites "frontiers 41, 46" for this
+section; it is 45. Left as fitted: the bitstream's source stamp is by
+bytes.)
+
+**Proof is coarser.** `head['seals']` keeps its shape, (frame, seal),
+one an eighth run. `tape.sealed` and the seal walkers need no change.
+ZTP0 and ZTP1 tapes still decode and replay; 114 joins `SAME_LAW`.
+ZTP2's magic has its low bit clear already, so the glass's "low bit comes
+back clear" (section 41's tapes) cannot touch it.
+
+| broken on purpose | caught by the tape tests |
+|---|---|
+| silicon: the flipped bit's index, two bits exchanged | 1 fails |
+| silicon: the seal on runs 1, 9, ... not 0, 8, ... | 1 fails |
+| silicon: a new run's halves written in the wrong order | 1 fails |
+| silicon: a held run's seal not refreshed | 1 fails |
+| reference: the seal on the wrong runs | 1 fails (the halves pinned by hand) |
+| reference: the bit field moved | 1 fails (the halves pinned by hand) |
+
+**Crossed.** `zeta suite --gate cross`: 58 subsystems, 58 gate runs,
+pass. Tape, seal, experience, deploy, measure, witness and resume tests:
+86 passed.
+
+**Fitted** (local, `infra/fit_ci.py carts/system/face.zol`): FIT PASS.
+ALMs needed 18,030 / 18,480 (final placement 18,124); M10K 307 / 308.
+The recorder fell from 248 ALMs (build 114's fit) to 204.5; the rest
+moved with the placement (+104 ALMs device-wide). Worst setup / hold:
+slow 85C +0.925 / +0.287, slow 0C +1.006 / +0.282, fast 85C +5.153 /
++0.130, fast 0C +5.476 / +0.116. Packaged in `build/fit-115`.
+Not yet seen on glass.
+
+## 46. A view: the picture, smaller, where the cart says (2026-12-10)
 
 **Why.** TEAR NOT DEMON's tutorial shows a move in a window beside its
 name. The player: "why not use the camera from actual gameplay?", then
@@ -2446,12 +2506,269 @@ by the play's own lens; a second view of the same frame is NOT (one view
 a frame); a map or a mirror would want the picture drawn twice, which is
 a different generation.
 
-**Fitted, as build 116** (2026-12-10; this tree's silicon is 113's, so the
-fit is of `exp/view-116`: builds 114 and 115 as the card runs them, with
-the view; that tree's FRONTIER 46 has the table). Seed 19 missed slow
-85C setup by 0.073 ns twice (the rasteriser's `eacc` -> `ua_sel`, not
-the view's logic); seeds 3 and 5 met every corner; seed 3 kept. ALMs
-needed 17,952 (115: 18,030; final placement 18,091 against 18,124): the
-"order of 100 ALMs" was not a price the fit could see. The whole suite
-crossed on this tree with the view: 59 subsystems, pass. Core in
-`build/fit-116`. Not yet seen on glass.
+**Build 116** (this tree, `exp/view-116`): build 115's source -- till now
+uncommitted in the `zeta-114` worktree, builds 114 and 115 -- with the
+view on it. The view was first written on a tree without builds 112-115
+(`exp/viewport`); a fit of that would have been of a core the card does
+not run. Here: `view.zol` crossed 90 frames bit-equal; tape, ortho and
+map tests 38 passed; `tape.SAME_LAW` gains 115 (a cart that asks for no
+view is 115's cart). The fit: CI, four corners, dispatched on this
+branch.
+
+**Fitted** (CI, `fit.yml` on `exp/view-116`, 68d18ce; four runs):
+
+| seed | ALMs needed | result | worst setup (slow 85C) | worst hold (fast 0C) |
+|---|---|---|---|---|
+| 19 (the file's) | 17,944 | FAIL | -0.073 (`zgpu` `eacc` -> `ua_sel`, 2 paths) | met |
+| 19 again | 17,944 | FAIL, the same | -0.073 | met |
+| 3 | 17,952 | PASS | +0.948 | +0.120 |
+| 5 | 17,937 | PASS | +0.813 | +0.075 |
+
+The estimate was "of the order of 100 ALMs" on build 115's 18,030
+needed: MEASURED, 78 FEWER with seed 3 (final placement 18,091 against
+115's 18,124). The cost is inside the placement's noise; it was not a
+price. The path that missed is the rasteriser's, not the view's -- but
+the same source failed twice on seed 19, so a seed is part of this
+build: **seed 3 is kept** (`ap_core.qsf`), all corners: slow 85C +0.948 /
++0.288, slow 0C +1.012 / +0.280, fast 85C +5.085 / +0.132, fast 0C
++5.385 / +0.120. M10K 307 / 308, DSP 65 / 66. Core 0.116.0 packaged in
+`build/fit-116` (run 48675031491). Not yet seen on glass.
+
+## 47. Bands, not rows; and two pointers judged whole (2026-12-11)
+
+**Said.** The player brought a reading of the RTL made elsewhere (of
+commit bbd28dd, build 111) and asked that it be looked at. Checked
+against build 116's source and fit: its facts hold. He agreed to the
+first and third of its findings as build 117.
+
+**The face bin** (`zseq.v` `fbin`). An entry was a face's first and last
+ROW, nine bits each, and one question is ever asked of it: does this
+face reach this band. A band is `TH` = 32 rows, a power of two, so
+`hi < tile_y0` is `hi / 32 < band` and `lo > tile_y1` is `lo / 32 >
+band`, exactly. The entry holds the two BAND numbers, four bits each; a
+face that reaches nothing (rejected, or lo > hi -- now tested at the
+write) is the one pair no face has. 4,096 x 18 bits was NINE M10K in
+116's fit (two bits a block at that depth); 4,096 x 8 is four. Nothing a
+cart can see: the law has no bin. The reading said "even four blocks";
+the fit's own ledger says five.
+
+**Two pointers** (`zeta_top.v` `I_GRR2`, `I_WVR`). DMEM is 2^14 words
+and both loaders judged a pointer by its low fourteen bits: `GRADE_SRC =
+0x4000 + a` graded the glass from the table at a, and `WAV_SRC = 0x4000
++ a` loaded the page at a, where the law (`gpu.grade`, the cabinet's
+wave bank) judges the whole word and takes neither. Both now refuse any
+pointer with a bit above the fourteenth. No cart ever written does this;
+the law says what happens anyway.
+
+**Witness.** `carts/witness/stray.zol` (`gen_stray.py`): a scene whose
+grading pointer is one whole memory past a real curve, and a voice whose
+wave pointer goes one whole memory past a square's page after two
+frames. Observed on build 116's simulated silicon: CROSS FAIL at frame 2
+(800 samples) and GLASS FAIL (60,723 px). On this build's: both pass.
+The suite's claim "stray" (the law takes neither); `tape.SAME_LAW` gains
+116 and 117.
+
+**Not done here.** The outline's palette plane (three blocks, the
+owner's two bits copied a pixel: a lookup by owner would replace it, in
+the flush's own pipeline) and a sense of ADJACENCY between two owners
+(the flush already holds each pixel's owner, its left and the one
+above). Other pointers cut to fourteen bits before use (`dma_dst`, the
+far mover's `d_fm`, a mesh's pointer) have not been read against the law.
+
+The whole suite on this build's simulated silicon, both gates: SUITE
+PASS, 60 subsystems, 120 gate runs (every cart drawn through the narrow
+bin, bit-equal to the law). The fit: CI, four corners, this branch.
+
+**Fitted** (CI, `fit.yml` on `exp/bin-117`, d373136; three runs, all four corners met in each):
+
+| seed | ALMs needed | worst setup (slow 0C / 85C) | worst hold (fast 0C) | M10K |
+|---|---|---|---|---|
+| 3 (116's) | 17,941 | +0.155 / +0.224 | +0.006 | 302 / 308 |
+| 5 | 17,963 | +0.585 / +0.593 | +0.072 | 302 / 308 |
+| 19 | 17,956 | +1.117 / +1.087 | +0.108 | 302 / 308 |
+
+FIVE BLOCKS BACK (307 -> 302): the face bin is 4 M10K where it was 9, as the ledger said; no logic paid for it
+(116 needed 17,952). Seed 3 met with six picoseconds of hold to spare, which is not a margin: **seed 19 is kept**
+(`ap_core.qsf`) -- the seed that MISSED on build 116, the best here: slow 85C +1.087 / +0.291, slow 0C +1.117 /
++0.287, fast 85C +5.550 / +0.130, fast 0C +5.805 / +0.108. A seed belongs to a build, not to the design.
+Core 0.117.0 packaged in `build/fit-117-s19` (run 48830414687). Not yet seen on glass.
+
+## 48. Three more instructions: addk, seti, jnz (2026-12-11)
+
+**Why.** TEAR NOT DEMON's game program is 32,657 of 32,768 words with the first of its pooled enemies in, and
+its data memory is as full. The program cannot simply be given more: it lives in the low half of the Pocket's
+SRAM and the tape is the other half. A 16-bit short form was counted and gains nothing (most immediates are
+fourteen-bit addresses: 104% of the present size). What the program does spell out, counted in the cart
+(cru1, 32,560 words, a jump's target never crossed):
+
+| the idiom | times | as one instruction | words back |
+|---|---|---|---|
+| `push k` `add` | 1,668 | `addk k` | 1,668 |
+| `push v` `store a`, v in 0..1,023 | 1,401 (of 1,916) | `seti` | 1,401 |
+| `jz next` `jmp far` | at most 308 | `jnz far` | at most 308 |
+| `push base` `add` `loadi` / `storei` | 591 / 379 | (an indexed load and store) | 970 more -- NOT TAKEN |
+
+**The law** (`spec.OPS`): `addk` 0x08, tos + imm, wrapping. `seti` 0x09: DMEM[imm & 0x3FFF] = (imm >> 14) &
+0x3FF -- a store, folded into the seal as one, the stack untouched; its address cannot be bad. `jnz` 0x36: jz
+with the test turned over. One instruction is one of the frame's 65,536, as ever, so a program that fuses
+spends fewer. `forge.isa3` rewrites a program's lines after `isa2`: the same words computed, the same stores in
+the same order, so THE SAME SEAL (`tests/test_isa3.py`: twelve random programs, memory and seal equal, each
+shorter). A cart that uses none of the three is the same cart: `tape.SAME_LAW` gains 118.
+
+**The silicon** (`zvm.v`): `addk` is one line beside `ori`; `jnz` shares every wire of `jz`'s (`jc`,
+`jc_cond`); `seti` rides DMEM's port A as a store does, its data the instruction's own ten bits. The indexed
+load was left out for a reason seen before a gate was written: it would put an adder between the stack's top
+and the data memory's address, the path a load's address already takes combinationally.
+
+**Witness.** `carts/witness/isa3.zol` (27 checks: addk at the immediate's ends and the word's; seti's value,
+the stack kept, the cell beside it; jnz both ways) -- green on the law; CROSS PASS on this build's simulated
+silicon, and isa2's still. The suite's claim "isa3". The whole suite and the fit: CI, this branch.
+
+**Not in this build, and why it was said to be.** The player was told 118 would also raise the sequencer's
+vertex cache to 3,832 (a note of 2026-11-27: "simulated, not fitted"). It already is 3,832 in this source
+(`zseq.v` `VB_CACHE`): fitted since. The note was old; nothing was there to do.
+
+**Fitted** (CI, `fit.yml` on `exp/isa3-118`, 028c88e; three runs, all four corners met in each):
+
+| seed | ALMs needed | worst setup | worst hold | M10K |
+|---|---|---|---|---|
+| 19 (117's) | 18,037 | +0.494 | +0.098 | 302 / 308 |
+| 5 | 18,008 | +0.640 | +0.124 | 302 / 308 |
+| 3 | 18,014 | +0.507 | +0.125 | 302 / 308 |
+
+The three instructions cost some 50 to 80 ALMs on 117's 17,956 and no block. **Seed 5 is kept** (`ap_core.qsf`).
+Core 0.118.0 packaged in `build/fit-118-s5` (run 48845838655). Not yet seen on glass; no cart uses the set yet.
+
+## 49. A material at the flush (2026-12-11)
+
+**Said.** The player, of the graphics: "do things with shaders?"; told what the machine gives a pixel for nothing,
+"what about a zeta hypothesis for shaders?"; shown the reference machine's own painting of it
+(`swarm/gfx/material1.png`: the room sunk and the bodies left; a flash on every body; a blow in white; a tell in
+red; the far bodies as shapes), asked whether it should be a build: "yes".
+
+**The observation.** Every pixel is walked once on its way out of its band -- 92,160 a frame, a clock each, 11%
+of the frame -- with its colour and its OWNER in hand (the plane the outline and VIS are read from), and until the
+outline nothing was decided there. A cart can light a body only by what is baked in its faces, and tint it only
+darker.
+
+**The law** (`spec.MAT_SRC`, 16282): an object that is not textured names a material, 1..3, in its flags' bits
+9:8 (the page's bits); a material is a curve, 32 levels a channel, a word a level in 5:5:5; the table is three of
+them, 96 words, read once a frame when DMEM is final. A pixel whose owner named one leaves the band through it,
+each channel's level looked up on its own; the outline is drawn after and takes its pixels whole. Fog and light
+are in the colour before; the glass's grade and the compositor after. No pointer, or one whose table would pass
+DMEM, and no object has a material: every cart before this.
+
+**The silicon.** The owner's word is fourteen bits from `zseq` to the plane (`icmem` four bits a pixel where it
+was two: COUNTED, 41,216 bits, six blocks stacked 4,096 deep where there were three); the table is three memories
+of 128 x 5 read where they stand at the flush (`mat_r`, `mat_g`, `mat_b`: MLAB), between the band's colour and
+the outline's mux; its loader five states of the frame machine (`I_MTP`..`I_MTC`), the grade's shape, run after
+the second sweep and before the cart meshes. (That was the FIRST form, and it did not fit: below.)
+
+**Witness.** `carts/witness/material.zol`: a ground (material 1, sunk, cut by the lens), a cube flashed toward
+white and OUTLINED (2), a cube aglow (3), a cube with none; the three curves change places every 32 frames by one
+store. On the law 34,754 pixels are curved in a frame. CROSS PASS, 40 frames, on this build's simulated silicon;
+edgepal, cartmesh and graded still cross; GLASS PASS. The suite's claim "material" (the picture moves when the
+materials are switched off; all three named; one outlined; the clipper). `tape.SAME_LAW` gains 119.
+
+**The fit: refused twice, then met (the generations that did not fit, written down).**
+
+| round | what | result |
+|---|---|---|
+| 1 (`cd7272c`) | curves 128 x 5, the material in the address: twelve logic memories | REFUSED at placement on seeds 5, 3, 19: 18,810 / 18,811 / 18,848 ALMs of 18,480 (1,896 / 1,901 / 1,906 logic blocks of 1,848) |
+| 2 (`e450475`) | curves 32 x 15 a channel (three logic memories), the loader level by level | NO FIT AT ALL: read straight from `cq`, synthesis took `cq` for the curves' address register and left the band's colour memory `cmem` "uninferred due to asynchronous read logic" (run 48864173832) |
+| 2, twin (`exp/material-119-x0`) | 119 with NO lookup: the owner word, the plane, the loader | REFUSED: 1,852 logic blocks of 1,848. The device had no room for the widening alone |
+| 3 (`bf42047`) | round 2, the curves read through a kept wire; and ROOM MADE: the VM's return stack, 240 registers and a sixteen-way choice ("uninferred, asynchronous read" in every map report since it was written), SAID to be one logic memory | seed 5 refused by ONE logic block (1,849 of 1,848); seeds 3 and 19 fit and meet every corner |
+
+| seed | ALMs placed | ALMs needed | RAM blocks | memory ALMs | setup | hold |
+|---|---|---|---|---|---|---|
+| 3 | 18,174 | 18,283 | 305 / 308 | 590 | +0.632 | +0.041 |
+| **19 (kept)** | 18,158 | 18,276 | 305 / 308 | 590 | **+0.767** | **+0.119** |
+
+(Build 118, seed 5: 18,118 placed, 302 blocks, 550 memory ALMs, +0.640 / +0.124.) The plane's three blocks were
+counted right; the memory ALMs are the 40 of four logic memories (three curves and the return stack). The curve
+read costs the flush nothing at four corners. WHAT THIS SAYS OF THE DEVICE: it is full to the logic block -- one
+seed in three is refused -- and the next thing added must bring its own room. Known room, unspent: the sine table
+`zseq.sq` (257 x 16, still logic: "uninferred, asynchronous read").
+
+## 50. The fog, dithered (2026-12-11)
+
+**The player**, of the palace on build 119's glass: "any way we can smooth the lighting and fog?" -- and, shown
+the three sums on the same scenes (cut; rounded by a 4 x 4 pattern; that and the thickness in 256ths), "lets try
+a dither everything". The third was not distinguishable from the second on his scenes and is not built.
+
+**The law** (`spec.FOG_DITHER`, bit 24 of `FOG_RGB`'s word): `out5 = (c5 * (16 - t) + f5 * t + B[y & 3][x & 3]) >> 4`,
+`B` the ordered pattern `spec.FOG_BAYER`. Unfogged (t = 0) and wholly fogged (t = 16) pixels are what they were;
+depth and owner are untouched, so nothing that reads the glass sees it. A cart that leaves the bit clear is
+build 119's cart (`tape.SAME_LAW` gains 120).
+
+**The silicon.** `c5 * 16` has four low bits of zero: the pattern is written into them (`zgpu` `fg_b`), and the
+fog's three adders are the adders they were. Four registers carry the walk cursor's low bits beside `s1_a`.
+
+**Witness.** `carts/witness/dither.zol`: a ground into the fog (cut by the lens), three turning cubes, the bit set
+for 32 frames and clear for 32. 18,473 pixels move with the pattern on the law. CROSS PASS, 40 frames (both
+sums); material still crosses. The suite's claim "dither".
+
+**The fit.** One seed of three.
+
+| seed | result | ALMs placed | RAM blocks | setup | hold |
+|---|---|---|---|---|---|
+| 19 | MISSED setup, slow corner: -0.358 on `zseq rd_addr -> zmesh vmem` (22 paths) | | | | |
+| 3 | MISSED setup: -0.409 on `zgpu emsb -> ua_sel` (22), -0.208 on `zseq rd_addr -> zmesh vmem` | | | | |
+| **5 (kept)** | meets every corner | 18,134 / 18,480 | 305 / 308 | **+0.247** | **+0.122** |
+
+Neither missed path is the dither's (the fog's sum is where it was): they are the long paths every build since 116
+has carried, placed worse on a device with nothing free. Build 119 was refused for logic on one seed of three;
+this one misses timing on two. THE NEXT BUILD MAKES ROOM BEFORE IT ADDS ANYTHING (the sine table `zseq.sq`).
+
+## 51. The dither's pattern, turned over (2026-12-11)
+
+**The player**, of the palace dithered on build 120's glass: "i see some checkboarding on the floor with some of
+the lighting". Half way between two levels the ordered pattern is a checkerboard, and it stood still.
+
+**The law** (`spec.FOG_DITHER_INV`, bit 25 of `FOG_RGB`'s word): the pattern's complement, `15 - B`. The cart
+sets it on alternate frames; the machine counts nothing (a picture stays its registers' alone). **The silicon:**
+four exclusive-ors on the pattern's bits. **Witness:** `dither.zol` turns it over on odd frames while it dithers;
+CROSS PASS, 40 frames; the claim "dither" now wants a turned frame too.
+
+**The fit.** Two seeds of four. Seed 5 (the file's, kept): 18,145 / 18,480 ALMs placed, **+0.568 / +0.077**. Seed
+19: +0.055 / +0.053. Seed 3 missed setup (-0.407 `cram1_dq -> cram_burst r_data`, -0.259 `zgpu v -> cacc`); seed 7
+missed (-0.542 `zgpu v -> crow`). None is the dither's path. The device is as full as build 120 left it.
+
+## 52. The stick, baked into the d-pad (2026-12-14)
+
+**The player**, docked: "do analogue, and the d pad becomes a bake of the use" -- asked which of three readings, he
+chose this one: the stick is read as d-pad presses; the game and its tapes stay as they are.
+
+**The core** (`pocket/template/core/core_top.v`, `zstick_bake`, the first controller's): when the APF type field
+(`contN_key[31:28]`) says 3 -- a docked controller with analog support -- the left stick's two axes become the
+d-pad's four bits, OR'd with the d-pad's own. On at a half throw (0x40 out from 0x80), off only back inside a
+quarter (0x20), so a stick resting near the line does not chatter into a string of presses. Any other type bakes
+nothing: the Pocket's own buttons (1), a pad without sticks (2), the keyboard and mouse (4, 5), which pack other
+data into `joy`. Registered in `clk_74a`, where the bridge writes `key` and `joy`, so the bits reach the machine as
+the d-pad's always have.
+
+**The law** does not move: the machine sees pad bits, and the recorder takes the pad word after the bake, so a tape
+replays exactly; 121 is in `tape.SAME_LAW`. Supposed, not yet seen: centre 0x80 and up low (HID); Analogue's page
+states neither. The first docked tape will show it -- a stick pushed up must read as `PAD_UP`.
+
+**Simulated** (Verilator, the module alone): centre nothing; up on at 0x10, held at 0x50, off at 0x70; 0x50 from
+rest stays off; a down-right diagonal sets both; types 1, 2 and 4 bake nothing whatever `joy` says.
+
+**The fit that did not place** (seed 5, the first cut: a bake for each of the four controllers, eight 8-bit
+comparisons each): 18,562 ALMs needed of 18,480 -- 1,871 LABs of 1,848. Cut to the first controller (the palace reads
+no other) and to the top three bits of each axis: every threshold is a multiple of 0x20, so the same decisions, exact,
+from a handful of LUTs. The same simulation passes.
+
+**The fit** (the second cut). Two seeds. Seed 19: every corner met, worst setup **+0.052** (slow 0C), hold +0.120 --
+kept, staged for the card as 0.122.0. Seed 5 (the file's): placed, missed setup (-0.201 slow 0C, -0.177 slow 85C).
+The device is as full as build 121 left it; the margin is as thin as 121's seed 19 (+0.055).
+
+## 53. The stick's depth in the pad word (2026-12-15)
+
+The player, docked: "the tank and eunning turning speed is to fast for analogue stick play"; asked, proportional.
+Build 123 puts the stick's sideways depth in player 1's pad word's top four bits (bit 15 while the stick holds
+left or right, 14:12 how far out, 0..7); zero without a stick, so every older tape reads as before.
+**The generation that did not fit.** The first cut (5b158d3): six seeds, 1,851-1,860 LABs of 1,848 (18,363-18,410
+ALMs; build 122 was 17,961 and every LAB) -- the four bits, constant zero till then, brought back what synthesis had
+cut. **The second cut (9159273):** the dock's pads 2-4 not wired (REG_PAD2..4 read 0; nothing here reads them).
+Seed 19: 18,037 ALMs, every corner met, setup +0.385, hold +0.123 (staged); seed 5: +0.850 / +0.030; seed 11 missed.

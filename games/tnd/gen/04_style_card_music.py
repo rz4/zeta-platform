@@ -880,7 +880,7 @@ if FILM:
             HP_L0 = 1 + len(_chunks[0])
             assert max(1 + len(c_) for c_ in _chunks) <= spec.DMA_MAX
             if HUDCARD:
-                # HUDCARD (docs/ZETA-N-INSPECTION.md: the HUD's 282,879 words of CRAM are a source the boot unpacks into
+                # HUDCARD (docs/research/ZETA-N-INSPECTION.md: the HUD's 282,879 words of CRAM are a source the boot unpacks into
                 # the far memory; the player: "do all this"): the packed runs from HUDCARD_C on are not in the CRAM but on
                 # the card -- in the music's file, at HUD_CARD_OFF past the record -- and the boot, while the card is
                 # idle (frame 64 on), brings them a block of SD_MAX a request to the far memory's HUD_STAGE; the runs past

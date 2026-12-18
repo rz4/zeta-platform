@@ -1,4 +1,4 @@
-"""THE TAPE: a session as the pad words that drove it (docs/PLATFORM.md).
+"""THE TAPE: a session as the pad words that drove it (docs/research/PLATFORM.md).
 
 Every delay in the machine is legislated, so a cart, the save file it
 started with and one pad word a frame reconstruct a session exactly. One
@@ -113,7 +113,7 @@ PAD_MASK = 0xFFFF
 WORDS = 1 << 15
 #: builds whose MACHINE is this one's -- only the recorder differs -- so a
 #: tape they wrote replays here as exactly as one written today
-SAME_LAW = (107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123)     # (122: 121 and a docked analog stick baked into the d-pad's bits ahead of the pad word -- the pad's source only (exp/stick-122); 121: 120 and FOG_DITHER_INV, to every cart that left FOG_RGB's bit 25 clear; 120: 119 and the fog's dither, to every cart that left FOG_RGB's bit 24 clear; 119: 118 and the materials, to every cart that left MAT_SRC nothing; 118: 117 and three instructions -- addk, seti, jnz -- to every cart that uses none of them; 117: 116 with the face bin in bands -- nothing a cart can see -- and two pointers past DMEM judged whole, as the law always did; 116: 115 and the view, to every cart that left CAM_ORTHO's tag alone; 115: 114 and the ZTP2 recorder -- recorder only; 113: 111 + 112; 114 samples the far memory's read on the falling edge and drives its clock from the pin -- timing only; 109, 112: the same machine to every cart that left the angles word's top two bits nothing -- spec.EDGE_PAL; 111: the pins' registers; 112: 109's line with the card bridge)
+SAME_LAW = (107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123)     # (124: 123 and one instruction, sinq, to every cart that uses it not; 123: 122 and the stick's sideways depth in the pad word's top four bits -- the pad's source only: a tape carries what the machine was given, and replays it exactly; 122: 121 and a docked analog stick baked into the d-pad's bits ahead of the pad word -- the pad's source only, nothing a cart or tape can tell apart; 121: 120 and FOG_DITHER_INV, to every cart that left FOG_RGB's bit 25 clear; 120: 119 and the fog's dither, to every cart that left FOG_RGB's bit 24 clear; 119: 118 and the materials, to every cart that left MAT_SRC nothing; 118: 117 and three instructions -- addk, seti, jnz -- to every cart that uses none of them; 117: 116 with the face bin in bands -- nothing a cart can see -- and two pointers past DMEM judged whole, as the law always did; 116: 115 and the view, to every cart that left CAM_ORTHO's tag alone; 115: 114 and the ZTP2 recorder -- recorder only; 113: 111 + 112; 114 samples the far memory's read on the falling edge and drives its clock from the pin -- timing only; 109, 112: the same machine to every cart that left the angles word's top two bits nothing -- spec.EDGE_PAL; 111: the pins' registers; 112: 109's line with the card bridge)
 
 
 def cart_sum(cart: dict) -> int:
@@ -190,10 +190,8 @@ def _encode2(pads, seals) -> list[int]:
     return halves
 
 
-# (zeta-r1, the game's tree: its silicon/ is the ZTP1 recorder, so encode() defaults to form 1 here; decode reads ZTP2,
-#  build 115's recorder, from exp/far-114 -- 2026-12-09)
 def encode(pads, cart_sum_: int = 0, build: int | None = None,
-           form: int = 1, seals=None) -> bytes:
+           form: int = 2, seals=None) -> bytes:
     """The image the recorder holds after these pads: ZTP2; with `form`
     1 the ZTP1 builds 106-114 wrote, with 0 the ZTP0 a recorder before
     four pads held (one pad only).

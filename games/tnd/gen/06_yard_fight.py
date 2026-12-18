@@ -4276,7 +4276,7 @@ p.push(BUMP_V).emit("lt", f"jz {ys_}_bf", "ret")
 p.mark(f"{ys_}_bf")
 frame_of(p).push(int(YBMP)).load(YK).emit("add", "loadi", "lt", f"jz {ys_}_bg", "ret")   # (frame < its count)
 p.mark(f"{ys_}_bg")
-# YBRFIX (the inspection, 2026-12-16, docs/ZETA-N-INSPECTION.md; the player: "start those now"): P98's bowling meant its
+# YBRFIX (the inspection, 2026-12-16, docs/research/ZETA-N-INSPECTION.md; the player: "start those now"): P98's bowling meant its
 # own yard_bowl_rec, and the yard's names took YBR again for its bearing's scratch -- harmless while nothing ran
 # between its store and its use, a trap for the next edit. TND_YBRFIX=1: its own cell (allocated, unused till now).
 YBRFIX = os.environ.get("TND_YBRFIX") == "1"

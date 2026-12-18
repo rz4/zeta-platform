@@ -458,7 +458,7 @@ L = {k: p.label(k) for k in ("free", "noa", "jab", "walk", "idle",
                              "anim", "pj", "pi", "pd", "iw")}
 
 
-# TND_SINQ (docs/ZETA-N-BODIES.md H8): the quarter-wave sine as build 124's one instruction, `sinq QSIN`, where the
+# TND_SINQ (docs/research/ZETA-N-BODIES.md H8): the quarter-wave sine as build 124's one instruction, `sinq QSIN`, where the
 # routine was called -- the same value to the bit, a word for a word; the routine's scratch (qs_a, qs_i) unwritten.
 SINQ = os.environ.get("TND_SINQ", "0") == "1"
 

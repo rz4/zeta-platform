@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen_vpm.py -- writes carts/witness/vpm.zol: THE PROGRAM IN THE CART (build 125, docs/ZETA-N-BODIES.md H10).
+"""gen_vpm.py -- writes carts/witness/vpm.zol: THE PROGRAM IN THE CART (build 125, docs/research/ZETA-N-BODIES.md H10).
 
 IMEM holds one instruction: halt. The program is two images in the cart's CRAM: A, of 200,000 words, and B, short.
 VPM_BASE is A's at boot. A's frame calls routines laid at 1,000, past 32,768, past 65,536, at 131,000 and at 199,000

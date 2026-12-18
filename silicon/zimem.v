@@ -1,4 +1,4 @@
-// zimem.v -- PROGRAM MEMORY IN THE SRAM (docs/ZETA0-FRONTIER.md, 19).
+// zimem.v -- PROGRAM MEMORY IN THE SRAM (docs/research/ZETA0-FRONTIER.md, 19).
 //
 // The program used to live in 8,192 words of block RAM inside zvm. Block RAM
 // ran out (308 of 308 M10K) while TND still wanted room, so the program now

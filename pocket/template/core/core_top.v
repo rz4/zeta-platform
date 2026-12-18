@@ -518,6 +518,7 @@ core_bridge_cmd icb (
 // floating pixel clock -- horizontal lines and rainbow noise. Never again.)
 
 wire clk_zeta, clk_dot, clk_dot_90;
+wire clk_far_rd;                    // clk_zeta at 180 degrees: zfar's read sample (build 114)
 wire pll_core_locked;
 wire reset_n_zeta;
 wire pll_core_locked_s;              // the bridge's boot/setup status above
@@ -533,6 +534,7 @@ mf_pllbase mp1 (
     .outclk_1 ( clk_dot ),
     .outclk_2 ( clk_dot_90 ),
     .outclk_3 ( clk_audio ),
+    .outclk_4 ( clk_far_rd ),
     .locked   ( pll_core_locked )
 );
 
@@ -542,8 +544,26 @@ wire ce_dot = dot_ph[1] & ~dot_ph[2];
 
 // APF pad bits -> spec.py pad bits: dirs, ABXY, L, R already line up;
 // start is APF bit 15 -> ours bit 10, select APF bit 14 -> ours bit 11
-wire [15:0] zeta_pad = {4'b0, cont1_key[14], cont1_key[15],
-                        cont1_key[9:8], cont1_key[7:4], cont1_key[3:0]};
+// THE STICK BAKED INTO THE D-PAD (build 122). A docked controller with
+// analog support (APF type 3) has its left stick read as the d-pad's four
+// bits, OR'd with the d-pad itself: the machine, the cart and the tape see
+// only pad bits, as before -- the recorder takes the word after this, so a
+// tape replays exactly. Any other type (the Pocket's own buttons, 1; a
+// docked pad without sticks, 2; keyboard and mouse, 4 and 5, which pack
+// other data into joy) bakes nothing. Clocked in clk_74a, where cont*_key
+// and cont*_joy are written, so the bits cross into the machine exactly as
+// the d-pad's always have.
+wire [3:0] stick1;
+wire [3:0] stick1_x;
+zstick_bake zsb1 (.clk(clk_74a), .key(cont1_key), .joy(cont1_joy), .dir(stick1), .xdepth(stick1_x));
+// (player 1 only: the first fit of four, 18,562 ALMs needed of 18,480, did not place)
+
+// Build 123: the pad word's top four bits, unused till now, carry the stick's
+// SIDEWAYS DEPTH -- bit 15 set while the stick (not the d-pad) holds left or
+// right, bits 14:12 how far out it is (0..7, the axis's top bits) -- so a game
+// can turn as far as the stick is pushed. A d-pad, a Pocket, an old tape: 0.
+wire [15:0] zeta_pad = {stick1_x, cont1_key[14], cont1_key[15],
+                        cont1_key[9:8], cont1_key[7:4], cont1_key[3:0] | stick1};
 // THE OTHER THREE (spec.REG_PAD2..4, frontier 38): the dock's controllers,
 // mapped as the first is. A port with nobody on it reads as no keys.
 wire [15:0] zeta_pad2 = {4'b0, cont2_key[14], cont2_key[15],
@@ -645,12 +665,13 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     .dram_a(dram_a), .dram_ba(dram_ba), .dram_dq_o(zdram_dq_o),
     .dram_dq_oe(zdram_dq_oe), .dram_dq_i(dram_dq),
     .dram_ras_n(dram_ras_n), .dram_cas_n(dram_cas_n), .dram_we_n(dram_we_n),
+    .far_clk_rd(clk_far_rd),
     // the machine wakes with the PLL; the CONSOLE waits for a complete
     // cart. Split so CRAM and its boot path are alive while the segment
     // is still arriving -- build 29 held them in reset and the segment
     // never landed.
     .clk(clk_zeta), .rst_n(reset_n_zeta), .core_en(cart_ready_eff),
-    .ce_in(ce_dot), .pad(zeta_pad), .pad_x({zeta_pad4, zeta_pad3, zeta_pad2}),
+    .ce_in(ce_dot), .pad(zeta_pad), .pad_x(48'b0),   // (build 123: pads 2-4 not wired -- room for the stick's depth; spec.REG_PAD2..4 read 0)
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data), .boot_busy(cl_busy),
     .boot_done(cart_ready),
@@ -768,9 +789,56 @@ assign audio_dac  = aud_sh[16];
 // part's timing has not been measured on a Pocket.]
 assign dram_dq = zdram_dq_oe ? zdram_dq_o : {16{1'bZ}};
 assign dram_dqm = 2'b00;
-assign dram_clk = ~clk_zeta;
+// THE FAR MEMORY'S CLOCK, build 114: our clock inverted, launched from
+// the pin's own DDIO register (high half 0, low half 1), so it leaves the
+// chip with the same I/O-cell delay as the commands and data beside it.
+// Builds 109-113 said `assign dram_clk = ~clk_zeta;` -- an inverter in a
+// logic cell wherever the fitter put it, so the clock's delay, and with
+// it where the chip's read data fell against zfar's sample, changed with
+// every fit (silicon/zfar.v, "ON THE FALLING EDGE").
+altddio_out #(
+    .extend_oe_disable("OFF"), .intended_device_family("Cyclone V"),
+    .invert_output("OFF"), .lpm_hint("UNUSED"), .lpm_type("altddio_out"),
+    .oe_reg("UNREGISTERED"), .power_up_high("OFF"), .width(1)
+) u_dram_clk (
+    .datain_h(1'b0), .datain_l(1'b1), .outclock(clk_zeta), .dataout(dram_clk),
+    .aclr(1'b0), .aset(1'b0), .oe(1'b1), .outclocken(1'b1),
+    .sclr(1'b0), .sset(1'b0));
 assign dram_cke = 1'b1;
 
 assign user1 = 1'b0;
 
+endmodule
+
+// zstick_bake -- one controller's left stick as d-pad bits {right, left, down,
+// up} (APF bit order). Unsigned 8-bit axes, centre assumed 0x80, up assumed
+// low (HID). A direction comes on at a half throw (0x40 out from centre) and
+// goes off only back inside a quarter (0x20): the gap keeps a stick resting
+// near the line from chattering into a string of presses. Every threshold is
+// a multiple of 0x20, so the top three bits of an axis decide it: a handful of
+// LUTs, not eight 8-bit comparators (the first fit did not place).
+module zstick_bake (
+    input  wire        clk,
+    input  wire [31:0] key,
+    input  wire [31:0] joy,
+    output reg  [3:0]  dir,
+    output reg  [3:0]  xdepth            // {held by the stick, depth 0..7}
+);
+    wire       analog = (key[31:28] == 4'h3);
+    wire [2:0] x = joy[7:5];
+    wire [2:0] y = joy[15:13];
+    initial dir = 4'b0;
+    initial xdepth = 4'b0;
+    always @(posedge clk) begin
+        // (the depth: how far from the middle, in eighths -- right of it the axis's
+        //  next three bits, left of it their complement; set while left or right holds)
+        xdepth <= (analog & (dir[2] | dir[3])) ? {1'b1, joy[7] ? joy[6:4] : ~joy[6:4]} : 4'b0;
+        if (!analog) dir <= 4'b0;
+        else begin
+            if (y <= 3'd1) dir[0] <= 1'b1; else if (y >= 3'd3) dir[0] <= 1'b0;   // up:    on < 0x40, off >= 0x60
+            if (y >= 3'd6) dir[1] <= 1'b1; else if (y <= 3'd4) dir[1] <= 1'b0;   // down:  on >= 0xC0, off < 0xA0
+            if (x <= 3'd1) dir[2] <= 1'b1; else if (x >= 3'd3) dir[2] <= 1'b0;   // left
+            if (x >= 3'd6) dir[3] <= 1'b1; else if (x <= 3'd4) dir[3] <= 1'b0;   // right
+        end
+    end
 endmodule

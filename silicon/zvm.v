@@ -10,11 +10,12 @@
 `default_nettype none
 
 module zvm #(
-    parameter PAW = 15                // program address width: spec.IMEM_BITS
+    parameter PAW = 20                // program address width: spec.VPM_BITS (build 125: the program may be the cart's)
 ) (
     input  wire        clk,
     input  wire        rst_n,
     input  wire        start,        // pulse: run one frame from pc 0
+    input  wire        vpm,          // spec.VPM_BASE latched nonzero: pc reaches a megaword; else IMEM's 32,768
     output reg         running,
     output reg         trapped,      // sticky: a trapped core skips frames
     // external DMEM port (boot writes, pad latch, GPU display-list reads);
@@ -36,11 +37,20 @@ module zvm #(
     input  wire [1:0]     ic_wo,
     input  wire [31:0]    ic_wd,
     input  wire           ic_done,
-    input  wire           ic_flush
+    input  wire           ic_flush,
+    // ISA GENERATION 5 (build 126): THE FAR MEMORY A WORD AT A TIME. ldf/stf
+    // ask (vf_req, a pulse) and wait for the word's ack; the top level hands
+    // the request to zfar while the VM runs (the movers are idle then)
+    output wire           vf_req,       // (a pulse, the instruction's own cycle: tos and nos are
+    output wire           vf_wr,        //  the address and the word then, latched by the top level)
+    output wire [23:0]    vf_addr,
+    output wire [31:0]    vf_wd,
+    input  wire           vf_ack,
+    input  wire [31:0]    vf_rd
 );
   `include "params.vh"
-  generate if (PAW != IMEM_BITS) begin : paw_check
-    PAW_must_equal_IMEM_BITS_from_params_vh u_fail();   // (an elaboration error)
+  generate if (PAW != VPM_BITS) begin : paw_check
+    PAW_must_equal_VPM_BITS_from_params_vh u_fail();    // (an elaboration error)
   end endgenerate
 
   // ---- THE INSTRUCTION CACHE (frontier 19) --------------------------------
@@ -87,18 +97,24 @@ module zvm #(
   reg [31:0] fwd_d;                  // with the same cycle's push
   wire [31:0] below = fwd_v ? fwd_d : sq;
   reg [6:0]  sp;
-  reg [IMEM_BITS-1:0] rstack [0:RSTACK_MAX-1];  // call/ret return addresses only;
+  // (build 119: SAID to be a logic memory. Read where it stands and written on the clock, it was left as
+  //  240 registers and their sixteen-way choice -- the map report's "uninferred due to asynchronous read
+  //  logic" -- on a device with no logic to spare; it is one logic memory, 32 x 20.)
+  (* ramstyle = "MLAB, no_rw_check" *)
+  reg [PAW-1:0] rstack [0:RSTACK_MAX-1];   // call/ret return addresses only;
   reg [4:0]  rsp;                      // resets every frame, like vm.py's rs
-  reg [IMEM_BITS-1:0] pc;
+  reg [PAW-1:0] pc;
   reg [16:0] fuel;   // sized to FUEL's RANGE, not to its value
   reg [31:0] iq;                     // fetched instruction
   reg [31:0] dq;                     // DMEM port A data (VM loads)
   reg [31:0] eq;                     // DMEM port B data (ext reads)
   reg        ld_replace;             // pending load: 1 = loadi (replace tos)
+  reg        ld_neg;                 // ISA 4: sinq's lower half-turn -- the word negated
   assign ext_rdata = eq;
 
   localparam V_FETCH = 3'd0, V_EXEC = 3'd1, V_LOAD = 3'd2, V_ST2 = 3'd3,
-             V_MISS = 3'd4;                 // waiting on a line from the SRAM
+             V_MISS = 3'd4,                 // waiting on a line from the SRAM
+             V_FARL = 3'd5, V_FARS = 3'd6;  // waiting on the far memory's word: ldf's, stf's
   reg [2:0] vst;
 
   wire [7:0]  op  = iq[31:24];
@@ -108,8 +124,13 @@ module zvm #(
   wire signed [63:0] prod = nos * tos;    // operands extend to 64 bits
   wire imm_bad_addr = (imm < 0) || (imm >= DMEM_WORDS);
   wire tos_bad_addr = (tos < 0) || (tos >= DMEM_WORDS);
+  wire tos_bad_far  = |tos[31:24];        // (FAR_WORDS: 2^24 -- the law's a >= FAR_WORDS, unsigned)
   wire imm_bad_sh   = (imm < 0) || (imm > 31);
-  wire jz_taken = (op == OP_JZ) && (sp != 0) && (tos == 32'd0);
+  // ISA GENERATION 3: jnz is jz with the test turned over; they share
+  // every wire of it
+  wire jc = (op == OP_JZ) || (op == OP_JNZ);
+  wire jc_cond = (tos == 32'd0) == (op == OP_JZ);
+  wire jz_taken = jc && (sp != 0) && jc_cond;
   // ISA GENERATION 2: the compare-and-branches pop both and jump on the
   // compare's failure (exactly `lt`/`eq` then `jz`); the unary ops and the
   // wide constant's halves are one cycle each
@@ -118,22 +139,33 @@ module zvm #(
   wire j2_taken = j2 && (sp >= 2) && j2_cond;
   wire signed [31:0] imm_z = {8'd0, iq[23:0]};
   wire ret_taken = (op == OP_RET) && (rsp != 0);
-  wire [IMEM_BITS-1:0] rtgt = rstack[rsp - 1'b1];
+  wire [PAW-1:0] rtgt = rstack[rsp[3:0] - 4'd1];
+  // (build 125: a jump's target is the immediate's low twenty bits on the cart's program, its low fifteen on IMEM's)
+  wire [PAW-1:0] imm_pc = vpm ? imm[PAW-1:0] : {{(PAW - IMEM_BITS){1'b0}}, imm[IMEM_BITS-1:0]};
+  // (the law's pc < VPM_WORDS, or < IMEM_WORDS: the bits above the program's width, not a compare -- the fit came
+  //  out ONE LAB over with five 32-bit compares against a chosen limit)
+  wire imm_far  = vpm ? (|imm[31:PAW]) : (|imm[31:IMEM_BITS]);
+  wire rtgt_far = !vpm && (|rtgt[PAW-1:IMEM_BITS]);
   // vm.py checks 0 <= pc < IMEM_WORDS after every step: running off the end
   // of IMEM this instruction is a trap (its effects still apply, as there)
-  wire pc_over = (pc == IMEM_WORDS[IMEM_BITS-1:0] - 1'b1) &&
+  wire pc_over = (vpm ? (pc == {PAW{1'b1}}) : (pc == {{(PAW - IMEM_BITS){1'b0}}, IMEM_WORDS[IMEM_BITS-1:0] - 1'b1})) &&
                  !(op == OP_HALT || op == OP_JMP || jz_taken || j2_taken ||
                    op == OP_CALL || ret_taken);
-  wire [IMEM_BITS-1:0] pc_seq = pc + 1'b1;
+  wire [PAW-1:0] pc_seq = pc + 1'b1;
 
   // synchronous read addresses, presented combinationally, latched each edge
-  wire [IMEM_BITS-1:0] fetch_addr = (vst == V_EXEC && op == OP_JMP) ? imm[IMEM_BITS-1:0] :
-                           (vst == V_EXEC && op == OP_CALL) ? imm[IMEM_BITS-1:0] :
-                           (vst == V_EXEC && jz_taken)     ? imm[IMEM_BITS-1:0] :
+  wire [PAW-1:0] fetch_addr = (vst == V_EXEC && op == OP_JMP) ? imm_pc :
+                           (vst == V_EXEC && op == OP_CALL) ? imm_pc :
+                           (vst == V_EXEC && jz_taken)     ? imm_pc :
                            (vst == V_EXEC && ret_taken)    ? rtgt :
                            (vst == V_EXEC)                 ? pc_seq :
                                                              pc;
-  wire [13:0] dread_addr = (op == OP_LOADI) ? tos[13:0] : imm[13:0];
+  // ISA GENERATION 4: sinq is a loadi whose address is its table's (imm) plus the quarter wave's index from the angle
+  // on top -- a&255, or 256 less it in the second quarter -- and whose word is negated in the lower half-turn
+  wire [8:0] sq_i = tos[8] ? (9'd256 - {1'b0, tos[7:0]}) : {1'b0, tos[7:0]};
+  wire signed [31:0] sq_a = imm + $signed({23'd0, sq_i});
+  wire sq_bad = (sq_a < 0) || (sq_a >= DMEM_WORDS);
+  wire [13:0] dread_addr = (op == OP_LOADI) ? tos[13:0] : (op == OP_SINQ) ? sq_a[13:0] : imm[13:0];
 
   // This VM retires ONE INSTRUCTION PER CYCLE (vst sits in V_EXEC), so a
   // pop needs the word beneath nos on the very next edge -- the body read
@@ -143,6 +175,10 @@ module zvm #(
                (op == OP_MULQ) || (op == OP_AND) || (op == OP_OR) ||
                (op == OP_XOR) || (op == OP_LT) || (op == OP_EQ);
   wire ex = running && (vst == V_EXEC) && (fuel != 0) && hit;
+  assign vf_req  = ex && ((op == OP_LDF && !(sp == 0 || tos_bad_far)) || (op == OP_STF && !(sp < 2 || tos_bad_far)));
+  assign vf_wr   = (op == OP_STF);
+  assign vf_addr = tos[23:0];
+  assign vf_wd   = nos;
   wire do_push = ex && ((op == OP_PUSH && sp != STACK_MAX) ||
                         (op == OP_PUSHH && sp != STACK_MAX) ||
                         (op == OP_DUP  && sp != 0 && sp != STACK_MAX) ||
@@ -150,11 +186,12 @@ module zvm #(
   wire do_lpush = running && (vst == V_LOAD) && !ld_replace;
   wire do_pop = (ex && ((op == OP_STORE  && !(imm_bad_addr || sp == 0)) ||
                         (op == OP_STOREI && !(sp < 2 || tos_bad_addr)) ||
+                        (op == OP_STF && !(sp < 2 || tos_bad_far)) ||
                         (op == OP_DROP && sp != 0) ||
-                        (op == OP_JZ   && sp != 0) ||
+                        (jc && sp != 0) ||
                         (j2 && sp >= 2) ||
                         (binop && sp >= 2))) ||
-                (running && (vst == V_ST2));   // storei's second pop
+                (running && (vst == V_ST2));   // storei's (and stf's) second pop
   wire [6:0] sp_nxt = (do_push || do_lpush) ? sp + 1'b1 :
                       do_pop                ? sp - 1'b1 : sp;
   wire [5:0] rd_i = sp_nxt[5:0] - 6'd3;
@@ -178,9 +215,14 @@ module zvm #(
                    op == OP_STORE  && !(imm_bad_addr || sp == 0);
   wire st_storei = running && vst == V_EXEC && fuel != 0 && hit &&
                    op == OP_STOREI && !(sp < 2 || tos_bad_addr);
-  wire        a_we   = st_store || st_storei;
-  wire [13:0] a_addr = a_we ? (st_store ? imm[13:0] : tos[13:0]) : dread_addr;
-  wire [31:0] a_data = st_store ? tos : nos;
+  // ISA GENERATION 3: seti is a store whose value is in the instruction
+  // (iq[23:14]) and whose address cannot be bad; the stack is not touched.
+  // It rides port A and is sealed with the rest.
+  wire st_seti   = running && vst == V_EXEC && fuel != 0 && hit &&
+                   op == OP_SETI;
+  wire        a_we   = st_store || st_storei || st_seti;
+  wire [13:0] a_addr = a_we ? ((st_store || st_seti) ? imm[13:0] : tos[13:0]) : dread_addr;
+  wire [31:0] a_data = st_seti ? {22'd0, iq[23:14]} : st_store ? tos : nos;
   always @(posedge clk) begin
     if (a_we) dmem[a_addr] <= a_data;
     else dq <= dmem[a_addr];
@@ -222,8 +264,10 @@ module zvm #(
     end else if (running) case (vst)
       V_FETCH: vst <= V_EXEC;
       V_MISS:  if (ic_done) vst <= V_FETCH;   // the line is in: fetch it again
+      V_FARL:  if (vf_ack) begin t0 <= vf_rd; vst <= V_EXEC; end   // ldf: the word replaces the address
+      V_FARS:  if (vf_ack) vst <= V_ST2;      // stf: written; its second pop as storei's
       V_LOAD: begin                  // dq now holds the loaded word
-        t0 <= dq;                    // (the body write rides do_lpush)
+        t0 <= ld_neg ? (32'd0 - dq) : dq;   // (the body write rides do_lpush; sinq's lower half negated)
         if (!ld_replace) begin t1 <= t0; sp <= sp + 1'b1; end
         vst <= V_EXEC;               // iq refetched from the updated pc
       end
@@ -249,13 +293,25 @@ module zvm #(
               else begin t0 <= imm; t1 <= t0; sp <= sp + 1'b1; end
             OP_LOAD:
               if (imm_bad_addr || sp == STACK_MAX) `TRAP
-              else begin ld_replace <= 1'b0; vst <= V_LOAD; end
+              else begin ld_replace <= 1'b0; ld_neg <= 1'b0; vst <= V_LOAD; end
             OP_LOADI:
               if (sp == 0 || tos_bad_addr) `TRAP
-              else begin ld_replace <= 1'b1; vst <= V_LOAD; end
+              else begin ld_replace <= 1'b1; ld_neg <= 1'b0; vst <= V_LOAD; end
+            OP_SINQ:                 // ISA 4: a loadi by the quarter wave
+              if (sp == 0 || sq_bad) `TRAP
+              else begin ld_replace <= 1'b1; ld_neg <= tos[9]; vst <= V_LOAD; end
             OP_STORE:                // the write itself rides DMEM port A
               if (imm_bad_addr || sp == 0) `TRAP
               else begin sp <= sp - 1'b1; t0 <= t1; t1 <= below; end
+            OP_LDF:                  // ISA 5: the far memory's word, the machine waiting on it
+              if (sp == 0 || tos_bad_far) `TRAP
+              else vst <= V_FARL;
+            OP_STF:                  // ISA 5: nos into far[tos]; pops two, as storei
+              if (sp < 2 || tos_bad_far) `TRAP
+              else begin
+                sp <= sp - 1'b1; t0 <= t1; t1 <= below;
+                vst <= V_FARS;
+              end
             OP_STOREI:               // pops two: one here, one in V_ST2
               if (sp < 2 || tos_bad_addr) `TRAP
               else begin
@@ -304,8 +360,8 @@ module zvm #(
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
                 vst <= V_ST2;
                 if (j2_cond) begin
-                  if (imm < 0 || imm >= IMEM_WORDS) `TRAP
-                  else pc <= imm[IMEM_BITS-1:0];
+                  if (imm < 0 || imm_far) `TRAP
+                  else pc <= imm_pc;
                 end
               end
             OP_SHL:
@@ -327,29 +383,33 @@ module zvm #(
               if (sp < 2 || sp == STACK_MAX) `TRAP
               else begin t0 <= t1; t1 <= t0; sp <= sp + 1'b1; end
             OP_JMP:
-              if (imm < 0 || imm >= IMEM_WORDS) `TRAP
-              else pc <= imm[IMEM_BITS-1:0];
-            OP_JZ:
+              if (imm < 0 || imm_far) `TRAP
+              else pc <= imm_pc;
+            OP_ADDK:                 // tos + imm: `push` then `add`
+              if (sp == 0) `TRAP
+              else t0 <= tos + imm;
+            OP_SETI: ;               // (the write rides DMEM port A)
+            OP_JZ, OP_JNZ:
               if (sp == 0) `TRAP
               else begin
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
-                if (tos == 32'd0) begin
-                  if (imm < 0 || imm >= IMEM_WORDS) `TRAP
-                  else pc <= imm[IMEM_BITS-1:0];
+                if (jc_cond) begin
+                  if (imm < 0 || imm_far) `TRAP
+                  else pc <= imm_pc;
                 end
               end
             OP_CALL:
-              if (rsp == RSTACK_MAX || imm < 0 || imm >= IMEM_WORDS) `TRAP
+              if (rsp == RSTACK_MAX || imm < 0 || imm_far) `TRAP
               else begin
                 rstack[rsp[3:0]] <= pc_seq;
                 rsp <= rsp + 1'b1;
-                pc <= imm[IMEM_BITS-1:0];
+                pc <= imm_pc;
               end
             OP_RET:                    // a stored address can only be out
               if (rsp == 0) `TRAP      // of range via a call at the last
               else begin               // IMEM word: vm.py's post-step pc
                 rsp <= rsp - 1'b1;     // check trips there, so trap too
-                if (rtgt >= IMEM_WORDS) `TRAP
+                if (rtgt_far) `TRAP
                 else pc <= rtgt;
               end
             default: `TRAP

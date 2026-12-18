@@ -1,4 +1,4 @@
-"""THE STREET'S ENVELOPE (docs/ZETA-N-BODIES.md, experiment E1): how many bodies a street of the box city affords.
+"""THE STREET'S ENVELOPE (docs/research/ZETA-N-BODIES.md, experiment E1): how many bodies a street of the box city affords.
 
     PYTHONPATH=. python3 games/tnd/measure/street_envelope.py CART.zol OUT.json [--law] [CARDSTEM]
 

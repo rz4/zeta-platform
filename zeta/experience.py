@@ -1,4 +1,4 @@
-"""experience.py -- a recorded session as an EXPERIMENT RECORD (docs/EXPERIENCE-IMPRINTING.md).
+"""experience.py -- a recorded session as an EXPERIMENT RECORD (docs/research/EXPERIENCE-IMPRINTING.md).
 
 The loop this serves already ran by hand for a week of TEAR NOT DEMON:
 

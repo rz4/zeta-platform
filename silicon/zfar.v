@@ -27,8 +27,9 @@
 //
 // THE CLOCK THE CHIP SEES is this one inverted (zeta_top's dram_clk), so
 // what leaves here on a rising edge is steady at the chip's, and what
-// the chip launches is sampled here half a clock after it appears -- the
-// second rising edge after the READ's own (CAS latency 2). [ASSUMED until glass: nothing
+// the chip launches is sampled here on the falling edge that is the
+// chip's own next edge -- t+2.5 after the READ's (CAS latency 2; build
+// 114 -- before it, the rising edge at t+2, half a clock sooner). [ASSUMED until glass: nothing
 // about this part's timing has been measured on the Pocket. The model
 // in sdram_model.v is the sim-tier definition of the protocol this
 // speaks, as cram_sync_chip.v was for the PSRAM.]
@@ -46,6 +47,7 @@ module zfar #(
     parameter REF_EVERY = 380          // 8,192 refreshes in 60 ms
 ) (
     input  wire        clk,
+    input  wire        clk_rd,         // clk half a clock late (below)
     input  wire        rst_n,
     // req is a pulse. A WRITE is one word, and ack is its pulse. A READ is
     // a RUN of rlen words from addr: an ack a word, in order, rdata valid
@@ -110,10 +112,27 @@ module zfar #(
   reg [12:0] p_left;                   // words of a read run still to ask
   reg        t0v, t0h, q1v, q1h;       // a READ's half, on its way back: the
                                        // command at clock t, the data at t+2
-  // ...sampled AT THE PINS at t+2, every clock, by a register that does
-  // nothing else (so it can sit in the I/O cell), and taken into rdata a
-  // clock later: a word's ack is one clock later than it was.
-  (* dont_retime, altera_attribute = "-name FAST_INPUT_REGISTER ON" *)
+  // ...sampled AT THE PINS by a register that does nothing else (so it
+  // can sit in the I/O cell), and taken into rdata at t+3: a word's ack
+  // is one clock later than build 110's.
+  //
+  // ON THE FALLING EDGE, build 114. The chip's clock is ours inverted, so
+  // it drives a READ's word from its edge at t+1.5 (our falling edge),
+  // valid an access time later (tAC, about 6 ns, plus the trip out and
+  // back), and holds it until a little after its edge at t+2.5. Builds
+  // 109-113 sampled on OUR rising edge at t+2: half a clock (9.6 ns) after
+  // the chip's edge, against 6 ns of access time and whatever the clock
+  // and the data spent on the way -- the near end of the window. Build
+  // 112 wrote 295 words of a film with bit 6 wrong; build 113, the
+  // register moved to the pin, broke the game in 4.5 seconds. The
+  // falling edge at t+2.5 is the window's far end at the chip's own
+  // edge, where the word is still held for the chip's hold time (tOH)
+  // plus the clock's trip: a full clock after the word began, not half.
+  // core_constraints.sdc now says these numbers to the timing analyser.
+  // (No dont_retime: Quartus reads it as USER_DONT_TOUCH and then will not
+  //  pack the register into the pin -- fits 111, 113, 114a/b all said "Can't
+  //  pack node dq_in". The I/O cell is the whole point.)
+  (* altera_attribute = "-name FAST_INPUT_REGISTER ON" *)
   reg [15:0] dq_in;
   reg        r2v, r2h;
 
@@ -129,12 +148,17 @@ module zfar #(
     begin cnt <= n; st_after <= s; st <= S_WAIT; end
   endtask
 
+  // clk_rd is clk half a clock late: on the Pocket a PLL output at 180
+  // degrees, so dq_in is a rising-edge register the fitter will put in
+  // the pin's cell (it would not take a falling-edge one: fit 114a, 6.8 ns
+  // of routing and -0.36 ns); in simulation, ~clk.
+  always @(posedge clk_rd) dq_in <= sd_dq_i;    // t+2.5 (above)
+
   always @(posedge clk) begin
     ack <= 1'b0;
     cmd(C_NOP);
     sd_dq_oe <= 1'b0;
     t0v <= 1'b0; q1v <= t0v; q1h <= t0h;
-    dq_in <= sd_dq_i;
     r2v <= q1v; r2h <= q1h;
     if (r2v) begin
       if (!r2h) rdata[15:0] <= dq_in;                // the low half lands

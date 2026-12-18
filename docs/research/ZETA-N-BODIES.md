@@ -2,7 +2,7 @@
 
 Written 2026-12-15 from the player's request: "look across the full stack and see how we can increase enemies and
 manage the enemy resource budget better", after "theres a resource envelope for enemies, it should be able to be used
-with any sort of sets of enemies that fit the envelope". It follows `docs/ZETA-N-HYPOTHESIS.md`: what is measured,
+with any sort of sets of enemies that fit the envelope". It follows `docs/research/ZETA-N-HYPOTHESIS.md`: what is measured,
 what is supposed, and what would say no, kept apart. Nothing here is built.
 
 ## Said
@@ -217,7 +217,7 @@ E = (S0, t0, F, t_next), its state, its time, its law and the next instant it mu
 computation"; tested on predictable systems, sparse events and dense combat, by exact agreement with a reference.
 His own scale order (2026-11-23, S_k = 64^k, `exp/scale-order`) is the same ladder.
 
-**What it fits (from the measures above and `docs/ZETA-N-INSPECTION.md`).** The full stores are data memory (0 free),
+**What it fits (from the measures above and `docs/research/ZETA-N-INSPECTION.md`).** The full stores are data memory (0 free),
 the frame's instructions (97% at his worst) and the program pages; the empty one is the far memory (16 M words). A
 horizon record lives in the far memory and costs nothing until its frame. What it does not fit: measuring novelty
 (N(t) = d(S_t, S_t-1) costs what it would save -- on this machine the law DECLARES the horizon); and dense combat

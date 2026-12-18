@@ -365,7 +365,7 @@ def card_images(where: Path) -> dict:
     return out
 
 
-# ---- THE POCKET'S OWN MENU (docs/PLATFORM.md, phase 1) ----------------------
+# ---- THE POCKET'S OWN MENU (docs/research/PLATFORM.md, phase 1) ----------------------
 # The core loaded ONE fixed file, cart.zbin, and every game lived inside
 # it behind an in-cart launcher. A game is a file now, and the Pocket's
 # own browser chooses it:

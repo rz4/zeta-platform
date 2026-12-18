@@ -103,8 +103,8 @@ module  mf_pllbase_0002(
 		.output_clock_frequency3("12291958 Hz"),
 		.phase_shift3("0 ps"), // async domain, crossed via explicit synchronizers -- phase doesn't matter
 		.duty_cycle3(50),
-		.output_clock_frequency4("132.480000 MHz"),
-		.phase_shift4("0 ps"),
+		.output_clock_frequency4("51.840000 MHz"),
+		.phase_shift4("9645 ps"), // build 114: outclk_0 at 180 degrees, zfar's read sample
 		.duty_cycle4(50),
 		.output_clock_frequency5("0 MHz"),
 		.phase_shift5("0 ps"),

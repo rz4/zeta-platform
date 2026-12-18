@@ -1,4 +1,4 @@
-"""THE PAUSE AUDIT (docs/ZETA-N-INSPECTION.md; the player: "audit to make sure effects and controls don't bleed between
+"""THE PAUSE AUDIT (docs/research/ZETA-N-INSPECTION.md; the player: "audit to make sure effects and controls don't bleed between
 menus and modes of play"). A tape on a cart: for each pause, the named cells that CHANGE while it is paused (its third
 frame to its last) -- what keeps running behind the menu. The card's files beside the tape (STEM.film.bin, ...).
     PYTHONPATH=. python3 games/tnd/measure/pause_audit.py CART.zol TAPESTEM [FRAMES]"""

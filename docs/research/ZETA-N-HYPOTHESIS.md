@@ -27,7 +27,7 @@ one".
 ## How it has been worked
 
 The same six steps, many times (the generations are the numbered
-sections of `docs/ZETA0-FRONTIER.md`; the discipline is
+sections of `docs/research/ZETA0-FRONTIER.md`; the discipline is
 `methods/README.md`):
 
 1. a working, deterministic implementation -- the law in Python, the
@@ -192,5 +192,5 @@ from it -- is proposed, not done.
 - Record the generation that said no as carefully as the one that said
   yes.
 - The second loop -- what players do with the machine -- is
-  `docs/EXPERIENCE-IMPRINTING.md`. A requirement that comes from play
+  `docs/research/EXPERIENCE-IMPRINTING.md`. A requirement that comes from play
   enters this loop as a requirement, and is measured like any other.

@@ -36,6 +36,7 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     output wire        dram_cas_n,
     output wire        dram_we_n,
     input  wire        clk,
+    input  wire        far_clk_rd,     // clk half a clock late (zfar.v)
     input  wire        rst_n,
     input  wire        core_en,   // cart complete: let the console run
     input  wire        ce_in,       // hardware dot strobe (EXT_CE=1 only)
@@ -259,7 +260,7 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     .dram_a(dram_a), .dram_ba(dram_ba), .dram_dq_o(dram_dq_o),
     .dram_dq_oe(dram_dq_oe), .dram_dq_i(dram_dq_i),
     .dram_ras_n(dram_ras_n), .dram_cas_n(dram_cas_n), .dram_we_n(dram_we_n),
-    .clk(clk), .rst_n(rst_n), .core_en(core_en),
+    .clk(clk), .far_clk_rd(far_clk_rd), .rst_n(rst_n), .core_en(core_en),
     .start(start), .pad(pad), .pad_x(pad_x),
     .boot_we(boot_we), .boot_kind(boot_kind),
     .boot_done(boot_done),

@@ -1,4 +1,4 @@
-"""THE NAME AUDIT (docs/ZETA-N-INSPECTION.md). gen_tnd.py is one flat namespace: a name given a cell twice, outside an
+"""THE NAME AUDIT (docs/research/ZETA-N-INSPECTION.md). gen_tnd.py is one flat namespace: a name given a cell twice, outside an
 if's two arms, means code after the second means the second -- the bug behind YGS (the gun's hold writing the elite's
 seen) and YBR (the bowling in the yard's bearing scratch). Every such name, with its lines; read each pair: most are
 an if's arms nested deeper than this sees, sequential reuse, or a constant overridden on purpose.

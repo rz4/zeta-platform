@@ -89,7 +89,7 @@ module zseq (
     output reg         t_tex,       // the emitted item samples the page
     output reg  [14:0] t_tint,      // ...and modulates it by THIS, the
     output reg         t_tinton,    // face's own colour word, if OBJ_TINT
-    output reg  [11:0] t_oid,        // {colour (spec.EDGE_PAL), edged, index+1}: which object owns
+    output reg  [13:0] t_oid,        // {colour (spec.EDGE_PAL), edged, index+1}: which object owns
                                      // pixels this triangle commits, or
                                      // 0 for "nobody asked for an outline"
     output reg         t_otint,      // ...or by the OBJECT's, if OBJ_OTINT,
@@ -234,10 +234,31 @@ module zseq (
   // 4.4 cycles a face -- because each face is examined once more per
   // band, so the bin's value scales with band count while its cost does
   // not.
+  //
+  // BANDS, NOT ROWS (build 117). An entry was the face's first and last
+  // ROW, nine bits each -- and the only thing ever asked of it is "does
+  // this face reach this band". A band is TH rows and TH is a power of
+  // two, so its first row's low bits are all 0 and its last row's all 1:
+  //     hi < tile_y0   is exactly   hi / TH < band
+  //     lo > tile_y1   is exactly   lo / TH > band
+  // and the entry need hold only the two BAND numbers, four bits each.
+  // A face that reaches nothing (rejected, or lo > hi) is written as the
+  // one pair no face has: first band all ones, last band 0. Eighteen
+  // bits across at 4,096 deep was NINE M10K (two bits a block at that
+  // depth; build 116's fit); eight bits is four. The answer to every
+  // question the sequencer asks of it is the same.
   localparam FB_MAX = 4096;
-  (* ramstyle = "M10K" *) reg [17:0] fbin [0:FB_MAX-1];
+  localparam FB_SH  = $clog2(TH);            // rows a band, as a shift
+  localparam FB_BW  = 9 - FB_SH;             // bits of a band's number
+  // synthesis translate_off
+  initial if (TH != (1 << FB_SH)) begin
+    $display("zseq: the face bin needs TH a power of two"); $finish;
+  end
+  // synthesis translate_on
+  (* ramstyle = "M10K" *) reg [2*FB_BW-1:0] fbin [0:FB_MAX-1];
   reg [11:0] fb_ra, fb_wa;
-  reg [17:0] fb_q, fb_wd;
+  reg [2*FB_BW-1:0] fb_q, fb_wd;
+  wire [FB_BW-1:0] fb_band = tile_y0[8:FB_SH];
   reg        fb_we;
   reg [11:0] fb_base;
   reg        fb_ok;
@@ -253,9 +274,9 @@ module zseq (
     fb_q <= fbin[fb_ra];
   end
   wire        fb_skip = !first_pass && fb_ok
-                     && ((fb_q[17:9] > fb_q[8:0])          // culled
-                      || (fb_q[8:0] < tile_y0)             // above the band
-                      || (fb_q[17:9] > tile_y1));          // below it
+                     && ((fb_q[2*FB_BW-1:FB_BW] > fb_q[FB_BW-1:0])   // culled
+                      || (fb_q[FB_BW-1:0] < fb_band)              // above the band
+                      || (fb_q[2*FB_BW-1:FB_BW] > fb_band));      // below it
   // STRICTLY LESS, AND A FRAME OF EXACTLY 4,096 FACES IS WHY (2026-11-28).
   // This read "<= FB_MAX" and the cursor is twelve bits: an object that
   // brought the running total to 4,096 exactly was admitted, the cursor
@@ -332,7 +353,8 @@ module zseq (
   // DRAWN. It was 0 for un-outlined objects, which conflated "nobody
   // asked" with "nothing here" and made spec.VIS_BASE impossible.
   reg  [1:0] osel;                  // the angles word's top two bits: which outline colour
-  wire [11:0] oidv = {oflags[7] ? osel : 2'd0, oflags[7], o[8:0] + 9'd1};
+  // (build 119, spec.MAT_SRC: and its MATERIAL above them -- the page's bits of an object that is not textured)
+  wire [13:0] oidv = {oflags[2] ? 2'd0 : oflags[9:8], oflags[7] ? osel : 2'd0, oflags[7], o[8:0] + 9'd1};
   wire       otintf = oflags[6];
   wire [14:0] otintv = oflags[31:17];   // 5:5:5, R 31:27 G 26:22 B 21:17
   wire       tintf = oflags[3] && !cartf;  // OBJ_TINT: ...and the face's colour
@@ -969,7 +991,7 @@ module zseq (
             tcxb <= 26'sd0; tcyb <= 26'sd0;
             tz0 <= 16'd0; tzx <= 26'sd0; tzy <= 26'sd0;
             t_tex <= 1'b0; t_tinton <= 1'b0; t_span <= 1'b0; t_wrap <= 1'b0; t_join <= 1'b0;
-            t_otint <= 1'b0; t_oid <= 12'd0;
+            t_otint <= 1'b0; t_oid <= 14'd0;
             t_blend <= 1'b0; t_alpha <= 5'd0; t_page <= 5'd0;
             t_add <= 1'b0;
           end
@@ -1460,7 +1482,9 @@ module zseq (
         if (first_pass && fb_ok) begin      // one entry per face examined
           fb_we <= 1'b1;
           fb_wa <= fb_base + {2'd0, fi};
-          fb_wd <= f_reject ? {9'd511, 9'd0} : {fy_lo, fy_hi};
+          fb_wd <= (f_reject || fy_lo > fy_hi)
+                   ? {{FB_BW{1'b1}}, {FB_BW{1'b0}}}
+                   : {fy_lo[8:FB_SH], fy_hi[8:FB_SH]};
         end
         // AND BAND 0 REJECTS TOO. It used to carry `!first_pass`, so band
         // 0 set up and submitted every accepted face on the whole screen
@@ -1803,7 +1827,8 @@ module zseq (
         if (first_pass && fb_ok) begin
           fb_we <= 1'b1;
           fb_wa <= fb_base + {2'd0, fi};
-          fb_wd <= (cl_lo > cl_hi) ? {9'd511, 9'd0} : {cl_lo, cl_hi};
+          fb_wd <= (cl_lo > cl_hi) ? {{FB_BW{1'b1}}, {FB_BW{1'b0}}}
+                                   : {cl_lo[8:FB_SH], cl_hi[8:FB_SH]};
         end
         cl_on <= 1'b0;
         st <= S_FN;

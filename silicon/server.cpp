@@ -114,7 +114,8 @@ static void load_state(const char* path) {
            sizeof r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__cval);     // forgets it all
     for (int i = 0; i < Z_DMEM; i++, o += 4)
         r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[i] = u32(o);
-    for (int c = 0; c < 16; c++, o += 4) ZSND(ph)[c] = u32(o) & 0xFFFFFF;
+    for (int c = 0; c < 16; c++, o += 4) ZSND(phm)[c] = u32(o) & 0xFFFFFF;
+    ZSND(coldv) = 0;                        // (build 127: the phases are words now)
     // THE HEARD RING. heard[0] is what the next frame's program reads: the
     // silicon wrote it into DMEM during the frame just ended, where the law
     // writes it at the top of the next. heard[1] is the bank the frame
@@ -134,7 +135,7 @@ static void load_state(const char* path) {
     for (int i = 0; i < 16; i++)
         for (int w = 0; w < 64; w++)
             ZSND(wmem)[64 * i + w] = u32(o + 256 * i + 4 * w);
-    ZSND(ri) = 0;
+    ZSND(ri) = 0; ZSND(adv) = 0; ZSND(pend) = 0;
     dut->eval();
 }
 
@@ -193,7 +194,10 @@ int main(int argc, char** argv) {
         if (seqhist) for (int i = 0; i < 8; i++) gw[i] = 0;
         if (seqhist) for (int i = 0; i < 128; i++) hist[i] = 0;
         if (seqhist) for (int i = 0; i < 16; i++) hold[i] = 0;
+        static const bool vpmdbg = getenv("ZETA_VPMDBG") != nullptr;
+        long pfn = 0;
         while (!dut->frame_done && guard-- > 0) {
+            if (vpmdbg && (dut->rootp->zeta_sim__DOT__u_top__DOT__st & 127) == 103) pfn++;
             tick();
             if (seqhist) {
                 unsigned q = dut->rootp->zeta_sim__DOT__u_top__DOT__u_seq__DOT__st & 127;
@@ -304,6 +308,16 @@ int main(int argc, char** argv) {
             }
         }
         if (dut->cram_violation) { fprintf(stderr, "CRAM VIOLATION\n"); return 5; }
+        if (vpmdbg) {
+            auto *r = dut->rootp;
+            fprintf(stderr, "VPM lat=%u pval=%08x trapped=%d pf_ticks=%ld ok=%u bad=%u nfr=%u mark0=%u\n",
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__vpm_lat, (unsigned)r->zeta_sim__DOT__u_top__DOT__pval,
+                    (int)dut->trapped, pfn,
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13000],
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13001],
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13003],
+                    (unsigned)r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__dmem[13010]);
+        }
         fwrite(fbuf, 1, sizeof fbuf, stdout);
         static unsigned char abuf[800 * 2];
         for (int s = 0; s < 800; s++) {          // one tick per sample

@@ -10,6 +10,7 @@ module zeta_top #(
     parameter FAR_INIT_WAIT = 12000    // (the simulation's part needs neither)
 ) (
     input  wire        clk,
+    input  wire        far_clk_rd,     // clk half a clock late: zfar's read sample
     input  wire        rst_n,          // the machine: CRAM and its boot
                                        // path stay alive through loading
     input  wire        core_en,        // the CONSOLE: held off until the
@@ -182,7 +183,17 @@ module zeta_top #(
              I_PLW = 7'd86, I_PLW2 = 7'd87, I_PLW3 = 7'd88,
              I_PLS = 7'd89, I_PLK = 7'd90,
              I_PLT = 7'd91, I_PLT2 = 7'd92, I_PLT3 = 7'd93, I_PLT4 = 7'd94,
-             I_WPX = 7'd95;                 // pads 2, 3, 4 (frontier 38)
+             I_WPX = 7'd95,                 // pads 2, 3, 4 (frontier 38)
+             // THE MATERIALS (spec.MAT_SRC, build 119): the pointer, then MAT_WORDS
+             // levels into the rasteriser's table -- once a frame, when DMEM is
+             // final and before anything is drawn. The grade's shape.
+             I_MTP = 7'd96, I_MTR = 7'd97, I_MTR2 = 7'd98,
+             I_MTW = 7'd99, I_MTC = 7'd100,
+             // VIRTUAL PROGRAM MEMORY (build 125, spec.VPM_BASE): its cell read
+             // as the frame begins; a page of the cart's program brought into
+             // its SRAM frame while the VM waits on it
+             I_VB = 7'd101, I_VBR = 7'd102, I_PF = 7'd103, I_PFW = 7'd104,
+             I_PFD = 7'd105;
                                     // were taken, and a duplicate here
                                     // wedges the frame in silence)
   localparam [13:0] A_FRAME = REG_FRAME, A_PAD = REG_PAD;
@@ -191,6 +202,14 @@ module zeta_top #(
   reg [4:0]  aui;        // 32 audio words now, not 8
   reg [7:0]  evi;        // 1 + 2*AU_EV_MAX event words
   reg [13:0] g_addr;     // the grade table's walk
+  reg [13:0] m_addr;     // the materials' walk (spec.MAT_SRC)
+  reg [4:0]  mt_l;       // ...its level, 0..31
+  reg [1:0]  mt_j;       // ...and whose: the walk is LEVEL BY LEVEL, the three materials' words of one
+                         // level (32 apart in the table) gathered and written as one (zgpu's note)
+  reg        mat_on;     // the pointer was good: materials are read this frame
+  reg        mat_we;
+  reg [4:0]  mat_a;
+  reg [44:0] mat_d;      // {material 3, 2, 1}, 5:5:5 each
   reg [5:0]  gi;
   reg        ev_we;
   reg [7:0] ev_a;  reg [31:0] ev_d;
@@ -221,7 +240,7 @@ module zeta_top #(
   wire        seq_skip;
   wire [10:0] seq_skip_n;
   wire        t_tex, t_tinton, t_otint, t_span, t_blend, t_add, t_wrap, t_join;
-  wire [11:0] t_oid;
+  wire [13:0] t_oid;
   wire [16:0] vis_q;
   reg   [9:0] visi;          // spec.VIS_BASE: the readback walk
   // ---- THE LONG LIST (spec.OLX_PTR) -------------------------------------
@@ -680,7 +699,7 @@ module zeta_top #(
   // 16 id, 39 flags): as flip-flops a 2-deep queue is ~550 ALMs. As MLAB
   // it is 28 MLABs, 32 deep for the same price -- and M10K is 308 of 308,
   // so it MUST say MLAB (verify in the map report).
-  localparam TQ_W = 552;             // (build 110: the owner's word is twelve bits, the outline's colour in it)
+  localparam TQ_W = 554;             // (build 110: the owner's word is twelve bits, the outline's colour in it)
 `ifndef TQ_LG
 `define TQ_LG 5
 `endif
@@ -719,7 +738,7 @@ module zeta_top #(
   wire [15:0] q_tri;
   wire        q_tex, q_tinton, q_otint, q_span, q_blend, q_add, q_wrap, q_join;
   wire [14:0] q_tint;
-  wire [11:0] q_oid;
+  wire [13:0] q_oid;
   wire [4:0]  q_alpha, q_page;
   assign tq_in = {tx0, ty0, tx1, ty1, tx2, ty2, tc0,
                   tcxr, tcyr, tcxg, tcyg, tcxb, tcyb, tz0, tzx, tzy,
@@ -872,6 +891,7 @@ module zeta_top #(
                           || st == I_FCLR || (st == I_FRUN && f_ack && !f_store)
                           || (st == I_AUD && audi != 5'd0) || st == I_ARZ;
   wire [13:0] ext_addr  = boot_dmem   ? boot_addr[13:0] :
+                          (st == I_VB || st == I_VBR) ? VPM_BASE[13:0] :
                           (st == I_FCLR) ? FAR_GO[13:0] :
                           (st == I_FRD || st == I_FCK || st == I_FRUN) ? f_dm :
                           (st == I_VIS)
@@ -924,6 +944,8 @@ module zeta_top #(
                               ? AU_RESET[13:0] :
                           (st == I_GRP || st == I_GRR) ? GRADE_SRC[13:0] :
                           (st == I_GRW || st == I_GRC) ? g_addr :
+                          (st == I_MTP || st == I_MTR) ? MAT_SRC[13:0] :
+                          (st == I_MTW || st == I_MTC) ? m_addr :
                           (st == I_AUW || st == I_AUC ||
                            st == I_EVW || st == I_EVC) ? au_addr : seq_addr;
   // 21.. walks the compositor block straight through, one cell a state,
@@ -1005,7 +1027,25 @@ module zeta_top #(
   // SRAM takes it, so its words queue in OFIFO and drain one at a time;
   // the mover asks for its next burst only once the queue is empty.
   wire        ic_req, ic_we, ic_done, ic_flush;
-  wire [IMEM_BITS-1:2] ic_line;
+  wire        vf_req, vf_wr;                // ISA 5: the VM's far word
+  wire [23:0] vf_addr;
+  wire [31:0] vf_wd;
+  wire [VPM_BITS-1:2] ic_line;          // (the VM's line: a virtual address on the cart's program)
+  // ---- THE PAGES (build 125): the SRAM's 32 frames of 1,024 words, page v in
+  // frame v mod 32 while spec.VPM_BASE is latched nonzero. A line is passed to
+  // zimem only when its page is in; otherwise the mover brings the page (I_PF)
+  // and the VM's refill waits on it. A new base empties every frame.
+  reg  [31:0] vpm_lat = 32'd0;          // VPM_BASE, as this frame began
+  wire        vpm_on = (vpm_lat != 32'd0);
+  (* ramstyle = "MLAB, no_rw_check" *) reg [VPM_BITS-IMEM_BITS-1:0] ptag [0:VPM_FRAMES-1];
+  reg  [VPM_FRAMES-1:0] pval = {VPM_FRAMES{1'b0}};
+  wire [4:0]  pf_frame = ic_line[IMEM_BITS-1:10];
+  wire [VPM_BITS-IMEM_BITS-1:0] pf_tag = ic_line[VPM_BITS-1:IMEM_BITS];
+  wire        page_in = !vpm_on || (pval[pf_frame] && ptag[pf_frame] == pf_tag);
+  reg         pf_ret = 1'b0;            // the burst is a page's: back to the VM's wait
+  reg         vpm_new = 1'b0;           // a new base this frame: the VM's line cache emptied too (its lines are
+                                        // tagged by the program's address, not by whose program it is)
+  wire        zi_req = ic_req && page_in && !pf_ret && st != I_PF && st != I_PFW && st != I_PFD;
   wire [1:0]  ic_wo;
   wire [31:0] ic_wd;
   wire        prog_busy;
@@ -1030,11 +1070,12 @@ module zeta_top #(
     end
     if (od_we) od_addr <= od_addr + 1'b1;
     if (st == I_OVL) od_addr <= o_dst[IMEM_BITS-1:0];
+    if (st == I_PF)  od_addr <= {pf_frame, 10'd0};
   end
   wire boot_prog = boot_we && (boot_kind == 2'd0);
   zimem #(.PAW(IMEM_BITS)) u_imem (
     .clk(clk),
-    .ic_req(ic_req), .ic_line(ic_line), .ic_we(ic_we), .ic_wo(ic_wo),
+    .ic_req(zi_req), .ic_line(ic_line[IMEM_BITS-1:2]), .ic_we(ic_we), .ic_wo(ic_wo),
     .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush),
     .prog_we(boot_prog || od_we),
     .prog_addr(od_we ? od_addr : boot_addr[IMEM_BITS-1:0]),
@@ -1045,14 +1086,16 @@ module zeta_top #(
     .sram_a(sram_a), .sram_do(sram_do), .sram_doe(sram_doe), .sram_di(sram_di),
     .sram_oe_n(sram_oe_n), .sram_we_n(sram_we_n));
 
-  zvm #(.PAW(IMEM_BITS)) u_vm (
+  zvm #(.PAW(VPM_BITS)) u_vm (
     .clk(clk), .rst_n(core_rst_n),
-    .start(st == I_VK), .running(vm_running), .trapped(trapped),
+    .start(st == I_VK), .vpm(vpm_on), .running(vm_running), .trapped(trapped),
     .ext_we(ext_we), .ext_addr(ext_addr), .ext_wdata(ext_wdata),
     .ext_rdata(dl_data),
     .seal_ext(st == I_WF || st == I_WP || st == I_WPX), .seal(seal),
     .ic_req(ic_req), .ic_line(ic_line), .ic_we(ic_we), .ic_wo(ic_wo),
-    .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush));
+    .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush || vpm_new),
+    .vf_req(vf_req), .vf_wr(vf_wr), .vf_addr(vf_addr), .vf_wd(vf_wd),
+    .vf_ack(vm_far && f_ack), .vf_rd(f_rd));
 
   zmesh u_mesh (
     .clk(clk),
@@ -1084,8 +1127,12 @@ module zeta_top #(
     .tc0(tc0), .tcxr(tcxr), .tcyr(tcyr), .tcxg(tcxg), .tcyg(tcyg),
     .tcxb(tcxb), .tcyb(tcyb), .tz0(tz0), .tzx(tzx), .tzy(tzy));
 
+  // ISA 5 (build 126): while the VM runs the far mover is idle, and its own
+  // request registers carry the VM's word (I_VW, below): no new path to zfar
+  // -- the first fits came out six to ten LABs over with one
+  wire vm_far = (st == I_VW) && !pf_act;
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
-    .clk(clk), .rst_n(rst_n),
+    .clk(clk), .clk_rd(far_clk_rd), .rst_n(rst_n),
     .req(f_req | pf_req), .wr(f_store && !tf_on && !pf_act),
     .rlen(pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
     .addr(pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
@@ -1119,8 +1166,11 @@ module zeta_top #(
     .t_blend(q_blend), .t_add(q_add), .t_oid(q_oid),
     .t_alpha(q_alpha), .t_page(q_page),
     .fog_rgb({f_rgb[23:19], f_rgb[15:11], f_rgb[7:3]}),
+    .fog_dither(f_rgb[24]),
+    .fog_dinv(f_rgb[25]),
     .edge_rgb({e_rgb[23:19], e_rgb[15:11], e_rgb[7:3]}),
     .edge_pal({e_pal1, e_pal0[30:16], e_pal0[14:0]}),
+    .mat_on(mat_on), .mat_we(mat_we), .mat_a(mat_a), .mat_d(mat_d),
     .fog_near(f_near[15:0]),
     .fog_shift((f_shift[31] || f_shift > 32'd16) ? 5'd0 : f_shift[4:0]),
     .tex_we(tex_we), .tex_a(tex_a), .tex_d(tex_d),
@@ -1202,6 +1252,7 @@ module zeta_top #(
     f_req  <= 1'b0;
     ev_we <= 1'b0;
     gr_we <= 1'b0;
+    mat_we <= 1'b0;
     wav_we <= 1'b0;
     card_we <= 1'b0;
     sd_sw_we <= 1'b0;
@@ -1332,10 +1383,27 @@ module zeta_top #(
       end                                 // number: K stays in sync
       I_WP: begin frame_no <= frame_no + 1'b1; st <= I_WPX; end  // dmem[REG_PAD]
       I_WPX: begin pxi <= pxi + 2'd1;     // dmem[REG_PAD2], [REG_PAD3], [REG_PAD4]
-        if (pxi == 2'd2) st <= I_VK;
+        if (pxi == 2'd2) st <= I_VB;
       end
-      I_VK: st <= I_VW;                   // vm start pulse
-      I_VW: if (!vm_running) begin        // halt, fuel out, or trap:
+      I_VB: st <= I_VBR;                  // VPM_BASE presented
+      I_VBR: begin                        // ...and readable: latched for the frame
+        if (dl_data != vpm_lat) pval <= {VPM_FRAMES{1'b0}};   // (a new program: every frame empty)
+        vpm_new <= (dl_data != vpm_lat);
+        vpm_lat <= dl_data;
+        st <= I_VK;
+      end
+      I_VK: begin st <= I_VW; vpm_new <= 1'b0; end   // vm start pulse
+      I_VW: if (vm_far && vf_req) begin
+        // ISA 5: the VM's far word, through the far mover's own registers (they
+        // are read anew from their cells after the VM halts)
+        d_fa <= {8'd0, vf_addr}; d_fl <= 32'd1; d_fg <= vf_wr ? 32'd2 : 32'd1;
+        f_wd <= vf_wd; f_i <= 13'd0; f_req <= 1'b1;
+      end else if (vm_running && ic_req && !page_in) begin
+        // A PAGE FAULT: the VM wants a line of a page its frame does not hold.
+        // The mover brings the page -- the cart's words from VPM_BASE + v*1,024
+        // into frame v mod 32 -- through the overlay's queue, and the VM waits.
+        st <= I_PF;
+      end else if (!vm_running) begin     // halt, fuel out, or trap:
         dsel <= 3'd0; swept2 <= 1'b0;     // first the mover, then render
         dma_two <= 1'b0;
         st <= I_DRD;
@@ -1402,9 +1470,35 @@ module zeta_top #(
             end else gz_cut <= 1'b1;
           default: co_reg[dsel - 6'd21] <= dl_data;
         endcase
-        if (dsel == 6'd63) st <= swept2 ? I_ML : I_DCLR;   // (frontier 20: the
+        if (dsel == 6'd63) st <= swept2 ? I_MTP : I_DCLR;   // (the materials, then   // (frontier 20: the
                                           // cart meshes, once DMEM is final)
         else begin dsel <= dsel + 1'b1; st <= I_DRD; end
+      end
+      // ---- THE MATERIALS (spec.MAT_SRC) -----------------------------
+      // 0, or a pointer any of whose table would lie past DMEM (the WHOLE
+      // word is judged: frontier 47), and no object has a material this
+      // frame -- which is every cart written before this one.
+      I_MTP: st <= I_MTR;
+      I_MTR: st <= I_MTR2;
+      I_MTR2:
+        if (dl_data == 32'd0 || (|dl_data[31:14])
+            || dl_data[13:0] > (DMEM_WORDS[13:0] - MAT_WORDS[13:0]))
+          begin mat_on <= 1'b0; st <= I_ML; end
+        else begin
+          mat_on <= 1'b1;
+          m_addr <= dl_data[13:0]; mt_l <= 5'd0; mt_j <= 2'd0; st <= I_MTW;
+        end
+      I_MTW: st <= I_MTC;               // registered-read wait
+      I_MTC: begin                      // one level of one material; the third writes the level
+        case (mt_j)
+          2'd0: begin mat_d[14:0]  <= dl_data[14:0]; m_addr <= m_addr + 14'd32; mt_j <= 2'd1; st <= I_MTW; end
+          2'd1: begin mat_d[29:15] <= dl_data[14:0]; m_addr <= m_addr + 14'd32; mt_j <= 2'd2; st <= I_MTW; end
+          default: begin
+            mat_d[44:30] <= dl_data[14:0]; mat_we <= 1'b1; mat_a <= mt_l;
+            m_addr <= m_addr - 14'd63; mt_j <= 2'd0; mt_l <= mt_l + 5'd1;
+            st <= (mt_l == 5'd31) ? I_ML : I_MTW;
+          end
+        endcase
       end
       I_DCLR:                             // GO clears whether or not the
         if (d_go == 0) st <= dma_two ? I_FGO : I_D2;   // request was
@@ -1430,7 +1524,7 @@ module zeta_top #(
       end
       I_DWAIT: if (d_fin && !dma_hi && !dma_we) begin
         d_fin <= 1'b0;                    // every half of this burst is
-        st <= (dma_left == 0) ? (dma_mesh != 2'd0 ? I_MSTR :
+        st <= (dma_left == 0) ? (dma_mesh != 2'd0 ? I_MSTR : pf_ret ? I_PFW :
                                  dma_ret ? I_OCLR : dma_two ? I_FGO : I_D2)
                               : I_DBURST;           // landed now
         if (dma_left == 0 && dma_mesh != 2'd0) ml_str <= ml_str + 3'd1;
@@ -1515,9 +1609,27 @@ module zeta_top #(
       // Safe by the frame model, not by a rule: the VM has halted and the
       // next frame starts at PC 0, so a cart cannot overwrite the code it
       // is standing on.
+      I_PF: begin
+          dma_addr <= CRAM_CART_BASE[22:0] + {vpm_lat[21:0] + {2'd0, ic_line[VPM_BITS-1:10], 10'd0}, 1'b0};
+          dma_dst  <= {pf_frame, 10'd0};
+          dma_left <= VPM_PAGE;
+          dma_hi   <= 1'b0;
+          dma_imem <= 1'b1;
+          dma_ret  <= 1'b0;
+          pf_ret   <= 1'b1;
+          st <= I_DBURST;
+        end
+      I_PFW: if (of_empty && !prog_busy && !od_we && !od_g) begin   // (the page's last word has landed)
+        dma_imem <= 1'b0; st <= I_PFD;
+      end
+      I_PFD: begin
+        ptag[pf_frame] <= pf_tag; pval[pf_frame] <= 1'b1; pf_ret <= 1'b0;
+        st <= I_VW;
+      end
       I_OVL:
         if (o_go == 32'd0) st <= I_CARD;
-        else if (o_len == 32'd0 || o_len > OVL_MAX[31:0] || o_src[31] ||
+        else if (vpm_on ||                // (spec.VPM_BASE: the SRAM is the program's cache -- nothing moves under it)
+                 o_len == 32'd0 || o_len > OVL_MAX[31:0] || o_src[31] ||
                  o_dst[31] || eff_ovl[31] ||
                  eff_ovl + o_len > CRAM_WORDS[31:0] ||
                  o_dst + o_len > IMEM_WORDS[31:0]) st <= I_OCLR;
@@ -1915,7 +2027,12 @@ module zeta_top #(
       I_GRP: st <= I_GRR;
       I_GRR: st <= I_GRR2;
       I_GRR2:
-        if (dl_data == 32'd0 || dl_data[31]
+        // THE WHOLE POINTER IS JUDGED (build 117). Only its low fourteen
+        // bits were, and DMEM is exactly 2^14 words: a pointer of 0x4000
+        // + a was "inside" here and the table was loaded from a, where
+        // the law (gpu.grade: 0 < src <= DMEM_WORDS - GRADE_WORDS) leaves
+        // the glass ungraded. carts/witness/stray.zol is that cart.
+        if (dl_data == 32'd0 || dl_data[31] || (|dl_data[30:14])
             || dl_data[13:0] > (DMEM_WORDS[13:0] - GRADE_WORDS[13:0]))
           begin gr_on <= 1'b0; st <= I_WVC; end
         else begin
@@ -1932,7 +2049,10 @@ module zeta_top #(
       I_WVC: st <= I_WVC2;              // present WAV_SRC
       I_WVC2: st <= I_WVR;
       I_WVR:                            // 0 or negative: the whole bank
-        if (dl_data == 32'd0 || dl_data[31]) st <= I_FIN;
+        // (build 117: and a pointer past DMEM -- the law adds a page to
+        //  the WHOLE word and every voice keeps what it had; the low
+        //  fourteen bits alone named a page inside, and it was loaded)
+        if (dl_data == 32'd0 || dl_data[31] || (|dl_data[30:14])) st <= I_FIN;
         else begin w_src <= dl_data[13:0]; w_ch <= 4'd0; st <= I_WVN; end
       I_WVN: begin                      // this voice's page, or skip it
         w_i <= 6'd0;

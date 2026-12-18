@@ -1,4 +1,4 @@
-"""The experiment record's machine half (zeta/experience.py; docs/EXPERIENCE-IMPRINTING.md).
+"""The experiment record's machine half (zeta/experience.py; docs/research/EXPERIENCE-IMPRINTING.md).
 
 A tape and its cart give a record anyone can reproduce: the same frames, the
 same end state, the same history of the knobs -- and a tape of another cart is

@@ -1,7 +1,7 @@
 # experiments -- sessions on the Pocket, as records
 
 One file an experiment (`zeta-xp-1`), named by game. The design is
-`docs/EXPERIENCE-IMPRINTING.md`.
+`docs/research/EXPERIENCE-IMPRINTING.md`.
 
     python3 -m zeta.experience ingest build/tapes/<tape>.ztp \
         --game <the .zbin it was played on> --symbols <that build's .zol> \

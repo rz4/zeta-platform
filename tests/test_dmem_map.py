@@ -54,6 +54,8 @@ def regions():
         ("card diag", spec.CARD_DIAG, 4),
         ("loader signature", spec.LOADER_SIG, spec.LOADER_SIG_WORDS),
         ("loader mirror", spec.LOADER_SIG2, spec.LOADER_SIG_WORDS),
+        ("the program's place in the cart", spec.VPM_BASE, 1),
+        ("the materials' pointer", spec.MAT_SRC, 1),
     ]
     for name in ("PICK_X", "PICK_Y", "PICK_ID", "PICK_Z", "CAM_PITCH",
                  "CAM_X", "CAM_Y", "CAM_Z", "CAM_YAW", "CAM_ROLL",

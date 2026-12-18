@@ -1075,7 +1075,7 @@ for k_, (u0_, u1_, v0_, v1_, top_, how_) in enumerate(PLATS):
 # runs east into a ring of PARK_K rows in data memory, and of those only
 # the PARK_NS nearest are asked about. The code is the same size for a
 # course of ten stations or ten thousand; a frame's work is bounded by
-# the window, not the course. (docs/ZETA-N-HYPOTHESIS.md: the window law,
+# the window, not the course. (docs/research/ZETA-N-HYPOTHESIS.md: the window law,
 # in the cart.)
 #
 # A STATION tests one mode. Its boxes are a template; their gaps (and a

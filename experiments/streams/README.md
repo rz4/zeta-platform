@@ -1,6 +1,6 @@
 # streams -- what a frame, a body and a program word cost (2026-11-24)
 
-A probe of `docs/ZETA-N-HYPOTHESIS.md` from the yard (TND layer 13). The
+A probe of `docs/research/ZETA-N-HYPOTHESIS.md` from the yard (TND layer 13). The
 player asked whether programs can be streamed, whether baked poses can be
 streamed for livelier bodies, and whether detail should follow distance.
 Everything here is measured on the law or the simulated silicon unless it

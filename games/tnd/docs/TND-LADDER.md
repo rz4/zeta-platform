@@ -155,7 +155,7 @@ go). Scripts are code: a move is its (frames, pad) steps (DMEM has no room for t
 ## The tutorial's window, by the play's own lens (TND_TUTLENS=view; build 116)
 **Said.** "why not use the camera from actual gameplay?" -- "we can render into a smaller window?" -- "run the zeta
 hypothesis" -- (to the fit and the core) "yessss".
-**Built.** The machine got a view (docs/ZETA0-FRONTIER.md, "A view"): the same picture at half size about a centre the
+**Built.** The machine got a view (docs/research/ZETA0-FRONTIER.md, "A view"): the same picture at half size about a centre the
 cart names. The tutorial asks for it about its window's middle and leaves the lens alone: what is in the window is what
 play shows, smaller. Outside the tutorial the word is 0 (the whole picture).
 - Observed (reference machine, build/dev/tut2.zol): the three moves in the window from behind his shoulder; the title

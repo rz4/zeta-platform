@@ -57,7 +57,7 @@ _carts.on_path()                 # sibling generators, wherever they live
 # local build/song/ -- the recorded theme is third-party and never committed
 import os as _os                                         # noqa: E402
 SONGDIR = ROOT / "build" / "song" if _os.environ.get("TND_SONG") == "1" else HERE
-# THE FILM BEFORE ANY GAME (docs/PLATFORM.md). The film has always ended by
+# THE FILM BEFORE ANY GAME (docs/research/PLATFORM.md). The film has always ended by
 # handing the machine to the shelf; what it hands to is just a cart
 # shelved in its own segment. FACE_LAUNCH names another -- a game chosen
 # in the Pocket's menu still opens on the machine's face and its logo --

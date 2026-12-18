@@ -1,6 +1,6 @@
 # A Zeta-n inspection: TEAR NOT DEMON's city, 2026-12-16
 
-The player: "Can you run zeta hypothesis? do some deep inspection". `docs/ZETA-N-HYPOTHESIS.md`'s loop on the game
+The player: "Can you run zeta hypothesis? do some deep inspection". `docs/research/ZETA-N-HYPOTHESIS.md`'s loop on the game
 as it stands (city29: the definitive palace, the box city, TND_GANG6=2 PAUSEFIX YGSFIX LASTFIND CITYTWIGS=2 FOGSWARM),
 core 0.123.0. Every number has its provenance; what is supposed is marked so. The stream table the hypothesis
 document proposed (rate rows and area rows, never added together) is the first section.
@@ -119,5 +119,5 @@ heavier from city24's state for that reason alone: the game diverged, not the co
 city30s, which share city24's layout.
 
 **Next**: the data memory's dead words proven on the long tapes (the 70-minute session's read under way), then the
-horizon crowd (H9 in `docs/ZETA-N-BODIES.md`): its due-wheel needs a few words of data memory that last across
+horizon crowd (H9 in `docs/research/ZETA-N-BODIES.md`): its due-wheel needs a few words of data memory that last across
 frames, which is what the demons' 171 would give.

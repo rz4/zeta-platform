@@ -13,19 +13,23 @@
 // not be the session that would have happened. The tape goes out by a
 // different door: the OS reads this memory when the core exits.
 //
-// THE IMAGE is zeta/tape.py's ZTP1, word for word (encode() there is the
-// reference): four header words, then runs. A run is one word,
-// more << 31 | frames << 16 | pad 1, and when anyone but the first pad
-// spoke (`more`) two words after it: pad 3 << 16 | pad 2, then pad 4
-// (frontier 38); and last THE SEAL as the run's latest frame began,
-// rewritten with the count each frame the run is held (frontier 41). A 32-bit word w lives in SRAM words 2w (low half) and
-// 2w + 1 (high half).
+// THE IMAGE is zeta/tape.py's ZTP2, word for word (encode() there is the
+// reference; build 115 -- ZTP1 before, a 32-bit word and a 32-bit seal a
+// run, filled his sessions at 16,381 runs). Four header words, then a
+// stream of 16-bit halves, half h at SRAM word h (a tape word w is halves
+// 2w, low, and 2w + 1). A run is ONE half when it flipped a single button
+// of pad 1 and nobody else spoke -- 1 | bit << 11 | frames, to 2,047 --
+// and otherwise 0 | more << 14 | frames, to 16,383, then pad 1, then
+// pads 2, 3 and 4 when `more`. The form is chosen as the run begins; a
+// run held to its limit goes on as a new one. Every eighth run, from the
+// first, adds THE SEAL as its latest frame began (low half, high half),
+// rewritten each frame the run is held (frontiers 41, 46).
 //
 // WHOLE AT EVERY INSTANT. The run being held is rewritten in place each
-// frame -- one half-word, its count -- and a new run writes the zero that
-// ends the tape BEFORE itself, then the other pads' two words, and its
-// own first word LAST (see NEW below): until that lands the tape still
-// ends where it did. So there is no
+// frame -- one half-word, its count, then its seal if it has one -- and a
+// new run writes the zero that ends the tape BEFORE itself, then the
+// rest of its halves, and its own first half LAST (see NEW below): until
+// that lands the tape still ends where it did. So there is no
 // "finish" step: whenever the OS reads, or the power goes, what is there
 // is a valid tape of everything up to the last frame.
 //
@@ -84,9 +88,11 @@ module zeta_tape #(
 );
   `include "params.vh"
 
-  localparam [31:0] MAGIC = 32'h5A545031;                 // 'ZTP1'
-  localparam [LOG_WORDS-1:0] FIRST = 4;                   // after the header
-  localparam [LOG_WORDS-1:0] LAST  = {LOG_WORDS{1'b1}};   // the final word
+  localparam [31:0] MAGIC = 32'h5A545032;                 // 'ZTP2'
+  localparam HW = LOG_WORDS + 1;                          // a half's index
+  localparam [HW-1:0] FIRST = 8;                          // after the header
+  localparam [HW-1:0] LAST  = {HW{1'b1}};                 // the final half
+  localparam [13:0] FLIP_MAX = 14'h07FF, WHOLE_MAX = 14'h3FFF;
 
   // ---- the cart's sum: every word the loader delivers, except the
   // signature it writes about itself (two reserved DMEM windows that the
@@ -102,90 +108,103 @@ module zeta_tape #(
 
   // ---- what there is to do, as half-word accesses ----------------------
   //   HEAD  the four header words and the zero that ends an empty tape
-  //   NEW   a run begins: the zero AFTER it first, then the other pads'
-  //         words if it has them, then the run's own word -- in that
-  //         order, so a tape read between any two writes still ends
-  //         where it did
-  //   HOLD  the held run's count
+  //   NEW   a run begins: the zero AFTER it first, then the rest of its
+  //         halves, then its own first half -- in that order, so a tape
+  //         read between any two writes still ends where it did
+  //   HOLD  the held run's count, then its seal if it carries one
   //   READ  both halves of one word, for the bridge
   localparam [2:0] J_IDLE = 3'd0, J_HEAD = 3'd1, J_NEW = 3'd2,
                    J_HOLD = 3'd3, J_READ = 3'd4;
   reg [2:0]  job;
-  reg [3:0]  step;                    // which half-word of the job
+  reg [3:0]  step;                    // HEAD's half-word; READ's half
+  reg [2:0]  o;                       // NEW and HOLD: the half, from the run's first
   reg [2:0]  ph;                      // the access's own beats
   reg        headed;                  // the header is down
-  reg        full;                    // the tape reached its last word
+  reg        full;                    // the tape reached its last half
   reg        first;                   // no run has begun yet
-  reg [LOG_WORDS-1:0] idx;            // the held run's word
-  reg [15:0] cur_pad;
+  reg [HW-1:0] idx;                   // the held run's first half
+  reg [15:0] cur_pad;                 // (the last run's pad 1: zeros before the first)
   reg [47:0] cur_x;                   // pads 2, 3, 4 of the held run
-  reg [14:0] cur_n;
+  reg [13:0] cur_n;
+  reg        cur_flip;                // the held run is one half: a button flipped
+  reg [3:0]  cur_bit;                 // ...which one
+  reg        cur_seal;                // the held run carries the seal
+  reg [2:0]  rc;                      // runs begun, mod 8: the eighth carries the seal
   reg        pend_pad;                // a frame arrived mid-access
   reg [15:0] pend_word;
   reg [47:0] pend_x;
   reg [31:0] pend_seal;               // (held a whole frame: no second copy)
-  wire       cur_more = |cur_x;       // the held run is three words long
+  wire       cur_more = |cur_x;       // the held run has pads 2-4
   wire       new_more = |pend_x;
+  // a new run flips one button when pad 1 differs from the last run's in
+  // exactly one bit and nobody else speaks
+  wire [15:0] flipx = pend_word ^ cur_pad;
+  wire       new_flip = !new_more && (flipx != 16'd0) && ((flipx & (flipx - 16'd1)) == 16'd0);
+  wire [3:0] new_bit = {|(flipx & 16'hFF00), |(flipx & 16'hF0F0),
+                        |(flipx & 16'hCCCC), |(flipx & 16'hAAAA)};
+  wire       new_seal = (rc == 3'd0);
+  // a run's halves: its own (1, 2 or 5) and the seal's two
+  wire [2:0] cur_body = cur_flip ? 3'd1 : (cur_more ? 3'd5 : 3'd2);
+  wire [2:0] cur_size = cur_body + (cur_seal ? 3'd2 : 3'd0);
+  wire [2:0] new_size = (new_flip ? 3'd1 : (new_more ? 3'd5 : 3'd2)) + (new_seal ? 3'd2 : 3'd0);
   // where a new run would start, and whether it and the zero after it fit
-  wire [LOG_WORDS-1:0] ni = first ? FIRST : idx + (cur_more ? 3'd4 : 3'd2);
-  wire [LOG_WORDS:0]   ne = {1'b0, ni} + (new_more ? 3'd4 : 3'd2);
+  wire [HW-1:0] ni = first ? FIRST : idx + cur_size;
+  wire [HW:0]   ne = {1'b0, ni} + new_size;
   reg [2:0]  fz_s;                    // freeze, synchronised
   reg [2:0]  rq_s;                    // rd_req, synchronised
   reg        pend_rd;
   reg [15:0] rd_lo;
 
   initial begin
-    job = J_IDLE; step = 0; ph = 0; headed = 0; full = 0; first = 1;
+    job = J_IDLE; step = 0; o = 0; ph = 0; headed = 0; full = 0; first = 1;
     idx = 0; cur_pad = 0; cur_n = 0; pend_pad = 0; pend_word = 0;
+    cur_flip = 0; cur_bit = 0; cur_seal = 0; rc = 0;
     cur_x = 0; pend_x = 0; pend_seal = 0;
     rq_s = 0; fz_s = 0; pend_rd = 0; rd_ack = 0; rd_data = 0; rd_lo = 0;
     sram_a = 0; sram_do = 0; sram_doe = 0; sram_oe_n = 1; sram_we_n = 1;
   end
 
-  // the half-word a job's step writes: {address, data}
-  wire [LOG_WORDS-1:0] nxt = idx + (cur_more ? 3'd4 : 3'd2);   // the zero's word
-  wire [LOG_WORDS-1:0] slot = idx + (cur_more ? 2'd3 : 2'd1);  // the run's seal
-  wire [LOG_WORDS-1:0] x1 = idx + 2'd1, x2 = idx + 2'd2;
+  // the half-word a job's step writes: {address, data}, and what follows it
+  wire [HW-1:0] wh = idx + o;
   reg [16:0] wa;
   reg [15:0] wd;
-  reg [3:0]  last_step;
+  reg        w_last;                  // this access ends the job
+  reg [2:0]  o_next;
+  wire [2:0] o_up = (o == cur_size) ? 3'd1 : o + 3'd1;    // NEW: the zero, 1, 2, ..., 0
   always @(*) begin
-    wa = 17'd0; wd = 16'd0; last_step = 4'd0;
+    wa = {{(17 - HW){1'b0}}, wh}; wd = 16'd0; w_last = 1'b0; o_next = 3'd0;
     case (job)
       J_HEAD: begin
-        last_step = 4'd9;
+        w_last = (step == 4'd8);
         wa = {13'd0, step};
         case (step)
           4'd0: wd = MAGIC[15:0];         4'd1: wd = MAGIC[31:16];
           4'd2: wd = LOADER_BUILD[15:0];  4'd3: wd = 16'd0;
           4'd4: wd = csum[15:0];          4'd5: wd = csum[31:16];
-          4'd6: wd = 16'd1;               // flags: a seal a run (tape.SEALED)
+          4'd6: wd = 16'd1;               // flags: sealed (tape.SEALED)...
+          4'd7: wd = 16'd8;               // ...every eighth run (tape.SEAL_EVERY)
           default: wd = 16'd0;            // ...and the tape's end
         endcase
       end
-      J_NEW: begin
-        last_step = cur_more ? 4'd9 : 4'd5;
-        case ({cur_more, step})
-          5'd0, 5'd16: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b0}; wd = 16'd0; end  // the end,
-          5'd1, 5'd17: begin wa = {{(16 - LOG_WORDS){1'b0}}, nxt, 1'b1}; wd = 16'd0; end  // moved on
-          5'd18: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b0}; wd = cur_x[15:0]; end   // pad 2
-          5'd19: begin wa = {{(16 - LOG_WORDS){1'b0}}, x1, 1'b1}; wd = cur_x[31:16]; end  // pad 3
-          5'd20: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b0}; wd = cur_x[47:32]; end  // pad 4
-          5'd21: begin wa = {{(16 - LOG_WORDS){1'b0}}, x2, 1'b1}; wd = 16'd0; end
-          5'd2, 5'd22: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b0}; wd = pend_seal[15:0]; end   // its seal
-          5'd3, 5'd23: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b1}; wd = pend_seal[31:16]; end
-          5'd4, 5'd24: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b0}; wd = cur_pad; end
-          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, 15'd1}; end     // LAST
+      J_NEW, J_HOLD: begin
+        if (job == J_NEW && o == cur_size) wd = 16'd0;                 // the end, moved on
+        else if (o == 3'd0) wd = cur_flip ? {1'b1, cur_bit, cur_n[10:0]}
+                                          : {1'b0, cur_more, cur_n};  // the run's first half
+        else if (o == cur_body) wd = pend_seal[15:0];                  // its seal
+        else if (o == cur_body + 3'd1) wd = pend_seal[31:16];
+        else case (o)
+          3'd1: wd = cur_pad;
+          3'd2: wd = cur_x[15:0];
+          3'd3: wd = cur_x[31:16];
+          default: wd = cur_x[47:32];
         endcase
-        // (17 bits hold {idx, half} for any LOG_WORDS up to 16)
-      end
-      J_HOLD: begin
-        last_step = 4'd2;
-        case (step)
-          4'd0: begin wa = {{(16 - LOG_WORDS){1'b0}}, idx, 1'b1}; wd = {cur_more, cur_n}; end
-          4'd1: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b0}; wd = pend_seal[15:0]; end
-          default: begin wa = {{(16 - LOG_WORDS){1'b0}}, slot, 1'b1}; wd = pend_seal[31:16]; end
-        endcase
+        if (job == J_NEW) begin
+          w_last = (o == 3'd0);                                        // its first half LAST
+          o_next = (o_up == cur_size) ? 3'd0 : o_up;
+        end else begin
+          w_last = (o == 3'd0) ? !cur_seal : (o != cur_body);
+          o_next = (o == 3'd0) ? cur_body : o + 3'd1;
+        end
       end
       default: ;
     endcase
@@ -211,17 +230,21 @@ module zeta_tape #(
         else if (pend_pad && headed && !full) begin
           pend_pad <= pad_stb && run && !fz_s[2];   // (one arriving this very clock stays)
           if (first || pend_word != cur_pad || pend_x != cur_x
-              || cur_n == 15'h7FFF) begin
-            // a new run -- unless there is no word left to end the tape in
+              || cur_n == (cur_flip ? FLIP_MAX : WHOLE_MAX)) begin
+            // a new run -- unless there is no half left to end the tape in
             if (ne > {1'b0, LAST}) full <= 1'b1;
             else begin
               idx <= ni;
               first <= 1'b0;
-              cur_pad <= pend_word; cur_x <= pend_x; cur_n <= 15'd1;
+              cur_pad <= pend_word; cur_x <= pend_x; cur_n <= 14'd1;
+              cur_flip <= new_flip; cur_bit <= new_bit; cur_seal <= new_seal;
+              rc <= rc + 3'd1;
+              o <= new_size;          // (the zero first: new_size is the size it will have)
               job <= J_NEW;
             end
           end else begin
-            cur_n <= cur_n + 15'd1;
+            cur_n <= cur_n + 14'd1;
+            o <= 3'd0;
             job <= J_HOLD;
           end
         end
@@ -251,10 +274,12 @@ module zeta_tape #(
         ph <= ph + 3'd1;
         if (ph == 3'd4) begin
           ph <= 3'd0;
-          if (step == last_step) begin
+          if (w_last) begin
             if (job == J_HEAD) headed <= 1'b1;
             job <= J_IDLE;
-          end else step <= step + 4'd1;
+          end
+          step <= step + 4'd1;
+          o <= o_next;
         end
       end
     endcase

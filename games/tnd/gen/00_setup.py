@@ -62,7 +62,7 @@ OMIT = set(filter(None, os.environ.get("TND_OMIT", "").split(",")))
 # build/song/, and the column there (gen_shelf, gen_face with the same
 # flag) is what the card carries. The committed carts stay synth.
 SONG = os.environ.get("TND_SONG") == "1"
-# ASCENSION S1 (docs/SD-LIBRARY.md; the player: "go ahead, and improve the quality if you can too"): THE RECORD'S SECOND
+# ASCENSION S1 (docs/research/SD-LIBRARY.md; the player: "go ahead, and improve the quality if you can too"): THE RECORD'S SECOND
 # PAGE, FROM THE CARD. games/tnd/tools/tnd_song_hq.py bakes the record as two pages a frame, the second's voices half a sample
 # behind the first's; the first is the cart's (the mover's, as ever), the second is streamed from the card.
 HQ = (SONG and os.environ.get("TND_LAYER") == "15" and os.environ.get("TND_HQ", "1") != "0"
@@ -659,7 +659,7 @@ PAGE = spec.IMEM_WORDS                    # the machine holds 32,768; a page-in 
 # (the palace's intro and pause are ~10,000 words: their images hold 12,288, CHECKED where they are filled -- a page-in
 #  still copies PAGE words, and what it copies past a program's end is never reached; the room is the boot film's, Z1)
 SMALL_PAGE = 12288 if PALACE else PAGE
-# VIRTUAL PROGRAM MEMORY (build 125, spec.VPM_BASE; docs/ZETA-N-BODIES.md H10) -- the player: "can we expand the
+# VIRTUAL PROGRAM MEMORY (build 125, spec.VPM_BASE; docs/research/ZETA-N-BODIES.md H10) -- the player: "can we expand the
 # program space". Every page is the cart's words from its image; a page swap is a store of the image's place into
 # VPM_BASE (the next frame runs it), the SRAM its cache. The pages that are not the boot's may pass 32,768 words:
 # the city's live play is given VPM_FIGHT.
@@ -682,7 +682,7 @@ MAIN_PROG = cart.cram(Table([0] * PAGE), "main_prog")
 # which the Forge's page knows is 0. TND_CITYPAGE=1.
 CITYPAGE = PALACE and all(os.environ.get(k_) == "1" for k_ in ("TND_CITYPAGE", "TND_CITYSEAM", "TND_CITY", "TND_ARENAS"))
 CITY_PROG = cart.cram(Table([0] * VPM_CITY), "city_prog") if CITYPAGE else None
-# FIGHTPAGE (docs/ZETA-N-INSPECTION.md; the player: "do all this" -- the fourth page, for the rooms at the leaves and the
+# FIGHTPAGE (docs/research/ZETA-N-INSPECTION.md; the player: "do all this" -- the fourth page, for the rooms at the leaves and the
 # crowd): THE CITY'S LIVE PLAY HAS ITS OWN PAGE. The same body cut a third time, knowing no film is playing (film_cut 0):
 # city_page 2. The city's page (1) keeps the title and its films; at the top of a frame, a film on goes to 1, a film off
 # to 2, the city left to the Forge's. Its room is the cartridge memory HUDCARD freed. TND_FIGHTPAGE=1.

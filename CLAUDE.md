@@ -6,13 +6,13 @@ and what is worth making with it. Two loops drive it. Read the document
 for the loop you are about to touch before changing anything in it.
 
 - **The machine's loop** -- measure, find the waste, change the
-  architecture, see what became possible: `docs/ZETA-N-HYPOTHESIS.md`
+  architecture, see what became possible: `docs/research/ZETA-N-HYPOTHESIS.md`
   (the hypothesis, and what is established against what is hoped),
-  `docs/ZETA0-FRONTIER.md` (the generations), `methods/README.md` (the
+  `docs/research/ZETA0-FRONTIER.md` (the generations), `methods/README.md` (the
   discipline).
 - **The player's loop** -- play on the Pocket, bring the tape home, read
   it, let the player turn knobs, change the game, play again:
-  `docs/EXPERIENCE-IMPRINTING.md`, `experiments/README.md`.
+  `docs/research/EXPERIENCE-IMPRINTING.md`, `experiments/README.md`.
 - The flagship game and its history: `games/tnd/docs/TND-PORT.md`,
   `games/tnd/docs/TND-WORLD.md`, `games/tnd/IMPRINTS.md`.
 
