@@ -1,4 +1,4 @@
-"""TND's PARK (docs/TND-PORT.md P58): the lab's moves on a course that is a field, not a list.
+"""TND's PARK (games/tnd/docs/TND-PORT.md P58): the lab's moves on a course that is a field, not a list.
 
 The player, 2026-11-23: "i think what we need is a platforming lab, to test
 out all the movement modes. you should be creative to push the zeta

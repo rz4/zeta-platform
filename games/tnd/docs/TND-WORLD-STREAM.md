@@ -1,7 +1,7 @@
 # The world from the card
 
 **Status:** a plan, agreed 2026-12-03 ("yes"), to begin after the probe's word on build 109's waits. A strand of
-docs/SD-LIBRARY.md (its step 3) and of docs/TND-ASCENSION.md VI.4 (arena topology) and X (world memory).
+docs/research/SD-LIBRARY.md (its step 3) and of games/tnd/docs/TND-ASCENSION.md VI.4 (arena topology) and X (world memory).
 
 ## What bounds a world (measured or read, 2026-12-03)
 
@@ -11,7 +11,7 @@ docs/SD-LIBRARY.md (its step 3) and of docs/TND-ASCENSION.md VI.4 (arena topolog
 | Today's city | 16 x 16 nodes, generated (games/tnd/city.py: a spanning tree, districts, gates) | city.py; city_map, 256 words |
 | A block's geometry | seven piece kinds, 470 to 798 words each: 4,132 words of DMEM, resident | the cart's symbols |
 | Pieces a frame | 12 at most (CT_MAX): his node, the nodes its streets reach, and theirs | gen_tnd.py |
-| The pipe | 20,480 words a second at a wait of two (build 109); the three-page record takes 7,680 | docs/SD-LIBRARY.md |
+| The pipe | 20,480 words a second at a wait of two (build 109); the three-page record takes 7,680 | docs/research/SD-LIBRARY.md |
 | The far memory | 64 MiB, about 48 MiB nobody's | spec.FAR_WORDS |
 | The frame | 87% at the busiest of his last tape; 96 objects | ZETA MASSACRE, 2026-12-03 |
 | DMEM | 7 words free in the card's build | the build's report |

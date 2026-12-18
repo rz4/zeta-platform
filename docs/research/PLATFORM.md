@@ -136,7 +136,7 @@ is enough to reconstruct a session exactly.
 **Why it was urgent.** The frame meter had only two scripted routes. On
 them the 43.2 MHz build dropped no frames; on the Pocket the player felt
 51.84 MHz "a lot smoother", and the guess was that real play is heavier
-than the scripts. The first tape (docs/ZETA0-FRONTIER.md, 18) says
+than the scripts. The first tape (docs/research/ZETA0-FRONTIER.md, 18) says
 otherwise: real play peaked at 61% of the frame against the script's
 58%, with no frame near a ceiling at either clock. The report is real
 and still unexplained; the guess was wrong, and only a tape could say so.

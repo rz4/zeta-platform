@@ -1,7 +1,7 @@
 # TEAR NOT DEMON: the world layer (a design; 2026-11-22)
 
 What exists: the generator (`games/tnd/world.py`, run when a cart is
-built), the layers under it (docs/TND-PORT.md, P21-P37), and step 2 of
+built), the layers under it (games/tnd/docs/TND-PORT.md, P21-P37), and step 2 of
 the order below as layer 5 (P38). The rest is design.
 
 ## The frame, in the player's words
@@ -140,10 +140,10 @@ spends pace.
 2. **A world in the street**: the generator's keys, bunkers and doors in
    the city the layers already walk (one seed, baked) -- many keys, the
    bolts, the held ways; the arrow on a waymark. BUILT: TND_LAYER=5
-   (docs/TND-PORT.md P38), in the emulator and the hardware's simulation;
+   (games/tnd/docs/TND-PORT.md P38), in the emulator and the hardware's simulation;
    not yet on glass. The pack holds the first hard way but does not strike.
 3. **The bunker's MAP and waymarks** (the map as geometry). BUILT:
-   TND_LAYER=6 (docs/TND-PORT.md P39), in the emulator and the hardware's
+   TND_LAYER=6 (games/tnd/docs/TND-PORT.md P39), in the emulator and the hardware's
    simulation; not yet on glass. A mode of the street's own program, not a
    page; the fog is by sector (the one he stands in, and from a hatch the
    next), not by node; the arrow's way is searched over the open streets.

@@ -57,7 +57,7 @@ _carts.on_path()                 # sibling generators, wherever they live
 # local build/song/ -- the recorded theme is third-party and never committed
 import os as _os                                         # noqa: E402
 SONGDIR = ROOT / "build" / "song" if _os.environ.get("TND_SONG") == "1" else HERE
-# THE FILM BEFORE ANY GAME (docs/PLATFORM.md). The film has always ended by
+# THE FILM BEFORE ANY GAME (docs/research/PLATFORM.md). The film has always ended by
 # handing the machine to the shelf; what it hands to is just a cart
 # shelved in its own segment. FACE_LAUNCH names another -- a game chosen
 # in the Pocket's menu still opens on the machine's face and its logo --
@@ -67,7 +67,7 @@ LAUNCH = Path(_os.environ["FACE_LAUNCH"]) if _os.environ.get("FACE_LAUNCH") \
 OUT = Path(_os.environ.get("FACE_OUT", SONGDIR / "face.zol"))
 # FACE_SHORT=1: ONLY THE NAME -- the film from the white (the red, the sky and the world left out): the wash rises out of
 # black, Z, Xi, T land on their chord, the A turns, and the frame fades to black before the game is handed over. For a
-# game whose cart leaves no room for the whole film (TEAR NOT DEMON's palace: Z1 in docs/TND-PORT.md).
+# game whose cart leaves no room for the whole film (TEAR NOT DEMON's palace: Z1 in games/tnd/docs/TND-PORT.md).
 SHORT = _os.environ.get("FACE_SHORT") == "1"
 
 from zeta import spec                                      # noqa: E402

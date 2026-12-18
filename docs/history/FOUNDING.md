@@ -98,7 +98,7 @@ Glass is the one serial resource. Three moves:
                           docs/GETTING-STARTED.md, written for someone
                           who did not live through discovery, every
                           number verified against spec.py.
-    8. the flagship       DECIDED: TEAR. docs/FLAGSHIP.md -- tear.zol
+    8. the flagship       DECIDED: TEAR. docs/history/FLAGSHIP.md -- tear.zol
                           already has a goal, a fail state and a loop
                           (the only cart that does, with balance
                           pinned by replay tests); the July TND

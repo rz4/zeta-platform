@@ -1,4 +1,4 @@
-"""TND's YARD (docs/TND-PORT.md P70): one room for the whole moveset.
+"""TND's YARD (games/tnd/docs/TND-PORT.md P70): one room for the whole moveset.
 
 The player, 2026-11-24: "design a new lab room, something that would be a good
 playground for the full moveset" -- and, of the design (a ring in the middle,

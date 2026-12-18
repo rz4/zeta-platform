@@ -16,7 +16,7 @@ The machine's own frames, dumped headless under the balance test's
 pads (`docs/images/gen_shots.py` — the frames are found by reading the
 cart's state cells, so the shots regenerate from any build):
 
-| ![stance](images/tear-stance.png) | ![a landed hit](images/tear-hit.png) | ![the KO](images/tear-ko.png) |
+| ![stance](../images/tear-stance.png) | ![a landed hit](../images/tear-hit.png) | ![the KO](../images/tear-ko.png) |
 |---|---|---|
 | frame 24: the stance. Two fighters, two health bars. | frame 64: a hit lands — the fist's one active frame, the enemy flashed white, its bar already shorter. | frame 195: the KO. The banner takes the winner's colour; the emptied bar is gone. |
 
@@ -66,7 +66,7 @@ start menu spells it. Captured from the archive, running headless
 today (`docs/images/gen_shots_tnd.py`, scripted keys, the game's own
 renderer):
 
-| ![the start menu](images/tnd-menu.png) | ![the street](images/tnd-street.png) | ![the fight](images/tnd-fight.png) |
+| ![the start menu](../images/tnd-menu.png) | ![the street](../images/tnd-street.png) | ![the fight](../images/tnd-fight.png) |
 |---|---|---|
 | The gothic start menu — START/LOAD/OPTIONS/QUIT, the fighter sprinting the crosswalk behind it. | Bancroft and Shattuck: the rigged boxer mid-stride, an enemy's angular mass in the foreground, segmented health, the RANK meter, TANK mode. | The aftermath — a downed enemy at the kerb, the style trail still hanging off the swing. |
 

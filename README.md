@@ -1,59 +1,81 @@
 # Zeta
 
-A console held to a readable law.
+**A game console defined by a readable law, running on the Analogue Pocket.**
 
-Zeta is a deterministic game console: a ~1,300-line Python specification
-(`spec.py`) **is** the machine, and every implementation — the software
-cabinet, the Verilated silicon, the FPGA on real glass — is held to it
-bit-for-bit, frame-for-frame, by gates that can fail. From that one
-commitment, everything unusual follows:
+![TEAR NOT DEMON on Zeta](docs/images/tnd-fight.png)
 
-- **A run is a proof.** A session is a seed plus pad words; any machine
-  reproduces it bit-for-bit or convicts it. Speedruns verify by
-  checksum. A tournament result is a theorem.
-- **Sixty is a theorem, not a target.** Every frame is bounded at
-  720,000 clocks by law. The machine has no crash state.
-- **Nothing ever loads.** Content arrives at a legislated instant;
-  world-step cost is independent of world size (measured: 256× the
-  world, the same cost to the word).
-- **The machine perceives its own output.** How many pixels of each
-  object were shown (VIS) and how much of each voice was heard (AUD)
-  feed back into the next tick.
-- **Netplay is pad words on a wire.** Divergence is not a bug to debug;
-  it is a gate failure with an exact location.
+Zeta is a clean-room console: a Python specification (`zeta/spec.py`) *is* the machine, and every implementation is
+held to it bit for bit. The same cart runs
 
-**Zeta-0**, the first generation, lives in the Analogue Pocket's window:
-320×288 at a locked 60, ~2,000 exact subpixel triangles a frame,
-path-traced rooms whose depth and shadow light the live actors, 16
-sample-exact voices. Gen-5.5 muscle, 2003–2005 technique, and four
-properties no console of any era can express. The family constitution
-(seed vs. rings, `CART_GEN`, the cross-across-generations gate) binds
-every future Zeta-N to run every Zeta-0 cart identically — not
-compatibly, identically — and proves it.
+- in the **law**, a software machine on your desk (Python),
+- in the **silicon**, the Verilog that becomes the console, simulated with Verilator, and
+- on an **Analogue Pocket**, as an openFPGA core,
 
-## This repository
+and the gates in this repository prove that all three show the same pixels and play the same samples, every frame.
 
-This is the enterprise foundation for the Zeta platform — the contract,
-the gates, and the method, extracted from the discovery tree
-(`zeta-sdk`, 2026-08, build ~101). It exists so that:
+Because the machine is exact, some things come for free: a replay is a few kilobytes of pad words, a speedrun can be
+verified by checksum, netplay is pad words on a wire, and a bug report is a tape that reproduces it exactly.
 
-1. development runs in the cloud, not on one desktop;
-2. the spec is a versioned, published **contract** third parties can
-   build against;
-3. the project's method — witness-by-mutation, the estimate ledger,
-   instrument-before-inference — is enforced by tooling, not prose;
-4. glass testing is a batched verification queue, not a bottleneck.
+## What it is like
 
-See `docs/FOUNDING.md` for the plan and current status.
+- 320 × 288 at a locked 60 frames a second, 51.84 MHz, 864,000 clocks a frame
+- a 32-bit stack CPU, up to 65,536 instructions a frame, programs up to a million words
+- exact integer 3D: flat, Gouraud, textured and lit faces, fog, outlines, depth-composited backdrops
+- 16 sample-exact voices at 48 kHz
+- cart memory, a 16-million-word far memory, and the SD card for saves and streams
+
+The full summary is [docs/MACHINE.md](docs/MACHINE.md); the authority is `zeta/spec.py`.
+
+## Quick start
+
+You need Python 3.14 (the gates' version; see `infra/gates.Dockerfile`), and for the silicon check, Verilator 5.
+
+```sh
+git clone https://github.com/rz4/zeta-platform && cd zeta-platform
+python3 -m venv .venv
+.venv/bin/pip install "setuptools<81" pytest numpy pygame pillow
+./zeta-cli run   carts/examples/bounce.zol            # play a cart in a window (arrow keys)
+./zeta-cli dump  carts/examples/bounce.zol -f 120 -a 0,60,119   # headless: frames to PPM
+./zeta-cli build carts/examples/bounce.zol            # assemble: .zol -> .zc
+./zeta-cli cross carts/examples/bounce.zol -f 60      # the law against the silicon (needs Verilator)
+./zeta-cli suite                                      # every claim, every witness cart
+```
+
+Then read **[docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)**: your first cart in assembly, then generated from
+Python with the forge, then the ladder from your desk to the Pocket.
+
+## Writing a game
+
+There are two ways in today:
+
+- **Assembly** (`.zol`): one instruction a line, `zeta/asm.py`'s docstring is the reference. `carts/examples/` is a
+  graded set of small working carts.
+- **Python generators** (`zeta/forge.py`): a program that writes the cart -- its meshes, tables and code -- the way
+  every larger game here is made (`carts/examples/gen_*.py`, `games/`).
+
+A subset of C compiled for the machine is in development.
+
+## The repository
+
+| | |
+|---|---|
+| `zeta/` | the law (`spec.py`, `vm.py`, `gpu.py`, `audio.py`), the assembler, the forge, the CLI, the gates |
+| `silicon/` | the Verilog of the console, and the C++ harness Verilator runs |
+| `pocket/` | the openFPGA core's project for the Analogue Pocket |
+| `carts/` | `examples/` to learn from; `witness/` -- a cart for every claim the suite makes; `probes/`, `system/` |
+| `games/` | games: TEAR NOT DEMON (`games/tnd`, the flagship, with its own `docs/`), and smaller ones |
+| `tests/` | the law's tests, the cross, the regeneration gate |
+| `docs/` | guides and the machine's reference; `research/` and `history/` -- see [docs/README.md](docs/README.md) |
+| `experiments/`, `methods/` | recorded experiments and the discipline they follow |
+| `infra/`, `.github/` | the gates' container and the CI: the law, the cross, the budget, the fit at four corners |
 
 ## Status
 
-Scaffold. The discovery tree is being migrated; nothing here is
-authoritative yet.
+Zeta-0 runs on the Pocket today; build 126 is the newest fitted core. The machine is still growing a generation at a time; every generation
+keeps every older cart's meaning. Contributions that change the machine need a witness cart, a clean cross and a fit
+(see `CLAUDE.md` and `methods/README.md` for how the work is done here).
 
 ## License
 
-Apache-2.0, except `silicon/` which is CERN-OHL-S-2.0 — see
-`LICENSING.md` for the split and why, and `TRADEMARKS.md` for what the
-name Zeta requires. The short version for game developers: **a cart
-you write with this SDK is yours, outright.**
+Apache-2.0, except `silicon/`, which is CERN-OHL-S-2.0 -- see `LICENSING.md` for the split and why, and
+`TRADEMARKS.md` for what the name Zeta requires. **A cart you write with this SDK is yours, outright.**

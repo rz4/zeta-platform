@@ -3,7 +3,7 @@
 zeta/experience.py replays a tape on the law and reads the cells named here
 after every frame; observe() turns that trace into the OBSERVED half of an
 experiment record. Counts, rates and where in the tape they are -- nothing
-about what the player wanted (docs/EXPERIENCE-IMPRINTING.md: an observation
+about what the player wanted (docs/research/EXPERIENCE-IMPRINTING.md: an observation
 is not an intention).
 
 It reads what the build has: a cell a layer lacks is simply not measured.
@@ -43,7 +43,7 @@ def _ranges(mask, least=1):
 
 
 def kinetic(t, start=None, hit=None):
-    """ASCENSION (docs/TND-KINETIC.md: "can two players perform nominally the same attacks, yet produce substantially
+    """ASCENSION (games/tnd/docs/TND-KINETIC.md: "can two players perform nominally the same attacks, yet produce substantially
     different fights?"): the tape along the six dimensions -- space, momentum, time, rhythm, power, contact -- as
     distributions, so two tapes can be set side by side. Measures only; nothing here says what is good."""
     F, mins = t.frames, t.frames / 3600

@@ -1,4 +1,4 @@
-"""TND's lab and reactor, P48 (docs/TND-PORT.md): exact dodges, and where he will land.
+"""TND's lab and reactor, P48 (games/tnd/docs/TND-PORT.md): exact dodges, and where he will land.
 
 The player, 2026-11-23: "for the boxing I think we want an exact left right up
 down flip jump, not the double press one, this is to quick dodge maybe two

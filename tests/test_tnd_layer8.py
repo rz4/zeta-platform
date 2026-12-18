@@ -1,4 +1,4 @@
-"""TND's LAYER 8 (docs/TND-PORT.md P41): the world persists.
+"""TND's LAYER 8 (games/tnd/docs/TND-PORT.md P41): the world persists.
 
 The player, of the old memory fabric: "persistent worlds, having all the
 enemies known over time, as part of the route optimizing". The town's enemies

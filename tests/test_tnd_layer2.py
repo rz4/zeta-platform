@@ -1,4 +1,4 @@
-"""TND's LAYER 2 (docs/TND-PORT.md P28-P31): shadow boxing.
+"""TND's LAYER 2 (games/tnd/docs/TND-PORT.md P28-P31): shadow boxing.
 
 A blow goes the way the pad points and his WHOLE BODY turns to throw it;
 his steering and the lens do not, and moving brings him back. X is a jab,

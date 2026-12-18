@@ -1,4 +1,4 @@
-"""TND's LAYER 1 (docs/TND-PORT.md P24): the base, and the left shoulder.
+"""TND's LAYER 1 (games/tnd/docs/TND-PORT.md P24): the base, and the left shoulder.
 
 L held is BOXING -- he squares up and the lens backs off. L clicked twice
 and held is the RUN -- the fastest, with momentum, the lens trailing. A

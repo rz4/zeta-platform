@@ -1,4 +1,4 @@
-"""W1's proof (docs/TND-WORLD-STREAM.md): the LIT town's cart (A) and the FAR-MEMORY town's (B) on one tape.
+"""W1's proof (games/tnd/docs/TND-WORLD-STREAM.md): the LIT town's cart (A) and the FAR-MEMORY town's (B) on one tape.
 Every frame of the fight: is the same number of town pieces listed; does B's store (list order) turn away anything
 that is NOT the town; which town pieces does it turn away. Every EVERY'th frame, and every frame a piece is turned
 away, painted by both: how many pixels differ, apart by whether the light is at rest.

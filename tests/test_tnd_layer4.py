@@ -1,4 +1,4 @@
-"""TND's LAYER 4 (docs/TND-PORT.md P37): the enemies, and choosing among them.
+"""TND's LAYER 4 (games/tnd/docs/TND-PORT.md P37): the enemies, and choosing among them.
 
 Six bodies from the cart (an elite, a common, four of the horde) come up the
 street at him, each to its own stand-off, and stand in the guard. R held

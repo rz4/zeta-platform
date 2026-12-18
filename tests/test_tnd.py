@@ -1,4 +1,4 @@
-# TEAR NOT DEMON on the Zeta -- P1, the fighter (docs/TND-PORT.md).
+# TEAR NOT DEMON on the Zeta -- P1, the fighter (games/tnd/docs/TND-PORT.md).
 # Loads the committed cart, so it runs anywhere; the bake itself is held
 # by the regen gate wherever the third-party source is present.
 
@@ -1572,7 +1572,7 @@ def test_a_blow_sparks_where_it_lands():
     assert ((x - px) ** 2 + (z - pz) ** 2) ** 0.5 < 2.5, "the spark is nowhere near the blow"
 
 
-# ---- P16: what the first tape of real play asked for (docs/TND-PORT.md) -----
+# ---- P16: what the first tape of real play asked for (games/tnd/docs/TND-PORT.md) -----
 def _first(m, pads, want, frames=400):
     """Run `pads(f)` until `want(m)` is true; -> that frame (None: never)."""
     for f in range(frames):

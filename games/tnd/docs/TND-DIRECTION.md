@@ -373,7 +373,7 @@ What that sets (my reading, his to correct):
   walls always in play (the wall grind, K4, was found there). Levels are **narrow alleys**, their **exits lost in
   fog**.
 - **The load screen is the floor's flash, in black**: a blackout. Areas are entered and left through blackouts, so
-  the world feels seamless while the card brings in the next piece (docs/TND-WORLD-STREAM.md).
+  the world feels seamless while the card brings in the next piece (games/tnd/docs/TND-WORLD-STREAM.md).
 - **The character in trauma goes dark, and the menus live there**: pause, records and choices are inside the
   character's head, on black, not laid over the world. **You are inside its head.**
 

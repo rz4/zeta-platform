@@ -1,6 +1,6 @@
 # After Ascension: one home for TND, a game in modules, and what the SDK should take
 
-**Status:** a plan, not started. To be done after `docs/TND-ASCENSION.md`'s work, by the player's word
+**Status:** a plan, not started. To be done after `games/tnd/docs/TND-ASCENSION.md`'s work, by the player's word
 (2026-12-03: "write this as something to do after ascension").
 
 **His questions:** "making sure all the TND code assets and tools are in the same subproject directory"; "is there a
@@ -14,7 +14,7 @@ games with the SDK easier to build?"
 | The generator | `games/tnd/gen_tnd.py`, one file of 17,619 lines; with it `hud_plates.py`, `city.py`, `world.py`, `observe.py`, the axes |
 | Asset tools | `tools/tnd_*.py`, 13 scripts (2,753 lines) |
 | Tests | `tests/test_tnd*.py`, 17 files (10,112 lines) |
-| Design and history | `docs/TND-PORT.md`, `-ASCENSION`, `-KINETIC`, `-DIRECTION`, `-WORLD`; `games/tnd/IMPRINTS.md` |
+| Design and history | `games/tnd/docs/TND-PORT.md`, `-ASCENSION`, `-KINETIC`, `-DIRECTION`, `-WORLD`; `games/tnd/IMPRINTS.md` |
 | Experiments, rejections | `experiments/tnd/` |
 | Baked assets | `assets/tnd/` (23 MB; not in git) |
 | The instruments | a session's scratch folder: `same3.py`/`same4.py` (two carts on one tape, every named cell every frame), `reads.py` (which DMEM words a session reads), `deadref.py`, `freeze.py`, `same_layers.sh`. **Not in the repository; a reboot can take them.** |

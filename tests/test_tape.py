@@ -1,4 +1,4 @@
-"""The tape: a session as its pad words (zeta/tape.py, docs/PLATFORM.md)."""
+"""The tape: a session as its pad words (zeta/tape.py, docs/research/PLATFORM.md)."""
 import struct
 import sys
 from pathlib import Path

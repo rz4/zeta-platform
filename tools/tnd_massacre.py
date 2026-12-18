@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# ZETA MASSACRE (docs/TND-ASCENSION.md XIII, Phase 02's acceptance: "stress-test the most destructive legal
+# ZETA MASSACRE (games/tnd/docs/TND-ASCENSION.md XIII, Phase 02's acceptance: "stress-test the most destructive legal
 # encounter"). A real moment of his -- the busiest frame of a tape, by what the GPU is given -- and then the most of
 # the palace's violence the game allows laid over it: every ruptured piece flying or lying in view, every stain on the
 # floor (when the cart has them), and the frames after it costed on the SILICON from that state (zeta/profile.py: the

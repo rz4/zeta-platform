@@ -1,4 +1,4 @@
-"""TND's LAYER 7 (docs/TND-PORT.md P40): the bunker is a door and rooms.
+"""TND's LAYER 7 (games/tnd/docs/TND-PORT.md P40): the bunker is a door and rooms.
 
 The player, of layer 6's hatch in the road: "the bunkers were more of doors
 against a building, and an actual room you enter, in there we can have

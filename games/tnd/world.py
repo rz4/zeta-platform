@@ -1,4 +1,4 @@
-"""world.py -- THE WORLD over the city: the puzzle a game is (docs/TND-WORLD.md).
+"""world.py -- THE WORLD over the city: the puzzle a game is (games/tnd/docs/TND-WORLD.md).
 
 city.py gives a town: a tree of streets, cut along its route from START to
 the CORE into sectors, a gate between each two. That is one chain -- a key,

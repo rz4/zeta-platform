@@ -1,4 +1,4 @@
-"""TND's lab, P46 (docs/TND-PORT.md): WHERE IT LANDS.
+"""TND's lab, P46 (games/tnd/docs/TND-PORT.md): WHERE IT LANDS.
 
 The player, 2026-11-23: "use the zeta see where the hits and shots land. make
 the damagae and reaction to the hit be based on where it lands. also the gun

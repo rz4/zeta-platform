@@ -1,4 +1,4 @@
-"""TND's LAYER 5 (docs/TND-PORT.md P38; docs/TND-WORLD.md step 2): the world.
+"""TND's LAYER 5 (games/tnd/docs/TND-PORT.md P38; games/tnd/docs/TND-WORLD.md step 2): the world.
 
 The generator's world (games/tnd/world.py) in the street: a key a gate, lying
 at a dead end and taken with the jab -- several in hand at once, a pip each;

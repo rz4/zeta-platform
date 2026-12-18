@@ -64,7 +64,7 @@ The wave of three -- brute, lean, heavy, the archive's own builds and
 palettes -- closing in, squaring up, and swinging.
 
 ![The wave on the Zeta: the brute squared up ahead, the lean demon
-throwing its cross](images/tnd-zeta-wave.png)
+throwing its cross](../../../docs/images/tnd-zeta-wave.png)
 
 **On glass, 2026-11-19:** the column cart on a Pocket (build 102), film
 -> shelf -> X -> TND untouched, captured with Menu+Start: the law's
@@ -574,7 +574,7 @@ keeping as design checks for P4, not as bit-exact goldens.
 
 ## P16: what the first tape of real play asked for (2026-11-20; not yet on glass)
 
-The recorder's first tape (docs/ZETA0-FRONTIER.md, 18) was replayed with
+The recorder's first tape (docs/research/ZETA0-FRONTIER.md, 18) was replayed with
 the game's own cells logged every frame. 181 seconds of fighting, 15
 waves, 44 kills.
 
@@ -1816,7 +1816,7 @@ the cart, and six enemies.
 
 ## P38: layer 5 -- the world in the street (2026-11-22; not yet on glass)
 
-docs/TND-WORLD.md is the design (the player's frame: the classic Resident
+games/tnd/docs/TND-WORLD.md is the design (the player's frame: the classic Resident
 Evil's world of keys, shortcuts and hard optional ways; sectors with more
 than one way out; bunkers; a random map he solves; two ranks) and its
 order of building. This is its step 2: ONE generated world -- the city the
@@ -1906,7 +1906,7 @@ and over it:
 
 ## P39: layer 6 -- the bunker's map, and his waymarks (2026-11-22; not yet on glass)
 
-docs/TND-WORLD.md's step 3 ("the bunker is where you prep, setting your
+games/tnd/docs/TND-WORLD.md's step 3 ("the bunker is where you prep, setting your
 way marks planning routes"). TND_LAYER=6: layer 5, and:
 
 - **On a bunker's hatch, SELECT opens the map** (a green square under
@@ -2266,9 +2266,9 @@ a HELD jab chooses the next special.
 
 The developer's proposal of this date ("Zeta Experience Imprinting and
 Architectural Evolution") asked for the loop this file has been running
-by hand to be made a thing with records. Now: `docs/ZETA-N-HYPOTHESIS.md`
+by hand to be made a thing with records. Now: `docs/research/ZETA-N-HYPOTHESIS.md`
 (the machine's loop: the hypothesis, and what is established against
-what is hoped), `docs/EXPERIENCE-IMPRINTING.md` (the player's loop),
+what is hoped), `docs/research/EXPERIENCE-IMPRINTING.md` (the player's loop),
 `CLAUDE.md` (a session's orientation), `zeta/experience.py` (a tape and
 its cart to a record), `games/tnd/axes.json` (the lab's knobs as named
 axes), `games/tnd/observe.py`, `experiments/tnd/tnd-lab-0001.json` (the
@@ -4305,7 +4305,7 @@ The player, shown the palace's frames on the new core and asked whether the enem
 what the law's 4,096 gives: "larger duh, also fix the laser on the boxer side jump gun shoot".
 
 THE LAW UNDER IT. P109-P116 merged onto `retina/law` (68 commits: the vertex cache at 3,832, 4,096 cart faces, the
-far memory, plates, anchors and more; `docs/ZETA0-FRONTIER.md` 21-43) with no conflict. Layers 0, 4, 8, 10, 11, 12 and
+far memory, plates, anchors and more; `docs/research/ZETA0-FRONTIER.md` 21-43) with no conflict. Layers 0, 4, 8, 10, 11, 12 and
 the full cart byte-identical to their baselines; 13, 14 and 15 are NOT: they read `spec.CM_FMAX`, so the board's
 faces went from 1,287 to 3,335 by the merge alone. His P113 session, the cart it was played on, on the new silicon's
 meter (the law's state the same on both): the busiest sampled frame 97.4% -> 81.0%, a dense one 85.3% -> 75.5%, one
@@ -4324,7 +4324,7 @@ Palace only (121 words of data, 123 of program). Before and after on the same fr
 ## P118: on glass with the new core; the flip's kick is a dive; a flip's shot goes the laser's way (2026-12-01)
 
 ON GLASS. The first core from `retina/law` gave a blank screen. Found with thirteen test cores side by side on the
-card and the tapes' cart sums (docs/ZETA0-FRONTIER.md, the far memory's clear): the loader was made to wait for the
+card and the tapes' cart sums (docs/research/ZETA0-FRONTIER.md, the far memory's clear): the loader was made to wait for the
 far memory's power-on clear and the Pocket does not wait. Mended on `fix/far-boot` (fitted at two seeds); the card's
 core is its seed-19 build (+1.07 ns worst setup; seed 3 has +0.085). His sessions on both replay with every seal held.
 
@@ -4377,7 +4377,7 @@ His sessions on THERE: 20261201-095240 (the first lens), -133135, -144226.
 
 ## P120: neon Gothic, the first colours (2026-12-01)
 
-The player gave the game's direction (docs/TND-DIRECTION.md, word for word) and said "finish". Its section 5, the
+The player gave the game's direction (games/tnd/docs/TND-DIRECTION.md, word for word) and said "finish". Its section 5, the
 first slice, in colours only (the same meshes, the same words; `TND_NEON=0` is the palace before): the town's stone
 black with violet in it, obsidian underfoot, the shops neon magenta, the windows electrified crimson, the lanterns
 cyan, the haze a deep ultraviolet (0x1A0A2A: the first try, 0x3A1450, washed every frame violet and the neon was
@@ -4578,9 +4578,9 @@ DONE (games/tnd/hud_plates.py; all in plates; layer 15 only):
 - Measured with a corrected instrument: the earlier game-state comparison script read each cell at its SIZE, not its
   address, so its "identical" for P127 checked nothing.
 
-## ASCENSION A1 -- the first step of docs/TND-ASCENSION.md: the audit, and his heel in the critical stance
+## ASCENSION A1 -- the first step of games/tnd/docs/TND-ASCENSION.md: the audit, and his heel in the critical stance
 
-The player's proposal (docs/TND-ASCENSION.md, his, kept as written) takes TND to a full game. Its first phase is
+The player's proposal (games/tnd/docs/TND-ASCENSION.md, his, kept as written) takes TND to a full game. Its first phase is
 LIBERATION: recover the room before building anything. This is where it starts.
 
 **The audit (the palace's program, card build, after the yard's reach):** about 31,300 words of ZOL, and NO block
@@ -4625,7 +4625,7 @@ Palace only (every other layer and the full cart byte-identical):
 - **A cut taken back, and why.** A2 as first committed also dropped the knobs' panel (SELECT held turns the d-pad
   into the tuner), on the belief that from layer 8 SELECT is medicine and the panel unreachable. Wrong for the
   palace: layer 15 is built as layer 13 (`LAYER = 13` under STYLE), and `L8` is layer 8 alone -- so in the palace
-  SELECT IS the tuner, the experience loop's own instrument (docs/EXPERIENCE-IMPRINTING.md). The tapes could not
+  SELECT IS the tuner, the experience loop's own instrument (docs/research/EXPERIENCE-IMPRINTING.md). The tapes could not
   catch it: he did not hold SELECT in them, and a tape only proves what it exercises. Restored; the rule for what
   follows: a cut needs a reason it CANNOT run, read off the flags as layer 15 actually sets them, not a tape's
   silence.
@@ -4673,7 +4673,7 @@ pointed, the proofs are the code's.
 
 ## ASCENSION K1 -- kinetic continuity, on his tuner: carry (F) and plant (L)
 
-The first mechanic of docs/TND-KINETIC.md (5: "changing from Run to Boxer preserves a portion of forward momentum ...
+The first mechanic of games/tnd/docs/TND-KINETIC.md (5: "changing from Run to Boxer preserves a portion of forward momentum ...
 Transitioning into Tank could convert that momentum into a deliberate planted position"). How much is his, so it is
 two knobs on the palace's tuner (SELECT held; the tuner's 16th and 17th, shown F and L), at values that play exactly
 as before:
@@ -4925,7 +4925,7 @@ targeting, you know?"
 ## ASCENSION M1 -- the palace keeps a record, on its own card slot
 
 The player chose, of Ascension's next steps, "Frontend & menus": a main menu around his title film, the judgment at a
-run's end, a palace record. M1 is the record (docs/TND-ASCENSION.md 10.1, "versioned save records").
+run's end, a palace record. M1 is the record (games/tnd/docs/TND-ASCENSION.md 10.1, "versioned save records").
 - Its own slot: 4, card4.bin. card.bin is every cart's (the full game's two words: its best rank, its runs), and the
   palace had written nothing since P103/P112. The core's manifest declares slot 4 (zeta/deploy.py; the staged card's
   data.json): card_apf.v takes any slot id in its window (0x2xxxxxxx), so the bitstream does not change. A push keeps
@@ -5060,7 +5060,7 @@ sealed runs); what he played after that was not kept.
 
 ## ASCENSION L1 -- room: what the palace carries and cannot read is not placed (83 -> 800 words free)
 
-The player, of the overview of docs/TND-ASCENSION.md ("Do all these"). Its Phase 01 asks 1,536 words of DMEM in
+The player, of the overview of games/tnd/docs/TND-ASCENSION.md ("Do all these"). Its Phase 01 asks 1,536 words of DMEM in
 reserve; M2, M3 and V2 had left 83.
 - THE INSTRUMENT: his tape replayed with every READ of DMEM marked (the VM's loads and the GPU's walk; $S/r1/reads.py):
   on 20261203-095134 (9,124 frames) 1,135 words of 194 resources are never read. That only points (A2's rule: "a cut
@@ -5092,7 +5092,7 @@ the ruptured pieces and the spark, was not drawn.
 
 ## ASCENSION B1 -- the floor keeps the blood
 
-docs/TND-ASCENSION.md 3.5 ("the arena should accumulate evidence of the fight"). A blow of 2 or more leaves a stain
+games/tnd/docs/TND-ASCENSION.md 3.5 ("the arena should accumulate evidence of the fight"). A blow of 2 or more leaves a stain
 under the body it struck, a rupture two more; 32 of them (the oldest written over), flat on the floor, each turned by
 its place in the ring, lying till the floor's light as the pieces do. Drawn while the list has 12 places left (the
 pieces' and the spark's kept). 64 words and a 6-face mesh.
@@ -5101,7 +5101,7 @@ pieces' and the spark's kept). 64 words and a 6-face mesh.
 
 ## ASCENSION B2 -- a heavy blow is heard to weigh, a rupture to tear
 
-docs/TND-ASCENSION.md 9.1. The blow's own sound is the transient, as it was. A blow of 3 or more adds the weight under
+games/tnd/docs/TND-ASCENSION.md 9.1. The blow's own sound is the transient, as it was. A blow of 3 or more adds the weight under
 it (the haymaker's boom, on the step's voice); a rupture the tearing (noise falling from bright to nothing over nine
 frames, on the whiff's voice). No new voice; 18 words. Owed by a cell and paid where the small sounds are rung, which
 runs through the world's stop -- so it sounds with the blow, not after the hold.
@@ -5142,7 +5142,7 @@ card before the long tape's comparison is done.
 
 ## ASCENSION C1 -- THE CRUCIBLE, its first form
 
-docs/TND-ASCENSION.md 7.3. The menu's second line (THE PALACE, THE CRUCIBLE, RECORDS; Up and Down go round); on it
+games/tnd/docs/TND-ASCENSION.md 7.3. The menu's second line (THE PALACE, THE CRUCIBLE, RECORDS; Up and Down go round); on it
 Left and Right choose a floor, 1..99, shown after the line. A run of the Crucible's begins ON that floor: the palace
 hardens its bodies a step a floor, so the run climbs to his floor at its start, every step taken (the hardening is a
 routine now, called once a floor by the palace and once a step by the climb). He cannot die there; the floor
@@ -5244,7 +5244,7 @@ events); the phases the law's (-1 a frame); and the equality below.
 
 ## ASCENSION S1 -- the record's second page, from the card
 
-docs/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality if you can too".
+docs/research/SD-LIBRARY.md's first use; the player: "go ahead, and improve the quality if you can too".
 - WHAT WAS WRONG WITH THE RECORD'S SOUND, measured on its chorus against the 48 kHz original (signal over error, dB,
   under 4 kHz / 4-7.5 kHz / 7.5-15 kHz): one page a frame 27.6 / 7.8 / none. A second page of FINER values at the same
   instants: no better -- the error is the hold's, not the byte's. A second page HALF A SAMPLE LATER: 39.9 / 18.7 / 5.1.
@@ -5305,7 +5305,7 @@ better still a bit of crackling, most noticable on the D rank. also the game pla
 ## ASCENSION S3 -- the record in three pages (for build 109's wait)
 
 The player, of S2 on glass (tape 20261203-152552, 2 m 34 s): "its a bit better, but since it makes sense to widen
-anyway for other SD streaming lets do that next". Build 109 lets a request name its wait (docs/SD-LIBRARY.md); the
+anyway for other SD streaming lets do that next". Build 109 lets a request name its wait (docs/research/SD-LIBRARY.md); the
 record's bake and its player take as many pages as the bake has.
 - THREE: the cart's page on three voices, the card's two on a pair each, a third and two thirds of a sample behind
   (gains 264, 176, 176; the whole record's signal over error 24.7 dB where two pages are 19.3). The card gives 128
@@ -5317,7 +5317,7 @@ record's bake and its player take as many pages as the bake has.
   two frames): the card's pages there in every frame of two renders (900 of 900 at rank D, 1,000 of 1,000 in a run);
   the mixer's samples the bake's model exactly, each voice on its page at its dealt level; the cart's page alone
   when the file is not there. NOT STAGED: it needs build 109, and the probe's word on a wait of two.
-- S3 ON HIS CARD (2026-12-03), after the probe's word (docs/SD-LIBRARY.md: a wait of two, none wrong in 1,088).
+- S3 ON HIS CARD (2026-12-03), after the probe's word (docs/research/SD-LIBRARY.md: a wait of two, none wrong in 1,088).
   Before the push: the tests' cart byte-identical to the one both tapes proved; the cross of the film's cart, 420
   frames, the card's blocks asked at a wait of two on the silicon; S2's cart and S3's on the same pads, every picture
   compared identical and no cell differing but addresses, the events' and the music's own.

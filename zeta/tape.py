@@ -1,4 +1,4 @@
-"""THE TAPE: a session as the pad words that drove it (docs/PLATFORM.md).
+"""THE TAPE: a session as the pad words that drove it (docs/research/PLATFORM.md).
 
 Every delay in the machine is legislated, so a cart, the save file it
 started with and one pad word a frame reconstruct a session exactly. One

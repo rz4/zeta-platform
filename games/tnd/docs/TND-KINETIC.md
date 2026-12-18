@@ -1,6 +1,6 @@
 # Kinetic Character Action -- the physical expression of violence
 
-The player's design philosophy for TND (2026-12-02), kept as he wrote it. It governs docs/TND-ASCENSION.md: every
+The player's design philosophy for TND (2026-12-02), kept as he wrote it. It governs games/tnd/docs/TND-ASCENSION.md: every
 mechanic there is judged by the question at the end of this document.
 
 (In the paste the symbols of section 5 were lost; from his own list they are, in order: p position, v velocity,

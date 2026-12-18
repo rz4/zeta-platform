@@ -1,4 +1,4 @@
-"""W1's question, to be LOOKED at (docs/TND-WORLD-STREAM.md): the town as it is lit now, against the town as a cart
+"""W1's question, to be LOOKED at (games/tnd/docs/TND-WORLD-STREAM.md): the town as it is lit now, against the town as a cart
 mesh would have it -- its faces at the light's resting value whatever the frame's light is. Frames of a tape where the
 light is furthest from rest (a flash, the gutter's flicker, the floor's white light) and one at rest, each painted
 both ways: left as it is, right the town unlit.

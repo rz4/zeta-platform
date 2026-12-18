@@ -3,7 +3,7 @@
  "game": "tnd",
  "page": "palace (TND_LAYER=15)",
  "mapping_version": 2,
- "note": "The palace's tuner (SELECT held, the d-pad turns): the lab's fifteen, as in axes.json (same ids, same meanings), then the two of kinetic continuity (ASCENSION K1, docs/TND-KINETIC.md 5) -- the tuner shows them as F and L. [v2, 2026-12-02: carry and plant begin where he left them on his tape 20261202-164515 -- carry 1.0, plant 0.62.]",
+ "note": "The palace's tuner (SELECT held, the d-pad turns): the lab's fifteen, as in axes.json (same ids, same meanings), then the two of kinetic continuity (ASCENSION K1, games/tnd/docs/TND-KINETIC.md 5) -- the tuner shows them as F and L. [v2, 2026-12-02: carry and plant begin where he left them on his tape 20261202-164515 -- carry 1.0, plant 0.62.]",
  "axes": [
   {
    "id": "tnd.lab.who",

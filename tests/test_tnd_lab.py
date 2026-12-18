@@ -1,4 +1,4 @@
-"""TND's LAB (docs/TND-PORT.md P42): a white room to tune the fight in.
+"""TND's LAB (games/tnd/docs/TND-PORT.md P42): a white room to tune the fight in.
 
 The player: "an empty white room, with a green and white checker board, grey
 walls: tall, checker board white and grey. Then having one stationary clone of

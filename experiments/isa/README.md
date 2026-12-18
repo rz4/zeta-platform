@@ -2,7 +2,7 @@
 
 The question (the developer, 2026-11-23): can everything so far probe the
 hypothesis that C(H, A(n+1)) can exceed C(H, A(n)) with the machine H
-unchanged? `docs/ZETA-N-HYPOTHESIS.md` states it.
+unchanged? `docs/research/ZETA-N-HYPOTHESIS.md` states it.
 
 ## What the session is evidence of, and what it is not
 

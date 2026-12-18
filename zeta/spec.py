@@ -1815,7 +1815,7 @@ AU_EV_CTRL_BIT = 1 << 14        # w0 bit 14     0 = inc, 1 = ctrl
 # exactly. Reads past the end of a slot deliver zeros, which is a
 # defined answer, not an error.
 SD_SLOT, SD_OFF, SD_DST, SD_LEN, SD_GO = 12280, 12281, 12282, 12283, 12284
-# THE WAIT IS THE CART'S TO NAME (build 109; docs/SD-LIBRARY.md). SD_LATENCY was one number for every cart, set with
+# THE WAIT IS THE CART'S TO NAME (build 109; docs/research/SD-LIBRARY.md). SD_LATENCY was one number for every cart, set with
 # a 4x margin before the card had ever been measured under load. Measured on glass (2026-12-03: 1,408 back-to-back
 # reads through a 16 MiB file) the card was ready one frame after the latch 1,407 times and two frames after once.
 # So SD_GO carries the wait:

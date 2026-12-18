@@ -718,7 +718,7 @@ def _boxer_from_a_walk(palace, carry):
 
 
 def test_the_carry_hands_his_walk_to_the_boxers_step(palace):
-    """ASCENSION K1 (docs/TND-KINETIC.md 5: "changing from Run to Boxer preserves a portion of forward momentum"):
+    """ASCENSION K1 (games/tnd/docs/TND-KINETIC.md 5: "changing from Run to Boxer preserves a portion of forward momentum"):
     with the carry at 0 the boxer's step begins from nothing, as it always did (the walk's ~4 a second falls under 1
     on the boxer's first frame); with the carry turned up it begins with that share of the ground he covered"""
     none, half = _boxer_from_a_walk(palace, 0), _boxer_from_a_walk(palace, 0.5 * 65536)
@@ -1006,7 +1006,7 @@ def test_a_level_round_does_not_hurt_a_body_that_lies(palace):
 
 
 def test_the_palace_keeps_its_record_on_its_own_card_slot(palace):
-    """ASCENSION M1 (docs/TND-ASCENSION.md 10.1): the palace's record -- best floor, best rank, runs, best combo, the
+    """ASCENSION M1 (games/tnd/docs/TND-ASCENSION.md 10.1): the palace's record -- best floor, best rank, runs, best combo, the
     longest run -- in its own slot (4), versioned and summed; taken at a run's end and written back; read at the next
     boot and kept, and a slot that does not say it is one is begun fresh"""
     sys.path.insert(0, str(ROOT / "experiments" / "park"))
@@ -1137,7 +1137,7 @@ def _from_menu(palace, pads):
 
 
 def test_the_crucible_is_a_floor_of_his_choosing_again_and_again(palace):
-    """ASCENSION C1 (docs/TND-ASCENSION.md 7.3; he said "start work on your suggested next work"): the menu's second
+    """ASCENSION C1 (games/tnd/docs/TND-ASCENSION.md 7.3; he said "start work on your suggested next work"): the menu's second
     line, its floor chosen with Left and Right. The run begins ON that floor, its bodies as hard as the palace's are
     there (every floor's step taken); he cannot die; the floor cleared, it is that floor again, no harder; and the
     palace, taken after, is the palace"""
@@ -1321,7 +1321,7 @@ def test_a_kill_ruptures_by_the_rank_it_was_made_at(palace):
 
 
 def test_a_heavy_blow_is_heard_to_weigh_and_a_rupture_to_tear(palace):
-    """ASCENSION B2 (docs/TND-ASCENSION.md 9.1): the blow's own sound is the transient; a 3 or more adds the boom under
+    """ASCENSION B2 (games/tnd/docs/TND-ASCENSION.md 9.1): the blow's own sound is the transient; a 3 or more adds the boom under
     it, a rupture the tearing -- at D, where the same execution is a 2, neither"""
     _execute_at.tables = set()
     _execute_at(palace, 0)
@@ -1350,7 +1350,7 @@ def _stains(g):
 
 
 def test_the_floor_keeps_the_blood_till_its_light(palace):
-    """ASCENSION B1 (docs/TND-ASCENSION.md 3.5; he said "Do all these"): a blow of 2 or more leaves a stain under the
+    """ASCENSION B1 (games/tnd/docs/TND-ASCENSION.md 3.5; he said "Do all these"): a blow of 2 or more leaves a stain under the
     body, a rupture two more; they are drawn (on the long list, L2), lie while the floor lasts, and its light takes
     them"""
     g = _palace_bot(palace)

@@ -6,19 +6,19 @@ Python, and about an hour.
 ## 1. What you're building for
 
 Zeta is a deterministic game console defined by one readable Python file
-(`zeta/spec.py`, ~1,300 lines). The real numbers:
+(`zeta/spec.py`). The real numbers:
 
 - **320×288 pixels, RGB555, at a locked 60 Hz.** Every frame is bounded
-  at 720,000 clocks; the machine cannot dip and has no crash state.
-- **4,096 instructions of program** (IMEM) and **16,384 32-bit words of
-  game state** (DMEM). The VM may execute up to 65,536 instructions a
+  at 864,000 clocks (51.84 MHz); the machine cannot dip and has no crash state.
+- **32,768 words of program** in IMEM -- or up to a million, read from the
+  cart (`VPM_BASE`) -- and **16,384 32-bit words of game state** (DMEM). The VM may execute up to 65,536 instructions a
   frame (FUEL); running out is a lawful stop, not an error.
 - **256 2D display-list triangles + 64 3D objects a frame**, PS1-style:
   integer edge functions, exact to the pixel, flat/Gouraud/textured/lit
   faces, fog, outlines, depth-composited pre-rendered backdrops.
 - **16 sample-exact audio voices**, 800 samples a frame, wavetable.
-- Content beyond DMEM pages in from an 8 MB cart segment (CRAM) and
-  from SD-card data slots — megabytes of meshes, rooms, and music,
+- Content beyond DMEM pages in from the cart's memory (CRAM, ~4 million
+  words), a 16-million-word far memory, and SD-card data slots — megabytes of meshes, rooms, and music,
   moved a few thousand words a frame at legislated instants.
 
 The same cart runs in a software cabinet on your desk, in a Verilated
@@ -229,7 +229,7 @@ a slogan:
   inner loop; iterate here.
 - `./zeta-cli budget cart.zc` — the frame-budget gate: runs the cart
   on the Verilated silicon and reads the hardware's own clock meter.
-  A frame is 720,000 clocks; this is the only gate that can see time,
+  A frame is 864,000 clocks; this is the only gate that can see time,
   because a too-slow frame still produces the *correct* pixels.
 - `./zeta-cli cross cart.zol -f 120` — runs the cart in the Python VM
   and in the Verilated silicon side by side and demands the
@@ -282,17 +282,19 @@ bounded number of words per frame, at instants the law defines.
 
 ## 7. Where to go next
 
-- `zeta/spec.py` — read it top to bottom once. It is the console
+- `docs/MACHINE.md` — the machine on one page; then `zeta/spec.py` —
+  read it top to bottom once. It is the console
   manual: every register, limit, and pipeline stage, with the reasoning
   written next to the number.
 - `zeta/asm.py` and `zeta/forge.py` — the two docstrings are the
   language reference and the content-pipeline reference.
-- `carts/` — a graded curriculum in working code: `bounce.zol` (2D,
-  pad, state), `gen_cube.py` (first 3D), `gen_tex.py` (textures),
-  `gen_lit.py` (per-vertex light), `gen_room.py` / `gen_hall.py`
-  (backdrop plates), `gen_voice.py` / `gen_choir.py` (audio),
-  `gen_stream.py` / `gen_save.py` (the SD card), `gen_overlay.py`
-  (programs bigger than IMEM).
+- `carts/` — a graded curriculum in working code: `examples/bounce.zol`
+  (2D, pad, state), `witness/gen_cube.py` (first 3D), `witness/gen_tex.py`
+  (textures), `witness/gen_lit.py` (per-vertex light), `examples/gen_room.py`
+  and `games/hall/gen_hall.py` (backdrop plates), `witness/gen_voice.py` and
+  `witness/gen_choir.py` (audio), `witness/gen_stream.py` and
+  `probes/gen_save.py` (the SD card), `witness/gen_overlay.py` (programs
+  bigger than IMEM).
 - `./zeta-cli suite` — when it is green, everything above is not
   documentation, it is a theorem about your checkout.
 

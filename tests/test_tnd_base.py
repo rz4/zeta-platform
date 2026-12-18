@@ -1,4 +1,4 @@
-"""TND's BASE LAYER (docs/TND-PORT.md P21): the city and the player, alone.
+"""TND's BASE LAYER (games/tnd/docs/TND-PORT.md P21): the city and the player, alone.
 
 A layer-0 build is local (TND_LAYER=0 -> build/layer0/tnd.zol), so this
 builds it when it is missing or older than its generator. The tests are

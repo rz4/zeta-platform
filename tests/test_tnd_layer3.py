@@ -1,4 +1,4 @@
-"""TND's LAYER 3 (docs/TND-PORT.md P35): the right shoulder -- targeting.
+"""TND's LAYER 3 (games/tnd/docs/TND-PORT.md P35): the right shoulder -- targeting.
 
 R held, the district's item in reach (the key; the key held, its gate), he
 squares up to it: his steering -- in the boxer, his cross -- comes round to

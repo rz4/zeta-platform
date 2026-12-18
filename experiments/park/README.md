@@ -28,7 +28,7 @@ the window. So the code is the same size for ten stations or ten thousand,
 and a frame's work is bounded by the window, not the course. The corridor is
 16,000 units each way (28 minutes of running east).
 
-It is the window law (`docs/ZETA-N-HYPOTHESIS.md`) in the cart, and the
+It is the window law (`docs/research/ZETA-N-HYPOTHESIS.md`) in the cart, and the
 architecture change the hypothesis is about -- made in software on A(n): the
 same machine, a different organization of its stores, and a capability (a
 world of any length) that the old organization could not hold at all.

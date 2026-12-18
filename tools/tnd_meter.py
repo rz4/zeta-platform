@@ -1,6 +1,6 @@
 # THE TND FRAME METER: where a frame's clocks go, on the silicon's own
 # counters, over a fixed route -- and, law-side, which objects walked the
-# pixels. Both found today's budget wins (docs/TND-PORT.md, "the frame,
+# pixels. Both found today's budget wins (games/tnd/docs/TND-PORT.md, "the frame,
 # measured"); neither is a gate. The budget gate (zeta budget) measures
 # ten idle frames; a free-camera game needs ROUTES.
 #

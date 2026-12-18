@@ -39,7 +39,7 @@ What is ported and what is not:
     one continuous space, every block BLOCK units across.
 
 Everything here runs when the cart is built. The result is a few small
-tables; the game streams the pieces near the player (docs/TND-PORT.md).
+tables; the game streams the pieces near the player (games/tnd/docs/TND-PORT.md).
 """
 from __future__ import annotations
 

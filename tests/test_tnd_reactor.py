@@ -1,4 +1,4 @@
-"""TND's REACTOR (docs/TND-PORT.md P45): the lab drawn in to one small room.
+"""TND's REACTOR (games/tnd/docs/TND-PORT.md P45): the lab drawn in to one small room.
 
 The player, 2026-11-23: "the world we made for the lab but more concentrated
 like a reactor. same checkboard but are unit to the player width ... this way

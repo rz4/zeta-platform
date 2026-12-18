@@ -1,4 +1,4 @@
-"""TND's LAYER 6 (docs/TND-PORT.md P39; docs/TND-WORLD.md step 3): the
+"""TND's LAYER 6 (games/tnd/docs/TND-PORT.md P39; games/tnd/docs/TND-WORLD.md step 3): the
 bunker's map, and his waymarks.
 
 On a bunker's hatch SELECT opens the map and the street stops: the town from
