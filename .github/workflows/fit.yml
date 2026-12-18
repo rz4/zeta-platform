@@ -22,7 +22,7 @@ on:
         default: ""
 
 permissions:
-  contents: read
+  contents: write              # (a release tag's draft release)
   packages: read
 
 jobs:
@@ -61,6 +61,21 @@ jobs:
             pocket/template/output_files/ap_core.sta.rpt
             pocket/template/output_files/ap_core.fit.rpt
           retention-days: 30
+      - name: a release tag -- its card as a DRAFT release (published by a person)
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          build=$(python3 -c "import sys; sys.path.insert(0, '.'); from zeta import spec; print(spec.LOADER_BUILD)")
+          case "$TAG" in v0.$build.*) ;; *) echo "::error::tag $TAG is not build $build (spec.LOADER_BUILD): tag v0.$build.N"; exit 1;; esac
+          sudo chown -R "$(id -u)" build
+          cp docs/releases/POCKET-README.txt build/pocket/ZETA-README.txt
+          (cd build/pocket && zip -qr "$GITHUB_WORKSPACE/zeta-${TAG#v}-pocket.zip" .)
+          notes=docs/releases/$TAG.md
+          [ -f "$notes" ] || { printf 'Zeta %s for the Analogue Pocket (build %s).\n\nWhat this generation adds: docs/research/ZETA0-FRONTIER.md.\n' "${TAG#v}" "$build" > /tmp/notes.md; notes=/tmp/notes.md; }
+          gh release create "$TAG" "zeta-${TAG#v}-pocket.zip" --draft --verify-tag \
+            --title "Zeta ${TAG#v} -- core $build for the Analogue Pocket" --notes-file "$notes"
       - name: keep the reports of a failed fit
         if: failure()
         uses: actions/upload-artifact@v4

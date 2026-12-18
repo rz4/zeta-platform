@@ -147,6 +147,9 @@ def main(argv=None) -> int:
                         "panel (burn down with: sd push, Menu+Start, "
                         "sd witness)")
 
+    p = sub.add_parser("needs", help="the oldest core a cart runs on, and why")
+    p.add_argument("cart")
+
     p = sub.add_parser("deploy", help="package an openFPGA core for the Pocket")
     p.add_argument("cart")
     p.add_argument("-o", "--out")
@@ -371,6 +374,13 @@ def main(argv=None) -> int:
         shot = wit.read_shot(args.shot)
         return wit.witness(cart, shot, args.frames, tape, args.at, args.diff,
                            capture=wit.capture_for(args.shot))
+
+    if args.cmd == "needs":
+        from . import needs as _needs
+        path = carts.path(args.cart) if not Path(args.cart).exists() else Path(args.cart)
+        want, why = _needs.of_cart(cabinet.load_cart(path), path)
+        print(f"{path.name}: core {want} or newer" + (f" -- {', '.join(why)}" if why else ""))
+        return 0
 
     if args.cmd == "cross":
         import numpy as np

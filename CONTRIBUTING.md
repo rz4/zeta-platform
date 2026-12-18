@@ -29,6 +29,15 @@ A generation that did not fit is written down too (`docs/research/ZETA0-FRONTIER
 How the work is done here -- measure first, one factor at a time, the instrument suspected after two failed fixes --
 is in `methods/README.md`.
 
+## Releasing a core
+
+A fitted generation is released by tagging it `v0.BUILD.N` (BUILD is `spec.LOADER_BUILD`). The tag runs the fit
+(`.github/workflows/fit.yml`), and a passing fit attaches the card's zip to a **draft** release, with
+`docs/releases/vTAG.md` as its notes if that file exists. A person reads the draft and publishes it.
+
+Carts say which core they need: `./zeta-cli needs CART` reads it off the instructions a cart uses (and a generator's
+`.const ZETA_NEEDS`), and staging a card refuses a cart its core is too old for.
+
 ## Pull requests
 
 Small and single-purpose. Say what you measured and how, separately from what you suppose.

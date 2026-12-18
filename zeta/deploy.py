@@ -17,6 +17,7 @@ can't verify: the Quartus build against Analogue's core template.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -464,7 +465,15 @@ def stage_menu(out: Path, games: dict, core_from: Path,
         old.unlink()
     stage_tape(out)
     written, card = [], {}
+    from . import needs as _needs
+    have = _needs.core_build(core_from)
     for title, path in games.items():
+        want, why = _needs.of_cart(cabinet.load_cart(path), Path(path))
+        if have is not None and want > have:
+            past = [w_ for w_ in why if int(re.search(r"(\d+)\)?$", w_.rstrip(")")).group(1)) > have]
+            raise SystemExit(f"REFUSED: {title} needs core {want} or newer -- it uses {', '.join(past)} -- and the core "
+                             f"being staged ({core_from}) is build {have}. Stage a newer core (--core), or the Pocket "
+                             f"would stop at the first instruction its core does not have.")
         cart = cabinet.load_cart(with_film(path, work) if film else path)
         write_zbin(cart, assets / f"{title}.zbin")
         written.append(assets / f"{title}.zbin")

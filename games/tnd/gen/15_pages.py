@@ -208,6 +208,13 @@ cart_tables = {**({} if NO_INTRO else {int(INTRO_PROG): _intro_w}), int(MAIN_PRO
                **({int(FIGHT_PROG): _fight_w} if FIGHTPAGE else {}),
                int(END_MAIN): cart.borrowed("end")[1],
                int(FRONT_MAIN): cart.borrowed("front")[1]}
+# (the oldest core the cart runs on, when its pages in the cart need more than its IMEM shows -- zeta/needs.py reads
+#  IMEM and this; staging a card refuses an older core in words)
+from zeta import needs as _zneeds
+_zn_all = max(_zneeds.of_words(w_)[0] for w_ in (_intro_w, _main_w, _pause_w) + ((_city_w,) if CITYPAGE else ())
+              + ((_fight_w,) if FIGHTPAGE else ()))
+if _zn_all > _zneeds.of_words(_main_w)[0]:
+    cart.const("ZETA_NEEDS", _zn_all)
 if os.environ.get("ZETA_CRAMLIST"):              # (a debugging aid: what fills the CRAM, by name, largest first)
     import collections as _col
     _cu = _col.Counter()
