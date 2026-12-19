@@ -79,7 +79,65 @@ def saves_home(card: Path, out_dir: Path | None = None,
         out_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
         out.append(dst)
+    # ...AND EVERY OTHER SLOT THE GAME READS (2026-12-19). A cart reads more of the card than its saves: TND's film
+    # (slot 6, rewritten in play) and its music (slot 7). A session replays seal-exact only from the files as it
+    # STARTED; with the film it ended with, the first seal broke and a day went to suspecting the core.
+    for slot, f in sorted(slot_files(card).items()):
+        last = sorted(out_dir.glob(f"*.slot{slot}.bin"))
+        if last and last[-1].stat().st_size == f.stat().st_size and last[-1].read_bytes() == f.read_bytes():
+            out.append(last[-1])
+            continue
+        dst = out_dir / f"{stamp}.slot{slot}.bin"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dst)
+        out.append(dst)
     return out
+
+
+def slot_files(card: Path) -> dict[int, Path]:
+    """{slot: the file on the card} for each slot the core's manifest names a file for, other than the saves
+    (card*.bin, kept above), the tape and the game"""
+    import json
+    from . import deploy
+    man = card / f"Cores/{deploy.AUTHOR}.{deploy.CORENAME}/data.json"
+    if not man.is_file():
+        return {}
+    out = {}
+    for s in json.loads(man.read_text())["data"]["data_slots"]:
+        name = s.get("filename")
+        if not name or name.endswith(".ztp") or deploy.card_slot(name) is not None:
+            continue
+        f = card / deploy.ASSETS / name
+        if f.is_file():
+            out[int(s["id"])] = f
+    return out
+
+
+def session_start(tape: Path) -> tuple[dict, list[str]]:
+    """The card as the session on `tape` STARTED: for each slot, the newest copy brought home BEFORE the visit that
+    brought the tape (its stem is that visit's time). -> ({slot: words}, the files used)"""
+    import struct
+    from . import deploy
+    tape = Path(tape)
+    stem, d = tape.stem, tape.parent
+    legacy = {"film": 6, "tnd-music": 7}                 # (what older pulls called slots 6 and 7)
+    best: dict[int, Path] = {}
+    for f in d.iterdir():
+        parts = f.name.split(".", 1)
+        if len(parts) != 2 or not parts[1].endswith(".bin") or parts[0] >= stem or len(parts[0]) != 15:
+            continue
+        kind = parts[1][:-4]
+        slot = (int(kind[4:]) if kind.startswith("slot") and kind[4:].isdigit()
+                else legacy.get(kind) if kind in legacy else deploy.card_slot(kind + ".bin"))
+        if slot is None:
+            continue
+        if slot not in best or best[slot].name < f.name:
+            best[slot] = f
+    out = {}
+    for slot, f in best.items():
+        blob = f.read_bytes()
+        out[slot] = list(struct.unpack(f"<{len(blob) // 4}I", blob[:len(blob) // 4 * 4]))
+    return out, [f"slot {s}: {best[s].name}" for s in sorted(best)]
 
 
 def tape(card: Path, out_dir: Path | None = None, cart=None) -> Path | None:

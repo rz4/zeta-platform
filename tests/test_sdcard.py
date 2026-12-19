@@ -73,3 +73,18 @@ def test_shots_pulls_newest_first(card, tmp_path):
 def test_shots_with_no_captures_fails(card):
     with pytest.raises(SystemExit):
         sdcard.shots(card, 1)
+
+
+def test_a_session_replays_from_the_card_as_it_started(tmp_path):
+    """the film and the save the tape's own visit brought home are its END; the start is the visit before"""
+    import struct
+    from zeta import sdcard
+    w = lambda v: struct.pack("<I", v)
+    (tmp_path / "20261217-205346.film.bin").write_bytes(w(1))          # (an older pull's name for slot 6)
+    (tmp_path / "20261218-210325.card4.bin").write_bytes(w(2))
+    (tmp_path / "20261218-232428.card4.bin").write_bytes(w(3))          # this tape's visit: the end, not the start
+    (tmp_path / "20261218-232428.slot6.bin").write_bytes(w(4))
+    (tmp_path / "20261219-120000.slot7.bin").write_bytes(w(5))          # a later visit
+    (tmp_path / "20261218-232428.ztp").write_bytes(b"")
+    sd, used = sdcard.session_start(tmp_path / "20261218-232428.ztp")
+    assert sd == {6: [1], 4: [2]}, used
