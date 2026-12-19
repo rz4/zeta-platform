@@ -73,7 +73,35 @@ is due at once.
 **Supposed.** The horizon solves the city's persistence; the frame's ceiling is set by how many may be awake. That
 is H9's own warning ("horizons raise the persistent count, not the frame's ceiling") measured.
 
-**For him to decide** (the law, not the machine):
+**His answers (2026-12-19): yes to both** -- at most 256 awake; the next WAITS WHERE IT STANDS and wakes the first
+frame a place frees, nearest first then by identity (past R_OUT a waiting pawn walks on, as the awake do -- mine, the
+same rule; his to overturn); and the city at BOTH sizes, TND's 64 x 64 and the same maze at 256 x 256.
+
+**Results with the cap (3,600 frames each; the bare maze -- citybox's snake and backbites, no plazas -- so the routes
+are the tree's own; all 50 runs AGREE, awake, waiting and the whole city):**
+
+| city | scenario | pawns | eager a frame | horizon worst / mean | due worst | awake max | waiting max |
+|---|---|---|---|---|---|---|---|
+| 64 x 64 | walk | 65,536 | 65,536 | 2,432 / 1,189 | 1,233 | 256 | 1,141 |
+| 64 x 64 | rapid | 65,536 | 65,536 | 6,286 / 1,643 | 2,795 | 256 | 3,912 |
+| 64 x 64 | adversary | 65,536 | 65,536 | 65,536 / 10,092 | 65,439 | 256 | 8,158 |
+| 256 x 256 | idle | 65,536 | 65,536 | 831 / 406 | 121 | 256 | 487 |
+| 256 x 256 | walk | 65,536 | 65,536 | 380 / 148 | 113 | 256 | 25 |
+| 256 x 256 | rapid | 65,536 | 65,536 | 543 / 192 | 235 | 256 | 155 |
+| 256 x 256 | cluster | 65,536 | 65,536 | 999 / 480 | 131 | 256 | 643 |
+| 256 x 256 | adversary | 65,536 | 65,536 | 65,536 / 21,884 | 65,528 | 256 | 20,151 |
+
+(`~/Workspace/limit/swarm/zero-city-cap-64.txt`, `-256.txt`.)
+
+**Observed.** In the 256 x 256 city a walk among 65,536 pawns touches 380 records in its worst frame and 148 on
+average -- 172x and 443x under eager. The cap holds the awake at 256; the WAITING are now the second cost (each is
+looked at every frame: who may wake next). The adversary is still every record at once: that frame is the city's
+honest limit, and its size is the population.
+
+**Supposed.** On the Pocket the question becomes clocks: a due record is a far read (ldf), a distance (the tree's
+ancestor jumps, ~13 steps), a write and a refile; an awake pawn is TND's pawn. The cart prices both.
+
+**First for him to decide** (the law, not the machine):
 1. **How many may be awake at once**, and what the rest do when the room is full -- the proposal's 256 local
    candidates / 7+ fully realized. A deterministic queue (nearest first, then by identity) keeps all three equal; a
    pawn that cannot wake must still do something exact (wait where it stands? keep walking?).
