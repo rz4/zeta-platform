@@ -4,6 +4,7 @@
 # paid for: QUOTE ALL FOUR CORNERS (the 24-page lesson: a core that
 # works warm and glitches cold reads as random corruption), and print
 # the resource ledger. Exit nonzero on any negative setup/hold slack,
+# a hold slack under THIN (0.05 ns: the chip, not the model, decides),
 # a failed flow, or a bitstream that did not move (a report that did
 # not run is ALIEN.md's oldest bug).
 #
@@ -302,6 +303,12 @@ if thin:
         elif sec and n_sec < 24 and ("Slack" in l or "From Node" in l or "To Node" in l or "Path #" in l):
             n_sec += 1
             print(l)
+    # ...AND A THIN MARGIN IS NOT A FIT (2026-12-19). The +0.009 ns core went on his card; a 108-minute session
+    # left the law mid-fight at frame ~102,000 (the RTL, simulated from the law's own state, did not) and froze on
+    # the map at minute 108. A margin the model calls met is not one the chip keeps. Try another seed.
+    k, s = min(thin, key=lambda ks: ks[1])
+    sys.exit(f"FIT FAIL: hold {s:+.3f} ns at {k[0]} {k[1]} {k[2]} is under {THIN} ns -- met on paper, thin on "
+             f"the chip. Another seed (fit.yml's seed input).")
 
 # Write the deploy stamp exactly as deploy.run would, so a packaging
 # pass after this does not pay a second identical compile. Honest to
