@@ -41,6 +41,9 @@ module zvm #(
     // ISA GENERATION 5 (build 126): THE FAR MEMORY A WORD AT A TIME. ldf/stf
     // ask (vf_req, a pulse) and wait for the word's ack; the top level hands
     // the request to zfar while the VM runs (the movers are idle then)
+    // ISA GENERATION 6 (build 127): THE LEASE. ldg/stg ask the same way, with vf_g high: the top level sends
+    // them to the sequencer's vertex cache, idle while the VM runs, instead of the far memory
+    output wire           vf_g,
     output wire           vf_req,       // (a pulse, the instruction's own cycle: tos and nos are
     output wire           vf_wr,        //  the address and the word then, latched by the top level)
     output wire [23:0]    vf_addr,
@@ -125,6 +128,14 @@ module zvm #(
   wire imm_bad_addr = (imm < 0) || (imm >= DMEM_WORDS);
   wire tos_bad_addr = (tos < 0) || (tos >= DMEM_WORDS);
   wire tos_bad_far  = |tos[31:24];        // (FAR_WORDS: 2^24 -- the law's a >= FAR_WORDS, unsigned)
+  wire tos_bad_lease = |tos[31:12];       // (LEASE_WORDS: 2^12, unsigned)
+  generate if (LEASE_WORDS != 4096) begin : lease_check
+    LEASE_WORDS_must_be_4096 u_fail();
+  end endgenerate
+  wire is_g   = (op == OP_LDG) || (op == OP_STG);
+  wire is_ld  = (op == OP_LDF) || (op == OP_LDG);     // the far word's and the lease's: one wait, one handshake
+  wire is_st  = (op == OP_STF) || (op == OP_STG);
+  wire bad_w  = is_g ? tos_bad_lease : tos_bad_far;
   wire imm_bad_sh   = (imm < 0) || (imm > 31);
   // ISA GENERATION 3: jnz is jz with the test turned over; they share
   // every wire of it
@@ -175,8 +186,9 @@ module zvm #(
                (op == OP_MULQ) || (op == OP_AND) || (op == OP_OR) ||
                (op == OP_XOR) || (op == OP_LT) || (op == OP_EQ);
   wire ex = running && (vst == V_EXEC) && (fuel != 0) && hit;
-  assign vf_req  = ex && ((op == OP_LDF && !(sp == 0 || tos_bad_far)) || (op == OP_STF && !(sp < 2 || tos_bad_far)));
-  assign vf_wr   = (op == OP_STF);
+  assign vf_req  = ex && ((is_ld && !(sp == 0 || bad_w)) || (is_st && !(sp < 2 || bad_w)));
+  assign vf_wr   = is_st;
+  assign vf_g    = is_g;
   assign vf_addr = tos[23:0];
   assign vf_wd   = nos;
   wire do_push = ex && ((op == OP_PUSH && sp != STACK_MAX) ||
@@ -186,7 +198,7 @@ module zvm #(
   wire do_lpush = running && (vst == V_LOAD) && !ld_replace;
   wire do_pop = (ex && ((op == OP_STORE  && !(imm_bad_addr || sp == 0)) ||
                         (op == OP_STOREI && !(sp < 2 || tos_bad_addr)) ||
-                        (op == OP_STF && !(sp < 2 || tos_bad_far)) ||
+                        (is_st && !(sp < 2 || bad_w)) ||
                         (op == OP_DROP && sp != 0) ||
                         (jc && sp != 0) ||
                         (j2 && sp >= 2) ||
@@ -303,11 +315,11 @@ module zvm #(
             OP_STORE:                // the write itself rides DMEM port A
               if (imm_bad_addr || sp == 0) `TRAP
               else begin sp <= sp - 1'b1; t0 <= t1; t1 <= below; end
-            OP_LDF:                  // ISA 5: the far memory's word, the machine waiting on it
-              if (sp == 0 || tos_bad_far) `TRAP
+            OP_LDF, OP_LDG:          // ISA 5/6: the far memory's word or the lease's, the machine waiting on it
+              if (sp == 0 || bad_w) `TRAP
               else vst <= V_FARL;
-            OP_STF:                  // ISA 5: nos into far[tos]; pops two, as storei
-              if (sp < 2 || tos_bad_far) `TRAP
+            OP_STF, OP_STG:          // ISA 5/6: nos into far[tos] or lease[tos]; pops two, as storei
+              if (sp < 2 || bad_w) `TRAP
               else begin
                 sp <= sp - 1'b1; t0 <= t1; t1 <= below;
                 vst <= V_FARS;

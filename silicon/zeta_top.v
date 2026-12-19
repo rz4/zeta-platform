@@ -1027,7 +1027,10 @@ module zeta_top #(
   // SRAM takes it, so its words queue in OFIFO and drain one at a time;
   // the mover asks for its next burst only once the queue is empty.
   wire        ic_req, ic_we, ic_done, ic_flush;
-  wire        vf_req, vf_wr;                // ISA 5: the VM's far word
+  wire        vf_req, vf_wr, vf_g;          // ISA 5: the VM's far word (ISA 6: or its lease's, vf_g)
+  wire        lg_ack;                       // the lease's answer, from the sequencer
+  reg         g_wait;                       // (latched at the request: see below the VM)
+  wire [31:0] lg_rd;
   wire [23:0] vf_addr;
   wire [31:0] vf_wd;
   wire [VPM_BITS-1:2] ic_line;          // (the VM's line: a virtual address on the cart's program)
@@ -1094,8 +1097,11 @@ module zeta_top #(
     .seal_ext(st == I_WF || st == I_WP || st == I_WPX), .seal(seal),
     .ic_req(ic_req), .ic_line(ic_line), .ic_we(ic_we), .ic_wo(ic_wo),
     .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush || vpm_new),
-    .vf_req(vf_req), .vf_wr(vf_wr), .vf_addr(vf_addr), .vf_wd(vf_wd),
-    .vf_ack(vm_far && f_ack), .vf_rd(f_rd));
+    .vf_g(vf_g), .vf_req(vf_req), .vf_wr(vf_wr), .vf_addr(vf_addr), .vf_wd(vf_wd),
+    .vf_ack(vm_far && (g_wait ? lg_ack : f_ack)), .vf_rd(g_wait ? lg_rd : f_rd));
+  // WHICH MEMORY THE VM WAITS ON, latched at its request: vf_g is decoded from the instruction register, which
+  // has moved on by the time the answer comes (the first build waited on the far memory for a lease word)
+  always @(posedge clk) if (vf_req) g_wait <= vf_g;
 
   zmesh u_mesh (
     .clk(clk),
@@ -1107,6 +1113,8 @@ module zeta_top #(
   zseq u_seq (
     .clk(clk), .rst_n(core_rst_n),
     .start(st == I_GK), .done(seq_done),
+    .lg_req(vm_far && vf_req && vf_g), .lg_wr(vf_wr), .lg_a(vf_addr[11:0]), .lg_wd(vf_wd),
+    .lg_ack(lg_ack), .lg_rd(lg_rd),
     .m_act(seq_m_act), .m_blk(seq_m_blk), .m_skp(seq_m_skp),
     .tile_y0(tile_y0), .first_pass(tpass == 6'd0),
     .rd_addr(seq_addr), .rd_data(seq_cart ? mesh_q : dl_data),
@@ -1393,7 +1401,7 @@ module zeta_top #(
         st <= I_VK;
       end
       I_VK: begin st <= I_VW; vpm_new <= 1'b0; end   // vm start pulse
-      I_VW: if (vm_far && vf_req) begin
+      I_VW: if (vm_far && vf_req && !vf_g) begin
         // ISA 5: the VM's far word, through the far mover's own registers (they
         // are read anew from their cells after the VM halts)
         d_fa <= {8'd0, vf_addr}; d_fl <= 32'd1; d_fg <= vf_wr ? 32'd2 : 32'd1;

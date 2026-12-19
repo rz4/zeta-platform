@@ -38,6 +38,7 @@ def gen_params() -> str:
         f"localparam IMEM_WORDS = {spec.IMEM_WORDS}, DMEM_WORDS = {spec.DMEM_WORDS};",
         f"localparam IMEM_BITS = {spec.IMEM_BITS};",
         f"localparam VPM_BITS = {spec.VPM_BITS}, VPM_BASE = {spec.VPM_BASE}, VPM_FRAMES = {spec.VPM_FRAMES}, VPM_PAGE = {spec.VPM_PAGE};",
+        f"localparam LEASE_WORDS = {spec.LEASE_WORDS};",
         f"localparam FUEL = {spec.FUEL}, STACK_MAX = {spec.STACK_MAX}, "
         f"RSTACK_MAX = {spec.RSTACK_MAX};",
         f"localparam DL_BASE = {spec.DL_BASE}, DL_STRIDE = {spec.DL_STRIDE}, "

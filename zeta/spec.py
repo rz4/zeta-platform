@@ -1986,7 +1986,9 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 126              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 127              # bumped per bitstream: word +7 of the
+                                # (127 = 126 and ldg / stg: the lease, the vertex cache the VM borrows while
+                                #  it runs; the band on die without its gutter; the DSP batch)
                                 # (126 = 125 and ldf / stf: the far memory a word at a
                                 #  time, from the program -- docs/research/ZETA-N-BODIES.md H11)
                                 # (125 = 124 and the program in the cart: VPM_BASE, the
@@ -2230,7 +2232,16 @@ OPS = {  # name: (code, takes_immediate)
     # word (some dozens of clocks), and an address past FAR_WORDS traps.
     "ldf":   (0x0B, False),  # a=pop; push far[a]
     "stf":   (0x0C, False),  # a=pop; v=pop; far[a] = v
+    # ---- ISA GENERATION 6 (build 127): THE LEASE -- a memory the VM borrows while it runs ----------------------------
+    # The geometry's vertex cache (zseq's vc, 36 blocks) holds nothing from one frame to the next and is idle while the
+    # VM runs (silicon/ledger.json; zeta ledger). So the VM may use it as LEASE_WORDS words of its own, a word at a
+    # time as loadi and storei use DMEM, for the length of ONE FRAME'S PROGRAM: what it holds is the program's own
+    # scratch, gone when the frame's paint begins. A word not written in this frame reads 0, whatever was there before;
+    # an address past LEASE_WORDS traps. Nothing a cart without them does changes.
+    "ldg":   (0x0D, False),  # a=pop; push lease[a] (0 if not written this frame)
+    "stg":   (0x0E, False),  # a=pop; v=pop; lease[a] = v
 }
+LEASE_WORDS = 4096
 SETI_SHIFT, SETI_MAX = 14, 0x3FF        # seti's word: the value above the address
 
 

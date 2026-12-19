@@ -118,7 +118,14 @@ module zseq (
     output reg signed [25:0] tcxb, tcyb,  // flat faces and DL triangles)
     output reg  [15:0] tz0,         // depth at vertex A (0 for DL)
     output reg signed [25:0] tzx,   // depth gradients, ZFP fixed point
-    output reg signed [25:0] tzy    // (0 for DL)
+    output reg signed [25:0] tzy,   // (0 for DL)
+    // THE LEASE (ISA 6, build 127): the VM's ldg/stg, while the VM runs and this sequencer is idle
+    input  wire        lg_req,      // a pulse
+    input  wire        lg_wr,
+    input  wire [11:0] lg_a,
+    input  wire [31:0] lg_wd,
+    output reg         lg_ack,
+    output reg  [31:0] lg_rd
 );
   `include "params.vh"
 
@@ -296,6 +303,35 @@ module zseq (
   always @(posedge clk) begin
     if (vc_we) vc[vc_wa] <= vc_wd;
     vc_q <= vc[vc_ra];
+  end
+
+  // ---- THE LEASE'S VALID MAP (spec.LEASE_WORDS) ------------------------------------------------------------------
+  // The law: a lease word not written in THIS frame reads 0. The cache holds the last frame's vertices when the VM
+  // starts, so each word has a bit here, set by stg and all cleared as band 0 begins -- 128 words, 128 clocks, in a
+  // phase when the lease cannot be asked for. (Not a frame stamp in vc's spare bits: the geometry writes those
+  // bits with vertex data, which could equal a stamp.) Cleared at reset too, before any VM runs.
+  // A read: the request clock presents the address (vc_ra above, lv here); the next, vc_q lands and the bit is
+  // picked; the next, the word or 0 is registered with the ack. A write: vc is written and the bit set a clock on.
+  (* ramstyle = "M10K" *) reg [31:0] lv [0:127];
+  reg [31:0] lvq;
+  reg [7:0]  lv_n;                  // clear: words left
+  reg [6:0]  lv_ci;
+  reg        lq_v, lq_wr, l1_v, l1_hit;
+  reg [11:0] lq_a;
+  always @(posedge clk) begin
+    lg_ack <= 1'b0;
+    lq_v <= 1'b0; l1_v <= 1'b0;
+    if (!rst_n || (start && first_pass)) begin lv_n <= 8'd128; lv_ci <= 7'd0; end
+    else if (lv_n != 8'd0) begin lv[lv_ci] <= 32'd0; lv_ci <= lv_ci + 1'b1; lv_n <= lv_n - 1'b1; end
+    if (rst_n && lg_req && st == S_IDLE && !start) begin
+      lvq <= lv[lg_a[11:5]];
+      lq_v <= 1'b1; lq_wr <= lg_wr; lq_a <= lg_a;
+    end
+    if (lq_v) begin
+      if (lq_wr) begin lv[lq_a[11:5]] <= lvq | (32'd1 << lq_a[4:0]); lg_ack <= 1'b1; end
+      else begin l1_v <= 1'b1; l1_hit <= lvq[lq_a[4:0]]; end
+    end
+    if (l1_v) begin lg_rd <= l1_hit ? vc_q[31:0] : 32'd0; lg_ack <= 1'b1; end
   end
 
   // ---- per-frame / per-object state ---------------------------------------
@@ -985,6 +1021,9 @@ module zseq (
         rd_addr <= DL_BASE[13:0];
         cl_on <= 1'b0; cl_xf <= 1'b0; cl_prj <= 1'b0;
         st <= S_DLN_W;
+      end else if (lg_req) begin        // THE LEASE: the cache's ports are the VM's while nothing else is here
+        vc_ra <= lg_a; vc_wa <= lg_a;
+        vc_wd <= {40'd0, lg_wd}; vc_we <= lg_wr;
       end
 
       // ---- display list: n, then 7 words per triangle -------------------

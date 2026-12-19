@@ -22,7 +22,8 @@ from . import spec
 SINCE = {**{op: 108 for op in ("pushh", "ori", "abs", "neg", "mini", "maxi", "jnlt", "jne")},   # ISA generation 2
          **{op: 118 for op in ("addk", "seti", "jnz")},                                          # 3
          "sinq": 124,                                                                            # 4
-         "ldf": 126, "stf": 126}                                                                 # 5
+         "ldf": 126, "stf": 126,                                                                 # 5
+         "ldg": 127, "stg": 127}                                                                 # 6
 VPM_SINCE = 125
 FLOOR = 107                              # (the oldest build this rule speaks for: every core on a card since)
 

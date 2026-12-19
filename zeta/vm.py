@@ -283,6 +283,7 @@ class VM:
         if not vpm:
             imem, pc_top = self.imem, spec.IMEM_WORDS
         pc, fuel, st, rs = 0, spec.FUEL, [], []
+        lease: dict[int, int] = {}       # spec.LEASE_WORDS: this frame's program's own, and nobody's after it
         push, pop = st.append, st.pop
 
         def adr(a):                      # every DMEM access is range-checked:
@@ -376,6 +377,17 @@ class VM:
                         raise Trap(f"far address {a} out of range")
                     self.far[a] = v
                     self.far_stores += 1          # (a count, for readers that cache)
+                # ---- ISA generation 6 (spec.OPS): the lease ----
+                elif op == 0x0D:                                        # ldg
+                    a = pop()
+                    if a >= spec.LEASE_WORDS:
+                        raise Trap(f"lease address {a} out of range")
+                    push(lease.get(a, 0))
+                elif op == 0x0E:                                        # stg
+                    a = pop(); v = pop()
+                    if a >= spec.LEASE_WORDS:
+                        raise Trap(f"lease address {a} out of range")
+                    lease[a] = v
                 elif op == 0x32:                                        # call
                     if len(rs) == spec.RSTACK_MAX:
                         raise Trap(f"return stack overflow at pc {pc - 1}")

@@ -466,6 +466,18 @@
    "confidence": "read"
   },
   {
+   "name": "zseq|lv",
+   "purpose": "the lease's valid map: a bit per lease word, set by stg",
+   "phases": [
+    "vm",
+    "geom"
+   ],
+   "lifetime": "frame",
+   "domain": "core",
+   "evidence": "zseq.v THE LEASE'S VALID MAP: set by stg (lq_wr), read by ldg; cleared as band 0 starts and at reset",
+   "confidence": "read"
+  },
+  {
    "name": "zseq|orec",
    "purpose": "per-object record from band 0 (bases, cached flags, places, rows)",
    "phases": [
@@ -480,12 +492,14 @@
    "name": "zseq|vc",
    "purpose": "transformed-vertex buffer (3,832 cache + 256 scratch + 8 clipper)",
    "phases": [
+    "vm",
     "geom"
    ],
    "lifetime": "frame",
    "domain": "core",
    "evidence": "zseq.v:163-168,296-299,1360-1387; vb_base reset per walk at S_OLN 1061, advanced only first_pass 1865",
-   "confidence": "read"
+   "confidence": "read",
+   "note": "LEASED (build 127): the VM's ldg/stg while it runs (spec.LEASE_WORDS); the geometry's while it paints"
   },
   {
    "name": "zsnd|amem",

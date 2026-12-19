@@ -1381,6 +1381,15 @@ CLAIMS: list[Claim] = [
           "either the cart no longer uses ldf and stf, or a word the program wrote did not read back, or the "
           "mover and the program saw different far memories",
           frames=12),
+    # ISA GENERATION 6 (build 127): ldg and stg, the vertex cache the VM borrows while it runs. The cube's scene fills
+    # the cache every frame; every word not written in THIS frame must read 0, every written one exactly. Green strip
+    # or the failures in red; a machine without them traps.
+    Claim("lease", "the sixth instruction set: ldg stg, the vertex cache lent to the VM while it runs",
+          lambda o: {spec.OPS[k][0] for k in ("ldg", "stg")} <= o.ops
+          and (o.pictures[-1][:15, ..., 1] > 150).mean() > 0.95 and not (o.pictures[-1][:15, ..., 0] > 100).any(),
+          "either the cart no longer uses ldg and stg, or a word read back wrong: kept from a frame before, the "
+          "geometry's vertex showing through, or a write lost",
+          frames=12),
     Claim("litclip", "spec.OBJ_LIT through the clipper: a lit face cut by the lens",
           lambda o: o.any_flag(spec.OBJ_LIT) and o.clip_px > 5000,
           "either nothing is lit, or switching the clipper off changes "

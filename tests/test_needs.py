@@ -20,3 +20,11 @@ def test_the_far_memorys_witness_needs_126():
 def test_a_program_in_the_cart_needs_125():
     store = spec.OPS["store"][0] << 24 | spec.VPM_BASE
     assert needs.of_words([store])[0] == needs.VPM_SINCE
+
+
+def test_the_lease_witness_needs_127():
+    from zeta import cabinet, needs
+    from pathlib import Path
+    p = Path(__file__).resolve().parent.parent / "carts" / "witness" / "lease.zol"
+    want, why = needs.of_cart(cabinet.load_cart(p), p)
+    assert want == 127 and any(w.startswith("ldg") for w in why)
