@@ -1,0 +1,98 @@
+"""rooms.py -- LIMIT-HORROR's rooms: what they are made of, where their lamps hang, where their cameras stand.
+
+The player, 2026-12-19: "make a new game, that uses parts of terminal limit and the city but its more like resident
+evil" -- fixed cameras over PAINTED ROOMS, tank controls; the generated lock-and-key city, the map screen and TND's
+fighter and enemies carried over; a working title only. This file is the rooms' geometry, in world units (y up, the
+floor at y = 0): what the painter (paint.py) bakes into a backdrop -- colour and DEPTH -- and what the game collides
+with. One description serves both, so a wall that is painted is a wall that stops him.
+
+A room is axis-aligned: a floor rectangle, walls on its four sides, BOXES standing in it (pillars, crates, a desk),
+DOORS set in its walls, LAMPS, and CAMERAS (each a place, a yaw and a pitch in the law's 1024ths of a turn, and the
+floor region from which it is the shot: RE's cut when he crosses into another's).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Box:
+    x0: float
+    z0: float
+    x1: float
+    z1: float
+    h: float
+    mat: str = "stone"
+    y0: float = 0.0
+
+
+@dataclass
+class Door:
+    side: str            # "n" (z = z1), "s" (z = z0), "e" (x = x1), "w" (x = x0)
+    at: float            # its centre along the wall
+    to: str              # the room it opens into
+    to_door: int         # which of that room's doors he comes out of
+    w: float = 1.2
+    h: float = 2.3
+    lock: str = ""       # the key it asks for ("" open)
+
+
+@dataclass
+class Lamp:
+    x: float
+    y: float
+    z: float
+    rgb: tuple = (1.0, 0.82, 0.55)
+    power: float = 6.0
+    key: bool = False     # the lamp whose shadow is baked into the shadow bit (PICK_SH)
+
+
+@dataclass
+class Camera:
+    x: float
+    y: float
+    z: float
+    yaw: int              # 1024ths of a turn; yaw faces (-sin, cos) in (x, z)
+    pitch: int            # 1024ths; positive looks down
+    zone: tuple           # (x0, z0, x1, z1): he stands here -> this is the shot
+
+
+@dataclass
+class Room:
+    name: str
+    x0: float
+    z0: float
+    x1: float
+    z1: float
+    h: float
+    floor: str = "tile"
+    wall: str = "paper"
+    boxes: list = field(default_factory=list)
+    doors: list = field(default_factory=list)
+    lamps: list = field(default_factory=list)
+    cams: list = field(default_factory=list)
+    ambient: tuple = (0.05, 0.06, 0.07)
+
+
+# ---- the first two rooms: a hall and an office, a door between them -----------------------------------------------
+HALL = Room(
+    "hall", -4.0, 0.0, 4.0, 10.0, 3.6, floor="tile", wall="paper",
+    boxes=[Box(-1.9, 4.1, -1.3, 4.7, 3.6, "stone"),          # two pillars he walks behind
+           Box(1.3, 6.3, 1.9, 6.9, 3.6, "stone"),
+           Box(2.6, 1.0, 3.6, 1.6, 0.9, "wood")],              # a low cabinet by the near wall
+    doors=[Door("n", -1.5, "office", 0)],
+    lamps=[Lamp(0.0, 3.2, 5.2, power=9.0, key=True),
+           Lamp(-3.4, 2.2, 9.3, rgb=(0.55, 0.7, 1.0), power=2.5)],
+    cams=[Camera(3.5, 3.0, 0.4, 128, 72, (-4.0, 0.0, 4.0, 10.0))],
+)
+
+OFFICE = Room(
+    "office", -3.0, 0.0, 3.0, 6.0, 3.0, floor="wood", wall="plaster",
+    boxes=[Box(-0.9, 3.2, 1.1, 4.2, 0.8, "wood"),              # the desk
+           Box(1.9, 5.2, 2.9, 5.9, 2.0, "metal")],             # a cabinet
+    doors=[Door("s", -1.5, "hall", 0)],
+    lamps=[Lamp(0.1, 1.6, 3.7, rgb=(1.0, 0.9, 0.6), power=3.0, key=True)],
+    cams=[Camera(-2.7, 2.6, 5.6, 640, 80, (-3.0, 0.0, 3.0, 6.0))],
+)
+
+ROOMS = {r.name: r for r in (HALL, OFFICE)}

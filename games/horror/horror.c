@@ -1,0 +1,158 @@
+/* horror.c -- LIMIT-HORROR's game, a frame at a time (zeta/zcc.py; built by gen_horror.py).
+
+   The player, 2026-12-19: fixed cameras over painted rooms, TANK CONTROLS, the generated city's locks and keys, the
+   map screen, TND's fighter as a stand-in. This is the first slice: two rooms, a door between them, him walking.
+
+   TANK CONTROLS (his pick): UP walks forward, DOWN steps back, LEFT / RIGHT turn on the spot; B held with UP runs.
+   A at a door opens it. R held raises the gun (no shot yet).
+
+   Positions are Q16.16 world units, the floor y = 0; a heading is 1024ths of a turn and faces (-sin, cos) in (x, z)
+   -- the law's own convention, so the object's yaw IS his heading. Every table is the host's (gen_horror.py). */
+
+extern int SIN[];        /* 1024 Q14 sines (spec.SIN_Q14) */
+extern int ROOM[];       /* ROOM_W words a room: see gen_horror.py */
+extern int BOX[];        /* x0 z0 x1 z1, Q16.16 */
+extern int DOOR[];       /* x z (its centre, on the wall) side to_room to_door */
+extern int CLIP[];       /* start length, a clip */
+extern int DESC[];       /* the fighter's two cart-mesh descriptors, five words each */
+
+int booted;
+int room, px, pz, head;  /* where he is */
+int clip, cf;            /* which clip, which frame of it */
+int fade, fade_room, fade_door;
+int prev;                /* last frame's pad */
+
+int sinq(int a) { return SIN[a & 1023]; }
+int cosq(int a) { return SIN[(a + 256) & 1023]; }
+
+/* is (x, z) somewhere he may stand: inside the room by his radius, outside every box by it */
+int free_at(int x, int z) {
+    int b, k, n, at;
+    b = room * ROOM_W;
+    if (x < ROOM[b + 6] + RADIUS || x > ROOM[b + 8] - RADIUS) return 0;
+    if (z < ROOM[b + 7] + RADIUS || z > ROOM[b + 9] - RADIUS) return 0;
+    n = ROOM[b + 10];
+    at = ROOM[b + 11];
+    for (k = 0; k < n; k++) {
+        int q;
+        q = (at + k) * 4;
+        if (x > BOX[q] - RADIUS && x < BOX[q + 2] + RADIUS && z > BOX[q + 1] - RADIUS && z < BOX[q + 3] + RADIUS)
+            return 0;
+    }
+    return 1;
+}
+
+/* come out of door d of room r: a step in from it, facing into the room */
+void enter(int r, int d) {
+    int q, side;
+    room = r;
+    q = (ROOM[r * ROOM_W + 13] + d) * 5;
+    side = DOOR[q + 2];
+    px = DOOR[q];
+    pz = DOOR[q + 1];
+    if (side == 0) { pz = pz - STEP_IN; head = 512; }      /* north wall: he faces south (-z) */
+    if (side == 1) { pz = pz + STEP_IN; head = 0; }        /* south: faces north (+z) */
+    if (side == 2) { px = px - STEP_IN; head = 256; }      /* east: faces west (-x) */
+    if (side == 3) { px = px + STEP_IN; head = 768; }      /* west: faces east (+x) */
+}
+
+/* the door he is at and facing, or -1 */
+int door_here() {
+    int b, n, at, k;
+    b = room * ROOM_W;
+    n = ROOM[b + 12];
+    at = ROOM[b + 13];
+    for (k = 0; k < n; k++) {
+        int q, dx, dz;
+        q = (at + k) * 5;
+        dx = __abs(DOOR[q] - px);
+        dz = __abs(DOOR[q + 1] - pz);
+        if (dx < REACH && dz < REACH) return k;
+    }
+    return -1;
+}
+
+void play(int c) {
+    if (clip != c) { clip = c; cf = 0; }
+}
+
+void frame() {
+    int pad, press, sp, nx, nz, d, b, g, h;
+    if (!booted) {
+        booted = 1;
+        enter(START_ROOM, START_DOOR);
+        clip = 0;
+    }
+    pad = __peek(PAD);
+    press = pad & ~prev;
+    prev = pad;
+
+    if (fade) {
+        fade = fade - 1;
+        if (fade == FADE / 2) enter(fade_room, fade_door);
+        play(0);
+    } else {
+        sp = 0;
+        if (pad & PAD_R) {
+            play(3);                                  /* the gun up: he stands */
+        } else {
+            if (pad & PAD_LEFT) head = (head + TURN) & 1023;
+            if (pad & PAD_RIGHT) head = (head - TURN) & 1023;
+            if (pad & PAD_UP) sp = (pad & PAD_B) ? RUN : WALK;
+            else if (pad & PAD_DOWN) sp = -BACK;
+            if (sp > 0) play((pad & PAD_B) ? 2 : 1);
+            else if (sp < 0) play(1);
+            else play(0);
+        }
+        if (sp) {
+            nx = px - ((sinq(head) * sp) >> 14);
+            nz = pz + ((cosq(head) * sp) >> 14);
+            if (free_at(nx, pz)) px = nx;             /* each axis alone: he slides along a wall */
+            if (free_at(px, nz)) pz = nz;
+        }
+        if (press & PAD_A) {
+            d = door_here();
+            if (d >= 0) {
+                int q;
+                q = (ROOM[room * ROOM_W + 13] + d) * 5;
+                fade = FADE;
+                fade_room = DOOR[q + 3];
+                fade_door = DOOR[q + 4];
+            }
+        }
+    }
+
+    /* the clip: a frame a frame, round and round (back steps play the walk backward) */
+    cf = cf + 1;
+    if (cf >= CLIP[clip * 2 + 1]) cf = (clip == 3) ? CLIP[7] - 1 : 0;   /* the gun holds its last frame */
+    g = CLIP[clip * 2] + ((sp < 0 && clip == 1) ? CLIP[3] - 1 - cf : cf);
+    __poke(DESC_AT + 1, V0 + g * VS0);
+    __poke(DESC_AT + 3, C0 + g * CS0);
+    __poke(DESC_AT + 6, V1 + g * VS1);
+    __poke(DESC_AT + 8, C1 + g * CS1);
+
+    /* the shot: this room's camera and painting; black while the door turns */
+    b = room * ROOM_W;
+    __poke(CAM_X, ROOM[b + 1]);
+    __poke(CAM_Y, ROOM[b + 2]);
+    __poke(CAM_Z, ROOM[b + 3]);
+    __poke(CAM_YAW, ROOM[b + 4]);
+    __poke(CAM_PITCH, ROOM[b + 5]);
+    if (fade) {
+        __poke(BG_SRC, 0);
+        __poke(OL_BASE, 0);
+    } else {
+        __poke(BG_SRC, ROOM[b]);
+        __poke(OL_BASE, 2);
+        for (h = 0; h < 2; h++) {
+            int o;
+            o = OL_BASE + 1 + h * 6;
+            __poke(o, DESC_AT + h * 5);
+            __poke(o + 1, px);
+            __poke(o + 2, 0);
+            __poke(o + 3, pz);
+            __poke(o + 4, head);
+            __poke(o + 5, OBJ_CART | OBJ_CULL);
+        }
+    }
+}
