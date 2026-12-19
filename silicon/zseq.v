@@ -318,17 +318,27 @@ module zseq (
   reg [6:0]  lv_ci;
   reg        lq_v, lq_wr, l1_v, l1_hit;
   reg [11:0] lq_a;
+  // ONE write port, or the fitter cannot make lv a block (two write sites built it from 4,096 registers and
+  // their muxes: +8,500 ALMs). The clear runs as band 0 begins, when the VM -- the lease's only asker -- is
+  // halted, so the two never meet; the clear still has the port first.
+  wire       lv_clr = (lv_n != 8'd0);
+  wire       lv_we  = lv_clr || (lq_v && lq_wr);
+  wire [6:0] lv_wa  = lv_clr ? lv_ci : lq_a[11:5];
+  wire [31:0] lv_wd = lv_clr ? 32'd0 : (lvq | (32'd1 << lq_a[4:0]));
+  always @(posedge clk) begin
+    if (lv_we) lv[lv_wa] <= lv_wd;
+    lvq <= lv[lg_a[11:5]];
+  end
   always @(posedge clk) begin
     lg_ack <= 1'b0;
     lq_v <= 1'b0; l1_v <= 1'b0;
     if (!rst_n || (start && first_pass)) begin lv_n <= 8'd128; lv_ci <= 7'd0; end
-    else if (lv_n != 8'd0) begin lv[lv_ci] <= 32'd0; lv_ci <= lv_ci + 1'b1; lv_n <= lv_n - 1'b1; end
+    else if (lv_clr) begin lv_ci <= lv_ci + 1'b1; lv_n <= lv_n - 1'b1; end
     if (rst_n && lg_req && st == S_IDLE && !start) begin
-      lvq <= lv[lg_a[11:5]];
       lq_v <= 1'b1; lq_wr <= lg_wr; lq_a <= lg_a;
     end
     if (lq_v) begin
-      if (lq_wr) begin lv[lq_a[11:5]] <= lvq | (32'd1 << lq_a[4:0]); lg_ack <= 1'b1; end
+      if (lq_wr) lg_ack <= 1'b1;
       else begin l1_v <= 1'b1; l1_hit <= lvq[lq_a[4:0]]; end
     end
     if (l1_v) begin lg_rd <= l1_hit ? vc_q[31:0] : 32'd0; lg_ack <= 1'b1; end
