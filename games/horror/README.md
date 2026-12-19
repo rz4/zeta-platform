@@ -34,6 +34,17 @@ raises the gun (R); A at a door opens it.
 - **Room in the machine**: a painted camera angle is 92,160 words of CRAM; the CRAM holds about 44 of them before
   any packing.
 
+## Light on the bodies (2026-12-19)
+
+His words: "keep the fighter for now and use him and the pawn, can the lightign work on the bodies?"
+
+- The painter also bakes each room's **body light**: a 5:5:5 word every 0.25 units of floor (`paint.body_light`), from the
+  same lamps, box shadows and grade as the painting. Each frame `horror.c` reads it where a body stands and eases that
+  body's `OBJ_OTINT` a level a frame (a door snaps it). The pawn wears TND's `PAWN_TINT` times the light.
+- Cart meshes are flat (spec: their lit bits are not read), so the light is one level a body, not shading across it.
+- **The pawn** stands in the hall, idling, and blocks him. What it does is his to say.
+- **Observed**: `CROSS PASS`, the same 737-frame route; 8,605 DMEM words free.
+
 ## Next (in his order where he gave one)
 
 1. The rooms from the generated city: nodes become rooms, the tree's edges doors, the city's keys and locks the

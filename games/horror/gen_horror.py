@@ -32,6 +32,8 @@ ONE = 65536
 BODY = Path(os.environ.get("HORROR_BODY", Path.home() / "Workspace/limit/zeta-r1/build/him"))
 CLIPS = ("idle", "walk", "run", "gun")          # horror.c's clip numbers 0..3
 CUT = 1.009                                      # TND's hip cut (games/tnd/gen/00_setup.py)
+NPAWN_MAX = 3                                    # pawns in the whole house, for now (a descriptor pair each)
+PAWN_RGB = (21, 24, 17)                          # TND's PAWN_TINT (games/tnd/gen/06_yard_fight.py), multiplied by the light
 VSH = 2                                          # a cart vertex is int16 << VSH, Q16.16: +-2 units
 
 
@@ -89,7 +91,7 @@ SIDE = {"n": 0, "s": 1, "e": 2, "w": 3}
 def tables(cart):
     """paint every room; -> ROOM, BOX, DOOR words"""
     names = list(R.ROOMS)
-    room_w, box_w, door_w = [], [], []
+    room_w, box_w, door_w, light_w, pawn_w = [], [], [], [], []
     for name in names:
         r = R.ROOMS[name]
         cam = r.cams[0]
@@ -103,29 +105,40 @@ def tables(cart):
         for d in r.doors:
             x, z_ = {"n": (d.at, r.z1), "s": (d.at, r.z0), "e": (r.x1, d.at), "w": (r.x0, d.at)}[d.side]
             door_w += [q(x), q(z_), SIDE[d.side], names.index(d.to), d.to_door]
+        gw, gh, lw = paint.body_light(r)
+        lat = len(light_w)
+        light_w += [w << spec.OBJ_OTINT_SHIFT for w in lw]
+        for x, z_, hd in r.pawns:
+            pawn_w += [names.index(name), q(x), q(z_), hd & 1023]
         room_w += [int(bg), q(cam.x), q(cam.y), q(cam.z), cam.yaw & 1023, cam.pitch & 1023,
-                   q(r.x0), q(r.z0), q(r.x1), q(r.z1), nb, bat, nd, dat]
-    return room_w, box_w or [0] * 4, door_w or [0] * 5
+                   q(r.x0), q(r.z0), q(r.x1), q(r.z1), nb, bat, nd, dat, lat, gw, gh]
+    return room_w, box_w or [0] * 4, door_w or [0] * 5, light_w, pawn_w or [0] * 4
 
 
 def main():
     cart = Cart("horror")
-    room_w, box_w, door_w = tables(cart)
+    room_w, box_w, door_w, light_w, pawn_w = tables(cart)
+    npawn = len(pawn_w) // 4 if any(pawn_w) else 0
+    assert npawn <= NPAWN_MAX
     desc, clip_tab, bases = fighter(cart)
+    desc = desc * (1 + NPAWN_MAX)                    # his two halves, then each pawn's: a pose is its own descriptor
     syms = {"SIN": cart.data(Table(spec.SIN_Q14), "sin"),
             "ROOM": cart.data(Table(room_w), "rooms"),
             "BOX": cart.data(Table(box_w), "boxes"),
             "DOOR": cart.data(Table(door_w), "doors"),
             "CLIP": cart.data(Table(clip_tab), "clips"),
-            "DESC": cart.data(Table(desc), "fighter_desc")}
+            "DESC": cart.data(Table(desc), "fighter_desc"),
+            "LIGHT": cart.data(Table(light_w), "body_light"),
+            "PAWN": cart.data(Table(pawn_w), "pawns")}
     (v0, vs0, c0, cs0), (v1, vs1, c1, cs1) = bases
     defines = dict(
-        ROOM_W=14, RADIUS=q(0.3), STEP_IN=q(0.9), REACH=q(0.8), TURN=6,
+        ROOM_W=17, NPAWN=npawn, PAWN_R=PAWN_RGB[0], PAWN_G=PAWN_RGB[1], PAWN_B=PAWN_RGB[2], RADIUS=q(0.3), STEP_IN=q(0.9), REACH=q(0.8), TURN=6,
         WALK=q(0.03), RUN=q(0.07), BACK=q(0.018), FADE=40, START_ROOM=0, START_DOOR=0,
         PAD=spec.REG_PAD, PAD_UP=spec.PAD_UP, PAD_DOWN=spec.PAD_DOWN, PAD_LEFT=spec.PAD_LEFT,
         PAD_RIGHT=spec.PAD_RIGHT, PAD_A=spec.PAD_A, PAD_B=spec.PAD_B, PAD_R=spec.PAD_R,
         CAM_X=spec.CAM_X, CAM_Y=spec.CAM_Y, CAM_Z=spec.CAM_Z, CAM_YAW=spec.CAM_YAW, CAM_PITCH=spec.CAM_PITCH,
         BG_SRC=spec.BG_SRC, OL_BASE=spec.OL_BASE, OBJ_CART=spec.OBJ_CART, OBJ_CULL=spec.OBJ_CULL,
+        OBJ_OTINT=spec.OBJ_OTINT, TINT_SHIFT=spec.OBJ_OTINT_SHIFT, GRID_SH=14,
         DESC_AT=int(syms["DESC"]), V0=v0, VS0=vs0, C0=c0, CS0=cs0, V1=v1, VS1=vs1, C1=c1, CS1=cs1)
     p = cart.program()
     mod = zcc.Module((HERE / "horror.c").read_text(), prefix="hr", defines=defines,

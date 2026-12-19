@@ -14,13 +14,63 @@ extern int ROOM[];       /* ROOM_W words a room: see gen_horror.py */
 extern int BOX[];        /* x0 z0 x1 z1, Q16.16 */
 extern int DOOR[];       /* x z (its centre, on the wall) side to_room to_door */
 extern int CLIP[];       /* start length, a clip */
-extern int DESC[];       /* the fighter's two cart-mesh descriptors, five words each */
+extern int DESC[];       /* two cart-mesh descriptors (five words each) for him, then two for each pawn */
+extern int LIGHT[];      /* each room's body light: a word a GRID cell, row by row along z, already OTINT-shifted */
+extern int PAWN[];       /* room x z heading, a pawn */
 
 int booted;
 int room, px, pz, head;  /* where he is */
 int clip, cf;            /* which clip, which frame of it */
 int fade, fade_room, fade_door;
 int prev;                /* last frame's pad */
+int tint[12];            /* the light each body wears, eased: r g b (0..31) for him, then each pawn */
+int snap;                /* a new room: the light jumps, it does not ease */
+int pf;                  /* the pawns' idle frame */
+
+/* THE LIGHT ON A BODY. A cart mesh's faces are its own colours; what the room's lamps do to it is one tint word
+   (OBJ_OTINT), read here from the painter's light map (paint.body_light) at where the body stands, and eased a
+   level a frame so a step into a pillar's shadow dims rather than blinks. Pawns wear TND's pawn tint times it. */
+int light_at(int x, int z) {
+    int b, cx, cz, gw, gh;
+    b = room * ROOM_W;
+    gw = ROOM[b + 15];
+    gh = ROOM[b + 16];
+    cx = (x - ROOM[b + 6]) >> GRID_SH;
+    cz = (z - ROOM[b + 7]) >> GRID_SH;
+    if (cx < 0) cx = 0;
+    if (cx >= gw) cx = gw - 1;
+    if (cz < 0) cz = 0;
+    if (cz >= gh) cz = gh - 1;
+    return LIGHT[ROOM[b + 14] + cz * gw + cx] >> TINT_SHIFT;
+}
+
+int ease(int now, int want) {
+    if (snap) return want;
+    if (now < want) return now + 1;
+    if (now > want) return now - 1;
+    return now;
+}
+
+/* body k's tint word: ease toward the light at (x, z), scaled by (r, g, b) / 32 */
+int lit(int k, int x, int z, int r, int g, int bl) {
+    int w, t;
+    w = light_at(x, z);
+    t = k * 3;
+    tint[t] = ease(tint[t], ((w >> 10) & 31) * r >> 5);
+    tint[t + 1] = ease(tint[t + 1], ((w >> 5) & 31) * g >> 5);
+    tint[t + 2] = ease(tint[t + 2], (w & 31) * bl >> 5);
+    return OBJ_OTINT | ((tint[t] << 10 | tint[t + 1] << 5 | tint[t + 2]) << TINT_SHIFT);
+}
+
+/* is a pawn of this room standing within reach of (x, z) */
+int pawn_in_way(int x, int z) {
+    int k, q;
+    for (k = 0; k < NPAWN; k++) {
+        q = k * 4;
+        if (PAWN[q] == room && __abs(PAWN[q + 1] - x) < 2 * RADIUS && __abs(PAWN[q + 2] - z) < 2 * RADIUS) return 1;
+    }
+    return 0;
+}
 
 int sinq(int a) { return SIN[a & 1023]; }
 int cosq(int a) { return SIN[(a + 256) & 1023]; }
@@ -39,13 +89,14 @@ int free_at(int x, int z) {
         if (x > BOX[q] - RADIUS && x < BOX[q + 2] + RADIUS && z > BOX[q + 1] - RADIUS && z < BOX[q + 3] + RADIUS)
             return 0;
     }
-    return 1;
+    return !pawn_in_way(x, z);
 }
 
 /* come out of door d of room r: a step in from it, facing into the room */
 void enter(int r, int d) {
     int q, side;
     room = r;
+    snap = 1;
     q = (ROOM[r * ROOM_W + 13] + d) * 5;
     side = DOOR[q + 2];
     px = DOOR[q];
@@ -77,7 +128,7 @@ void play(int c) {
 }
 
 void frame() {
-    int pad, press, sp, nx, nz, d, b, g, h;
+    int pad, press, sp, nx, nz, d, b, g, h, k, n, tw;
     if (!booted) {
         booted = 1;
         enter(START_ROOM, START_DOOR);
@@ -130,6 +181,8 @@ void frame() {
     __poke(DESC_AT + 3, C0 + g * CS0);
     __poke(DESC_AT + 6, V1 + g * VS1);
     __poke(DESC_AT + 8, C1 + g * CS1);
+    pf = pf + 1;
+    if (pf >= CLIP[1]) pf = 0;
 
     /* the shot: this room's camera and painting; black while the door turns */
     b = room * ROOM_W;
@@ -143,16 +196,46 @@ void frame() {
         __poke(OL_BASE, 0);
     } else {
         __poke(BG_SRC, ROOM[b]);
-        __poke(OL_BASE, 2);
+        n = 0;
+        tw = lit(0, px, pz, 32, 32, 32);
         for (h = 0; h < 2; h++) {
             int o;
-            o = OL_BASE + 1 + h * 6;
+            o = OL_BASE + 1 + n * 6;
             __poke(o, DESC_AT + h * 5);
             __poke(o + 1, px);
             __poke(o + 2, 0);
             __poke(o + 3, pz);
             __poke(o + 4, head);
-            __poke(o + 5, OBJ_CART | OBJ_CULL);
+            __poke(o + 5, OBJ_CART | OBJ_CULL | tw);
+            n = n + 1;
         }
+        for (k = 0; k < NPAWN; k++) {
+            int q, dk, pg;
+            q = k * 4;
+            if (PAWN[q] == room) {
+                dk = DESC_AT + (k + 1) * 10;
+                pg = pf + k * 23;                                 /* the idle, each pawn its own phase */
+                while (pg >= CLIP[1]) pg = pg - CLIP[1];
+                pg = pg + CLIP[0];
+                __poke(dk + 1, V0 + pg * VS0);
+                __poke(dk + 3, C0 + pg * CS0);
+                __poke(dk + 6, V1 + pg * VS1);
+                __poke(dk + 8, C1 + pg * CS1);
+                tw = lit(k + 1, PAWN[q + 1], PAWN[q + 2], PAWN_R, PAWN_G, PAWN_B);
+                for (h = 0; h < 2; h++) {
+                    int o;
+                    o = OL_BASE + 1 + n * 6;
+                    __poke(o, dk + h * 5);
+                    __poke(o + 1, PAWN[q + 1]);
+                    __poke(o + 2, 0);
+                    __poke(o + 3, PAWN[q + 2]);
+                    __poke(o + 4, PAWN[q + 3]);
+                    __poke(o + 5, OBJ_CART | OBJ_CULL | tw);
+                    n = n + 1;
+                }
+            }
+        }
+        __poke(OL_BASE, n);
+        snap = 0;
     }
 }

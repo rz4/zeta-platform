@@ -267,6 +267,42 @@ def paint(room: R.Room, cam: R.Camera):
     return color555, zbuf, shadow
 
 
+GRID = 0.25                   # a body-light cell, world units (horror.c steps it as Q16 >> 14)
+BODY_Y = (0.45, 1.0, 1.5)     # where on a standing body the light is sampled: shin, hip, chest
+BODY_FACING = 0.6             # a body is no plane: the mean of a lamp's cosine over the side it lights
+
+
+def grade(light):
+    """the painter's own grade (without the glass's vignette), for a light that falls on white"""
+    lum = light.mean(-1, keepdims=True)
+    g = light * 0.85 + lum * 0.15 * np.array([0.8, 1.0, 1.05])
+    return np.clip(g, 0, 1) ** (1 / 1.25)
+
+
+def body_light(room: R.Room):
+    """-> (gw, gh, words): the light a body standing in each GRID cell gets from the room's lamps, box shadows
+    included, graded as the room is graded -- one 5:5:5 word a cell, row by row along z, for OBJ_OTINT"""
+    gw = int(np.ceil((room.x1 - room.x0) / GRID)); gh = int(np.ceil((room.z1 - room.z0) / GRID))
+    xs = room.x0 + (np.arange(gw) + 0.5) * GRID; zs = room.z0 + (np.arange(gh) + 0.5) * GRID
+    Z, X = np.meshgrid(zs, xs, indexing="ij")
+    light = np.zeros((gh, gw, 3))
+    for y in BODY_Y:
+        P = np.stack((X, np.full_like(X, y), Z), -1).reshape(-1, 3)
+        acc = np.zeros_like(P) + np.array(room.ambient)
+        for L in room.lamps:
+            to = np.array([L.x, L.y, L.z]) - P
+            dist = np.linalg.norm(to, axis=-1) + 1e-6
+            ldir = to / dist[:, None]
+            blocked = np.zeros(len(P), bool)
+            for b in room.boxes:
+                blocked |= _hits_box(P, ldir, b, dist)
+            acc += (BODY_FACING * L.power / (1.0 + dist * dist) * ~blocked)[:, None] * np.array(L.rgb)
+        light += acc.reshape(gh, gw, 3) / len(BODY_Y)
+    c5 = np.clip(np.round(grade(light) * 31), 3, 31).astype(np.int64)
+    words = (c5[..., 0] << 10) | (c5[..., 1] << 5) | c5[..., 2]
+    return gw, gh, words.reshape(-1).tolist()
+
+
 def preview(color555, path):
     from PIL import Image
     c = np.stack(((color555 >> 10) & 31, (color555 >> 5) & 31, color555 & 31), -1).astype(np.uint8)

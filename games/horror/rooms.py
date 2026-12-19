@@ -71,6 +71,7 @@ class Room:
     doors: list = field(default_factory=list)
     lamps: list = field(default_factory=list)
     cams: list = field(default_factory=list)
+    pawns: list = field(default_factory=list)    # (x, z, heading): TND's pawn, standing (what it does is his to say)
     ambient: tuple = (0.05, 0.06, 0.07)
 
 
@@ -84,6 +85,7 @@ HALL = Room(
     lamps=[Lamp(0.0, 3.2, 5.2, power=9.0, key=True),
            Lamp(-3.4, 2.2, 9.3, rgb=(0.55, 0.7, 1.0), power=2.5)],
     cams=[Camera(3.5, 3.0, 0.4, 128, 72, (-4.0, 0.0, 4.0, 10.0))],
+    pawns=[(-0.6, 7.6, 512)],                                 # past the pillars, under the lamp's edge, facing him
 )
 
 OFFICE = Room(
