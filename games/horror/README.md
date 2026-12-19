@@ -77,6 +77,41 @@ His words: "yes more cameras per rooms, and as many rooms as we can fit to push 
 - **Not yet (his to say)**: what a locked door tells him (now: nothing happens), and how he sees what keys he holds
   (the map screen is the natural place).
 
+## Sixty-three rooms, streamed (2026-12-19)
+
+His words: "how about more rooms?"; then, asked how: "Stream from SD", "8x8, 64 rooms".
+
+- **The house**: 9 x 9, seed 2 -- every 8 x 8 the generator makes has 4..7 plazas and so 52 rooms at most; a 9 x 9
+  with six lands at **63**. A plaza (the generator's 2 x 2 of open nodes) is one **great hall**, 12-14 units across,
+  its doors in the halves of the walls its nodes stand in. A plaza's loop must not walk round a lock: `generate()`
+  asserts every lock is needed. 171 angles (a small room two, the rest three); 57 pawns.
+- **Where the pictures are**: the CRAM keeps the **42** angles nearest the start (15 rooms) as backdrops. The other
+  **129** are on the card -- `build/horror/horror-rooms.bin`, 48 MB, slot 5 (`stream.bin`: the core's "Stream" slot,
+  deferload; TND uses 2, 4, 6, 7) -- and are read into the **far memory** while he plays, drawn from there as a plate
+  the size of the glass (`spec.PLATE_BASE`; a far plate's bit 15 SET is a missing pixel, so a streamed angle has no
+  shadow bit).
+- **The stream** (`horror.c` `stream()`): one card read in flight, 1,024 words, so a chunk a second frame: 1,023 words
+  of picture and a seeded checksum, stored only if it checks (a late card's buffer, or the zeros of its first second,
+  are read again). 91 chunks an angle: **about 3 s an angle**. Read order: the shot he wants now, then his room's,
+  then outward through the doors. A door's black HOLDS until the picture behind it is in; an in-room cut holds the
+  old shot until the new one is.
+- **Light maps** moved to the CRAM (`DMA2` into `lbuf` on each door).
+- **Observed**:
+  - law: the stream stores 269 chunks in the 540 frames after the card wakes, every word equal to the file; a streamed
+    angle draws the painting to the pixel (99.24% equal; the rest his body). The whole house is in by frame 23,539
+    (6.5 min of play, standing still).
+  - law, the scripted solve through 60 doors at no pause at all (the worst case): every lock refuses, the keys are
+    taken, the far end reached; 18 doors held their black, mean 52 frames, max 184. Worst frame 19,935 of 65,536
+    instructions. (A first build ran OUT of instructions on a door: the room ordering was quadratic -- 63 rooms --
+    and a door's frame never finished. Now linear.)
+  - silicon from a law snapshot of the loaded house (the modelled card holds 4,096 words a slot, so the stream must be
+    idle): `CROSS PASS`, 782 frames over a streamed room's three shots. **Not crossed on silicon**: the card reads
+    themselves, and a door between streamed rooms.
+  - silicon's clock meter in the busiest streamed shots (a plate the size of the glass, him, two pawns): worst
+    **496,301 clocks, 57.4%** of the frame.
+- **Before the Pocket**: `horror-rooms.bin` goes on the card as `stream.bin` (his approval: it replaces that slot's
+  file).
+
 ## Next (in his order where he gave one)
 
 1. ~~The rooms from the generated city~~ (the house, above).

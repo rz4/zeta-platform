@@ -29,9 +29,10 @@ sys.path.insert(0, str(HERE.parent / "tnd"))
 import city  # noqa: E402
 import rooms as R  # noqa: E402
 
-GRID = 4                      # rooms a side
-SEED = 1                      # a pure tree: no plaza (seed 666142's 4 x 4 has one, a loop of four rooms)
-CAM_BUDGET = 40               # painted angles (spec.CRAM_WORDS: 42 fit beside his body; two kept back)
+GRID = 9                      # nodes a side: 81, less three for each plaza folded into a great hall
+SEED = 2                      # six plazas: 63 rooms (his ask was 8 x 8, "64 rooms"; every 8 x 8 has 4..7 plazas, 52 at
+                              # most -- so the grid that lands nearest 64)
+CAM_BUDGET = 222              # painted angles: 42 fit the cart's CRAM, 180 the far memory (gen_horror.py)
 KEYS = ("red", "green", "yellow")
 RADIUS, STEP_IN = 0.3, 0.9    # gen_horror's: his radius, where a door puts him
 FOCAL, W, H = 256, 320, 288   # spec.FOCAL, spec.W, spec.H
@@ -213,50 +214,96 @@ def solve(rooms, start):
             return len(seen) == len(rooms)
 
 
-def generate(seed=SEED, budget=CAM_BUDGET):
-    C = city.generate(GRID, seed)
+def reach(rooms, start, held):
+    """the rooms reached from start holding `held` (no key picked up on the way)"""
+    seen, stack = {start}, [start]
+    while stack:
+        u = stack.pop()
+        for d in rooms[u].doors:
+            if d.to not in seen and (not d.lock or d.lock in held):
+                seen.add(d.to)
+                stack.append(d.to)
+    return seen
+
+
+def generate(seed=SEED, budget=CAM_BUDGET, grid=GRID):
+    C = city.generate(grid, seed)
     rnd = random.Random(seed ^ 0x40B5E)
-    N = GRID * GRID
-    name = [f"r{n:02d}" for n in range(N)]
+    N = grid * grid
+    # a room a node -- but a PLAZA (the generator's 2 x 2 of open nodes) is one great hall
+    grp, names, members = [None] * N, [], {}
+    for n in range(N):
+        key = ("p", C.plaza[n]) if C.plaza and C.plaza[n] >= 0 else ("n", n)
+        if key not in members:
+            members[key] = []
+            names.append(key)
+        members[key].append(n)
+    for i, key in enumerate(names):
+        for n in members[key]:
+            grp[n] = i
+    G = len(names)
+    name = [f"r{g:02d}" for g in range(G)]
+    gadj = [[] for _ in range(G)]
+    edges = {}                                  # (g, h) -> the node of g the edge leaves from, and its side
+    for n in range(N):
+        for m in C.adj[n]:
+            g, h = grp[n], grp[m]
+            if g != h and (g, h) not in edges:
+                edges[(g, h)] = (n, _side(C, n, m))
+                gadj[g].append(h)
+    gdanger = [max(C.danger[n] for n in members[names[g]]) for g in range(G)]
     rooms = {}
     deep = max(C.danger) or 1
-    for n in range(N):
-        k = len(C.adj[n])
-        if k == 1:
+    for g in range(G):
+        n = members[names[g]][0]
+        k = len(gadj[g])
+        if names[g][0] == "p":
+            w, d = rnd.choice(((12.0, 12.0), (12.0, 14.0), (14.0, 12.0)))     # a plaza: a great hall
+            h = 4.2
+        elif k == 1:
             w, d = rnd.choice(((5.0, 5.0), (5.0, 6.0), (6.0, 5.0)))          # a dead end: a small room
+            h = 3.0
         elif k == 2 and C.piece(n)[0] == city.STRAIGHT:
             long = rnd.choice((9.0, 10.0, 11.0))                               # a straight: a corridor
             w, d = (3.4, long) if C.piece(n)[1] % 2 == 0 else (long, 3.4)
+            h = rnd.choice((3.0, 3.2))
         else:
             w, d = rnd.choice(((7.0, 8.0), (8.0, 9.0), (9.0, 8.0), (8.0, 10.0), (10.0, 8.0)))
-        look = LOOK[min(len(LOOK) - 1, C.danger[n] * len(LOOK) // (deep + 1))]
-        h = rnd.choice((3.0, 3.2, 3.6)) if k > 1 else 3.0
-        rooms[name[n]] = R.Room(name[n], -w / 2, 0.0, w / 2, d, h, floor=look[0], wall=look[1], ambient=look[2])
-        rooms[name[n]].key = None
-        rooms[name[n]].danger = C.danger[n]
-    # doors: one a tree edge, on the wall facing the neighbour
-    for n in range(N):
-        r = rooms[name[n]]
-        for m in C.adj[n]:
-            s = _side(C, n, m)
-            lo, hi = (r.x0, r.x1) if s in "ns" else (r.z0, r.z1)
-            r.doors.append(R.Door(s, round(rnd.uniform(lo + 1.0, hi - 1.0), 2), name[m], -1))
-    for n in range(N):
-        for d in rooms[name[n]].doors:
-            d.to_door = next(i for i, e in enumerate(rooms[d.to].doors) if e.to == name[n])
-    # locks: three gates on the route, a quarter, a half and three quarters along; each key in a dead end that hangs off
-    # the route before its lock (and after the last), as near the lock as can be
-    route = C.route
+            h = rnd.choice((3.0, 3.2, 3.6))
+        look = LOOK[min(len(LOOK) - 1, gdanger[g] * len(LOOK) // (deep + 1))]
+        rooms[name[g]] = R.Room(name[g], -w / 2, 0.0, w / 2, d, h, floor=look[0], wall=look[1], ambient=look[2])
+        rooms[name[g]].danger = gdanger[g]
+    # doors: one an edge between two rooms, on the wall facing the neighbour (a great hall: in the half of the wall its
+    # node stands in, so two doors on one wall never meet)
+    for g in range(G):
+        r = rooms[name[g]]
+        for h_ in gadj[g]:
+            n, s_ = edges[(g, h_)]
+            lo, hi = (r.x0, r.x1) if s_ in "ns" else (r.z0, r.z1)
+            if names[g][0] == "p":
+                px, py = C.plazas[names[g][1]]
+                half = (C.xy(n)[0] - px) if s_ in "ns" else (C.xy(n)[1] - py)
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if half == 0 else (mid, hi)
+            r.doors.append(R.Door(s_, round(rnd.uniform(lo + 1.0, hi - 1.0), 2), name[h_], -1))
+    for g in range(G):
+        for d in rooms[name[g]].doors:
+            d.to_door = next(i for i, e in enumerate(rooms[d.to].doors) if e.to == name[g])
+    # the route, in rooms
+    route = []
+    for n in C.route:
+        if not route or route[-1] != grp[n]:
+            route.append(grp[n])
     on_route = set(route)
 
     def hanging(i):   # dead-end rooms reached from route[i] without stepping on the route
-        out, stack = [], [m for m in C.adj[route[i]] if m not in on_route]
+        out, stack = [], [m for m in gadj[route[i]] if m not in on_route]
         seen = set(stack)
         while stack:
             u = stack.pop()
-            if len(C.adj[u]) == 1:
+            if len(gadj[u]) == 1:
                 out.append(u)
-            for v in C.adj[u]:
+            for v in gadj[u]:
                 if v not in seen and v not in on_route:
                     seen.add(v)
                     stack.append(v)
@@ -268,24 +315,29 @@ def generate(seed=SEED, budget=CAM_BUDGET):
     pick = sorted({I[round(k * (len(I) - 1) / (len(KEYS) - 1))] for k in range(len(KEYS))}) if I else []
     locks = []
     for j, i in enumerate(pick):
-        g = pick[j + 1] if j + 1 < len(pick) else len(route) - 1
+        g_ = pick[j + 1] if j + 1 < len(pick) else len(route) - 1
         u = rnd.choice(hanging(i))
-        locks.append((KEYS[j], route[g - 1], route[g], u))
-    for kind, a, b, u in locks:
-        for x, y in ((a, b), (b, a)):
+        locks.append((KEYS[j], route[g_ - 1], route[g_], u))
+    for kind, a_, b_, u in locks:
+        for x, y in ((a_, b_), (b_, a_)):
             next(d for d in rooms[name[x]].doors if d.to == name[y]).lock = kind
         rooms[name[u]].key = (kind,)
+    # every lock is NEEDED: without its key (and every later one) its far side cannot be reached -- a plaza's loop
+    # must not walk round it
+    for j, (kind, a_, b_, u) in enumerate(locks):
+        assert name[b_] not in reach(rooms, name[grp[C.start]], set(KEYS[:j])), f"the {kind} lock can be walked round"
+    C.start_room, C.core_room = grp[C.start], grp[C.core]
     # what each room holds: furniture, the key's spot, a pawn where it is deep, lamps
-    for n in range(N):
-        r = rooms[name[n]]
+    for g in range(G):
+        r = rooms[name[g]]
         keep = [_inside(r, d, STEP_IN) for d in r.doors]
         cx, cz = (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2
         if r.key:
             spot = (round(rnd.uniform(r.x0 + 1, r.x1 - 1), 2), round(rnd.uniform(cz, r.z1 - 1), 2))
             r.key = (r.key[0], *spot)
             keep.append(spot)
-        if n != C.start and C.danger[n] >= 3 and rnd.random() < 0.75:
-            for _ in range(2 if (C.danger[n] >= 7 and len(C.adj[n]) > 1) else 1):
+        if g != grp[C.start] and gdanger[g] >= 3 and rnd.random() < 0.75:
+            for _ in range(2 if (gdanger[g] >= 7 and len(gadj[g]) > 1) else 1):
                 for _ in range(50):
                     p = (round(rnd.uniform(r.x0 + 0.8, r.x1 - 0.8), 2), round(rnd.uniform(r.z0 + 0.8, r.z1 - 0.8), 2))
                     if all(math.hypot(p[0] - a, p[1] - b) > 2.0 for a, b in keep):
@@ -293,9 +345,9 @@ def generate(seed=SEED, budget=CAM_BUDGET):
                         keep.append(p)
                         break
         _furnish(r, rnd, keep)
-        look = LOOK[min(len(LOOK) - 1, C.danger[n] * len(LOOK) // (deep + 1))]
+        look = LOOK[min(len(LOOK) - 1, gdanger[g] * len(LOOK) // (deep + 1))]
         area = (r.x1 - r.x0) * (r.z1 - r.z0)
-        power = (2.0 + area / 8.0) * (1.0 - 0.35 * C.danger[n] / deep)
+        power = (2.0 + area / 8.0) * (1.0 - 0.35 * gdanger[g] / deep)
         lx, lz = rnd.uniform(cx - 1, cx + 1), rnd.uniform(cz - 1, cz + 1)
         r.lamps = [R.Lamp(lx, r.h - 0.4, lz, rgb=look[3], power=power, key=True)]
         if area > 30 or rnd.random() < 0.4:
@@ -306,15 +358,17 @@ def generate(seed=SEED, budget=CAM_BUDGET):
     ncam = {nm: 1 for nm in name}
     span = lambda r: max(r.x1 - r.x0, r.z1 - r.z0)
     while sum(ncam.values()) < budget:
-        nm = max((n for n in name if ncam[n] < 3), key=lambda n: span(rooms[n]) / (ncam[n] + 1), default=None)
+        cap = lambda n: 2 if span(rooms[n]) <= 6 else 3                    # (a small room: two)
+        nm = max((n for n in name if ncam[n] < cap(n)), key=lambda n: span(rooms[n]) / (ncam[n] + 1), default=None)
         if nm is None:
             break
         ncam[nm] += 1
     for nm in name:
         r = rooms[nm]
         r.cams = [place_camera(r, z, rnd) for z in _zones(r, ncam[nm])]
-    assert solve(rooms, name[C.start]), "the house cannot be finished"
-    house = dict(rooms=rooms, order=name, start=name[C.start], core=name[C.core], locks=locks, city=C)
+    assert solve(rooms, name[grp[C.start]]), "the house cannot be finished"
+    house = dict(rooms=rooms, order=name, start=name[grp[C.start]], core=name[grp[C.core]],
+                 locks=[(k, name[a_], name[b_], name[u]) for k, a_, b_, u in locks], city=C)
     return house
 
 
@@ -323,7 +377,7 @@ def summary(h):
     lines = [f"house: {len(h['rooms'])} rooms, {sum(len(r.cams) for r in h['rooms'].values())} cameras, "
              f"start {h['start']}, the far end {h['core']}"]
     for kind, a, b, u in h["locks"]:
-        lines.append(f"  {kind} lock r{a:02d}-r{b:02d}, its key in r{u:02d}")
+        lines.append(f"  {kind} lock {a}-{b}, its key in {u}")
     for nm in h["order"]:
         r = h["rooms"][nm]
         lines.append(f"  {nm} {r.x1 - r.x0:.0f}x{r.z1 - r.z0:.0f} {r.floor}/{r.wall} cams {len(r.cams)} boxes "
