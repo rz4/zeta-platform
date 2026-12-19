@@ -42,7 +42,18 @@ His words: "keep the fighter for now and use him and the pawn, can the lightign 
   same lamps, box shadows and grade as the painting. Each frame `horror.c` reads it where a body stands and eases that
   body's `OBJ_OTINT` a level a frame (a door snaps it). The pawn wears TND's `PAWN_TINT` times the light.
 - Cart meshes are flat (spec: their lit bits are not read), so the light is one level a body, not shading across it.
-- **The pawn** stands in the hall, idling, and blocks him. What it does is his to say.
+- **The pawn** stands in the hall, idling, and blocks him.
+
+## The shamble (2026-12-19)
+
+His words: "shamble, its the traditional zombie".
+
+- A pawn in his room turns toward him (ZTURN 3/1024 a frame, the short way) and, while he is ahead of it, shuffles
+  forward at SHAMBLE 0.015 a frame -- half his walk -- on the walk clip at half rate. At arm's reach (NEAR 0.7) it
+  stands. It slides along walls and boxes; it does not find its way round them. It stays in its room.
+- **Observed**: from the hall's far side it reaches him at the door in about 200 frames; following him across the hall,
+  it closes and stands at reach.
+- Not decided (his): what it does at reach (a grab, a bite, damage), whether it follows through doors, what stops it.
 - **Observed**: `CROSS PASS`, the same 737-frame route; 8,605 DMEM words free.
 
 ## Next (in his order where he gave one)

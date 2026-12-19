@@ -312,179 +312,224 @@
 ; hr_pf: 1 words at 3036
 .data 3036 0
 
-; hr_light_at_x: 1 words at 3037
-.data 3037 0
+; hr_zr: 3 words at 3037
+.data 3037 0 0 0
 
-; hr_light_at_z: 1 words at 3038
-.data 3038 0
+; hr_zx: 3 words at 3040
+.data 3040 0 0 0
 
-; hr_light_at_b: 1 words at 3039
-.data 3039 0
+; hr_zz: 3 words at 3043
+.data 3043 0 0 0
 
-; hr_light_at_cx: 1 words at 3040
-.data 3040 0
+; hr_zh: 3 words at 3046
+.data 3046 0 0 0
 
-; hr_light_at_cz: 1 words at 3041
-.data 3041 0
+; hr_zf: 3 words at 3049
+.data 3049 0 0 0
 
-; hr_light_at_gw: 1 words at 3042
-.data 3042 0
-
-; hr_light_at_gh: 1 words at 3043
-.data 3043 0
-
-; hr_ease_now: 1 words at 3044
-.data 3044 0
-
-; hr_ease_want: 1 words at 3045
-.data 3045 0
-
-; hr_lit_k: 1 words at 3046
-.data 3046 0
-
-; hr_lit_x: 1 words at 3047
-.data 3047 0
-
-; hr_lit_z: 1 words at 3048
-.data 3048 0
-
-; hr_lit_r: 1 words at 3049
-.data 3049 0
-
-; hr_lit_g: 1 words at 3050
-.data 3050 0
-
-; hr_lit_bl: 1 words at 3051
-.data 3051 0
-
-; hr_lit_w: 1 words at 3052
+; hr_light_at_x: 1 words at 3052
 .data 3052 0
 
-; hr_lit_t: 1 words at 3053
+; hr_light_at_z: 1 words at 3053
 .data 3053 0
 
-; hr_pawn_in_way_x: 1 words at 3054
+; hr_light_at_b: 1 words at 3054
 .data 3054 0
 
-; hr_pawn_in_way_z: 1 words at 3055
+; hr_light_at_cx: 1 words at 3055
 .data 3055 0
 
-; hr_pawn_in_way_k: 1 words at 3056
+; hr_light_at_cz: 1 words at 3056
 .data 3056 0
 
-; hr_pawn_in_way_q: 1 words at 3057
+; hr_light_at_gw: 1 words at 3057
 .data 3057 0
 
-; hr_sinq_a: 1 words at 3058
+; hr_light_at_gh: 1 words at 3058
 .data 3058 0
 
-; hr_cosq_a: 1 words at 3059
+; hr_ease_now: 1 words at 3059
 .data 3059 0
 
-; hr_free_at_x: 1 words at 3060
+; hr_ease_want: 1 words at 3060
 .data 3060 0
 
-; hr_free_at_z: 1 words at 3061
+; hr_lit_k: 1 words at 3061
 .data 3061 0
 
-; hr_free_at_b: 1 words at 3062
+; hr_lit_x: 1 words at 3062
 .data 3062 0
 
-; hr_free_at_k: 1 words at 3063
+; hr_lit_z: 1 words at 3063
 .data 3063 0
 
-; hr_free_at_n: 1 words at 3064
+; hr_lit_r: 1 words at 3064
 .data 3064 0
 
-; hr_free_at_at: 1 words at 3065
+; hr_lit_g: 1 words at 3065
 .data 3065 0
 
-; hr_free_at_q: 1 words at 3066
+; hr_lit_bl: 1 words at 3066
 .data 3066 0
 
-; hr_enter_r: 1 words at 3067
+; hr_lit_w: 1 words at 3067
 .data 3067 0
 
-; hr_enter_d: 1 words at 3068
+; hr_lit_t: 1 words at 3068
 .data 3068 0
 
-; hr_enter_q: 1 words at 3069
+; hr_pawn_in_way_x: 1 words at 3069
 .data 3069 0
 
-; hr_enter_side: 1 words at 3070
+; hr_pawn_in_way_z: 1 words at 3070
 .data 3070 0
 
-; hr_door_here_b: 1 words at 3071
+; hr_pawn_in_way_k: 1 words at 3071
 .data 3071 0
 
-; hr_door_here_n: 1 words at 3072
+; hr_sinq_a: 1 words at 3072
 .data 3072 0
 
-; hr_door_here_at: 1 words at 3073
+; hr_cosq_a: 1 words at 3073
 .data 3073 0
 
-; hr_door_here_k: 1 words at 3074
+; hr_walls_ok_x: 1 words at 3074
 .data 3074 0
 
-; hr_door_here_q: 1 words at 3075
+; hr_walls_ok_z: 1 words at 3075
 .data 3075 0
 
-; hr_door_here_dx: 1 words at 3076
+; hr_walls_ok_b: 1 words at 3076
 .data 3076 0
 
-; hr_door_here_dz: 1 words at 3077
+; hr_walls_ok_k: 1 words at 3077
 .data 3077 0
 
-; hr_play_c: 1 words at 3078
+; hr_walls_ok_n: 1 words at 3078
 .data 3078 0
 
-; hr_frame_pad: 1 words at 3079
+; hr_walls_ok_at: 1 words at 3079
 .data 3079 0
 
-; hr_frame_press: 1 words at 3080
+; hr_walls_ok_q: 1 words at 3080
 .data 3080 0
 
-; hr_frame_sp: 1 words at 3081
+; hr_free_at_x: 1 words at 3081
 .data 3081 0
 
-; hr_frame_nx: 1 words at 3082
+; hr_free_at_z: 1 words at 3082
 .data 3082 0
 
-; hr_frame_nz: 1 words at 3083
+; hr_shamble_k: 1 words at 3083
 .data 3083 0
 
-; hr_frame_d: 1 words at 3084
+; hr_shamble_dx: 1 words at 3084
 .data 3084 0
 
-; hr_frame_b: 1 words at 3085
+; hr_shamble_dz: 1 words at 3085
 .data 3085 0
 
-; hr_frame_g: 1 words at 3086
+; hr_shamble_s: 1 words at 3086
 .data 3086 0
 
-; hr_frame_h: 1 words at 3087
+; hr_shamble_c: 1 words at 3087
 .data 3087 0
 
-; hr_frame_k: 1 words at 3088
+; hr_shamble_side: 1 words at 3088
 .data 3088 0
 
-; hr_frame_n: 1 words at 3089
+; hr_shamble_fw: 1 words at 3089
 .data 3089 0
 
-; hr_frame_tw: 1 words at 3090
+; hr_shamble_nx: 1 words at 3090
 .data 3090 0
 
-; hr_frame_q: 1 words at 3091
+; hr_shamble_nz: 1 words at 3091
 .data 3091 0
 
-; hr_frame_o: 1 words at 3092
+; hr_enter_r: 1 words at 3092
 .data 3092 0
 
-; hr_frame_dk: 1 words at 3093
+; hr_enter_d: 1 words at 3093
 .data 3093 0
 
-; hr_frame_pg: 1 words at 3094
+; hr_enter_q: 1 words at 3094
 .data 3094 0
+
+; hr_enter_side: 1 words at 3095
+.data 3095 0
+
+; hr_door_here_b: 1 words at 3096
+.data 3096 0
+
+; hr_door_here_n: 1 words at 3097
+.data 3097 0
+
+; hr_door_here_at: 1 words at 3098
+.data 3098 0
+
+; hr_door_here_k: 1 words at 3099
+.data 3099 0
+
+; hr_door_here_q: 1 words at 3100
+.data 3100 0
+
+; hr_door_here_dx: 1 words at 3101
+.data 3101 0
+
+; hr_door_here_dz: 1 words at 3102
+.data 3102 0
+
+; hr_play_c: 1 words at 3103
+.data 3103 0
+
+; hr_frame_pad: 1 words at 3104
+.data 3104 0
+
+; hr_frame_press: 1 words at 3105
+.data 3105 0
+
+; hr_frame_sp: 1 words at 3106
+.data 3106 0
+
+; hr_frame_nx: 1 words at 3107
+.data 3107 0
+
+; hr_frame_nz: 1 words at 3108
+.data 3108 0
+
+; hr_frame_d: 1 words at 3109
+.data 3109 0
+
+; hr_frame_b: 1 words at 3110
+.data 3110 0
+
+; hr_frame_g: 1 words at 3111
+.data 3111 0
+
+; hr_frame_h: 1 words at 3112
+.data 3112 0
+
+; hr_frame_k: 1 words at 3113
+.data 3113 0
+
+; hr_frame_n: 1 words at 3114
+.data 3114 0
+
+; hr_frame_tw: 1 words at 3115
+.data 3115 0
+
+; hr_frame_q: 1 words at 3116
+.data 3116 0
+
+; hr_frame_o: 1 words at 3117
+.data 3117 0
+
+; hr_frame_dk: 1 words at 3118
+.data 3118 0
+
+; hr_frame_pg: 1 words at 3119
+.data 3119 0
 
 .cram 1 201490432 201950241 202407936 202867745 203259904 203719713 204177440 204637217 205094912 205554721 206013472 206472225
 .cram 13 206864384 207389729 207847424 208307233 208830464 209290273 209814560 210338849 210796544 211321889 211846176 212304929
@@ -26074,28 +26119,28 @@
 call hr__frame
 halt
 hr__light_at:
-store 3038
-store 3037
+store 3053
+store 3052
 load 3013
 push 17
 mul
-store 3039
-load 3039
+store 3054
+load 3054
 push 15
 add
 push 1040
 add
 loadi
-store 3042
-load 3039
+store 3057
+load 3054
 push 16
 add
 push 1040
 add
 loadi
-store 3043
-load 3037
-load 3039
+store 3058
+load 3052
+load 3054
 push 6
 add
 push 1040
@@ -26103,9 +26148,9 @@ add
 loadi
 sub
 shr 14
-store 3040
-load 3038
-load 3039
+store 3055
+load 3053
+load 3054
 push 7
 add
 push 1040
@@ -26113,54 +26158,54 @@ add
 loadi
 sub
 shr 14
-store 3041
-load 3040
+store 3056
+load 3055
 push 0
 lt
 jz hr_light_at_else_1
 push 0
-store 3040
+store 3055
 hr_light_at_else_1:
-load 3040
-load 3042
+load 3055
+load 3057
 lt
 push 1
 xor
 jz hr_light_at_else_3
-load 3042
+load 3057
 push 1
 sub
-store 3040
+store 3055
 hr_light_at_else_3:
-load 3041
+load 3056
 push 0
 lt
 jz hr_light_at_else_5
 push 0
-store 3041
+store 3056
 hr_light_at_else_5:
-load 3041
-load 3043
+load 3056
+load 3058
 lt
 push 1
 xor
 jz hr_light_at_else_7
-load 3043
+load 3058
 push 1
 sub
-store 3041
+store 3056
 hr_light_at_else_7:
-load 3039
+load 3054
 push 14
 add
 push 1040
 add
 loadi
-load 3041
-load 3042
+load 3056
+load 3057
 mul
 add
-load 3040
+load 3055
 add
 push 1152
 add
@@ -26170,113 +26215,113 @@ ret
 push 0
 ret
 hr__ease:
-store 3045
-store 3044
+store 3060
+store 3059
 load 3035
 jz hr_ease_else_9
-load 3045
+load 3060
 ret
 hr_ease_else_9:
-load 3044
-load 3045
+load 3059
+load 3060
 lt
 jz hr_ease_else_11
-load 3044
+load 3059
 push 1
 add
 ret
 hr_ease_else_11:
-load 3044
-load 3045
+load 3059
+load 3060
 swap
 lt
 jz hr_ease_else_13
-load 3044
+load 3059
 push 1
 sub
 ret
 hr_ease_else_13:
-load 3044
+load 3059
 ret
 push 0
 ret
 hr__lit:
-store 3051
-store 3050
-store 3049
-store 3048
-store 3047
-store 3046
-load 3047
-load 3048
+store 3066
+store 3065
+store 3064
+store 3063
+store 3062
+store 3061
+load 3062
+load 3063
 call hr__light_at
-store 3052
-load 3046
+store 3067
+load 3061
 push 3
 mul
-store 3053
-load 3053
+store 3068
+load 3068
 push 3023
 add
 loadi
-load 3052
+load 3067
 shr 10
 push 31
 and
-load 3049
+load 3064
 mul
 shr 5
 call hr__ease
-load 3053
+load 3068
 push 3023
 add
 storei
-load 3053
+load 3068
 push 1
 add
 push 3023
 add
 loadi
-load 3052
+load 3067
 shr 5
 push 31
 and
-load 3050
+load 3065
 mul
 shr 5
 call hr__ease
-load 3053
+load 3068
 push 1
 add
 push 3023
 add
 storei
-load 3053
+load 3068
 push 2
 add
 push 3023
 add
 loadi
-load 3052
+load 3067
 push 31
 and
-load 3051
+load 3066
 mul
 shr 5
 call hr__ease
-load 3053
+load 3068
 push 2
 add
 push 3023
 add
 storei
 push 64
-load 3053
+load 3068
 push 3023
 add
 loadi
 shl 10
-load 3053
+load 3068
 push 1
 add
 push 3023
@@ -26284,7 +26329,7 @@ add
 loadi
 shl 5
 or
-load 3053
+load 3068
 push 2
 add
 push 3023
@@ -26297,33 +26342,27 @@ ret
 push 0
 ret
 hr__pawn_in_way:
-store 3055
-store 3054
+store 3070
+store 3069
 push 0
-store 3056
+store 3071
 hr_pawn_in_way_for_15:
-load 3056
+load 3071
 push 1
 lt
 jz hr_pawn_in_way_fe_17
-load 3056
-push 4
-mul
-store 3057
-load 3057
-push 3008
+load 3071
+push 3037
 add
 loadi
 load 3013
 eq
 jz hr_pawn_in_way_sc_22
-load 3057
-push 1
-add
-push 3008
+load 3071
+push 3040
 add
 loadi
-load 3054
+load 3069
 sub
 abs
 push 39322
@@ -26335,13 +26374,11 @@ hr_pawn_in_way_sc_22:
 push 0
 hr_pawn_in_way_se_23:
 jz hr_pawn_in_way_sc_20
-load 3057
-push 2
-add
-push 3008
+load 3071
+push 3043
 add
 loadi
-load 3055
+load 3070
 sub
 abs
 push 39322
@@ -26357,10 +26394,10 @@ push 1
 ret
 hr_pawn_in_way_else_18:
 hr_pawn_in_way_fn_16:
-load 3056
+load 3071
 push 1
 add
-store 3056
+store 3071
 jmp hr_pawn_in_way_for_15
 hr_pawn_in_way_fe_17:
 push 0
@@ -26368,8 +26405,8 @@ ret
 push 0
 ret
 hr__sinq:
-store 3058
-load 3058
+store 3072
+load 3072
 push 1023
 and
 push 16
@@ -26379,8 +26416,8 @@ ret
 push 0
 ret
 hr__cosq:
-store 3059
-load 3059
+store 3073
+load 3073
 push 256
 add
 push 1023
@@ -26391,15 +26428,15 @@ loadi
 ret
 push 0
 ret
-hr__free_at:
-store 3061
-store 3060
+hr__walls_ok:
+store 3075
+store 3074
 load 3013
 push 17
 mul
-store 3062
-load 3060
-load 3062
+store 3076
+load 3074
+load 3076
 push 6
 add
 push 1040
@@ -26408,12 +26445,12 @@ loadi
 push 19661
 add
 lt
-jz hr_free_at_sc_26
+jz hr_walls_ok_sc_26
 push 1
-jmp hr_free_at_se_27
-hr_free_at_sc_26:
-load 3060
-load 3062
+jmp hr_walls_ok_se_27
+hr_walls_ok_sc_26:
+load 3074
+load 3076
 push 8
 add
 push 1040
@@ -26427,13 +26464,13 @@ push 0
 eq
 push 1
 xor
-hr_free_at_se_27:
-jz hr_free_at_else_24
+hr_walls_ok_se_27:
+jz hr_walls_ok_else_24
 push 0
 ret
-hr_free_at_else_24:
-load 3061
-load 3062
+hr_walls_ok_else_24:
+load 3075
+load 3076
 push 7
 add
 push 1040
@@ -26442,12 +26479,12 @@ loadi
 push 19661
 add
 lt
-jz hr_free_at_sc_31
+jz hr_walls_ok_sc_31
 push 1
-jmp hr_free_at_se_32
-hr_free_at_sc_31:
-load 3061
-load 3062
+jmp hr_walls_ok_se_32
+hr_walls_ok_sc_31:
+load 3075
+load 3076
 push 9
 add
 push 1040
@@ -26461,40 +26498,40 @@ push 0
 eq
 push 1
 xor
-hr_free_at_se_32:
-jz hr_free_at_else_29
+hr_walls_ok_se_32:
+jz hr_walls_ok_else_29
 push 0
 ret
-hr_free_at_else_29:
-load 3062
+hr_walls_ok_else_29:
+load 3076
 push 10
 add
 push 1040
 add
 loadi
-store 3064
-load 3062
+store 3078
+load 3076
 push 11
 add
 push 1040
 add
 loadi
-store 3065
+store 3079
 push 0
-store 3063
-hr_free_at_for_34:
-load 3063
-load 3064
+store 3077
+hr_walls_ok_for_34:
+load 3077
+load 3078
 lt
-jz hr_free_at_fe_36
-load 3065
-load 3063
+jz hr_walls_ok_fe_36
+load 3079
+load 3077
 add
 push 4
 mul
-store 3066
-load 3060
-load 3066
+store 3080
+load 3074
+load 3080
 push 1074
 add
 loadi
@@ -26502,9 +26539,9 @@ push 19661
 sub
 swap
 lt
-jz hr_free_at_sc_43
-load 3060
-load 3066
+jz hr_walls_ok_sc_43
+load 3074
+load 3080
 push 2
 add
 push 1074
@@ -26513,15 +26550,15 @@ loadi
 push 19661
 add
 lt
-jz hr_free_at_sc_43
+jz hr_walls_ok_sc_43
 push 1
-jmp hr_free_at_se_44
-hr_free_at_sc_43:
+jmp hr_walls_ok_se_44
+hr_walls_ok_sc_43:
 push 0
-hr_free_at_se_44:
-jz hr_free_at_sc_41
-load 3061
-load 3066
+hr_walls_ok_se_44:
+jz hr_walls_ok_sc_41
+load 3075
+load 3080
 push 1
 add
 push 1074
@@ -26531,15 +26568,15 @@ push 19661
 sub
 swap
 lt
-jz hr_free_at_sc_41
+jz hr_walls_ok_sc_41
 push 1
-jmp hr_free_at_se_42
-hr_free_at_sc_41:
+jmp hr_walls_ok_se_42
+hr_walls_ok_sc_41:
 push 0
-hr_free_at_se_42:
-jz hr_free_at_sc_39
-load 3061
-load 3066
+hr_walls_ok_se_42:
+jz hr_walls_ok_sc_39
+load 3075
+load 3080
 push 3
 add
 push 1074
@@ -26548,39 +26585,300 @@ loadi
 push 19661
 add
 lt
-jz hr_free_at_sc_39
+jz hr_walls_ok_sc_39
 push 1
-jmp hr_free_at_se_40
-hr_free_at_sc_39:
+jmp hr_walls_ok_se_40
+hr_walls_ok_sc_39:
 push 0
-hr_free_at_se_40:
-jz hr_free_at_else_37
+hr_walls_ok_se_40:
+jz hr_walls_ok_else_37
 push 0
 ret
-hr_free_at_else_37:
-hr_free_at_fn_35:
-load 3063
+hr_walls_ok_else_37:
+hr_walls_ok_fn_35:
+load 3077
 push 1
 add
-store 3063
-jmp hr_free_at_for_34
-hr_free_at_fe_36:
-load 3060
-load 3061
+store 3077
+jmp hr_walls_ok_for_34
+hr_walls_ok_fe_36:
+push 1
+ret
+push 0
+ret
+hr__free_at:
+store 3082
+store 3081
+load 3081
+load 3082
+call hr__walls_ok
+jz hr_free_at_sc_45
+load 3081
+load 3082
 call hr__pawn_in_way
 push 0
 eq
+jz hr_free_at_sc_45
+push 1
+jmp hr_free_at_se_46
+hr_free_at_sc_45:
+push 0
+hr_free_at_se_46:
 ret
 push 0
 ret
+hr__shamble:
+store 3083
+load 3014
+load 3083
+push 3040
+add
+loadi
+sub
+shr 8
+store 3084
+load 3015
+load 3083
+push 3043
+add
+loadi
+sub
+shr 8
+store 3085
+load 3083
+push 3046
+add
+loadi
+call hr__sinq
+store 3086
+load 3083
+push 3046
+add
+loadi
+call hr__cosq
+store 3087
+load 3086
+neg
+load 3084
+mul
+load 3087
+load 3085
+mul
+add
+store 3089
+load 3087
+neg
+load 3084
+mul
+load 3086
+load 3085
+mul
+sub
+store 3088
+load 3089
+push 0
+swap
+lt
+push 1
+xor
+jz hr_shamble_sc_49
+load 3088
+push 0
+eq
+jz hr_shamble_sc_49
+push 1
+jmp hr_shamble_se_50
+hr_shamble_sc_49:
+push 0
+hr_shamble_se_50:
+jz hr_shamble_else_47
+push 1
+store 3088
+hr_shamble_else_47:
+load 3088
+load 3089
+abs
+shr 4
+swap
+lt
+jz hr_shamble_else_51
+load 3083
+push 3046
+add
+loadi
+push 3
+add
+push 1023
+and
+load 3083
+push 3046
+add
+storei
+jmp hr_shamble_fi_52
+hr_shamble_else_51:
+load 3088
+load 3089
+abs
+shr 4
+neg
+lt
+jz hr_shamble_else_53
+load 3083
+push 3046
+add
+loadi
+push 3
+sub
+push 1023
+and
+load 3083
+push 3046
+add
+storei
+hr_shamble_else_53:
+hr_shamble_fi_52:
+load 3014
+load 3083
+push 3040
+add
+loadi
+sub
+abs
+push 45875
+lt
+jz hr_shamble_sc_57
+load 3015
+load 3083
+push 3043
+add
+loadi
+sub
+abs
+push 45875
+lt
+jz hr_shamble_sc_57
+push 1
+jmp hr_shamble_se_58
+hr_shamble_sc_57:
+push 0
+hr_shamble_se_58:
+jz hr_shamble_else_55
+push -1
+load 3083
+push 3049
+add
+storei
+ret
+hr_shamble_else_55:
+load 3089
+push 0
+swap
+lt
+push 1
+xor
+jz hr_shamble_else_59
+push -1
+load 3083
+push 3049
+add
+storei
+ret
+hr_shamble_else_59:
+load 3083
+push 3040
+add
+loadi
+load 3086
+push 983
+mul
+shr 14
+sub
+store 3090
+load 3083
+push 3043
+add
+loadi
+load 3087
+push 983
+mul
+shr 14
+add
+store 3091
+load 3090
+load 3083
+push 3043
+add
+loadi
+call hr__walls_ok
+jz hr_shamble_else_61
+load 3090
+load 3083
+push 3040
+add
+storei
+hr_shamble_else_61:
+load 3083
+push 3040
+add
+loadi
+load 3091
+call hr__walls_ok
+jz hr_shamble_else_63
+load 3091
+load 3083
+push 3043
+add
+storei
+hr_shamble_else_63:
+load 3083
+push 3049
+add
+loadi
+push 0
+lt
+jz hr_shamble_else_65
+push 0
+load 3083
+push 3049
+add
+storei
+hr_shamble_else_65:
+load 3083
+push 3049
+add
+loadi
+push 1
+add
+load 3083
+push 3049
+add
+storei
+load 3083
+push 3049
+add
+loadi
+load 1107
+push 2
+mul
+lt
+push 1
+xor
+jz hr_shamble_else_67
+push 0
+load 3083
+push 3049
+add
+storei
+hr_shamble_else_67:
+ret
 hr__enter:
-store 3068
-store 3067
-load 3067
+store 3093
+store 3092
+load 3092
 store 3013
 push 1
 store 3035
-load 3067
+load 3092
 push 17
 mul
 push 13
@@ -26588,116 +26886,116 @@ add
 push 1040
 add
 loadi
-load 3068
+load 3093
 add
 push 5
 mul
-store 3069
-load 3069
+store 3094
+load 3094
 push 2
 add
 push 1094
 add
 loadi
-store 3070
-load 3069
+store 3095
+load 3094
 push 1094
 add
 loadi
 store 3014
-load 3069
+load 3094
 push 1
 add
 push 1094
 add
 loadi
 store 3015
-load 3070
+load 3095
 push 0
 eq
-jz hr_enter_else_45
+jz hr_enter_else_69
 load 3015
 push 58982
 sub
 store 3015
 push 512
 store 3016
-hr_enter_else_45:
-load 3070
+hr_enter_else_69:
+load 3095
 push 1
 eq
-jz hr_enter_else_47
+jz hr_enter_else_71
 load 3015
 push 58982
 add
 store 3015
 push 0
 store 3016
-hr_enter_else_47:
-load 3070
+hr_enter_else_71:
+load 3095
 push 2
 eq
-jz hr_enter_else_49
+jz hr_enter_else_73
 load 3014
 push 58982
 sub
 store 3014
 push 256
 store 3016
-hr_enter_else_49:
-load 3070
+hr_enter_else_73:
+load 3095
 push 3
 eq
-jz hr_enter_else_51
+jz hr_enter_else_75
 load 3014
 push 58982
 add
 store 3014
 push 768
 store 3016
-hr_enter_else_51:
+hr_enter_else_75:
 ret
 hr__door_here:
 load 3013
 push 17
 mul
-store 3071
-load 3071
+store 3096
+load 3096
 push 12
 add
 push 1040
 add
 loadi
-store 3072
-load 3071
+store 3097
+load 3096
 push 13
 add
 push 1040
 add
 loadi
-store 3073
+store 3098
 push 0
-store 3074
-hr_door_here_for_53:
-load 3074
-load 3072
+store 3099
+hr_door_here_for_77:
+load 3099
+load 3097
 lt
-jz hr_door_here_fe_55
-load 3073
-load 3074
+jz hr_door_here_fe_79
+load 3098
+load 3099
 add
 push 5
 mul
-store 3075
-load 3075
+store 3100
+load 3100
 push 1094
 add
 loadi
 load 3014
 sub
 abs
-store 3076
-load 3075
+store 3101
+load 3100
 push 1
 add
 push 1094
@@ -26706,75 +27004,140 @@ loadi
 load 3015
 sub
 abs
-store 3077
-load 3076
+store 3102
+load 3101
 push 52429
 lt
-jz hr_door_here_sc_58
-load 3077
+jz hr_door_here_sc_82
+load 3102
 push 52429
 lt
-jz hr_door_here_sc_58
+jz hr_door_here_sc_82
 push 1
-jmp hr_door_here_se_59
-hr_door_here_sc_58:
+jmp hr_door_here_se_83
+hr_door_here_sc_82:
 push 0
-hr_door_here_se_59:
-jz hr_door_here_else_56
-load 3074
+hr_door_here_se_83:
+jz hr_door_here_else_80
+load 3099
 ret
-hr_door_here_else_56:
-hr_door_here_fn_54:
-load 3074
+hr_door_here_else_80:
+hr_door_here_fn_78:
+load 3099
 push 1
 add
-store 3074
-jmp hr_door_here_for_53
-hr_door_here_fe_55:
+store 3099
+jmp hr_door_here_for_77
+hr_door_here_fe_79:
 push -1
 ret
 push 0
 ret
 hr__play:
-store 3078
+store 3103
 load 3017
-load 3078
+load 3103
 eq
 push 1
 xor
-jz hr_play_else_60
-load 3078
+jz hr_play_else_84
+load 3103
 store 3017
 push 0
 store 3018
-hr_play_else_60:
+hr_play_else_84:
 ret
 hr__frame:
 load 3012
 push 0
 eq
-jz hr_frame_else_62
+jz hr_frame_else_86
 push 1
 store 3012
+push 0
+store 3113
+hr_frame_for_88:
+load 3113
+push 1
+lt
+jz hr_frame_fe_90
+load 3113
+push 4
+mul
+push 3008
+add
+loadi
+load 3113
+push 3037
+add
+storei
+load 3113
+push 4
+mul
+push 1
+add
+push 3008
+add
+loadi
+load 3113
+push 3040
+add
+storei
+load 3113
+push 4
+mul
+push 2
+add
+push 3008
+add
+loadi
+load 3113
+push 3043
+add
+storei
+load 3113
+push 4
+mul
+push 3
+add
+push 3008
+add
+loadi
+load 3113
+push 3046
+add
+storei
+push -1
+load 3113
+push 3049
+add
+storei
+hr_frame_fn_89:
+load 3113
+push 1
+add
+store 3113
+jmp hr_frame_for_88
+hr_frame_fe_90:
 push 0
 push 0
 call hr__enter
 push 0
 store 3017
-hr_frame_else_62:
+hr_frame_else_86:
 push 1
 loadi
-store 3079
-load 3079
+store 3104
+load 3104
 load 3022
 push -1
 xor
 and
-store 3080
-load 3079
+store 3105
+load 3104
 store 3022
 load 3019
-jz hr_frame_else_64
+jz hr_frame_else_91
 load 3019
 push 1
 sub
@@ -26782,146 +27145,170 @@ store 3019
 load 3019
 push 20
 eq
-jz hr_frame_else_66
+jz hr_frame_else_93
 load 3020
 load 3021
 call hr__enter
-hr_frame_else_66:
+hr_frame_else_93:
 push 0
 call hr__play
-jmp hr_frame_fi_65
-hr_frame_else_64:
+jmp hr_frame_fi_92
+hr_frame_else_91:
 push 0
-store 3081
-load 3079
+store 3106
+load 3104
 push 512
 and
-jz hr_frame_else_68
+jz hr_frame_else_95
 push 3
 call hr__play
-jmp hr_frame_fi_69
-hr_frame_else_68:
-load 3079
+jmp hr_frame_fi_96
+hr_frame_else_95:
+load 3104
 push 4
 and
-jz hr_frame_else_70
+jz hr_frame_else_97
 load 3016
 push 6
 add
 push 1023
 and
 store 3016
-hr_frame_else_70:
-load 3079
+hr_frame_else_97:
+load 3104
 push 8
 and
-jz hr_frame_else_72
+jz hr_frame_else_99
 load 3016
 push 6
 sub
 push 1023
 and
 store 3016
-hr_frame_else_72:
-load 3079
+hr_frame_else_99:
+load 3104
 push 1
 and
-jz hr_frame_else_74
-load 3079
+jz hr_frame_else_101
+load 3104
 push 32
 and
-jz hr_frame_te_76
+jz hr_frame_te_103
 push 4588
-jmp hr_frame_tf_77
-hr_frame_te_76:
+jmp hr_frame_tf_104
+hr_frame_te_103:
 push 1966
-hr_frame_tf_77:
-store 3081
-jmp hr_frame_fi_75
-hr_frame_else_74:
-load 3079
+hr_frame_tf_104:
+store 3106
+jmp hr_frame_fi_102
+hr_frame_else_101:
+load 3104
 push 2
 and
-jz hr_frame_else_78
+jz hr_frame_else_105
 push -1180
-store 3081
-hr_frame_else_78:
-hr_frame_fi_75:
-load 3081
+store 3106
+hr_frame_else_105:
+hr_frame_fi_102:
+load 3106
 push 0
 swap
 lt
-jz hr_frame_else_80
-load 3079
+jz hr_frame_else_107
+load 3104
 push 32
 and
-jz hr_frame_te_82
+jz hr_frame_te_109
 push 2
-jmp hr_frame_tf_83
-hr_frame_te_82:
+jmp hr_frame_tf_110
+hr_frame_te_109:
 push 1
-hr_frame_tf_83:
+hr_frame_tf_110:
 call hr__play
-jmp hr_frame_fi_81
-hr_frame_else_80:
-load 3081
+jmp hr_frame_fi_108
+hr_frame_else_107:
+load 3106
 push 0
 lt
-jz hr_frame_else_84
+jz hr_frame_else_111
 push 1
 call hr__play
-jmp hr_frame_fi_85
-hr_frame_else_84:
+jmp hr_frame_fi_112
+hr_frame_else_111:
 push 0
 call hr__play
-hr_frame_fi_85:
-hr_frame_fi_81:
-hr_frame_fi_69:
-load 3081
-jz hr_frame_else_86
+hr_frame_fi_112:
+hr_frame_fi_108:
+hr_frame_fi_96:
+load 3106
+jz hr_frame_else_113
 load 3014
 load 3016
 call hr__sinq
-load 3081
+load 3106
 mul
 shr 14
 sub
-store 3082
+store 3107
 load 3015
 load 3016
 call hr__cosq
-load 3081
+load 3106
 mul
 shr 14
 add
-store 3083
-load 3082
+store 3108
+load 3107
 load 3015
 call hr__free_at
-jz hr_frame_else_88
-load 3082
+jz hr_frame_else_115
+load 3107
 store 3014
-hr_frame_else_88:
+hr_frame_else_115:
 load 3014
-load 3083
+load 3108
 call hr__free_at
-jz hr_frame_else_90
-load 3083
+jz hr_frame_else_117
+load 3108
 store 3015
-hr_frame_else_90:
-hr_frame_else_86:
-load 3080
+hr_frame_else_117:
+hr_frame_else_113:
+push 0
+store 3113
+hr_frame_for_119:
+load 3113
+push 1
+lt
+jz hr_frame_fe_121
+load 3113
+push 3037
+add
+loadi
+load 3013
+eq
+jz hr_frame_else_122
+load 3113
+call hr__shamble
+hr_frame_else_122:
+hr_frame_fn_120:
+load 3113
+push 1
+add
+store 3113
+jmp hr_frame_for_119
+hr_frame_fe_121:
+load 3105
 push 16
 and
-jz hr_frame_else_92
+jz hr_frame_else_124
 call hr__door_here
-store 3084
-load 3084
+store 3109
+load 3109
 push 0
 lt
 push 1
 xor
-jz hr_frame_else_94
+jz hr_frame_else_126
 load 3013
 push 17
 mul
@@ -26930,30 +27317,30 @@ add
 push 1040
 add
 loadi
-load 3084
+load 3109
 add
 push 5
 mul
-store 3091
+store 3116
 push 40
 store 3019
-load 3091
+load 3116
 push 3
 add
 push 1094
 add
 loadi
 store 3020
-load 3091
+load 3116
 push 4
 add
 push 1094
 add
 loadi
 store 3021
-hr_frame_else_94:
-hr_frame_else_92:
-hr_frame_fi_65:
+hr_frame_else_126:
+hr_frame_else_124:
+hr_frame_fi_92:
 load 3018
 push 1
 add
@@ -26970,74 +27357,74 @@ loadi
 lt
 push 1
 xor
-jz hr_frame_else_96
+jz hr_frame_else_128
 load 3017
 push 3
 eq
-jz hr_frame_te_98
+jz hr_frame_te_130
 load 1111
 push 1
 sub
-jmp hr_frame_tf_99
-hr_frame_te_98:
+jmp hr_frame_tf_131
+hr_frame_te_130:
 push 0
-hr_frame_tf_99:
+hr_frame_tf_131:
 store 3018
-hr_frame_else_96:
+hr_frame_else_128:
 load 3017
 push 2
 mul
 push 1104
 add
 loadi
-load 3081
+load 3106
 push 0
 lt
-jz hr_frame_sc_102
+jz hr_frame_sc_134
 load 3017
 push 1
 eq
-jz hr_frame_sc_102
+jz hr_frame_sc_134
 push 1
-jmp hr_frame_se_103
-hr_frame_sc_102:
+jmp hr_frame_se_135
+hr_frame_sc_134:
 push 0
-hr_frame_se_103:
-jz hr_frame_te_100
+hr_frame_se_135:
+jz hr_frame_te_132
 load 1107
 push 1
 sub
 load 3018
 sub
-jmp hr_frame_tf_101
-hr_frame_te_100:
+jmp hr_frame_tf_133
+hr_frame_te_132:
 load 3018
-hr_frame_tf_101:
+hr_frame_tf_133:
 add
-store 3086
+store 3111
 push 184673
-load 3086
+load 3111
 push 309
 mul
 add
 push 1113
 storei
 push 223607
-load 3086
+load 3111
 push 176
 mul
 add
 push 1115
 storei
 push 246125
-load 3086
+load 3111
 push 312
 mul
 add
 push 1118
 storei
 push 285437
-load 3086
+load 3111
 push 171
 mul
 add
@@ -27052,15 +27439,15 @@ load 1105
 lt
 push 1
 xor
-jz hr_frame_else_104
+jz hr_frame_else_136
 push 0
 store 3036
-hr_frame_else_104:
+hr_frame_else_136:
 load 3013
 push 17
 mul
-store 3085
-load 3085
+store 3110
+load 3110
 push 1
 add
 push 1040
@@ -27068,7 +27455,7 @@ add
 loadi
 push 8
 storei
-load 3085
+load 3110
 push 2
 add
 push 1040
@@ -27076,7 +27463,7 @@ add
 loadi
 push 9
 storei
-load 3085
+load 3110
 push 3
 add
 push 1040
@@ -27084,7 +27471,7 @@ add
 loadi
 push 10
 storei
-load 3085
+load 3110
 push 4
 add
 push 1040
@@ -27092,7 +27479,7 @@ add
 loadi
 push 11
 storei
-load 3085
+load 3110
 push 5
 add
 push 1040
@@ -27101,23 +27488,23 @@ loadi
 push 6
 storei
 load 3019
-jz hr_frame_else_106
+jz hr_frame_else_138
 push 0
 push 7
 storei
 push 0
 push 14084
 storei
-jmp hr_frame_fi_107
-hr_frame_else_106:
-load 3085
+jmp hr_frame_fi_139
+hr_frame_else_138:
+load 3110
 push 1040
 add
 loadi
 push 7
 storei
 push 0
-store 3089
+store 3114
 push 0
 load 3014
 load 3015
@@ -27125,255 +27512,261 @@ push 32
 push 32
 push 32
 call hr__lit
-store 3090
+store 3115
 push 0
-store 3087
-hr_frame_for_108:
-load 3087
+store 3112
+hr_frame_for_140:
+load 3112
 push 2
 lt
-jz hr_frame_fe_110
+jz hr_frame_fe_142
 push 14085
-load 3089
+load 3114
 push 6
 mul
 add
-store 3092
+store 3117
 push 1112
-load 3087
+load 3112
 push 5
 mul
 add
-load 3092
+load 3117
 storei
 load 3014
-load 3092
+load 3117
 push 1
 add
 storei
 push 0
-load 3092
+load 3117
 push 2
 add
 storei
 load 3015
-load 3092
+load 3117
 push 3
 add
 storei
 load 3016
-load 3092
+load 3117
 push 4
 add
 storei
 push 16385
-load 3090
+load 3115
 or
-load 3092
+load 3117
 push 5
 add
 storei
-load 3089
+load 3114
 push 1
 add
-store 3089
-hr_frame_fn_109:
-load 3087
+store 3114
+hr_frame_fn_141:
+load 3112
 push 1
 add
-store 3087
-jmp hr_frame_for_108
-hr_frame_fe_110:
+store 3112
+jmp hr_frame_for_140
+hr_frame_fe_142:
 push 0
-store 3088
-hr_frame_for_111:
-load 3088
+store 3113
+hr_frame_for_143:
+load 3113
 push 1
 lt
-jz hr_frame_fe_113
-load 3088
-push 4
-mul
-store 3091
-load 3091
-push 3008
+jz hr_frame_fe_145
+load 3113
+push 3037
 add
 loadi
 load 3013
 eq
-jz hr_frame_else_114
+jz hr_frame_else_146
 push 1112
-load 3088
+load 3113
 push 1
 add
 push 10
 mul
 add
-store 3093
+store 3118
+load 3113
+push 3049
+add
+loadi
+push 0
+lt
+push 1
+xor
+jz hr_frame_else_148
+load 1106
+load 3113
+push 3049
+add
+loadi
+shr 1
+add
+store 3119
+jmp hr_frame_fi_149
+hr_frame_else_148:
 load 3036
-load 3088
+load 3113
 push 23
 mul
 add
-store 3094
-hr_frame_wh_116:
-load 3094
+store 3119
+hr_frame_wh_150:
+load 3119
 load 1105
 lt
 push 1
 xor
-jz hr_frame_we_117
-load 3094
+jz hr_frame_we_151
+load 3119
 load 1105
 sub
-store 3094
-jmp hr_frame_wh_116
-hr_frame_we_117:
-load 3094
+store 3119
+jmp hr_frame_wh_150
+hr_frame_we_151:
+load 3119
 load 1104
 add
-store 3094
+store 3119
+hr_frame_fi_149:
 push 184673
-load 3094
+load 3119
 push 309
 mul
 add
-load 3093
+load 3118
 push 1
 add
 storei
 push 223607
-load 3094
+load 3119
 push 176
 mul
 add
-load 3093
+load 3118
 push 3
 add
 storei
 push 246125
-load 3094
+load 3119
 push 312
 mul
 add
-load 3093
+load 3118
 push 6
 add
 storei
 push 285437
-load 3094
+load 3119
 push 171
 mul
 add
-load 3093
+load 3118
 push 8
 add
 storei
-load 3088
+load 3113
 push 1
 add
-load 3091
-push 1
-add
-push 3008
+load 3113
+push 3040
 add
 loadi
-load 3091
-push 2
-add
-push 3008
+load 3113
+push 3043
 add
 loadi
 push 21
 push 24
 push 17
 call hr__lit
-store 3090
+store 3115
 push 0
-store 3087
-hr_frame_for_118:
-load 3087
+store 3112
+hr_frame_for_152:
+load 3112
 push 2
 lt
-jz hr_frame_fe_120
+jz hr_frame_fe_154
 push 14085
-load 3089
+load 3114
 push 6
 mul
 add
-store 3092
-load 3093
-load 3087
+store 3117
+load 3118
+load 3112
 push 5
 mul
 add
-load 3092
+load 3117
 storei
-load 3091
-push 1
-add
-push 3008
+load 3113
+push 3040
 add
 loadi
-load 3092
+load 3117
 push 1
 add
 storei
 push 0
-load 3092
+load 3117
 push 2
 add
 storei
-load 3091
-push 2
-add
-push 3008
+load 3113
+push 3043
 add
 loadi
-load 3092
+load 3117
 push 3
 add
 storei
-load 3091
-push 3
-add
-push 3008
+load 3113
+push 3046
 add
 loadi
-load 3092
+load 3117
 push 4
 add
 storei
 push 16385
-load 3090
+load 3115
 or
-load 3092
+load 3117
 push 5
 add
 storei
-load 3089
+load 3114
 push 1
 add
-store 3089
-hr_frame_fn_119:
-load 3087
+store 3114
+hr_frame_fn_153:
+load 3112
 push 1
 add
-store 3087
-jmp hr_frame_for_118
-hr_frame_fe_120:
-hr_frame_else_114:
-hr_frame_fn_112:
-load 3088
+store 3112
+jmp hr_frame_for_152
+hr_frame_fe_154:
+hr_frame_else_146:
+hr_frame_fn_144:
+load 3113
 push 1
 add
-store 3088
-jmp hr_frame_for_111
-hr_frame_fe_113:
-load 3089
+store 3113
+jmp hr_frame_for_143
+hr_frame_fe_145:
+load 3114
 push 14084
 storei
 push 0
 store 3035
-hr_frame_fi_107:
+hr_frame_fi_139:
 ret

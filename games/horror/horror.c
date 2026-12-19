@@ -26,6 +26,7 @@ int prev;                /* last frame's pad */
 int tint[12];            /* the light each body wears, eased: r g b (0..31) for him, then each pawn */
 int snap;                /* a new room: the light jumps, it does not ease */
 int pf;                  /* the pawns' idle frame */
+int zr[3], zx[3], zz[3], zh[3], zf[3];   /* each pawn: room, x, z, heading, its walk counter (half-frames) */
 
 /* THE LIGHT ON A BODY. A cart mesh's faces are its own colours; what the room's lamps do to it is one tint word
    (OBJ_OTINT), read here from the painter's light map (paint.body_light) at where the body stands, and eased a
@@ -64,10 +65,9 @@ int lit(int k, int x, int z, int r, int g, int bl) {
 
 /* is a pawn of this room standing within reach of (x, z) */
 int pawn_in_way(int x, int z) {
-    int k, q;
+    int k;
     for (k = 0; k < NPAWN; k++) {
-        q = k * 4;
-        if (PAWN[q] == room && __abs(PAWN[q + 1] - x) < 2 * RADIUS && __abs(PAWN[q + 2] - z) < 2 * RADIUS) return 1;
+        if (zr[k] == room && __abs(zx[k] - x) < 2 * RADIUS && __abs(zz[k] - z) < 2 * RADIUS) return 1;
     }
     return 0;
 }
@@ -75,8 +75,8 @@ int pawn_in_way(int x, int z) {
 int sinq(int a) { return SIN[a & 1023]; }
 int cosq(int a) { return SIN[(a + 256) & 1023]; }
 
-/* is (x, z) somewhere he may stand: inside the room by his radius, outside every box by it */
-int free_at(int x, int z) {
+/* is (x, z) clear of this room's walls and boxes, by a body's radius */
+int walls_ok(int x, int z) {
     int b, k, n, at;
     b = room * ROOM_W;
     if (x < ROOM[b + 6] + RADIUS || x > ROOM[b + 8] - RADIUS) return 0;
@@ -89,7 +89,37 @@ int free_at(int x, int z) {
         if (x > BOX[q] - RADIUS && x < BOX[q + 2] + RADIUS && z > BOX[q + 1] - RADIUS && z < BOX[q + 3] + RADIUS)
             return 0;
     }
-    return !pawn_in_way(x, z);
+    return 1;
+}
+
+/* is (x, z) somewhere he may stand: clear of walls, boxes and pawns */
+int free_at(int x, int z) {
+    return walls_ok(x, z) && !pawn_in_way(x, z);
+}
+
+/* THE SHAMBLE (the player, 2026-12-19: "shamble, its the traditional zombie"). A pawn in his room turns toward him a
+   little a frame and, while he is ahead of it, shuffles forward at SHAMBLE -- half his walk -- with the walk clip at
+   half rate so its feet keep the floor. At arm's reach (NEAR) it stands. What it does there is his to say. */
+void shamble(int k) {
+    int dx, dz, s, c, side, fw, nx, nz;
+    dx = (px - zx[k]) >> 8;                         /* 1/256 units: the products below stay in 32 bits */
+    dz = (pz - zz[k]) >> 8;
+    s = sinq(zh[k]);
+    c = cosq(zh[k]);
+    fw = -s * dx + c * dz;                           /* how far ahead of its face he is */
+    side = -c * dx - s * dz;                         /* > 0: a larger heading turns it toward him */
+    if (fw <= 0 && side == 0) side = 1;
+    if (side > (__abs(fw) >> 4)) zh[k] = (zh[k] + ZTURN) & 1023;
+    else if (side < -(__abs(fw) >> 4)) zh[k] = (zh[k] - ZTURN) & 1023;
+    if (__abs(px - zx[k]) < NEAR && __abs(pz - zz[k]) < NEAR) { zf[k] = -1; return; }
+    if (fw <= 0) { zf[k] = -1; return; }
+    nx = zx[k] - ((s * SHAMBLE) >> 14);
+    nz = zz[k] + ((c * SHAMBLE) >> 14);
+    if (walls_ok(nx, zz[k])) zx[k] = nx;
+    if (walls_ok(zx[k], nz)) zz[k] = nz;
+    if (zf[k] < 0) zf[k] = 0;
+    zf[k] = zf[k] + 1;
+    if (zf[k] >= CLIP[3] * 2) zf[k] = 0;
 }
 
 /* come out of door d of room r: a step in from it, facing into the room */
@@ -131,6 +161,13 @@ void frame() {
     int pad, press, sp, nx, nz, d, b, g, h, k, n, tw;
     if (!booted) {
         booted = 1;
+        for (k = 0; k < NPAWN; k++) {
+            zr[k] = PAWN[k * 4];
+            zx[k] = PAWN[k * 4 + 1];
+            zz[k] = PAWN[k * 4 + 2];
+            zh[k] = PAWN[k * 4 + 3];
+            zf[k] = -1;
+        }
         enter(START_ROOM, START_DOOR);
         clip = 0;
     }
@@ -161,6 +198,8 @@ void frame() {
             if (free_at(nx, pz)) px = nx;             /* each axis alone: he slides along a wall */
             if (free_at(px, nz)) pz = nz;
         }
+        for (k = 0; k < NPAWN; k++)
+            if (zr[k] == room) shamble(k);
         if (press & PAD_A) {
             d = door_here();
             if (d >= 0) {
@@ -210,26 +249,28 @@ void frame() {
             n = n + 1;
         }
         for (k = 0; k < NPAWN; k++) {
-            int q, dk, pg;
-            q = k * 4;
-            if (PAWN[q] == room) {
+            int dk, pg;
+            if (zr[k] == room) {
                 dk = DESC_AT + (k + 1) * 10;
-                pg = pf + k * 23;                                 /* the idle, each pawn its own phase */
-                while (pg >= CLIP[1]) pg = pg - CLIP[1];
-                pg = pg + CLIP[0];
+                if (zf[k] >= 0) pg = CLIP[2] + (zf[k] >> 1);     /* shambling: the walk at half rate */
+                else {
+                    pg = pf + k * 23;                             /* standing: the idle, each pawn its own phase */
+                    while (pg >= CLIP[1]) pg = pg - CLIP[1];
+                    pg = pg + CLIP[0];
+                }
                 __poke(dk + 1, V0 + pg * VS0);
                 __poke(dk + 3, C0 + pg * CS0);
                 __poke(dk + 6, V1 + pg * VS1);
                 __poke(dk + 8, C1 + pg * CS1);
-                tw = lit(k + 1, PAWN[q + 1], PAWN[q + 2], PAWN_R, PAWN_G, PAWN_B);
+                tw = lit(k + 1, zx[k], zz[k], PAWN_R, PAWN_G, PAWN_B);
                 for (h = 0; h < 2; h++) {
                     int o;
                     o = OL_BASE + 1 + n * 6;
                     __poke(o, dk + h * 5);
-                    __poke(o + 1, PAWN[q + 1]);
+                    __poke(o + 1, zx[k]);
                     __poke(o + 2, 0);
-                    __poke(o + 3, PAWN[q + 2]);
-                    __poke(o + 4, PAWN[q + 3]);
+                    __poke(o + 3, zz[k]);
+                    __poke(o + 4, zh[k]);
                     __poke(o + 5, OBJ_CART | OBJ_CULL | tw);
                     n = n + 1;
                 }

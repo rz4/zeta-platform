@@ -132,7 +132,7 @@ def main():
             "PAWN": cart.data(Table(pawn_w), "pawns")}
     (v0, vs0, c0, cs0), (v1, vs1, c1, cs1) = bases
     defines = dict(
-        ROOM_W=17, NPAWN=npawn, PAWN_R=PAWN_RGB[0], PAWN_G=PAWN_RGB[1], PAWN_B=PAWN_RGB[2], RADIUS=q(0.3), STEP_IN=q(0.9), REACH=q(0.8), TURN=6,
+        ROOM_W=17, NPAWN=npawn, PAWN_R=PAWN_RGB[0], PAWN_G=PAWN_RGB[1], PAWN_B=PAWN_RGB[2], RADIUS=q(0.3), STEP_IN=q(0.9), REACH=q(0.8), TURN=6, SHAMBLE=q(0.015), ZTURN=3, NEAR=q(0.7),
         WALK=q(0.03), RUN=q(0.07), BACK=q(0.018), FADE=40, START_ROOM=0, START_DOOR=0,
         PAD=spec.REG_PAD, PAD_UP=spec.PAD_UP, PAD_DOWN=spec.PAD_DOWN, PAD_LEFT=spec.PAD_LEFT,
         PAD_RIGHT=spec.PAD_RIGHT, PAD_A=spec.PAD_A, PAD_B=spec.PAD_B, PAD_R=spec.PAD_R,
