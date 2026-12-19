@@ -56,11 +56,31 @@ His words: "shamble, its the traditional zombie".
 - Not decided (his): what it does at reach (a grab, a bite, damage), whether it follows through doors, what stops it.
 - **Observed**: `CROSS PASS`, the same 737-frame route; 8,605 DMEM words free.
 
+## The house (2026-12-19)
+
+His words: "yes more cameras per rooms, and as many rooms as we can fit to push things".
+
+- **As many as fit**: the CRAM holds 4,063,248 words; an angle is 92,160 and his body 122,662, so 42 angles fit. The
+  house takes **40** (two kept back for the pawns' deaths and the like): `house.CAM_BUDGET`.
+- **The rooms** (`house.py`): Terminal Limit's generator (`games/tnd/city.py`) on a 4 x 4 grid, seed 1 (a pure tree):
+  sixteen rooms, the tree's edges their doors. A dead end is a small room, a straight a corridor, the rest halls; the
+  look (floor, walls, lamp colour, how dim) follows the room's danger. Furniture is random but never in a doorway, and
+  a flood fill proves every door, key and pawn of a room still joined.
+- **Locks and keys**: three keys (red, green, yellow, citysectors' kinds) in dead ends hanging off the route; each key's
+  lock is the route's door into the next key's stretch, the last the door into the far end. `solve()` proves it.
+- **Cameras**: one a room, then the budget to the longest rooms (at most three), each a slab of the long axis; a camera
+  is the best of the room's high corners and wall middles for its slab (the most of it seen, past the pillars). The
+  game cuts when he leaves a zone by more than HYST (0.3).
+- **Pawns**: seventeen, where danger is 3 or more, two where it is deep.
+- **Observed**: on the law, a scripted solve (`swarm/horror/hr_house.py`): every lock refuses without its key, each key
+  is taken, the far end is reached, every one of the 40 shots is shown. Build: 5,909 DMEM words free.
+- **Not yet (his to say)**: what a locked door tells him (now: nothing happens), and how he sees what keys he holds
+  (the map screen is the natural place).
+
 ## Next (in his order where he gave one)
 
-1. The rooms from the generated city: nodes become rooms, the tree's edges doors, the city's keys and locks the
-   doors' locks.
-2. Several cameras a room, cut as he crosses their zones.
-3. The map screen.
+1. ~~The rooms from the generated city~~ (the house, above).
+2. ~~Several cameras a room~~ (the house, above).
+3. The map screen (and the keys he holds on it).
 4. TND's enemies, slow and persistent.
 5. Items and keys picked up; a door that asks for one.

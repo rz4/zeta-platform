@@ -267,7 +267,7 @@ def paint(room: R.Room, cam: R.Camera):
     return color555, zbuf, shadow
 
 
-GRID = 0.25                   # a body-light cell, world units (horror.c steps it as Q16 >> 14)
+GRID = 0.5                    # a body-light cell, world units (horror.c steps it as Q16 >> 15)
 BODY_Y = (0.45, 1.0, 1.5)     # where on a standing body the light is sampled: shin, hip, chest
 BODY_FACING = 0.6             # a body is no plane: the mean of a lamp's cosine over the side it lights
 

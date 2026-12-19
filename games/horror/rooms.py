@@ -73,6 +73,8 @@ class Room:
     cams: list = field(default_factory=list)
     pawns: list = field(default_factory=list)    # (x, z, heading): TND's pawn, standing (what it does is his to say)
     ambient: tuple = (0.05, 0.06, 0.07)
+    key: tuple = None     # (colour, x, z): a key lying here
+    danger: int = 0
 
 
 # ---- the first two rooms: a hall and an office, a door between them -----------------------------------------------

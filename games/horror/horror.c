@@ -1,18 +1,21 @@
 /* horror.c -- LIMIT-HORROR's game, a frame at a time (zeta/zcc.py; built by gen_horror.py).
 
    The player, 2026-12-19: fixed cameras over painted rooms, TANK CONTROLS, the generated city's locks and keys, the
-   map screen, TND's fighter as a stand-in. This is the first slice: two rooms, a door between them, him walking.
+   map screen, TND's fighter as a stand-in; "more cameras per rooms, and as many rooms as we can fit": the house is
+   Terminal Limit's generator at sixteen rooms (house.py), each room cut into camera ZONES, its locks and keys.
 
    TANK CONTROLS (his pick): UP walks forward, DOWN steps back, LEFT / RIGHT turn on the spot; B held with UP runs.
-   A at a door opens it. R held raises the gun (no shot yet).
+   A at a door opens it (a locked one only with its key); A at a key takes it. R held raises the gun (no shot yet).
 
    Positions are Q16.16 world units, the floor y = 0; a heading is 1024ths of a turn and faces (-sin, cos) in (x, z)
    -- the law's own convention, so the object's yaw IS his heading. Every table is the host's (gen_horror.py). */
 
 extern int SIN[];        /* 1024 Q14 sines (spec.SIN_Q14) */
-extern int ROOM[];       /* ROOM_W words a room: see gen_horror.py */
+extern int ROOM[];       /* ncam cam_at x0 z0 x1 z1 nbox box_at ndoor door_at light_at gw gh */
+extern int CAM[];        /* bg x y z yaw pitch, then its zone x0 z0 x1 z1 */
+extern int KEY[];        /* room kind(1..3) x z, a key */
 extern int BOX[];        /* x0 z0 x1 z1, Q16.16 */
-extern int DOOR[];       /* x z (its centre, on the wall) side to_room to_door */
+extern int DOOR[];       /* x z (its centre, on the wall) side to_room to_door lock(0, or a key kind 1..3) */
 extern int CLIP[];       /* start length, a clip */
 extern int DESC[];       /* two cart-mesh descriptors (five words each) for him, then two for each pawn */
 extern int LIGHT[];      /* each room's body light: a word a GRID cell, row by row along z, already OTINT-shifted */
@@ -23,10 +26,14 @@ int room, px, pz, head;  /* where he is */
 int clip, cf;            /* which clip, which frame of it */
 int fade, fade_room, fade_door;
 int prev;                /* last frame's pad */
-int tint[12];            /* the light each body wears, eased: r g b (0..31) for him, then each pawn */
+int tint[75];            /* the light each body wears, eased: r g b (0..31) for him, then each pawn */
 int snap;                /* a new room: the light jumps, it does not ease */
 int pf;                  /* the pawns' idle frame */
-int zr[3], zx[3], zz[3], zh[3], zf[3];   /* each pawn: room, x, z, heading, its walk counter (half-frames) */
+int cam;                 /* the camera (CAM's index) whose shot this is; -1: choose */
+int held;                /* the keys he has: bit kind */
+int spin;                /* a key turns */
+int nope;                /* frames since a locked door said no (his feedback is to come) */
+int zr[24], zx[24], zz[24], zh[24], zf[24];   /* each pawn: room, x, z, heading, its walk counter (half-frames) */
 
 /* THE LIGHT ON A BODY. A cart mesh's faces are its own colours; what the room's lamps do to it is one tint word
    (OBJ_OTINT), read here from the painter's light map (paint.body_light) at where the body stands, and eased a
@@ -34,15 +41,15 @@ int zr[3], zx[3], zz[3], zh[3], zf[3];   /* each pawn: room, x, z, heading, its 
 int light_at(int x, int z) {
     int b, cx, cz, gw, gh;
     b = room * ROOM_W;
-    gw = ROOM[b + 15];
-    gh = ROOM[b + 16];
-    cx = (x - ROOM[b + 6]) >> GRID_SH;
-    cz = (z - ROOM[b + 7]) >> GRID_SH;
+    gw = ROOM[b + 11];
+    gh = ROOM[b + 12];
+    cx = (x - ROOM[b + 2]) >> GRID_SH;
+    cz = (z - ROOM[b + 3]) >> GRID_SH;
     if (cx < 0) cx = 0;
     if (cx >= gw) cx = gw - 1;
     if (cz < 0) cz = 0;
     if (cz >= gh) cz = gh - 1;
-    return LIGHT[ROOM[b + 14] + cz * gw + cx] >> TINT_SHIFT;
+    return LIGHT[ROOM[b + 10] + cz * gw + cx] >> TINT_SHIFT;
 }
 
 int ease(int now, int want) {
@@ -79,10 +86,10 @@ int cosq(int a) { return SIN[(a + 256) & 1023]; }
 int walls_ok(int x, int z) {
     int b, k, n, at;
     b = room * ROOM_W;
-    if (x < ROOM[b + 6] + RADIUS || x > ROOM[b + 8] - RADIUS) return 0;
-    if (z < ROOM[b + 7] + RADIUS || z > ROOM[b + 9] - RADIUS) return 0;
-    n = ROOM[b + 10];
-    at = ROOM[b + 11];
+    if (x < ROOM[b + 2] + RADIUS || x > ROOM[b + 4] - RADIUS) return 0;
+    if (z < ROOM[b + 3] + RADIUS || z > ROOM[b + 5] - RADIUS) return 0;
+    n = ROOM[b + 6];
+    at = ROOM[b + 7];
     for (k = 0; k < n; k++) {
         int q;
         q = (at + k) * 4;
@@ -127,7 +134,8 @@ void enter(int r, int d) {
     int q, side;
     room = r;
     snap = 1;
-    q = (ROOM[r * ROOM_W + 13] + d) * 5;
+    cam = -1;
+    q = (ROOM[r * ROOM_W + 9] + d) * 6;
     side = DOOR[q + 2];
     px = DOOR[q];
     pz = DOOR[q + 1];
@@ -141,15 +149,50 @@ void enter(int r, int d) {
 int door_here() {
     int b, n, at, k;
     b = room * ROOM_W;
-    n = ROOM[b + 12];
-    at = ROOM[b + 13];
+    n = ROOM[b + 8];
+    at = ROOM[b + 9];
     for (k = 0; k < n; k++) {
         int q, dx, dz;
-        q = (at + k) * 5;
+        q = (at + k) * 6;
         dx = __abs(DOOR[q] - px);
         dz = __abs(DOOR[q + 1] - pz);
         if (dx < REACH && dz < REACH) return k;
     }
+    return -1;
+}
+
+/* is (x, z) in camera c's zone, grown by m */
+int in_zone(int c, int x, int z, int m) {
+    int q;
+    q = c * CAM_W;
+    return x >= CAM[q + 6] - m && x <= CAM[q + 8] + m && z >= CAM[q + 7] - m && z <= CAM[q + 9] + m;
+}
+
+/* RE's cut: the shot stays while he is in its zone (and HYST past its edge, so a step on the line does not flicker);
+   out of it, the first of the room's cameras whose zone he is in */
+void choose_camera() {
+    int b, k, n, at;
+    b = room * ROOM_W;
+    n = ROOM[b];
+    at = ROOM[b + 1];
+    if (cam >= at && cam < at + n && in_zone(cam, px, pz, HYST)) return;
+    cam = at;
+    for (k = 0; k < n; k++)
+        if (in_zone(at + k, px, pz, 0)) { cam = at + k; return; }
+}
+
+/* a key kind's bit in `held` (the machine shifts by constants only) */
+int kbit(int k) {
+    if (k == 1) return 2;
+    if (k == 2) return 4;
+    return 8;
+}
+
+/* the key of this room he has not taken, or -1 */
+int key_here() {
+    int k;
+    for (k = 0; k < NKEY; k++)
+        if (KEY[k * 4] == room && !(held & kbit(KEY[k * 4 + 1]))) return k;
     return -1;
 }
 
@@ -201,15 +244,26 @@ void frame() {
         for (k = 0; k < NPAWN; k++)
             if (zr[k] == room) shamble(k);
         if (press & PAD_A) {
-            d = door_here();
-            if (d >= 0) {
-                int q;
-                q = (ROOM[room * ROOM_W + 13] + d) * 5;
-                fade = FADE;
-                fade_room = DOOR[q + 3];
-                fade_door = DOOR[q + 4];
+            d = key_here();
+            if (d >= 0 && __abs(KEY[d * 4 + 2] - px) < REACH && __abs(KEY[d * 4 + 3] - pz) < REACH) {
+                held = held | kbit(KEY[d * 4 + 1]);
+            } else {
+                d = door_here();
+                if (d >= 0) {
+                    int q;
+                    q = (ROOM[room * ROOM_W + 9] + d) * 6;
+                    if (DOOR[q + 5] && !(held & kbit(DOOR[q + 5]))) {
+                        nope = 1;                         /* locked */
+                    } else {
+                        fade = FADE;
+                        fade_room = DOOR[q + 3];
+                        fade_door = DOOR[q + 4];
+                    }
+                }
             }
         }
+        if (nope) nope = nope + 1;
+        if (nope > 40) nope = 0;
     }
 
     /* the clip: a frame a frame, round and round (back steps play the walk backward) */
@@ -224,17 +278,19 @@ void frame() {
     if (pf >= CLIP[1]) pf = 0;
 
     /* the shot: this room's camera and painting; black while the door turns */
-    b = room * ROOM_W;
-    __poke(CAM_X, ROOM[b + 1]);
-    __poke(CAM_Y, ROOM[b + 2]);
-    __poke(CAM_Z, ROOM[b + 3]);
-    __poke(CAM_YAW, ROOM[b + 4]);
-    __poke(CAM_PITCH, ROOM[b + 5]);
+    choose_camera();
+    b = cam * CAM_W;
+    __poke(CAM_X, CAM[b + 1]);
+    __poke(CAM_Y, CAM[b + 2]);
+    __poke(CAM_Z, CAM[b + 3]);
+    __poke(CAM_YAW, CAM[b + 4]);
+    __poke(CAM_PITCH, CAM[b + 5]);
+    spin = (spin + 9) & 1023;
     if (fade) {
         __poke(BG_SRC, 0);
         __poke(OL_BASE, 0);
     } else {
-        __poke(BG_SRC, ROOM[b]);
+        __poke(BG_SRC, CAM[b]);
         n = 0;
         tw = lit(0, px, pz, 32, 32, 32);
         for (h = 0; h < 2; h++) {
@@ -275,6 +331,20 @@ void frame() {
                     n = n + 1;
                 }
             }
+        }
+        d = key_here();
+        if (d >= 0) {                                     /* a key, turning at hip height, in its own colour */
+            int o, kd;
+            kd = KEY[d * 4 + 1];
+            __poke(KDESC_AT + 3, (kd == 1) ? KCS0 : ((kd == 2) ? KCS1 : KCS2));
+            o = OL_BASE + 1 + n * 6;
+            __poke(o, KDESC_AT);
+            __poke(o + 1, KEY[d * 4 + 2]);
+            __poke(o + 2, KEY_Y);
+            __poke(o + 3, KEY[d * 4 + 3]);
+            __poke(o + 4, spin);
+            __poke(o + 5, OBJ_CART);
+            n = n + 1;
         }
         __poke(OL_BASE, n);
         snap = 0;
