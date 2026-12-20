@@ -19,6 +19,8 @@ extern int KEY[];        /* room kind(1..3) x z, a key */
 extern int ZR[], ZX[], ZZ[], ZH[], ZF[];   /* each pawn: room, x, z, heading, its walk counter (half-frames; -1 stands) */
 extern int CLIP[];       /* start length, a clip */
 extern int DESC[];       /* two cart-mesh descriptors (five words each) for him, then two for each pawn slot */
+extern int FLK[];        /* the title's lamp, a frame each of 256: 1 on, 0 off (title.flicker) */
+extern int TLIT[];       /* the title pawn's tint word down the corridor, a light cell of z each: lamp on, then off */
 
 int booted;
 int room, px, pz, head;  /* where he is */
@@ -34,6 +36,8 @@ int want;                /* the camera he should be seeing and is not, for want 
 int held;                /* the keys he has: bit kind */
 int spin;                /* a key turns */
 int nope;                /* frames since a locked door said no (his feedback is to come) */
+int title;               /* the start menu is up (title.py): his pick, "A room behind it" */
+int tt, tz, tf;          /* its frame, its pawn's z (Q16) and walk counter */
 
 /* THIS ROOM, as its record says (moved in from the CRAM at its door):
    x0 z0 x1 z1 gw gh nbox ndoor ncam | cameras, 10 words: bg x y z yaw pitch zone(x0 z0 x1 z1) | doors, 3: x z side |
@@ -337,6 +341,61 @@ void play(int c) {
     if (clip != c) { clip = c; cf = 0; }
 }
 
+/* ---- THE START MENU. Terminal Limit's, made scary (title.py): one of two painted pictures, the lamp on or off by
+   FLK; a pawn shambles down the corridor at him. Close enough, it waits there until the lamp goes out -- and when it
+   comes back on, the pawn is at the far end again. A or START: NEW GAME (CONTINUE is painted grey: no saves yet).
+   The card is read under it, the start room first. */
+void title_frame(int press) {
+    int lamp, h, o, g, cz, tw;
+    tt = tt + 1;
+    lamp = FLK[tt & 255];
+    stream();
+    if (press & (PAD_A | PAD_START)) {
+        title = 0;
+        fade = FADE / 2;                               /* he wakes as he comes through a door: out of the black */
+        __poke(BG_SRC, 0);
+        __poke(OL_BASE, 0);
+        return;
+    }
+    if (tz > TNEAR) {
+        tz = tz - SHAMBLE;
+        tf = tf + 1;
+        if ((tf >> 1) >= CLIP[3]) tf = 0;
+        g = CLIP[2] + (tf >> 1);
+    } else {
+        if (!lamp) tz = TFAR;                          /* in the dark, gone */
+        pf = pf + 1;
+        if (pf >= CLIP[1]) pf = 0;
+        g = CLIP[0] + pf;
+    }
+    __poke(CAM_X, TCAM_X);
+    __poke(CAM_Y, TCAM_Y);
+    __poke(CAM_Z, TCAM_Z);
+    __poke(CAM_YAW, TCAM_YAW);
+    __poke(CAM_PITCH, TCAM_PITCH);
+    __poke(BG_SRC, lamp ? TBG_LIT : TBG_DIM);
+    __poke(PLATE_BASE, 0);
+    o = DESC_AT + 10;
+    __poke(o + 1, V0 + g * VS0);
+    __poke(o + 3, C0 + g * CS0);
+    __poke(o + 6, V1 + g * VS1);
+    __poke(o + 8, C1 + g * CS1);
+    cz = tz >> GRID_SH;
+    if (cz < 0) cz = 0;
+    if (cz >= TL_GH) cz = TL_GH - 1;
+    tw = TLIT[(lamp ? 0 : TL_GH) + cz];
+    for (h = 0; h < 2; h++) {
+        o = OL_BASE + 1 + h * 6;
+        __poke(o, DESC_AT + 10 + h * 5);
+        __poke(o + 1, TPAWN_X);
+        __poke(o + 2, 0);
+        __poke(o + 3, tz);
+        __poke(o + 4, 512);
+        __poke(o + 5, OBJ_CART | OBJ_CULL | tw);
+    }
+    __poke(OL_BASE, 2);
+}
+
 void frame() {
     int pad, press, sp, nx, nz, d, b, g, h, k, n, tw, j, t;
     if (!booted) {
@@ -349,11 +408,22 @@ void frame() {
         fade_room = START_ROOM;
         fade_door = START_DOOR;
         clip = 0;
+        if (TITLE) {                                   /* the start menu first; the card read from the start room */
+            title = 1;
+            fade = 0;
+            room = START_ROOM;
+            order_rooms();
+            tz = TFAR;
+        }
     }
     pad = __peek(PAD);
     press = pad & ~prev;
     prev = pad;
     sp = 0;
+    if (title) {
+        title_frame(press);
+        return;
+    }
 
     if (arrive >= 0) place();                          /* the record landed at the end of the last frame */
     if (fade) {

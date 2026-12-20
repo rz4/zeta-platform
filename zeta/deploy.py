@@ -447,7 +447,8 @@ def stage_menu(out: Path, games: dict, core_from: Path,
 
     With `film` (the default) every game opens on the boot film and its
     logo: the console's face is not lost by choosing the game in the
-    Pocket's menu instead of on the shelf."""
+    Pocket's menu instead of on the shelf. film="short": only the name
+    (the white, ZETA, the fade), as TND opens."""
     import tempfile
     from . import cabinet
     from . import silicon
@@ -474,7 +475,7 @@ def stage_menu(out: Path, games: dict, core_from: Path,
             raise SystemExit(f"REFUSED: {title} needs core {want} or newer -- it uses {', '.join(past)} -- and the core "
                              f"being staged ({core_from}) is build {have}. Stage a newer core (--core), or the Pocket "
                              f"would stop at the first instruction its core does not have.")
-        cart = cabinet.load_cart(with_film(path, work) if film else path)
+        cart = cabinet.load_cart(with_film(path, work, short=(film == "short")) if film else path)
         write_zbin(cart, assets / f"{title}.zbin")
         written.append(assets / f"{title}.zbin")
         for slot, img in cart.get("sd", {}).items():

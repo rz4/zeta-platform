@@ -28,6 +28,7 @@ from zeta.forge import Cart, Plate, Table  # noqa: E402
 import house  # noqa: E402
 import paint  # noqa: E402
 import rooms as R  # noqa: E402
+import title  # noqa: E402
 
 ONE = 65536
 BODY = Path(os.environ.get("HORROR_BODY", Path.home() / "Workspace/limit/zeta-r1/build/him"))
@@ -124,6 +125,12 @@ CK_SEED = 0x5A5A5A5A
 LBUF_N = 700                                     # the biggest room's light map (a great hall: 28 x 24 cells)
 RB_N = 1024                                      # a room's record and light map, in DMEM
 ROOM_FILE = paint.OUT / "horror-rooms.bin"
+# the start menu, and room in the CRAM for the boot film in front of it (his, 2026-12-20: "and the zeta boot movie",
+# then "no the short version of the zeta boot like in tnd": zeta/deploy.with_film(short=True) -- the white, ZETA,
+# the fade to black -- no sky plates, a few thousand CRAM words below the game's; the whole film wanted 368,641)
+TITLE = os.environ.get("HORROR_TITLE", "1") == "1"
+FILM = os.environ.get("HORROR_FILM", "1") == "1"
+FILM_WORDS = 16_000
 
 
 def plate_words(col, z):
@@ -142,7 +149,7 @@ def bfs_rooms(rooms, names, start):
     return order + [n for n in names if n not in seen]
 
 
-def tables(cart, rooms, names, start):
+def tables(cart, rooms, names, start, reserve=0):
     """paint every camera of every room. names is in door order from the start, so the first rooms' angles are the
     CRAM's (cam < NRES) and angle cam - NRES is the card's. -> the DMEM tables, NRES, NSTREAM"""
     rmap, dto, key_w = [], [], []
@@ -176,7 +183,7 @@ def tables(cart, rooms, names, start):
         rec_at.append(at_)
         at_ += len(rec)
     blob = [w for rec in recs for w in rec]
-    left = spec.CRAM_WORDS - 1 - sum(len(r.words()) for _, r in cart._cram) - len(blob) - RB_N - 64
+    left = spec.CRAM_WORDS - 1 - sum(len(r.words()) for _, r in cart._cram) - len(blob) - RB_N - 64 - reserve
     nres = 0
     for name in names:
         k = len(rooms[name].cams)
@@ -259,13 +266,32 @@ def main():
     assert max(len(r.pawns) for r in rooms.values()) <= PAWN_SLOTS
     kdesc, kcs = octahedron(cart)
     desc, clip_tab, bases = fighter(cart)
-    T, nres, nstream = tables(cart, rooms, names, start)
+    # the start menu (his, 2026-12-20; title.py): two painted pictures in the CRAM, the flicker, the pawn's light
+    tsyms, tdef = {}, dict(TITLE=0)
+    if TITLE:
+        (lit, dim), tcam = title.pictures()
+        tbg = [int(cart.cram(Plate(c.reshape(-1).tolist(), z.reshape(-1).tolist(), sh.reshape(-1).tolist()), n_))
+               for (c, z, sh), n_ in ((lit, "title_lit"), (dim, "title_dim"))]
+        tl_lit, tl_dim = title.pawn_light()
+        tint = lambda w: spec.OBJ_OTINT | ((((w >> 10) & 31) * PAWN_RGB[0] >> 5) << 10 |
+                                           (((w >> 5) & 31) * PAWN_RGB[1] >> 5) << 5 |
+                                           ((w & 31) * PAWN_RGB[2] >> 5)) << spec.OBJ_OTINT_SHIFT
+        tsyms = {"FLK": cart.data(Table(title.flicker()), "flicker"),
+                 "TLIT": cart.data(Table([tint(w) for w in tl_lit + tl_dim]), "title_light")}
+        tdef = dict(TITLE=1, TBG_LIT=tbg[0], TBG_DIM=tbg[1], TCAM_X=q(tcam.x), TCAM_Y=q(tcam.y), TCAM_Z=q(tcam.z),
+                    TCAM_YAW=tcam.yaw & 1023, TCAM_PITCH=tcam.pitch & 1023, TFAR=q(title.PAWN_FAR),
+                    TNEAR=q(title.PAWN_NEAR), TPAWN_X=q(0.0), TL_GH=len(tl_lit), PAD_START=spec.PAD_START)
+    else:
+        tsyms = {"FLK": cart.data(Table([1]), "flicker"), "TLIT": cart.data(Table([0]), "title_light")}
+        tdef.update(TBG_LIT=0, TBG_DIM=0, TCAM_X=0, TCAM_Y=0, TCAM_Z=0, TCAM_YAW=0, TCAM_PITCH=0, TFAR=0, TNEAR=0,
+                    TPAWN_X=0, TL_GH=1, PAD_START=spec.PAD_START)
+    T, nres, nstream = tables(cart, rooms, names, start, FILM_WORDS if FILM else 0)
     desc = desc * (1 + PAWN_SLOTS)                   # his two halves, then a pair a pawn drawn in his room
     syms = {"SIN": cart.data(Table(spec.SIN_Q14), "sin"),
             **{k: cart.data(Table(v), k.lower()) for k, v in T.items()},
             "KDESC": cart.data(Table(kdesc), "key_desc"),
             "CLIP": cart.data(Table(clip_tab), "clips"),
-            "DESC": cart.data(Table(desc), "fighter_desc")}
+            "DESC": cart.data(Table(desc), "fighter_desc"), **tsyms}
     (v0, vs0, c0, cs0), (v1, vs1, c1, cs1) = bases
     defines = dict(
         NROOM=len(names), NKEY=nkey, KCS0=kcs[0], KCS1=kcs[1], KCS2=kcs[2], HYST=q(0.3),
@@ -286,7 +312,7 @@ def main():
         SD_ASK=spec.SD_READ | 1 << spec.SD_WAIT_SHIFT, SD_MAX=spec.SD_MAX, CARD_AWAKE=60,
         FAR_ADDR=spec.FAR_ADDR, FAR_DMEM=spec.FAR_DMEM, FAR_LEN=spec.FAR_LEN, FAR_GO=spec.FAR_GO,
         FAR_STORE=spec.FAR_STORE, PLATE_BASE=spec.PLATE_BASE, GLASS_WH=spec.H << 16 | spec.W,
-        DMA_SRC=spec.DMA_SRC, DMA_DST=spec.DMA_DST, DMA_LEN=spec.DMA_LEN, DMA_GO=spec.DMA_GO)
+        DMA_SRC=spec.DMA_SRC, DMA_DST=spec.DMA_DST, DMA_LEN=spec.DMA_LEN, DMA_GO=spec.DMA_GO, **tdef)
     p = cart.program()
     mod = zcc.Module((HERE / "horror.c").read_text(), prefix="hr", defines=defines,
                      externs={k: int(v) for k, v in syms.items()}, alloc=cart.var)

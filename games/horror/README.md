@@ -171,6 +171,32 @@ His pick (2026-12-20): **"TL's, no overhead"** -- Terminal Limit's placement is 
 (`HORROR_CAMS=mine` brings back the high corners); a dead end gets a low shot from its doorway, looking in, instead
 of TL's overhead (`swarm/horror/deadend_doorway.png`).
 
+## The start menu, and the boot film (2026-12-20)
+
+His words: "we need a scary terminal limit start menu", then "and the zeta boot movie". Asked: "A room behind it",
+"NEW GAME + CONTINUE", "Title only".
+
+- `title.py`: Terminal Limit's start menu (terminal-horizon/.archive/temp/game/menus/start_menu, menus/config.py) --
+  "TERMINAL LIMIT" in its Compacta and its red (255, 25, 55), its button boxes, its PSX postfx (dither, scanlines, a
+  red-split aberration, vignette, desaturation, a tint) -- baked over a painted corridor, twice: the lamp on, the lamp
+  off. The font is read from terminal-horizon's assets (TL_FONT), not kept here.
+- `horror.c` `title_frame`: the lamp flickers by a seeded table (FLK, 256 frames); a pawn shambles down the corridor
+  at the camera; close, it waits -- and the next time the lamp goes out, it is back at the far end. A or START: NEW
+  GAME, into the start room out of the black. CONTINUE is painted grey (no saves yet). The card is read under the
+  menu, the start room first. HORROR_TITLE=0 boots straight into the house.
+- The film -- his correction: "no the short version of the zeta boot like in tnd": `zeta/deploy.with_film(...,
+  short=True)` (FACE_SHORT: the white, ZETA, the fade to black), and `stage_menu(..., film="short")` to stage it.
+  The whole film wanted 368,641 CRAM words below the game's (its sky plates); the short one has none, and the build
+  holds back FILM_WORDS = 16,000 (HORROR_FILM=0 does not). 38 angles stay resident (41 without). The film's media is
+  local, not in git (`assets/`, linked from zeta-platform).
+- The corridor, its lamps, the flicker's rhythm and the pawn's walk are MINE, placeholders.
+- **Observed** (law, the folded house): behind the short film, the menu up at frame 285 (4.75 s from power-on);
+  without the film, the pawn from z 12.6 to 2.7, gone in the dark; 419 chunks read under the menu in 900 frames;
+  worst frame 16,312 of 65,536 instructions; A -> the start room. `swarm/horror/title_law.png`, `film_law.png`.
+  The solves with the menu and the film's reserve (NEW GAME pressed): the folded house 128 doors, worst frame
+  23,710 instructions; the 201-room house 170 doors, worst 39,466.
+- **Not verified**: silicon; the Pocket.
+
 ## Next (in his order where he gave one)
 
 1. ~~The rooms from the generated city~~ (the house, above).
