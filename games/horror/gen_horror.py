@@ -131,7 +131,8 @@ ROOM_FILE = paint.OUT / "horror-rooms.bin"
 # the fade to black -- no sky plates, a few thousand CRAM words below the game's; the whole film wanted 368,641)
 TITLE = os.environ.get("HORROR_TITLE", "1") == "1"
 FILM = os.environ.get("HORROR_FILM", "1") == "1"
-FILM_WORDS = 16_000
+FILM_WORDS = 64_000      # the film shelves the game's program (32,768 words) in the CRAM too: 16,000 failed once
+                         # the pause took the slack ("CRAM segment full", 22,933 left of what it wanted)
 
 
 def plate_words(col, z):
@@ -416,6 +417,11 @@ def main():
     out = cart.write(HERE / ("horror-fold.zol" if variant == "fold" else "horror.zol"))
     print(cart.report())
     print(f"wrote {out}")
+    if FILM:                                     # prove the short film takes it, now rather than at the plug
+        from zeta import deploy
+        work = paint.OUT / "film"
+        work.mkdir(parents=True, exist_ok=True)
+        print(f"behind the short film: {deploy.with_film(Path(out), work, short=True)}")
 
 
 if __name__ == "__main__":

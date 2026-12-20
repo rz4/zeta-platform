@@ -187,7 +187,9 @@ His words: "we need a scary terminal limit start menu", then "and the zeta boot 
 - The film -- his correction: "no the short version of the zeta boot like in tnd": `zeta/deploy.with_film(...,
   short=True)` (FACE_SHORT: the white, ZETA, the fade to black), and `stage_menu(..., film="short")` to stage it.
   The whole film wanted 368,641 CRAM words below the game's (its sky plates); the short one has none, and the build
-  holds back FILM_WORDS = 16,000 (HORROR_FILM=0 does not). 38 angles stay resident (41 without). The film's media is
+  holds back FILM_WORDS = 64,000 (HORROR_FILM=0 does not) -- the film also shelves the game's 32,768-word program in the
+  CRAM; 16,000 failed once the pause took the slack, so the build now wraps the film itself and fails if it will not
+  take the cart (build/horror/film/). The film's media is
   local, not in git (`assets/`, linked from zeta-platform).
 - The corridor, its lamps, the flicker's rhythm and the pawn's walk are MINE, placeholders.
 - **Observed** (law, the folded house): behind the short film, the menu up at frame 285 (4.75 s from power-on);
