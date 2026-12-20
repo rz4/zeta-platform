@@ -35,7 +35,8 @@ CAM_BUDGET = 1000             # no ceiling: the far memory is a cache now; every
 KEYS = ("red", "green", "yellow")
 RADIUS, STEP_IN = 0.3, 0.9    # gen_horror's: his radius, where a door puts him
 FOCAL, W, H = 256, 320, 288   # spec.FOCAL, spec.W, spec.H
-CAMS = __import__("os").environ.get("HORROR_CAMS", "")    # "tl": Terminal Limit's camera placement (below); "" mine
+CAMS = __import__("os").environ.get("HORROR_CAMS", "tl")  # Terminal Limit's placement (his pick 2026-12-20: "TL's, no
+                                                          # overhead"); HORROR_CAMS=mine: the high corners
 
 
 def _side(C, n, m):
@@ -372,7 +373,7 @@ def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
         if nm is None:
             break
         ncam[nm] += 1
-    if CAMS == "tl":
+    if CAMS != "mine":
         _tl_cameras(rooms, name, gadj, route, start_g, ncam)
     else:
         for nm in name:
@@ -502,7 +503,8 @@ def generate_fold(seed=FOLD_SEED, budget=CAM_BUDGET):
 #   - a camera stands at the BACK of its stretch and looks along the route, at where he is going (phases 1-3: the node
 #     camera targets its successor edge; merged runs look down the line)
 #   - by a LOCK the camera is swapped: it stands at the locked door and looks back at him coming (phase 4)
-#   - camera and target in one cell: OVERHEAD (here: a dead end, one camera)
+#   - camera and target in one cell: OVERHEAD -- not used (his pick: no overhead); a dead end gets a low shot
+#     from its doorway, looking in
 #   - placement: a point of a 257 x 257 grid, (h, v) in -1..1: height wall * PHI^5 + v * wall * PHI^4, sideways
 #     h * cell * PHI^4; the target on the floor, shifted the other way by h * cell/2 * PHI^6; PHI = 23/13 - 1
 # What is MINE: a shot must still show >= TL_SEE of its stretch (feet and head) or another grid point is drawn (a
@@ -534,13 +536,13 @@ def _tl_cameras(rooms, name, gadj, route, start_g, ncam):
         entry = door[name[parent[g]]] if parent[g] is not None else None
         cx, cz = (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2
         ex, ez = _door_xz(r, entry) if entry else (cx, cz)
-        if fwd is None:                                  # a dead end: the overhead
-            r.cams = [_tl_shot(r, z, None, rng) for z in _zones(r, ncam[name[g]])]
-            continue
-        fd = door[name[fwd]]
-        fx, fz = _door_xz(r, fd)
-        if fd.lock:                                      # the swap: from the lock, back at him
-            fx, fz, ex, ez = ex, ez, fx, fz
+        if fwd is None:                                  # a dead end: NOT TL's overhead (his pick, "TL's, no
+            fx, fz = cx, cz                              # overhead") -- a low shot from the doorway, into the room
+        else:
+            fd = door[name[fwd]]
+            fx, fz = _door_xz(r, fd)
+            if fd.lock:                                  # the swap: from the lock, back at him
+                fx, fz, ex, ez = ex, ez, fx, fz
         f = np.array([fx - ex, fz - ez])
         if np.linalg.norm(f) < 0.5:
             f = np.array([fx - cx, fz - cz])

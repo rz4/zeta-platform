@@ -155,7 +155,7 @@ build is still the 201-room house.
   instructions; nothing evicted.
 - Not yet: a map screen that shows floors; silicon cross of the fold.
 
-## Terminal Limit's cameras, ported (2026-12-20, behind HORROR_CAMS=tl)
+## Terminal Limit's cameras (2026-12-20)
 
 His question: "have you used the same camera placement from terminal limit, they were trying to be more cinematic".
 No -- the house used MY placement (a high corner or wall middle, the most of its stretch in view). Terminal Limit's
@@ -165,7 +165,11 @@ the way on; by a lock it is swapped and looks back at him; a dead end gets the o
 v * wall * PHI^4, sideways h * cell * PHI^4, target on the floor shifted the other way (PHI = 23/13 - 1, a point of a
 257 x 257 grid). MINE: a shot must still show 60% of its stretch or another grid point is drawn. Observed in the
 previews (`swarm/horror/cams_mine_vs_tl.png`): mine stand at 2.65-2.85 m; TL's at 0.95-1.96 m, pillars in the
-foreground. Default unchanged until he chooses.
+foreground.
+
+His pick (2026-12-20): **"TL's, no overhead"** -- Terminal Limit's placement is the default for both houses
+(`HORROR_CAMS=mine` brings back the high corners); a dead end gets a low shot from its doorway, looking in, instead
+of TL's overhead (`swarm/horror/deadend_doorway.png`).
 
 ## Next (in his order where he gave one)
 
