@@ -199,6 +199,11 @@ His words: "we need a scary terminal limit start menu", then "and the zeta boot 
   23,710 instructions; the 201-room house 170 doors, worst 39,466.
 - **Not verified**: silicon; the Pocket.
 
+- **Worn** (his pick, 2026-12-20: "can you stylisze the start menu a bit more", from three mockups in
+  swarm/horror/title-styles/styles.png): a smaller letter-spaced title low on the left, eaten by grime and scratches,
+  a red glow; bare-text menu with a red cursor; a vignette and grain baked in. `TITLE_STYLE=tl` brings back the first
+  menu. The zombie is drawn live, so it does not wear the vignette or grain.
+
 ## The pause: ITEMS and MAP (2026-12-20)
 
 His words: "can we also have a inventory and map menu on pause like old resident evil, but the map can be a 3D layered

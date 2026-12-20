@@ -30,6 +30,14 @@ CHOSEN, CHOSEN_EDGE = (80, 80, 120), (180, 180, 200)
 DIMBOX, DIMEDGE, DIMTEXT = (30, 28, 34), (70, 68, 76), (95, 92, 100)
 TEXT = (235, 235, 235)
 
+# the player, 2026-12-20: "can you stylisze the start menu a bit more"; shown three mockups
+# (swarm/horror/title-styles/styles.png) he chose "Worn": a smaller letter-spaced title low on the left, eaten by grime
+# and scratches, a red glow behind it; the menu bare text with a red cursor; a heavy vignette and grain.
+# TITLE_STYLE=tl brings back the first menu (the big title, TL's boxed buttons). The numbers are MINE.
+STYLE = os.environ.get("TITLE_STYLE", "worn")
+WORN = dict(size=52, track=4, x=20, y=0.50, glow=5, eat=0.68, menu=20, menu_gap=24, menu_drop=66,
+            vign=0.75, grain=0.06, tint=(1.1, 0.88, 0.85))
+
 PAWN_FAR, PAWN_NEAR = 13.2, 2.2          # where the pawn starts, and where the black takes it (z, world units)
 
 
@@ -50,6 +58,54 @@ def room(lamp=True):
     yaw, pitch = house.aim(-1.35, 1.0, 0.45, 0.35, 0.6, 9.0)
     r.cams[0].yaw, r.cams[0].pitch = yaw, pitch
     return r
+
+
+def _spaced(d, xy, text, font, fill, track):
+    x, y = xy
+    for c in text:
+        d.text((x, y), c, font=font, fill=fill)
+        x += d.textlength(c, font=font) + track
+
+
+def _overlay_worn():
+    """the Worn menu: RGBA at the glass's size -- the title eaten by grime, its glow, the bare menu and its cursor"""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    from zeta import spec
+    W, H, k = spec.W, spec.H, WORN
+    title, track = "TERMINAL LIMIT", k["track"]
+    size = k["size"]
+    while True:
+        big = ImageFont.truetype(str(TL_FONT), size)
+        probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        if sum(probe.textlength(c, font=big) for c in title) + track * (len(title) - 1) <= W - 2 * k["x"]:
+            break
+        size -= 2
+    x, y = k["x"], int(H * k["y"])
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _spaced(ImageDraw.Draw(glow), (x, y), title, big, (200, 0, 30, 170), track)
+    glow = glow.filter(ImageFilter.GaussianBlur(k["glow"]))
+    t = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _spaced(ImageDraw.Draw(t), (x, y), title, big, ACCENT + (255,), track)
+    rnd = np.random.default_rng(7)
+    a = np.asarray(t).copy()
+    grime = np.asarray(Image.fromarray((rnd.random((H // 3, W // 3)) * 255).astype(np.uint8))
+                       .resize((W, H), Image.BILINEAR)) / 255.0
+    scratch = np.zeros((H, W), bool)
+    for _ in range(40):                                                  # vertical scratches down the print
+        sx = rnd.integers(0, W)
+        scratch[:, sx:sx + 1] = rnd.random() > 0.5
+    eat = (grime > k["eat"]) | (rnd.random((H, W)) > 0.93) | (scratch & (rnd.random((H, W)) > 0.4))
+    a[..., 3] = np.where(eat, (a[..., 3] * 0.15).astype(np.uint8), a[..., 3])
+    a[..., :3] = (a[..., :3] * (0.75 + 0.25 * grime[..., None])).astype(np.uint8)
+    img = Image.alpha_composite(glow, Image.fromarray(a))
+    d = ImageDraw.Draw(img)
+    small = ImageFont.truetype(str(TL_FONT), k["menu"])
+    for i, (label, chosen) in enumerate((("NEW GAME", True), ("CONTINUE", False))):
+        yy = y + k["menu_drop"] + i * k["menu_gap"]
+        if chosen:                                                       # the cursor
+            d.polygon([(x + 2, yy + 5), (x + 2, yy + 17), (x + 10, yy + 11)], fill=ACCENT + (255,))
+        _spaced(d, (x + 18, yy), label, small, ((230, 225, 215) if chosen else (85, 80, 85)) + (255,), 2)
+    return np.asarray(img).astype(np.float64) / 255.0
 
 
 def _overlay():
@@ -86,18 +142,27 @@ def pictures():
     """the two backdrops (lamp on, lamp off): (color555, depth, shadow) each, the menu baked over the room -- and the
     camera"""
     from zeta import spec
-    ov = _overlay()
+    worn = STYLE == "worn"
+    ov = _overlay_worn() if worn else _overlay()
     a = ov[..., 3:4]
+    ys, xs = np.mgrid[0:spec.H, 0:spec.W]
+    rr = np.hypot((xs - spec.W / 2) / (spec.W / 2), (ys - spec.H / 2) / (spec.H / 2))
+    vign = np.clip(1 - WORN["vign"] * np.clip(rr - 0.45, 0, None) ** 1.4, 0, 1)[..., None]
     out = []
     for lamp in (True, False):
         r = room(lamp)
         col, z, sh = paint.paint(r, r.cams[0])
         rgb = np.stack(((col >> 10) & 31, (col >> 5) & 31, col & 31), -1) / 31.0
         lum = rgb.mean(-1, keepdims=True)
-        rgb = rgb * 0.8 + lum * 0.2 * np.array([1.15, 0.85, 0.9])          # TL's desaturation, and a red tint
+        if worn:                                                           # colder, darker at the edges
+            rgb = (rgb * 0.75 + lum * 0.25) * np.array(WORN["tint"]) * vign
+        else:
+            rgb = rgb * 0.8 + lum * 0.2 * np.array([1.15, 0.85, 0.9])      # TL's desaturation, and a red tint
         rgb = rgb * (1 - a) + ov[..., :3] * a
+        if worn:                                                           # grain: a new one each picture, so
+            g = np.random.default_rng(1 + lamp).random((spec.H, spec.W, 1))  # the flicker stirs it
+            rgb = rgb + (g - 0.5) * WORN["grain"]
         rgb[1::2] *= 0.82                                                  # TL's scanlines
-        ys, xs = np.mgrid[0:spec.H, 0:spec.W]
         th = paint.BAYER[ys % 4, xs % 4][..., None]
         c5 = np.clip(np.floor(rgb * 31 + th * 0.999), 0, 31).astype(np.int64)
         col = (c5[..., 0] << 10) | (c5[..., 1] << 5) | c5[..., 2]
