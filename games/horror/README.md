@@ -155,6 +155,18 @@ build is still the 201-room house.
   instructions; nothing evicted.
 - Not yet: a map screen that shows floors; silicon cross of the fold.
 
+## Terminal Limit's cameras, ported (2026-12-20, behind HORROR_CAMS=tl)
+
+His question: "have you used the same camera placement from terminal limit, they were trying to be more cinematic".
+No -- the house used MY placement (a high corner or wall middle, the most of its stretch in view). Terminal Limit's
+(`terminal-horizon/.archive/temp/game/scenario/generator/utils/cameras.py` and `game/cameras/utils.py`) is now
+`house._tl_cameras`, a room for a cell: the camera stands at the back of its stretch and looks along the route toward
+the way on; by a lock it is swapped and looks back at him; a dead end gets the overhead; height wall * PHI^5 +
+v * wall * PHI^4, sideways h * cell * PHI^4, target on the floor shifted the other way (PHI = 23/13 - 1, a point of a
+257 x 257 grid). MINE: a shot must still show 60% of its stretch or another grid point is drawn. Observed in the
+previews (`swarm/horror/cams_mine_vs_tl.png`): mine stand at 2.65-2.85 m; TL's at 0.95-1.96 m, pillars in the
+foreground. Default unchanged until he chooses.
+
 ## Next (in his order where he gave one)
 
 1. ~~The rooms from the generated city~~ (the house, above).

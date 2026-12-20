@@ -35,6 +35,7 @@ CAM_BUDGET = 1000             # no ceiling: the far memory is a cache now; every
 KEYS = ("red", "green", "yellow")
 RADIUS, STEP_IN = 0.3, 0.9    # gen_horror's: his radius, where a door puts him
 FOCAL, W, H = 256, 320, 288   # spec.FOCAL, spec.W, spec.H
+CAMS = __import__("os").environ.get("HORROR_CAMS", "")    # "tl": Terminal Limit's camera placement (below); "" mine
 
 
 def _side(C, n, m):
@@ -371,9 +372,12 @@ def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
         if nm is None:
             break
         ncam[nm] += 1
-    for nm in name:
-        r = rooms[nm]
-        r.cams = [place_camera(r, z, rnd) for z in _zones(r, ncam[nm])]
+    if CAMS == "tl":
+        _tl_cameras(rooms, name, gadj, route, start_g, ncam)
+    else:
+        for nm in name:
+            r = rooms[nm]
+            r.cams = [place_camera(r, z, rnd) for z in _zones(r, ncam[nm])]
     assert solve(rooms, name[start_g]), "the house cannot be finished"
     return locks
 
@@ -489,6 +493,99 @@ def generate_fold(seed=FOLD_SEED, budget=CAM_BUDGET):
     C.start_room, C.core_room = start_g, core_g
     return dict(rooms=rooms, order=name, start=name[start_g], core=name[core_g],
                 locks=[(k, name[a_], name[b_], name[u]) for k, a_, b_, u in locks], city=C, fold=stats)
+
+
+# ---- Terminal Limit's cameras (HORROR_CAMS=tl) -----------------------------------------------------------------------
+# His question, 2026-12-20: "have you used the same camera placement from terminal limit, they were trying to be more
+# cinematic". Ported from terminal-horizon (.archive/temp/game/scenario/generator/utils/cameras.py, set_cameras, and
+# game/cameras/utils.py), a room for a cell:
+#   - a camera stands at the BACK of its stretch and looks along the route, at where he is going (phases 1-3: the node
+#     camera targets its successor edge; merged runs look down the line)
+#   - by a LOCK the camera is swapped: it stands at the locked door and looks back at him coming (phase 4)
+#   - camera and target in one cell: OVERHEAD (here: a dead end, one camera)
+#   - placement: a point of a 257 x 257 grid, (h, v) in -1..1: height wall * PHI^5 + v * wall * PHI^4, sideways
+#     h * cell * PHI^4; the target on the floor, shifted the other way by h * cell/2 * PHI^6; PHI = 23/13 - 1
+# What is MINE: a shot must still show >= TL_SEE of its stretch (feet and head) or another grid point is drawn (a
+# camera here is a painted background; one that loses him cannot be fixed by easing), the clamps inside the walls.
+PHI = 23 / 13 - 1
+TL_GRID = 2 ** 8 + 1
+TL_SEE = 0.6
+
+
+def _tl_cameras(rooms, name, gadj, route, start_g, ncam):
+    rng = random.Random(0x7E1)                          # its own: the rest of the house is drawn as before
+    G = len(name)
+    parent, order, seen = {start_g: None}, [start_g], {start_g}
+    for u in order:
+        for v in gadj[u]:
+            if v not in seen:
+                seen.add(v)
+                parent[v] = u
+                order.append(v)
+    size = {}
+    for u in reversed(order):
+        size[u] = 1 + sum(size[v] for v in gadj[u] if parent.get(v) == u)
+    nxt = {route[i]: route[i + 1] for i in range(len(route) - 1)}
+    for g in range(G):
+        r = rooms[name[g]]
+        door = {d.to: d for d in r.doors}
+        kids = [v for v in gadj[g] if parent.get(v) == g]
+        fwd = nxt.get(g) if g in nxt else (max(kids, key=lambda v: size[v]) if kids else None)
+        entry = door[name[parent[g]]] if parent[g] is not None else None
+        cx, cz = (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2
+        ex, ez = _door_xz(r, entry) if entry else (cx, cz)
+        if fwd is None:                                  # a dead end: the overhead
+            r.cams = [_tl_shot(r, z, None, rng) for z in _zones(r, ncam[name[g]])]
+            continue
+        fd = door[name[fwd]]
+        fx, fz = _door_xz(r, fd)
+        if fd.lock:                                      # the swap: from the lock, back at him
+            fx, fz, ex, ez = ex, ez, fx, fz
+        f = np.array([fx - ex, fz - ez])
+        if np.linalg.norm(f) < 0.5:
+            f = np.array([fx - cx, fz - cz])
+        f = f / max(1e-6, np.linalg.norm(f))
+        r.cams = [_tl_shot(r, z, f, rng) for z in _zones(r, ncam[name[g]])]
+
+
+def _tl_shot(r, zone, f, rng):
+    x0, z0, x1, z1 = zone
+    c = np.array([(x0 + x1) / 2, (z0 + z1) / 2])
+    hx, hz = (x1 - x0) / 2, (z1 - z0) / 2
+    pts = [(x, y, z) for x in np.linspace(x0 + 0.35, x1 - 0.35, 5) for z in np.linspace(z0 + 0.35, z1 - 0.35, 5)
+           for y in (0.05, 1.7) if free(r, x, z, 0.0)]
+    e = 0.25
+    clampx = lambda v: min(max(v, r.x0 + e), r.x1 - e)
+    clampz = lambda v: min(max(v, r.z0 + e), r.z1 - e)
+    best = None
+    for _ in range(60):
+        h_ = (rng.randrange(TL_GRID) - (TL_GRID - 1) / 2) / ((TL_GRID - 1) / 2)
+        v_ = (rng.randrange(TL_GRID) - (TL_GRID - 1) / 2) / ((TL_GRID - 1) / 2)
+        if f is None:                                    # overhead
+            cell = 2 * max(hx, hz)
+            cam = c + np.array([h_, v_]) * cell * PHI ** 4
+            y = r.h * PHI + h_ * v_ * r.h * PHI ** 4
+            tgt = c - np.array([h_, v_]) * cell / 2 * PHI ** 6
+        else:
+            side = np.array([f[1], -f[0]])
+            ext = abs(f[0]) * hx + abs(f[1]) * hz        # the stretch's half-length along the route
+            wid = abs(side[0]) * hx + abs(side[1]) * hz
+            cam = c - f * ext * 2 + side * h_ * 2 * wid * PHI ** 4        # pushed back half a cell (a cell: 2 ext)
+            y = r.h * PHI ** 5 + v_ * r.h * PHI ** 4
+            tgt = c + f * ext * 2 - side * h_ * wid * PHI ** 6            # the next cell along, on the floor
+        cxw, czw = clampx(cam[0]), clampz(cam[1])
+        y = min(max(y, 0.45), r.h - 0.25)
+        tx, tz = clampx(tgt[0]), clampz(tgt[1])
+        if not free(r, cxw, czw, 0.05) or math.hypot(tx - cxw, tz - czw) < 0.8:
+            continue
+        yaw, pitch = aim(cxw, y, czw, tx, 0.0, tz)
+        cam_ = R.Camera(cxw, y, czw, yaw, pitch, zone)
+        see = sum(on_screen(cam_, q) and not _blocked(r, (cxw, y, czw), q) for q in pts) / max(1, len(pts))
+        if see >= TL_SEE:
+            return cam_
+        if best is None or see > best[0]:
+            best = (see, cam_)
+    return best[1] if best else place_camera(r, zone, rng)
 
 
 def summary(h):
