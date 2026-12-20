@@ -112,6 +112,49 @@ His words: "how about more rooms?"; then, asked how: "Stream from SD", "8x8, 64 
 - **Before the Pocket**: `horror-rooms.bin` goes on the card as `stream.bin` (his approval: it replaces that slot's
   file).
 
+## Two hundred and one rooms, cached (2026-12-19)
+
+His answer: "~200 rooms, cache (Recommended)". `house.py`: GRID 15, SEED 3 -- 201 rooms (eight plazas folded into
+great halls), 540 angles: 40 in the CRAM, 500 on the card (`horror-rooms.bin`, 186 MB). The far memory holds 180
+angles, so it is a CACHE now: a read claims a free slot, else the slot of the angle farthest (in doors) from him, if
+it is farther than the one wanted. Rooms are read nearest first.
+
+- **A bug found by the solve**: a room's record length is packed above bit 22 of its RMAP word; a great hall's is 645
+  words, which sets the sign bit, and `>> 22` gave -379 -- the copy was refused and he stood in the new room with the
+  old room's walls. No record of the 63-room house reached 512 words. Fixed with `& 1023` (`go_room`).
+- **Observed** (law, unless said):
+  - the stream: every stored chunk equal to the file; the cache settled (all 180 slots full) by frame 33,221.
+  - the scripted solve, never pausing (the worst case): every lock refuses without its key; through to the far end,
+    170 doors; 167 held their black for the stream, mean 92 frames, max 185. Worst frame 39,068 of 65,536
+    instructions.
+  - silicon, from a law snapshot of the settled cache: `CROSS PASS` 781 frames over three streamed shots, and 369
+    frames through a door between two streamed rooms (r155 -> r142).
+- **Not verified**: the card reads on silicon (the modelled card holds 4,096 words a slot); a 186 MB file on the
+  Pocket's card.
+
+## The fold: the plan made into floors (2026-12-20)
+
+His idea: "use some of the hilbert curve tranform to make the map 3D from the 2d layout"; then "1 but a size that maps
+NxN to MxMxM", 8 x 8 -> 4 x 4 x 4; then "stairs or ladders or elevators?" -- "Mix, by the room", "Fade, like a
+door". Build it with `HORROR_ROOMS=fold` (-> `horror-fold.zol`, `build/horror/horror-fold-rooms.bin`); the default
+build is still the 201-room house.
+
+- `fold.py`: a cell of the 8 x 8 plan -> its index on a 2D Hilbert curve -> that index's cell on a 3D Hilbert curve
+  (4 x 4 x 4, the third axis the floor). Both curves are checked before use (permutations; every step one cell).
+- Consecutive cells are neighbours in both, so the curve joins the house: Terminal Limit's tree edges that are still
+  neighbours after the fold are kept (a door on a floor, a link between floors); the cut ones are replaced by the
+  curve's own steps, first come, to a spanning tree (no loops: every lock is needed). Seed 3: 52 plan edges kept,
+  20 cut, 11 curve steps joined; 23 links between floors.
+- Start and far end: the ends of the folded tree's longest path; danger, how far along it (0..11).
+- **A link between floors** is a door in the game (the same fade, the same record), painted by what it is: from a
+  small dead-end room a LADDER through a hatch; into the deep rooms (danger >= 8) an ELEVATOR; stairs otherwise.
+  Seed 3: 10 stairs, 7 ladders, 6 elevators. Thresholds and the paint are MINE, placeholders.
+- 64 rooms, 176 angles: 41 in the CRAM, 135 on the card (50 MB); the whole house fits the cache.
+- **Observed** (law): the solve, never pausing -- every lock refuses without its key, through to the far end;
+  128 doors, 125 held their black for the stream (mean 79 frames, max 185); worst frame 23,348 of 65,536
+  instructions; nothing evicted.
+- Not yet: a map screen that shows floors; silicon cross of the fold.
+
 ## Next (in his order where he gave one)
 
 1. ~~The rooms from the generated city~~ (the house, above).

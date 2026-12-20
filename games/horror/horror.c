@@ -1,9 +1,10 @@
 /* horror.c -- LIMIT-HORROR's game, a frame at a time (zeta/zcc.py; built by gen_horror.py).
 
    The player, 2026-12-19: fixed cameras over painted rooms, TANK CONTROLS, the generated city's locks and keys, the
-   map screen, TND's fighter as a stand-in; "more cameras per rooms, and as many rooms as we can fit"; then "Stream
-   from SD", "8x8, 64 rooms": the house is Terminal Limit's generator (house.py), each room cut into camera ZONES,
-   its locks and keys -- and most of its painted angles read off the card while he plays.
+   map screen, TND's fighter as a stand-in; "more cameras per rooms, and as many rooms as we can fit"; "Stream from
+   SD"; then "~200 rooms, cache": the house is Terminal Limit's generator (house.py), each room cut into camera
+   ZONES, its locks and keys -- each room's record in the CRAM, moved in at its door; most of its painted angles read
+   off the card into a far-memory CACHE while he plays.
 
    TANK CONTROLS (his pick): UP walks forward, DOWN steps back, LEFT / RIGHT turn on the spot; B held with UP runs.
    A at a door opens it (a locked one only with its key); A at a key takes it. R held raises the gun (no shot yet).
@@ -12,134 +13,172 @@
    -- the law's own convention, so the object's yaw IS his heading. Every table is the host's (gen_horror.py). */
 
 extern int SIN[];        /* 1024 Q14 sines (spec.SIN_Q14) */
-extern int ROOM[];       /* ncam cam_at x0 z0 x1 z1 nbox box_at ndoor door_at light(CRAM) gw gh */
-extern int CAM[];        /* bg(CRAM, 0: streamed) sidx(-1: in the CRAM) x y z yaw pitch, its zone x0 z0 x1 z1 */
+extern int RMAP[];       /* a room, three words: ncam | cam_at << 4;  ndoor | door_at << 4;  record (CRAM) | len << 22 */
+extern int DTO[];        /* a door: to_room | to_door << 12 | lock << 16 (lock 0, or a key kind 1..3) */
 extern int KEY[];        /* room kind(1..3) x z, a key */
-extern int BOX[];        /* x0 z0 x1 z1, Q16.16 */
-extern int DOOR[];       /* x z (its centre, on the wall) side to_room to_door lock(0, or a key kind 1..3) */
+extern int ZR[], ZX[], ZZ[], ZH[], ZF[];   /* each pawn: room, x, z, heading, its walk counter (half-frames; -1 stands) */
 extern int CLIP[];       /* start length, a clip */
 extern int DESC[];       /* two cart-mesh descriptors (five words each) for him, then two for each pawn slot */
-extern int PAWN[];       /* room x z heading, a pawn */
 
 int booted;
 int room, px, pz, head;  /* where he is */
 int clip, cf;            /* which clip, which frame of it */
 int fade, fade_room, fade_door;
+int arrive;              /* a door's room record is on its way: place him from it when it lands (-1: none) */
 int prev;                /* last frame's pad */
 int tint[12];            /* the light each body wears, eased: r g b (0..31) for him, then each pawn slot */
 int snap;                /* a new room: the light jumps, it does not ease */
 int pf;                  /* the pawns' idle frame */
-int zr[96], zx[96], zz[96], zh[96], zf[96];   /* each pawn: room, x, z, heading, its walk counter (half-frames) */
-int cam;                 /* the camera (CAM's index) whose shot this is; -1: none yet */
+int cam;                 /* the camera (a global index) whose shot this is; -1: none yet */
 int want;                /* the camera he should be seeing and is not, for want of its picture; -1 none */
 int held;                /* the keys he has: bit kind */
 int spin;                /* a key turns */
 int nope;                /* frames since a locked door said no (his feedback is to come) */
-int lbuf[700];           /* this room's light map, moved in from the CRAM when he enters */
 
-/* the stream */
+/* THIS ROOM, as its record says (moved in from the CRAM at its door):
+   x0 z0 x1 z1 gw gh nbox ndoor ncam | cameras, 10 words: bg x y z yaw pitch zone(x0 z0 x1 z1) | doors, 3: x z side |
+   boxes, 4: x0 z0 x1 z1 | the light map, gw * gh */
+int rb[RB_N];
+int r_da, r_ba, r_la;    /* where its doors, boxes and light begin */
+int r_cam, r_door;       /* its first camera's and first door's global index */
+
+/* the stream and the cache */
 int sbuf[1024];          /* a card chunk lands here */
-int prog[180];           /* chunks of each streamed angle in the far memory (NCH: whole) */
-int ord[80];             /* rooms by doors from his: the order the card is read in */
-int vis[80];             /* a room's stamp: seen in this ordering */
-int nord, stamp;
-int pend, pend_s, pend_c;/* a chunk in flight: which */
-int loads;               /* chunks stored (a count, for readers) */
+int slot_of[NSTREAM];    /* the far slot a streamed angle is in, or -1 */
+int ang_of[NSLOT];       /* the angle a slot holds, or -1 */
+int sprog[NSLOT];        /* chunks of it in (NCH: whole) */
+int sroom[NSLOT];        /* its room */
+int ord[NROOM];          /* rooms by doors from his: the order the card is read in */
+int rank[NROOM];         /* a room's place in ord */
+int vis[NROOM];
+int nord, stamp, pk;     /* pk: how far down ord the reading has got */
+int pend, pend_s, pend_a, pend_c;   /* a chunk in flight: its slot, angle, chunk */
+int loads, evicts;       /* counts, for readers */
 
 int sinq(int a) { return SIN[a & 1023]; }
 int cosq(int a) { return SIN[(a + 256) & 1023]; }
 
-/* ---- the picture: is camera c's in hand ----------------------------------------------------------------------- */
+/* ---- the picture: is camera c's in hand ------------------------------------------------------------------------ */
 int ready(int c) {
     int s;
-    s = CAM[c * CAM_W + 1];
-    if (s < 0) return 1;
-    return prog[s] >= NCH;
+    if (c < NRES) return 1;
+    s = slot_of[c - NRES];
+    if (s < 0) return 0;
+    return sprog[s] >= NCH;
 }
 
-/* rooms by doors from his room, breadth first (ord); the card is read in this order */
+/* rooms by doors from his room, breadth first (ord, rank); the card is read in this order */
 void order_rooms() {
-    int h, u, k, n, at, q, v;
+    int h, u, k, n, at, v;
     stamp = stamp + 1;
     ord[0] = room;
     vis[room] = stamp;
+    rank[room] = 0;
     nord = 1;
     for (h = 0; h < nord; h++) {
         u = ord[h];
-        n = ROOM[u * ROOM_W + 8];
-        at = ROOM[u * ROOM_W + 9];
+        n = RMAP[u * 3 + 1] & 15;
+        at = RMAP[u * 3 + 1] >> 4;
         for (k = 0; k < n; k++) {
-            q = (at + k) * 6;
-            v = DOOR[q + 3];
-            if (vis[v] != stamp) { vis[v] = stamp; ord[nord] = v; nord = nord + 1; }
+            v = DTO[at + k] & 4095;
+            if (vis[v] != stamp) { vis[v] = stamp; rank[v] = nord; ord[nord] = v; nord = nord + 1; }
         }
     }
+    pk = 0;
 }
 
-/* the next angle to read: the one he wants, then his room's, then outward; -1 when the house is in */
+/* a slot for angle a (of room r): a free one, or the one whose room is farthest from him -- if that is farther than
+   r. -1: every slot holds something at least as near (the cache is settled) */
+int claim(int a, int r) {
+    int s, far, fs;
+    fs = -1;
+    far = rank[r];
+    for (s = 0; s < NSLOT; s++) {
+        if (ang_of[s] < 0) { fs = s; far = 1 << 30; }
+        else if (rank[sroom[s]] > far) { fs = s; far = rank[sroom[s]]; }
+    }
+    if (fs < 0) return -1;
+    if (ang_of[fs] >= 0) { slot_of[ang_of[fs]] = -1; evicts = evicts + 1; }
+    ang_of[fs] = a;
+    slot_of[a] = fs;
+    sprog[fs] = 0;
+    sroom[fs] = r;
+    return fs;
+}
+
+/* the next angle to read (a camera's global index): the one he wants, then down ord; -1: nothing to do */
 int pick() {
-    int h, u, k, n, at, s;
-    if (want >= 0 && !ready(want)) return want;
-    for (h = 0; h < nord; h++) {
-        u = ord[h];
-        n = ROOM[u * ROOM_W];
-        at = ROOM[u * ROOM_W + 1];
-        for (k = 0; k < n; k++) {
-            s = CAM[(at + k) * CAM_W + 1];
-            if (s >= 0 && prog[s] < NCH) return at + k;
-        }
+    int u, k, n, at;
+    if (want >= NRES && !ready(want)) return want;
+    while (pk < nord) {
+        u = ord[pk];
+        n = RMAP[u * 3] & 15;
+        at = RMAP[u * 3] >> 4;
+        for (k = 0; k < n; k++)
+            if (at + k >= NRES && !ready(at + k)) return at + k;
+        pk = pk + 1;
     }
     return -1;
 }
 
-/* A CHUNK EVERY SECOND FRAME. The card is idle (its GO read back 0): a chunk that landed is summed and, if it checks,
-   stored into the far memory (this frame's mover moves it before the next read lands); then the next is asked for. */
+int room_of_cam(int c) {
+    if (want == c) return room;
+    if (pk < nord) return ord[pk];
+    return room;
+}
+
+/* A CHUNK EVERY SECOND FRAME. The card is idle (its GO read back 0): a chunk that landed is summed and, if it checks
+   and its slot still holds its angle, stored into the far memory (this frame's mover moves it before the next read
+   lands); then the next is asked for. */
 void stream() {
-    int i, s, c, k, sum;
+    int i, s, c, a, k, sum;
     if (__peek(REG_FRAME) < CARD_AWAKE) return;              /* the card is not up in the first second */
     if (__peek(SD_GO)) return;                                /* one in flight */
     if (pend) {
         sum = CK_SEED;
         for (i = 0; i < CH; i = i + 3) sum = sum + sbuf[i] + sbuf[i + 1] + sbuf[i + 2];
-        if (sum == sbuf[CH] && prog[pend_s] == pend_c) {
+        if (sum == sbuf[CH] && ang_of[pend_s] == pend_a && sprog[pend_s] == pend_c) {
             __poke(FAR_ADDR, pend_s * FAR_STRIDE + pend_c * CH);
             __poke(FAR_DMEM, sbuf);
             __poke(FAR_LEN, CH);
             __poke(FAR_GO, FAR_STORE);
-            prog[pend_s] = pend_c + 1;
+            sprog[pend_s] = pend_c + 1;
             loads = loads + 1;
         }
         pend = 0;
     }
     k = pick();
     if (k < 0) return;
-    s = CAM[k * CAM_W + 1];
-    c = prog[s];
+    a = k - NRES;
+    s = slot_of[a];
+    if (s < 0) s = claim(a, room_of_cam(k));
+    if (s < 0) { pk = nord; return; }                      /* settled: nothing nearer is missing */
+    c = sprog[s];
     __poke(SD_SLOT, ROOMS_SLOT);
-    __poke(SD_OFF, (s * NCH + c) * SD_MAX);
+    __poke(SD_OFF, (a * NCH + c) * SD_MAX);
     __poke(SD_DST, sbuf);
     __poke(SD_LEN, SD_MAX);
     __poke(SD_GO, SD_ASK);
     pend = 1;
     pend_s = s;
+    pend_a = a;
     pend_c = c;
 }
 
 /* ---- THE LIGHT ON A BODY. A cart mesh's faces are its own colours; what the room's lamps do to it is one tint word
-   (OBJ_OTINT), read here from the painter's light map (paint.body_light) at where the body stands, and eased a
-   level a frame so a step into a pillar's shadow dims rather than blinks. Pawns wear TND's pawn tint times it. */
+   (OBJ_OTINT), read from the painter's light map (paint.body_light) at where the body stands, and eased a level a
+   frame so a step into a pillar's shadow dims rather than blinks. Pawns wear TND's pawn tint times it. */
 int light_at(int x, int z) {
-    int b, cx, cz, gw, gh;
-    b = room * ROOM_W;
-    gw = ROOM[b + 11];
-    gh = ROOM[b + 12];
-    cx = (x - ROOM[b + 2]) >> GRID_SH;
-    cz = (z - ROOM[b + 3]) >> GRID_SH;
+    int cx, cz, gw, gh;
+    gw = rb[4];
+    gh = rb[5];
+    cx = (x - rb[0]) >> GRID_SH;
+    cz = (z - rb[1]) >> GRID_SH;
     if (cx < 0) cx = 0;
     if (cx >= gw) cx = gw - 1;
     if (cz < 0) cz = 0;
     if (cz >= gh) cz = gh - 1;
-    return lbuf[cz * gw + cx] >> TINT_SHIFT;
+    return rb[r_la + cz * gw + cx] >> TINT_SHIFT;
 }
 
 int ease(int now, int want_) {
@@ -149,7 +188,6 @@ int ease(int now, int want_) {
     return now;
 }
 
-/* body k's tint word: ease toward the light at (x, z), scaled by (r, g, b) / 32 */
 int lit(int k, int x, int z, int r, int g, int bl) {
     int w, t;
     w = light_at(x, z);
@@ -164,22 +202,19 @@ int lit(int k, int x, int z, int r, int g, int bl) {
 int pawn_in_way(int x, int z) {
     int k;
     for (k = 0; k < NPAWN; k++) {
-        if (zr[k] == room && __abs(zx[k] - x) < 2 * RADIUS && __abs(zz[k] - z) < 2 * RADIUS) return 1;
+        if (ZR[k] == room && __abs(ZX[k] - x) < 2 * RADIUS && __abs(ZZ[k] - z) < 2 * RADIUS) return 1;
     }
     return 0;
 }
 
 int walls_ok(int x, int z) {
-    int b, k, n, at;
-    b = room * ROOM_W;
-    if (x < ROOM[b + 2] + RADIUS || x > ROOM[b + 4] - RADIUS) return 0;
-    if (z < ROOM[b + 3] + RADIUS || z > ROOM[b + 5] - RADIUS) return 0;
-    n = ROOM[b + 6];
-    at = ROOM[b + 7];
+    int k, n, q;
+    if (x < rb[0] + RADIUS || x > rb[2] - RADIUS) return 0;
+    if (z < rb[1] + RADIUS || z > rb[3] - RADIUS) return 0;
+    n = rb[6];
     for (k = 0; k < n; k++) {
-        int q;
-        q = (at + k) * 4;
-        if (x > BOX[q] - RADIUS && x < BOX[q + 2] + RADIUS && z > BOX[q + 1] - RADIUS && z < BOX[q + 3] + RADIUS)
+        q = r_ba + k * 4;
+        if (x > rb[q] - RADIUS && x < rb[q + 2] + RADIUS && z > rb[q + 1] - RADIUS && z < rb[q + 3] + RADIUS)
             return 0;
     }
     return 1;
@@ -194,81 +229,85 @@ int free_at(int x, int z) {
    half rate so its feet keep the floor. At arm's reach (NEAR) it stands. What it does there is his to say. */
 void shamble(int k) {
     int dx, dz, s, c, side, fw, nx, nz;
-    dx = (px - zx[k]) >> 8;
-    dz = (pz - zz[k]) >> 8;
-    s = sinq(zh[k]);
-    c = cosq(zh[k]);
+    dx = (px - ZX[k]) >> 8;
+    dz = (pz - ZZ[k]) >> 8;
+    s = sinq(ZH[k]);
+    c = cosq(ZH[k]);
     fw = -s * dx + c * dz;
     side = -c * dx - s * dz;
     if (fw <= 0 && side == 0) side = 1;
-    if (side > (__abs(fw) >> 4)) zh[k] = (zh[k] + ZTURN) & 1023;
-    else if (side < -(__abs(fw) >> 4)) zh[k] = (zh[k] - ZTURN) & 1023;
-    if (__abs(px - zx[k]) < NEAR && __abs(pz - zz[k]) < NEAR) { zf[k] = -1; return; }
-    if (fw <= 0) { zf[k] = -1; return; }
-    nx = zx[k] - ((s * SHAMBLE) >> 14);
-    nz = zz[k] + ((c * SHAMBLE) >> 14);
-    if (walls_ok(nx, zz[k])) zx[k] = nx;
-    if (walls_ok(zx[k], nz)) zz[k] = nz;
-    if (zf[k] < 0) zf[k] = 0;
-    zf[k] = zf[k] + 1;
-    if (zf[k] >= CLIP[3] * 2) zf[k] = 0;
+    if (side > (__abs(fw) >> 4)) ZH[k] = (ZH[k] + ZTURN) & 1023;
+    else if (side < -(__abs(fw) >> 4)) ZH[k] = (ZH[k] - ZTURN) & 1023;
+    if (__abs(px - ZX[k]) < NEAR && __abs(pz - ZZ[k]) < NEAR) { ZF[k] = -1; return; }
+    if (fw <= 0) { ZF[k] = -1; return; }
+    nx = ZX[k] - ((s * SHAMBLE) >> 14);
+    nz = ZZ[k] + ((c * SHAMBLE) >> 14);
+    if (walls_ok(nx, ZZ[k])) ZX[k] = nx;
+    if (walls_ok(ZX[k], nz)) ZZ[k] = nz;
+    if (ZF[k] < 0) ZF[k] = 0;
+    ZF[k] = ZF[k] + 1;
+    if (ZF[k] >= CLIP[3] * 2) ZF[k] = 0;
 }
 
 /* ---- rooms and doors ------------------------------------------------------------------------------------------- */
-/* come out of door d of room r: a step in from it, facing into the room; its light map moved in from the CRAM */
-void enter(int r, int d) {
-    int q, side, b;
+/* through a door into room r: its record (walls, cameras, doors, boxes, light) asked for from the CRAM -- it lands
+   at the end of this frame, and he is placed from it on the next (place) */
+void go_room(int r, int d) {
     room = r;
     snap = 1;
     cam = -1;
-    b = r * ROOM_W;
-    __poke(DMA2_SRC, ROOM[b + 10]);
-    __poke(DMA2_DST, lbuf);
-    __poke(DMA2_LEN, ROOM[b + 11] * ROOM[b + 12]);
-    __poke(DMA2_GO, 1);
-    q = (ROOM[b + 9] + d) * 6;
-    side = DOOR[q + 2];
-    px = DOOR[q];
-    pz = DOOR[q + 1];
+    r_cam = RMAP[r * 3] >> 4;
+    r_door = RMAP[r * 3 + 1] >> 4;
+    __poke(DMA_SRC, RMAP[r * 3 + 2] & 4194303);
+    __poke(DMA_DST, rb);
+    __poke(DMA_LEN, (RMAP[r * 3 + 2] >> 22) & 1023);   /* (unsigned: a great hall is 645 words, the sign bit) */
+    __poke(DMA_GO, 1);
+    arrive = d;
+    order_rooms();
+}
+
+/* the record is in: where its parts begin; him a step in from door d, facing into the room */
+void place() {
+    int q, side;
+    r_da = 9 + rb[8] * 10;
+    r_ba = r_da + rb[7] * 3;
+    r_la = r_ba + rb[6] * 4;
+    q = r_da + arrive * 3;
+    side = rb[q + 2];
+    px = rb[q];
+    pz = rb[q + 1];
     if (side == 0) { pz = pz - STEP_IN; head = 512; }
     if (side == 1) { pz = pz + STEP_IN; head = 0; }
     if (side == 2) { px = px - STEP_IN; head = 256; }
     if (side == 3) { px = px + STEP_IN; head = 768; }
-    order_rooms();
+    arrive = -1;
 }
 
 int door_here() {
-    int b, n, at, k;
-    b = room * ROOM_W;
-    n = ROOM[b + 8];
-    at = ROOM[b + 9];
+    int n, k, q;
+    n = rb[7];
     for (k = 0; k < n; k++) {
-        int q, dx, dz;
-        q = (at + k) * 6;
-        dx = __abs(DOOR[q] - px);
-        dz = __abs(DOOR[q + 1] - pz);
-        if (dx < REACH && dz < REACH) return k;
+        q = r_da + k * 3;
+        if (__abs(rb[q] - px) < REACH && __abs(rb[q + 1] - pz) < REACH) return k;
     }
     return -1;
 }
 
-/* is (x, z) in camera c's zone, grown by m */
-int in_zone(int c, int x, int z, int m) {
+/* is (x, z) in this room's camera k's zone, grown by m */
+int in_zone(int k, int x, int z, int m) {
     int q;
-    q = c * CAM_W;
-    return x >= CAM[q + 7] - m && x <= CAM[q + 9] + m && z >= CAM[q + 8] - m && z <= CAM[q + 10] + m;
+    q = 9 + k * 10;
+    return x >= rb[q + 6] - m && x <= rb[q + 8] + m && z >= rb[q + 7] - m && z <= rb[q + 9] + m;
 }
 
 /* the camera whose zone he stands in (HYST past the edge of the one he has, so a step on the line does not flicker) */
 int zone_camera() {
-    int b, k, n, at;
-    b = room * ROOM_W;
-    n = ROOM[b];
-    at = ROOM[b + 1];
-    if (cam >= at && cam < at + n && in_zone(cam, px, pz, HYST)) return cam;
+    int k, n;
+    n = rb[8];
+    if (cam >= r_cam && cam < r_cam + n && in_zone(cam - r_cam, px, pz, HYST)) return cam;
     for (k = 0; k < n; k++)
-        if (in_zone(at + k, px, pz, 0)) return at + k;
-    return at;
+        if (in_zone(k, px, pz, 0)) return r_cam + k;
+    return r_cam;
 }
 
 /* RE's cut -- to a picture in hand. One that is not yet read is WANTED: the card reads it first, and the shot holds
@@ -299,18 +338,16 @@ void play(int c) {
 }
 
 void frame() {
-    int pad, press, sp, nx, nz, d, b, g, h, k, n, tw, j;
+    int pad, press, sp, nx, nz, d, b, g, h, k, n, tw, j, t;
     if (!booted) {
         booted = 1;
-        for (k = 0; k < NPAWN; k++) {
-            zr[k] = PAWN[k * 4];
-            zx[k] = PAWN[k * 4 + 1];
-            zz[k] = PAWN[k * 4 + 2];
-            zh[k] = PAWN[k * 4 + 3];
-            zf[k] = -1;
-        }
+        for (k = 0; k < NSTREAM; k++) slot_of[k] = -1;
+        for (k = 0; k < NSLOT; k++) ang_of[k] = -1;
         want = -1;
-        enter(START_ROOM, START_DOOR);
+        arrive = -1;
+        fade = FADE / 2;                               /* he wakes as he comes through a door: out of the black */
+        fade_room = START_ROOM;
+        fade_door = START_DOOR;
         clip = 0;
     }
     pad = __peek(PAD);
@@ -318,8 +355,9 @@ void frame() {
     prev = pad;
     sp = 0;
 
+    if (arrive >= 0) place();                          /* the record landed at the end of the last frame */
     if (fade) {
-        if (fade == FADE / 2) enter(fade_room, fade_door);
+        if (fade == FADE / 2) go_room(fade_room, fade_door);
         if (fade == FADE / 2 - 1 && cam < 0) {
             /* the black holds: the picture behind the door is still on its way from the card */
         } else {
@@ -345,7 +383,7 @@ void frame() {
             if (free_at(px, nz)) pz = nz;
         }
         for (k = 0; k < NPAWN; k++)
-            if (zr[k] == room) shamble(k);
+            if (ZR[k] == room) shamble(k);
         if (press & PAD_A) {
             d = key_here();
             if (d >= 0 && __abs(KEY[d * 4 + 2] - px) < REACH && __abs(KEY[d * 4 + 3] - pz) < REACH) {
@@ -353,14 +391,13 @@ void frame() {
             } else {
                 d = door_here();
                 if (d >= 0) {
-                    int q;
-                    q = (ROOM[room * ROOM_W + 9] + d) * 6;
-                    if (DOOR[q + 5] && !(held & kbit(DOOR[q + 5]))) {
+                    t = DTO[r_door + d];
+                    if ((t >> 16) && !(held & kbit(t >> 16))) {
                         nope = 1;
                     } else {
                         fade = FADE;
-                        fade_room = DOOR[q + 3];
-                        fade_door = DOOR[q + 4];
+                        fade_room = t & 4095;
+                        fade_door = (t >> 12) & 15;
                     }
                 }
             }
@@ -381,28 +418,28 @@ void frame() {
     if (pf >= CLIP[1]) pf = 0;
     spin = (spin + 9) & 1023;
 
-    /* the shot: the camera whose picture is in hand; black while a door turns */
-    choose_camera();
+    /* the shot: the camera whose picture is in hand; black while a door turns or its record is in the air */
+    if (arrive < 0) choose_camera();
     stream();
-    if (fade || cam < 0) {
+    if (fade || cam < 0 || arrive >= 0) {
         __poke(BG_SRC, 0);
         __poke(PLATE_BASE, 0);
         __poke(OL_BASE, 0);
         return;
     }
-    b = cam * CAM_W;
-    __poke(CAM_X, CAM[b + 2]);
-    __poke(CAM_Y, CAM[b + 3]);
-    __poke(CAM_Z, CAM[b + 4]);
-    __poke(CAM_YAW, CAM[b + 5]);
-    __poke(CAM_PITCH, CAM[b + 6]);
-    if (CAM[b + 1] < 0) {                              /* in the CRAM: the backdrop */
-        __poke(BG_SRC, CAM[b]);
+    b = 9 + (cam - r_cam) * 10;
+    __poke(CAM_X, rb[b + 1]);
+    __poke(CAM_Y, rb[b + 2]);
+    __poke(CAM_Z, rb[b + 3]);
+    __poke(CAM_YAW, rb[b + 4]);
+    __poke(CAM_PITCH, rb[b + 5]);
+    if (cam < NRES) {                                  /* in the CRAM: the backdrop */
+        __poke(BG_SRC, rb[b]);
         __poke(PLATE_BASE, 0);
     } else {                                           /* read off the card: a plate the size of the glass */
         __poke(BG_SRC, 0);
         __poke(PLATE_BASE, 1);
-        __poke(PLATE_BASE + 1, CAM[b + 1] * FAR_STRIDE);
+        __poke(PLATE_BASE + 1, slot_of[cam - NRES] * FAR_STRIDE);
         __poke(PLATE_BASE + 2, 0);
         __poke(PLATE_BASE + 3, GLASS_WH);
         __poke(PLATE_BASE + 4, 0);
@@ -423,9 +460,9 @@ void frame() {
     j = 0;
     for (k = 0; k < NPAWN; k++) {
         int dk, pg;
-        if (zr[k] == room && j < PAWN_SLOTS) {
+        if (ZR[k] == room && j < PAWN_SLOTS) {
             dk = DESC_AT + (j + 1) * 10;
-            if (zf[k] >= 0) pg = CLIP[2] + (zf[k] >> 1);
+            if (ZF[k] >= 0) pg = CLIP[2] + (ZF[k] >> 1);
             else {
                 pg = pf + k * 23;
                 while (pg >= CLIP[1]) pg = pg - CLIP[1];
@@ -435,15 +472,15 @@ void frame() {
             __poke(dk + 3, C0 + pg * CS0);
             __poke(dk + 6, V1 + pg * VS1);
             __poke(dk + 8, C1 + pg * CS1);
-            tw = lit(j + 1, zx[k], zz[k], PAWN_R, PAWN_G, PAWN_B);
+            tw = lit(j + 1, ZX[k], ZZ[k], PAWN_R, PAWN_G, PAWN_B);
             for (h = 0; h < 2; h++) {
                 int o;
                 o = OL_BASE + 1 + n * 6;
                 __poke(o, dk + h * 5);
-                __poke(o + 1, zx[k]);
+                __poke(o + 1, ZX[k]);
                 __poke(o + 2, 0);
-                __poke(o + 3, zz[k]);
-                __poke(o + 4, zh[k]);
+                __poke(o + 3, ZZ[k]);
+                __poke(o + 4, ZH[k]);
                 __poke(o + 5, OBJ_CART | OBJ_CULL | tw);
                 n = n + 1;
             }

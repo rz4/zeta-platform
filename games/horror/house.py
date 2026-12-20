@@ -29,10 +29,9 @@ sys.path.insert(0, str(HERE.parent / "tnd"))
 import city  # noqa: E402
 import rooms as R  # noqa: E402
 
-GRID = 9                      # nodes a side: 81, less three for each plaza folded into a great hall
-SEED = 2                      # six plazas: 63 rooms (his ask was 8 x 8, "64 rooms"; every 8 x 8 has 4..7 plazas, 52 at
-                              # most -- so the grid that lands nearest 64)
-CAM_BUDGET = 222              # painted angles: 42 fit the cart's CRAM, 180 the far memory (gen_horror.py)
+GRID = 15                     # nodes a side: 225, less three for each plaza folded into a great hall
+SEED = 3                      # eight plazas: 201 rooms (his ask, 2026-12-19: "~200 rooms, cache")
+CAM_BUDGET = 1000             # no ceiling: the far memory is a cache now; every room its two or three
 KEYS = ("red", "green", "yellow")
 RADIUS, STEP_IN = 0.3, 0.9    # gen_horror's: his radius, where a door puts him
 FOCAL, W, H = 256, 320, 288   # spec.FOCAL, spec.W, spec.H
@@ -289,11 +288,21 @@ def generate(seed=SEED, budget=CAM_BUDGET, grid=GRID):
     for g in range(G):
         for d in rooms[name[g]].doors:
             d.to_door = next(i for i, e in enumerate(rooms[d.to].doors) if e.to == name[g])
-    # the route, in rooms
     route = []
     for n in C.route:
         if not route or route[-1] != grp[n]:
             route.append(grp[n])
+    locks = _finish(rooms, name, gadj, route, grp[C.start], gdanger, deep, rnd, budget)
+    C.start_room, C.core_room = grp[C.start], grp[C.core]
+    house = dict(rooms=rooms, order=name, start=name[grp[C.start]], core=name[grp[C.core]],
+                 locks=[(k, name[a_], name[b_], name[u]) for k, a_, b_, u in locks], city=C)
+    return house
+
+
+def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
+    """locks and keys on the route, then what each room holds, then the cameras (the same for the plan and the
+    fold; split out of generate() unchanged, so the 201-room house is the same house)"""
+    G = len(name)
     on_route = set(route)
 
     def hanging(i):   # dead-end rooms reached from route[i] without stepping on the route
@@ -325,8 +334,7 @@ def generate(seed=SEED, budget=CAM_BUDGET, grid=GRID):
     # every lock is NEEDED: without its key (and every later one) its far side cannot be reached -- a plaza's loop
     # must not walk round it
     for j, (kind, a_, b_, u) in enumerate(locks):
-        assert name[b_] not in reach(rooms, name[grp[C.start]], set(KEYS[:j])), f"the {kind} lock can be walked round"
-    C.start_room, C.core_room = grp[C.start], grp[C.core]
+        assert name[b_] not in reach(rooms, name[start_g], set(KEYS[:j])), f"the {kind} lock can be walked round"
     # what each room holds: furniture, the key's spot, a pawn where it is deep, lamps
     for g in range(G):
         r = rooms[name[g]]
@@ -336,7 +344,7 @@ def generate(seed=SEED, budget=CAM_BUDGET, grid=GRID):
             spot = (round(rnd.uniform(r.x0 + 1, r.x1 - 1), 2), round(rnd.uniform(cz, r.z1 - 1), 2))
             r.key = (r.key[0], *spot)
             keep.append(spot)
-        if g != grp[C.start] and gdanger[g] >= 3 and rnd.random() < 0.75:
+        if g != start_g and gdanger[g] >= 3 and rnd.random() < 0.75:
             for _ in range(2 if (gdanger[g] >= 7 and len(gadj[g]) > 1) else 1):
                 for _ in range(50):
                     p = (round(rnd.uniform(r.x0 + 0.8, r.x1 - 0.8), 2), round(rnd.uniform(r.z0 + 0.8, r.z1 - 0.8), 2))
@@ -366,10 +374,121 @@ def generate(seed=SEED, budget=CAM_BUDGET, grid=GRID):
     for nm in name:
         r = rooms[nm]
         r.cams = [place_camera(r, z, rnd) for z in _zones(r, ncam[nm])]
-    assert solve(rooms, name[grp[C.start]]), "the house cannot be finished"
-    house = dict(rooms=rooms, order=name, start=name[grp[C.start]], core=name[grp[C.core]],
-                 locks=[(k, name[a_], name[b_], name[u]) for k, a_, b_, u in locks], city=C)
-    return house
+    assert solve(rooms, name[start_g]), "the house cannot be finished"
+    return locks
+
+
+# ---- the fold: the plan, folded into floors by a Hilbert curve (his, 2026-12-20; games/horror/fold.py) -------------
+FOLD_SEED = 3
+ELEVATOR_DANGER = 8      # (of 0..11) the deep rooms, by the far end, are reached by elevator
+
+
+def _diameter(adj):
+    """the tree's longest path, end to end (Terminal Limit's way: the farthest from node 0, then the farthest from
+    that)"""
+    def far(s):
+        dist, prev, stack = {s: 0}, {s: None}, [s]
+        while stack:
+            u = stack.pop()
+            for v in adj[u]:
+                if v not in dist:
+                    dist[v], prev[v] = dist[u] + 1, u
+                    stack.append(v)
+        e = max(dist, key=lambda k: (dist[k], -k))
+        return e, dist, prev
+    a, _, _ = far(0)
+    b, dist, prev = far(a)
+    path = [b]
+    while prev[path[-1]] is not None:
+        path.append(prev[path[-1]])
+    return path[::-1], dist
+
+
+def generate_fold(seed=FOLD_SEED, budget=CAM_BUDGET):
+    """an 8 x 8 plan, folded to four floors of 4 x 4; a room a cell; a door where a kept edge joins two rooms on a
+    floor, a STAIR where it joins two floors (a door on a wall, painted as a stair; through it is the floor above
+    or below). Start and far end: the ends of the folded tree's longest path; danger: how far along it, 0..11"""
+    import fold as F
+    C = city.generate(F.N2, seed)
+    rnd = random.Random(seed ^ 0xF01D)
+    cell, edges, stats = F.fold(C.adj)
+    G = len(cell)
+    gadj = [[] for _ in range(G)]
+    how = {}
+    opp = {"n": "s", "s": "n", "e": "w", "w": "e", "up": "down", "down": "up"}
+    for n, m, h_ in edges:
+        gadj[n].append(m)
+        gadj[m].append(n)
+        how[(n, m)], how[(m, n)] = h_, opp[h_]
+    route, dist = _diameter(gadj)
+    start_g, core_g = route[0], route[-1]
+    deep = city.LEVELS - 1
+    gdanger = [min(deep, dist[g] * city.LEVELS // (max(dist.values()) + 1)) for g in range(G)]
+    # names: the floor first, then the cell (f2-31: floor 2, x 3, z 1)
+    name = [f"f{cell[g][2]}-{cell[g][0]}{cell[g][1]}" for g in range(G)]
+    rooms = {}
+    for g in range(G):
+        flat = [how[(g, m)] for m in gadj[g] if how[(g, m)] in "nsew"]
+        k = len(gadj[g])
+        if k == 1:
+            w, d = rnd.choice(((5.0, 5.0), (5.0, 6.0), (6.0, 5.0)))
+            h = 3.0
+        elif k == 2 and sorted(flat) in (["n", "s"], ["e", "w"]):
+            long = rnd.choice((9.0, 10.0, 11.0))
+            w, d = (3.4, long) if flat[0] in "ns" else (long, 3.4)
+            h = rnd.choice((3.0, 3.2))
+        else:
+            w, d = rnd.choice(((7.0, 8.0), (8.0, 9.0), (9.0, 8.0), (8.0, 10.0), (10.0, 8.0)))
+            h = rnd.choice((3.0, 3.2, 3.6))
+        look = LOOK[min(len(LOOK) - 1, gdanger[g] * len(LOOK) // (deep + 1))]
+        r = R.Room(name[g], -w / 2, 0.0, w / 2, d, h, floor=look[0], wall=look[1], ambient=look[2])
+        r.danger, r.level = gdanger[g], cell[g][2]
+        rooms[name[g]] = r
+    # doors: a flat one on the wall facing the neighbour; a stair on the wall with fewest doors, apart from them
+    for g in range(G):
+        r = rooms[name[g]]
+        for m in sorted(gadj[g], key=lambda m: how[(g, m)] in ("up", "down")):
+            h_ = how[(g, m)]
+            if h_ in "nsew":
+                side, stair = h_, ""
+            else:
+                stair = h_
+                use = {s_: sum(1 for d in r.doors if d.side == s_) for s_ in "nsew"}
+                if r.x1 - r.x0 < 4:                       # a corridor's long walls only
+                    use["e"] = use["w"] = 99
+                if r.z1 - r.z0 < 4:
+                    use["n"] = use["s"] = 99
+                side = min("nsew", key=lambda s_: (use[s_], rnd.random()))
+            lo, hi = (r.x0, r.x1) if side in "ns" else (r.z0, r.z1)
+            taken = [d.at for d in r.doors if d.side == side]
+            for _ in range(100):
+                at = round(rnd.uniform(lo + 1.0, hi - 1.0), 2)
+                if all(abs(at - t_) > 1.8 for t_ in taken):
+                    break
+            r.doors.append(R.Door(side, at, name[m], -1, stair=stair))
+    for g in range(G):
+        for d in rooms[name[g]].doors:
+            d.to_door = next(i for i, e in enumerate(rooms[d.to].doors) if e.to == name[g])
+    # how each floor-to-floor link is made (his, 2026-12-20: "Mix, by the room"): from a small dead-end room a LADDER
+    # through a hatch; into the deep rooms by the far end an ELEVATOR; stairs everywhere else. Both ends agree.
+    # (The thresholds are MINE: a dead end is one way out; deep is danger >= ELEVATOR_DANGER.)
+    for g in range(G):
+        for d in rooms[name[g]].doors:
+            if not d.stair:
+                continue
+            m = name.index(d.to)
+            if len(gadj[g]) == 1 or len(gadj[m]) == 1:
+                d.via = "ladder"
+                d.w = 0.8
+            elif max(gdanger[g], gdanger[m]) >= ELEVATOR_DANGER:
+                d.via = "elevator"
+                d.w = 1.4
+            else:
+                d.via = "stairs"
+    locks = _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget)
+    C.start_room, C.core_room = start_g, core_g
+    return dict(rooms=rooms, order=name, start=name[start_g], core=name[core_g],
+                locks=[(k, name[a_], name[b_], name[u]) for k, a_, b_, u in locks], city=C, fold=stats)
 
 
 def summary(h):
@@ -382,10 +501,17 @@ def summary(h):
         r = h["rooms"][nm]
         lines.append(f"  {nm} {r.x1 - r.x0:.0f}x{r.z1 - r.z0:.0f} {r.floor}/{r.wall} cams {len(r.cams)} boxes "
                      f"{len(r.boxes)} pawns {len(r.pawns)} doors " +
-                     " ".join(f"{d.side}->{d.to}{'(' + d.lock + ')' if d.lock else ''}" for d in r.doors) +
+                     " ".join(f"{d.side}{'/' + d.via + '-' + d.stair if d.stair else ''}->{d.to}{'(' + d.lock + ')' if d.lock else ''}" for d in r.doors) +
                      (f" KEY {r.key[0]}" if r.key else ""))
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
-    print(summary(generate(int(sys.argv[1]) if len(sys.argv) > 1 else SEED)))
+    if sys.argv[1:2] == ["fold"]:
+        h = generate_fold(*(int(a) for a in sys.argv[2:3]))
+        print(summary(h))
+        import collections
+        print("fold:", h["fold"], "links between floors:",
+              dict(collections.Counter(d.via for r in h["rooms"].values() for d in r.doors if d.stair == "up")))
+    else:
+        print(summary(generate(int(sys.argv[1]) if len(sys.argv) > 1 else SEED)))

@@ -35,6 +35,8 @@ class Door:
     w: float = 1.2
     h: float = 2.3
     lock: str = ""       # the key it asks for ("" open)
+    stair: str = ""      # "up" or "down": to the floor above or below (the fold); "" a door
+    via: str = ""        # how, when stair is set: "stairs", "ladder" or "elevator"
 
 
 @dataclass
@@ -75,6 +77,7 @@ class Room:
     ambient: tuple = (0.05, 0.06, 0.07)
     key: tuple = None     # (colour, x, z): a key lying here
     danger: int = 0
+    level: int = 0        # its floor (the fold)
 
 
 # ---- the first two rooms: a hall and an office, a door between them -----------------------------------------------

@@ -55,14 +55,15 @@ def pieces(room: R.Room) -> list[Piece]:
     out.append(Piece((x0, 0, z0), (0, 0, z1 - z0), (0, h, 0), (1, 0, 0), room.wall))       # west
     for d in room.doors:                                                                     # a door: a leaf, set in
         e, o_ = 0.02, d.at - d.w / 2
+        mat = (({"ladder": "ladder_", "elevator": "lift_"}.get(d.via, "stair_")) + d.stair) if d.stair else "door"
         if d.side == "n":
-            out.append(Piece((o_, 0, z1 - e), (d.w, 0, 0), (0, d.h, 0), (0, 0, -1), "door"))
+            out.append(Piece((o_, 0, z1 - e), (d.w, 0, 0), (0, d.h, 0), (0, 0, -1), mat))
         elif d.side == "s":
-            out.append(Piece((o_, 0, z0 + e), (d.w, 0, 0), (0, d.h, 0), (0, 0, 1), "door"))
+            out.append(Piece((o_, 0, z0 + e), (d.w, 0, 0), (0, d.h, 0), (0, 0, 1), mat))
         elif d.side == "e":
-            out.append(Piece((x1 - e, 0, o_), (0, 0, d.w), (0, d.h, 0), (-1, 0, 0), "door"))
+            out.append(Piece((x1 - e, 0, o_), (0, 0, d.w), (0, d.h, 0), (-1, 0, 0), mat))
         else:
-            out.append(Piece((x0 + e, 0, o_), (0, 0, d.w), (0, d.h, 0), (1, 0, 0), "door"))
+            out.append(Piece((x0 + e, 0, o_), (0, 0, d.w), (0, d.h, 0), (1, 0, 0), mat))
     for b in room.boxes:
         y0, y1 = b.y0, b.y0 + b.h
         out.append(Piece((b.x0, y1, b.z0), (b.x1 - b.x0, 0, 0), (0, 0, b.z1 - b.z0), (0, 1, 0), b.mat))
@@ -200,6 +201,35 @@ def material(mat, u, v):
         c = np.where(panel[..., None], [0.24, 0.12, 0.06], [0.30, 0.16, 0.08])
         knob = ((np.mod(u, 1.2) - 1.0) ** 2 + (v - 1.0) ** 2) < 0.003
         return np.where(knob[..., None], [0.7, 0.6, 0.3], c)
+    if mat in ("stair_up", "stair_down"):
+        # a stairwell's mouth (the fold; a placeholder): steps seen through an opening, lit toward where they go --
+        # up, the treads brighten as they rise; down, they fall away into the dark
+        step = np.floor(v / 0.25)
+        tread = np.mod(v, 0.25) < 0.07
+        lift = np.clip(step / 9.0, 0, 1) if mat == "stair_up" else np.clip(1.0 - step / 6.0, 0, 1)
+        k = (0.06 + 0.30 * lift) * np.where(tread, 1.0, 0.45)
+        rail = (np.mod(u, 1.2) < 0.05) | (np.mod(u, 1.2) > 1.15)
+        k = np.where(rail, 0.35, k)
+        return np.stack([k * 1.0, k * 0.95, k * 0.85], -1)
+    if mat in ("ladder_up", "ladder_down"):
+        # a hatch's shaft (placeholder): two rails and rungs over the dark; up, the shaft's top is lit; down, the rungs
+        # sink into black
+        lift = np.clip(v / 2.3, 0, 1) if mat == "ladder_up" else np.clip(1.0 - v / 2.3, 0, 1) ** 2
+        base = 0.03 + 0.12 * lift
+        rung = (np.mod(v, 0.3) < 0.05) & (u > 0.1) & (u < 0.7)
+        rail = ((u > 0.08) & (u < 0.14)) | ((u > 0.66) & (u < 0.72))
+        k = np.where(rung | rail, 0.18 + 0.30 * lift, base)
+        return np.stack([k * 0.95, k * 0.9, k * 0.8], -1)
+    if mat in ("lift_up", "lift_down"):
+        # an elevator (placeholder): two brushed-steel leaves and their seam; above them the lamp of where it goes
+        n = 0.9 + 0.1 * np.sin(u * 90)
+        seam = np.abs(u - 0.7) < 0.015
+        frame = (u < 0.06) | (u > 1.34) | (v > 2.0)
+        k = np.where(seam, 0.05, np.where(frame, 0.16, 0.34 * n))
+        c = np.stack([k * 0.9, k * 0.95, k * 1.0], -1)
+        lamp = ((u - 0.7) ** 2 + (v - 2.15) ** 2) < 0.006
+        lit = [0.9, 0.75, 0.2] if mat == "lift_up" else [0.85, 0.25, 0.15]
+        return np.where(lamp[..., None], lit, c)
     if mat == "ceiling":
         return np.stack([0.18 * one, 0.18 * one, 0.17 * one], -1)
     return np.stack([0.5 * one] * 3, -1)
