@@ -197,10 +197,37 @@ His words: "we need a scary terminal limit start menu", then "and the zeta boot 
   23,710 instructions; the 201-room house 170 doors, worst 39,466.
 - **Not verified**: silicon; the Pocket.
 
+## The pause: ITEMS and MAP (2026-12-20)
+
+His words: "can we also have a inventory and map menu on pause like old resident evil, but the map can be a 3D layered
+map bashed of what we atarted in TND". Asked: "One pause, two tabs", "Exploded stack, yours lit", "Visited + map
+items", "RE grid + examine".
+
+- START in play pauses (the game stands still; the card is read on). L / R: the tab. START or B: back.
+- ITEMS (`pause.py`, `horror.c` `pause_frame`): eight slots; the handgun, then the keys he holds, turning (cart
+  meshes in front of a fixed camera; the gun's mesh is a placeholder of three boxes). The d-pad moves a red cursor;
+  the chosen one turns in the window, its name below -- a PLATE out of the far memory's last 20,476 words (the cache
+  ends before them), put there from the CRAM in the first ten frames, before the card is read. A brings it close;
+  B lets it go.
+- MAP (the folded house only -- the 201-room house is one floor): TND's sector map's way (blocks baked into cart
+  meshes at the build). A room a block, the four floors stacked apart, seen from above a corner; a stair, ladder or
+  elevator a column in its colour up to the next layer; a door a slab between blocks, a locked one its key's colour.
+  A floor's row of four rooms is ONE mesh built sixteen ways (which of its rooms show): the cart picks the face and
+  colour streams. A room shows once he has been in it, or when he holds its floor's MAP (one a floor, `house.py`:
+  in a dead end of that floor where there is one, the paper-coloured item). UP / DOWN light a floor (his own at
+  first); a red key-shape turns over his room.
+- Layout, colours, sizes, the map's angle: MINE, placeholders.
+- **Observed** (law, the folded house, `swarm/horror/hr_pause.py`, `pause_law.png`): the names up in 10 frames;
+  ITEMS: the handgun and two keys in their slots, the cursor, the name plate, examine; MAP: 16 row objects, the lit
+  floor stepped up; START back to play. Worst frame 15,667 of 65,536 instructions.
+  The solves with it in: the folded house 128 doors, worst frame 23,725; the 201-room house 170 doors, worst
+  39,481 (its DMEM: 2,613 words free -- the map's tables are carried even where there is no map).
+- **Not verified**: silicon; the Pocket.
+
 ## Next (in his order where he gave one)
 
 1. ~~The rooms from the generated city~~ (the house, above).
 2. ~~Several cameras a room~~ (the house, above).
-3. The map screen (and the keys he holds on it).
+3. ~~The map screen (and the keys he holds on it)~~ (the pause, above).
 4. TND's enemies, slow and persistent.
 5. Items and keys picked up; a door that asks for one.

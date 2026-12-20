@@ -20,7 +20,16 @@ extern int ZR[], ZX[], ZZ[], ZH[], ZF[];   /* each pawn: room, x, z, heading, it
 extern int CLIP[];       /* start length, a clip */
 extern int DESC[];       /* two cart-mesh descriptors (five words each) for him, then two for each pawn slot */
 extern int FLK[];        /* the title's lamp, a frame each of 256: 1 on, 0 off (title.flicker) */
-extern int TLIT[];       /* the title pawn's tint word down the corridor, a light cell of z each: lamp on, then off */
+extern int TLIT[];
+extern int IDESC[];      /* the items' meshes (pause.py): the handgun, then the keys red, green, yellow; five words each */
+extern int CDESC[];      /* the cursor: a red frame the size of a slot */
+extern int MDESC[];      /* the map's rows: a descriptor each, written as the rooms showing in it say */
+extern int SX[], SY[];   /* the eight slots' middles in the pause's world (its camera at the origin, looking +z) */
+extern int KB[];         /* 1 << k */
+extern int KCSK[];       /* an item lying in a room: its colour stream by kind (1..3 keys; 4..7 a floor's map) */
+extern int MAPV[], MAPNV[], MAPF[], MAPC[], MAPN[];   /* a map row: its vertices; for each of 16 sets, its faces */
+extern int ROOMMAP[];    /* a room: its map row | its column << 8 */
+extern int RPX[], RPY[], RPZ[];   /* a room's place over its block on the map */       /* the title pawn's tint word down the corridor, a light cell of z each: lamp on, then off */
 
 int booted;
 int room, px, pz, head;  /* where he is */
@@ -38,6 +47,11 @@ int spin;                /* a key turns */
 int nope;                /* frames since a locked door said no (his feedback is to come) */
 int title;               /* the start menu is up (title.py): his pick, "A room behind it" */
 int tt, tz, tf;          /* its frame, its pawn's z (Q16) and walk counter */
+int paused, tab, slot, exam, mfloor;   /* the pause (pause.py): its tab (0 ITEMS, 1 MAP), cursor, examine, lit floor */
+int up;                  /* the item names put into the far memory so far (UP_CH runs, the first frames) */
+int visited[NROOM];
+int inv[4];
+int mask[16];
 
 /* THIS ROOM, as its record says (moved in from the CRAM at its door):
    x0 z0 x1 z1 gw gh nbox ndoor ncam | cameras, 10 words: bg x y z yaw pitch zone(x0 z0 x1 z1) | doors, 3: x z side |
@@ -137,6 +151,7 @@ int room_of_cam(int c) {
 void stream() {
     int i, s, c, a, k, sum;
     if (__peek(REG_FRAME) < CARD_AWAKE) return;              /* the card is not up in the first second */
+    if (up < UP_CH) return;                                   /* the far memory's last words are the names' first */
     if (__peek(SD_GO)) return;                                /* one in flight */
     if (pend) {
         sum = CK_SEED;
@@ -258,6 +273,7 @@ void shamble(int k) {
    at the end of this frame, and he is placed from it on the next (place) */
 void go_room(int r, int d) {
     room = r;
+    visited[r] = 1;
     snap = 1;
     cam = -1;
     r_cam = RMAP[r * 3] >> 4;
@@ -324,11 +340,7 @@ void choose_camera() {
     else want = t;
 }
 
-int kbit(int k) {
-    if (k == 1) return 2;
-    if (k == 2) return 4;
-    return 8;
-}
+int kbit(int k) { return KB[k]; }
 
 int key_here() {
     int k;
@@ -396,6 +408,87 @@ void title_frame(int press) {
     __poke(OL_BASE, 2);
 }
 
+/* ---- THE PAUSE (pause.py): START, from play. Two tabs, L / R: ITEMS -- the handgun and the keys he holds turning in
+   eight slots, a red cursor the d-pad moves, the chosen one turning in the window with its name (A brings it close,
+   B lets it go); MAP -- the folded house's floors in layers, the rooms he has been in and the floors whose map he
+   holds; UP / DOWN light a floor; a marker turns over his room. START or B: back to play. The card is read on. */
+int put(int n, int desc, int x, int y, int z, int yaw, int fl) {
+    int o;
+    o = OL_BASE + 1 + n * 6;
+    __poke(o, desc);
+    __poke(o + 1, x);
+    __poke(o + 2, y);
+    __poke(o + 3, z);
+    __poke(o + 4, yaw);
+    __poke(o + 5, fl);
+    return n + 1;
+}
+
+void pause_frame(int press) {
+    int k, n, ni, it, w, row, m, d;
+    if (press & PAD_START) { paused = 0; return; }
+    if (press & PAD_B) {
+        if (exam) exam = 0;
+        else { paused = 0; return; }
+    }
+    if (HAS_MAP && (press & (PAD_L | PAD_R))) { tab = 1 - tab; exam = 0; }
+    stream();
+    spin = (spin + 5) & 1023;
+    n = 0;
+    __poke(PLATE_BASE, 0);
+    if (tab == 0) {
+        ni = 1;
+        inv[0] = 0;                                    /* the handgun */
+        for (k = 1; k < 4; k++)
+            if (held & KB[k]) { inv[ni] = k; ni = ni + 1; }
+        if (!exam) {
+            if (press & (PAD_LEFT | PAD_RIGHT)) slot = slot ^ 1;
+            if ((press & PAD_UP) && slot >= 2) slot = slot - 2;
+            if ((press & PAD_DOWN) && slot < 6) slot = slot + 2;
+        }
+        if ((press & PAD_A) && slot < ni) exam = 1 - exam;
+        __poke(CAM_X, 0); __poke(CAM_Y, 0); __poke(CAM_Z, 0); __poke(CAM_YAW, 0); __poke(CAM_PITCH, 0);
+        __poke(BG_SRC, PBG_ITEMS);
+        for (k = 0; k < ni; k++) n = put(n, IDESC + inv[k] * 5, SX[k], SY[k], UIZ, spin, OBJ_CART);
+        if (!exam) n = put(n, CDESC, SX[slot], SY[slot], UIZ, 0, OBJ_CART);
+        if (slot < ni) {
+            it = inv[slot];
+            n = put(n, IDESC + it * 5, exam ? EXXN : EXX, exam ? EXYN : EXY, exam ? EXZN : EXZ, (spin * 2) & 1023, OBJ_CART);
+            __poke(PLATE_BASE, 1);
+            __poke(PLATE_BASE + 1, FAR_UI + it * NAME_WORDS);
+            __poke(PLATE_BASE + 2, NAME_AT);
+            __poke(PLATE_BASE + 3, NAME_WH);
+            __poke(PLATE_BASE + 4, 0);
+        }
+    } else {
+        if ((press & PAD_UP) && mfloor < 3) mfloor = mfloor + 1;
+        if ((press & PAD_DOWN) && mfloor > 0) mfloor = mfloor - 1;
+        __poke(CAM_X, MCAM_X); __poke(CAM_Y, MCAM_Y); __poke(CAM_Z, MCAM_Z);
+        __poke(CAM_YAW, MCAM_YAW); __poke(CAM_PITCH, MCAM_PITCH);
+        __poke(BG_SRC, PBG_MAP);
+        for (k = 0; k < 16; k++) mask[k] = 0;
+        for (k = 0; k < NROOM; k++) {
+            w = ROOMMAP[k];
+            row = w & 15;
+            if (visited[k] || (held & KB[4 + (row >> 2)])) mask[row] = mask[row] | KB[w >> 8];
+        }
+        for (k = 0; k < 16; k++) {
+            m = k * 16 + mask[k];
+            if (MAPN[m]) {
+                d = k * 5;
+                MDESC[d] = MAPNV[k] | MAPN[m] << 16;
+                MDESC[d + 1] = MAPV[k];
+                MDESC[d + 2] = MAPF[m];
+                MDESC[d + 3] = MAPC[m];
+                MDESC[d + 4] = MAP_SHIFT;
+                n = put(n, MDESC + d, 0, 0, 0, 0, OBJ_CART | ((k >> 2) == mfloor ? 0 : MAP_DIM));
+            }
+        }
+        n = put(n, IDESC + 5, RPX[room], RPY[room], RPZ[room], spin, OBJ_CART);
+    }
+    __poke(OL_BASE, n);
+}
+
 void frame() {
     int pad, press, sp, nx, nz, d, b, g, h, k, n, tw, j, t;
     if (!booted) {
@@ -420,6 +513,21 @@ void frame() {
     press = pad & ~prev;
     prev = pad;
     sp = 0;
+    if (up < UP_CH) {                                  /* the item names, into the far memory's last words */
+        __poke(DMA2_SRC, UIW + up * 1024);
+        __poke(DMA2_DST, sbuf);
+        __poke(DMA2_LEN, (up == UP_CH - 1) ? UP_N - up * 1024 : 1024);
+        __poke(DMA2_GO, 1);
+        __poke(FAR_ADDR, FAR_UI + up * 1024);
+        __poke(FAR_DMEM, sbuf);
+        __poke(FAR_LEN, (up == UP_CH - 1) ? UP_N - up * 1024 : 1024);
+        __poke(FAR_GO, FAR_STORE);
+        up = up + 1;
+    }
+    if (paused) {
+        pause_frame(press);
+        return;
+    }
     if (title) {
         title_frame(press);
         return;
@@ -434,6 +542,15 @@ void frame() {
             fade = fade - 1;
         }
         play(0);
+    } else if ((press & PAD_START) && arrive < 0 && cam >= 0) {
+        paused = 1;
+        tab = 0;
+        exam = 0;
+        slot = 0;
+        mfloor = (ROOMMAP[room] & 15) >> 2;
+        __poke(PLATE_BASE, 0);
+        __poke(OL_BASE, 0);
+        return;
     } else {
         if (pad & PAD_R) {
             play(3);
@@ -561,7 +678,7 @@ void frame() {
     if (d >= 0) {
         int o, kd;
         kd = KEY[d * 4 + 1];
-        __poke(KDESC_AT + 3, (kd == 1) ? KCS0 : ((kd == 2) ? KCS1 : KCS2));
+        __poke(KDESC_AT + 3, KCSK[kd]);
         o = OL_BASE + 1 + n * 6;
         __poke(o, KDESC_AT);
         __poke(o + 1, KEY[d * 4 + 2]);

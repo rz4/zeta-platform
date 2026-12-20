@@ -492,6 +492,20 @@ def generate_fold(seed=FOLD_SEED, budget=CAM_BUDGET):
                 d.via = "stairs"
     locks = _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget)
     C.start_room, C.core_room = start_g, core_g
+    # a MAP a floor (his pick, "Visited + map items"): it shows the whole floor in the pause's map. In a room of that
+    # floor with no key, a dead end if there is one; drawn with its own random, so the house is the house it was
+    mrnd = random.Random(seed ^ 0x3A9)
+    for f in range(4):
+        cand = [g for g in range(G) if cell[g][2] == f and g != start_g and not rooms[name[g]].key]
+        ends = [g for g in cand if len(gadj[g]) == 1]
+        r = rooms[name[mrnd.choice(ends or cand)]]
+        doors_in = [_inside(r, d, STEP_IN) for d in r.doors]
+        for _ in range(400):
+            spot = (round(mrnd.uniform(r.x0 + 0.8, r.x1 - 0.8), 2), round(mrnd.uniform(r.z0 + 0.8, r.z1 - 0.8), 2))
+            if free(r, *spot) and all(math.hypot(spot[0] - px_, spot[1] - pz_) > 1.0 for px_, pz_, _ in r.pawns) \
+                    and connected(r, doors_in + [spot]):
+                break
+        r.key = (f"map{f}", *spot)
     return dict(rooms=rooms, order=name, start=name[start_g], core=name[core_g],
                 locks=[(k, name[a_], name[b_], name[u]) for k, a_, b_, u in locks], city=C, fold=stats)
 

@@ -29,6 +29,7 @@ import house  # noqa: E402
 import paint  # noqa: E402
 import rooms as R  # noqa: E402
 import title  # noqa: E402
+import pause  # noqa: E402
 
 ONE = 65536
 BODY = Path(os.environ.get("HORROR_BODY", Path.home() / "Workspace/limit/zeta-r1/build/him"))
@@ -98,9 +99,9 @@ def octahedron(cart):
     F = [(0, 2, 4), (4, 2, 1), (1, 2, 5), (5, 2, 0), (4, 3, 0), (1, 3, 4), (5, 3, 1), (0, 3, 5)]
     fsym = cart.cram(Table([a | b << 10 | c << 20 for a, b, c in F]), "key_faces")
     vsym = cart.cram(Table(halves16([int(round(c * ONE)) for v in V for c in v])), "key_verts")
-    rgb = {"red": (31, 4, 3), "green": (6, 31, 8), "yellow": (31, 28, 4)}
+    rgb = {"red": (31, 4, 3), "green": (6, 31, 8), "yellow": (31, 28, 4), "map": (27, 26, 22)}
     cs = []
-    for k in house.KEYS:
+    for k in house.KEYS + ("map",):
         R5, G5, B5 = rgb[k]
         shade = [(max(0, R5 - d) << 10) | (max(0, G5 - d) << 5) | max(0, B5 - d) for d in (0, 6, 10, 4, 3, 9, 12, 7)]
         cs.append(int(cart.cram(Table(halves16(shade)), f"key_{k}")))
@@ -237,13 +238,105 @@ def tables(cart, rooms, names, start, reserve=0):
         for x, z_, hd in r.pawns:
             zr.append(i); zx.append(q(x)); zz.append(q(z_)); zh.append(hd & 1023)
         if r.key:
-            key_w += [i, house.KEYS.index(r.key[0]) + 1, q(r.key[1]), q(r.key[2])]
+            kind = house.KEYS.index(r.key[0]) + 1 if r.key[0] in house.KEYS else 4 + int(r.key[0][3])
+            key_w += [i, kind, q(r.key[1]), q(r.key[2])]
     cart.sd(ROOMS_SLOT, Table(first), "rooms")                         # (the modelled card: its first words)
     print(f"stream: {nres} angles in the CRAM, {nstream} on the card ({ROOM_FILE}, "
           f"{nstream * NCH * spec.SD_MAX * 4 / 1e6:.0f} MB); {len(blob)} CRAM words of room records")
     np_ = len(zr)
     return dict(RMAP=rmap, DTO=dto, KEY=key_w or [0] * 4, ZR=zr or [0], ZX=zx or [0], ZZ=zz or [0],
                 ZH=zh or [0], ZF=[-1] * max(1, np_)), nres, nstream
+
+
+# ---- THE PAUSE (his, 2026-12-20: ITEMS and MAP on two tabs; pause.py) --------------------------------------------------
+NAME_WORDS = pause.NAME_W * pause.NAME_H
+MAP_SHIFT = 4                                    # the map's vertices: 16 bits << 4, so +-8 units (Q16.16)
+UI_SHIFT = 2                                     # the items' and the cursor's: +-2 units
+
+
+def mesh_cram(cart, V, F, shift, tag):
+    """a mesh's vertex stream, and its faces' and colours' -> (VSRC, FSRC, CSRC)"""
+    s = ONE >> shift
+    vs = cart.cram(Table(halves16([int(round(c * s)) for v in V for c in v])), f"{tag}_v")
+    fs = cart.cram(Table([a | b << 10 | c << 20 for (a, b, c), _ in F] or [0]), f"{tag}_f")
+    cs = cart.cram(Table(halves16([col for _, col in F] or [0])), f"{tag}_c")
+    return int(vs), int(fs), int(cs)
+
+
+def pause_pieces(cart, rooms, names, kdesc, kcs):
+    """the pause's pictures, meshes and tables -> (DMEM symbols, defines)"""
+    fold = all(nm[0] == "f" and nm[2] == "-" for nm in names)
+    # the items: a descriptor each (the handgun, then the keys red, green, yellow), and the cursor
+    gv, gf = pause.gun_mesh()
+    g_ = mesh_cram(cart, gv, gf, UI_SHIFT, "gun")
+    idesc = [len(gv) | len(gf) << 16, g_[0], g_[1], g_[2], UI_SHIFT]
+    for k in range(3):
+        idesc += [kdesc[0], kdesc[1], kdesc[2], kcs[k], 0]
+    ww, hh = pause.SLOT_W / 64 * (pause.UI_Z / 4), pause.SLOT_H / 64 * (pause.UI_Z / 4)
+    cv, cf = pause.frame_mesh(ww, hh, 0.035)
+    c_ = mesh_cram(cart, cv, cf, UI_SHIFT, "cursor")
+    cdesc = [len(cv) | len(cf) << 16, c_[0], c_[1], c_[2], UI_SHIFT]
+    sx, sy = [], []
+    for k in range(8):
+        x0, y0, x1, y1 = pause.slot_box(k)
+        wx, wy, _ = pause.to_world((x0 + x1) / 2, (y0 + y1) / 2)
+        sx.append(q(wx)); sy.append(q(wy))
+    ex0, ey0, ex1, ey1 = pause.EX
+    exx, exy, _ = pause.to_world((ex0 + ex1) / 2, (ey0 + ey1) / 2, 1.6)
+    exxn, exyn, _ = pause.to_world((ex0 + ex1) / 2, (ey0 + ey1) / 2, 1.15)      # examined: closer, still in its window
+    # the two screens' pictures
+    ic, iz = pause.backdrop_items()
+    mcam = pause.map_camera()
+    mc, mz = pause.backdrop_map(mcam)
+    pbg = [int(cart.cram(Plate(c.reshape(-1).tolist(), z.reshape(-1).tolist()), n_))
+           for (c, z), n_ in (((ic, iz), "pause_items"), ((mc, mz), "pause_map"))]
+    for col, nm in ((ic, "pause_items"), (mc, "pause_map")):
+        paint.preview(col, paint.OUT / f"{nm}.png")
+    # the names: plates in the far memory's last words, put there in the first frames (uiw: their CRAM copy)
+    words = [w for p in pause.name_plates() for w in p]
+    uiw = int(cart.cram(Table(words), "item_names"))
+    far_ui = NSLOT * FAR_STRIDE
+    assert far_ui + len(words) <= spec.FAR_WORDS
+    # the map: a row of a floor, sixteen ways
+    mapv, mapnv, mapf, mapc, mapn = [0] * 16, [0] * 16, [0] * 256, [0] * 256, [0] * 256
+    roommap, rpx, rpy, rpz = [0] * len(names), [0] * len(names), [0] * len(names), [0] * len(names)
+    if fold:
+        import house as H_
+        h = {"rooms": rooms}
+        rows, where = pause.map_rows(h)
+        for i, (V, masks) in enumerate(rows):
+            vs = cart.cram(Table(halves16([int(round(c * (ONE >> MAP_SHIFT))) for v in V for c in v])), f"map{i}_v")
+            mapv[i], mapnv[i] = int(vs), len(V)
+            for m, F in enumerate(masks):
+                if F:
+                    fs = cart.cram(Table([a | b << 10 | c << 20 for (a, b, c), _ in F]), f"map{i}_{m}_f")
+                    cs = cart.cram(Table(halves16([col for _, col in F])), f"map{i}_{m}_c")
+                    mapf[i * 16 + m], mapc[i * 16 + m], mapn[i * 16 + m] = int(fs), int(cs), len(F)
+        for k, nm in enumerate(names):
+            f, z, x = where[nm]
+            roommap[k] = (f * 4 + z) | x << 8
+            rpx[k] = q((x - 1.5) * pause.CELL)
+            rpy[k] = q(f * pause.LAYER + pause.SLAB + 0.25)
+            rpz[k] = q((z - 1.5) * pause.CELL)
+    syms = {"IDESC": cart.data(Table(idesc), "item_desc"), "CDESC": cart.data(Table(cdesc), "cursor_desc"),
+            "MDESC": cart.data(Table([0] * 80), "map_desc"), "SX": cart.data(Table(sx), "slot_x"),
+            "SY": cart.data(Table(sy), "slot_y"), "KB": cart.data(Table([1 << k for k in range(8)]), "kbits"),
+            "KCSK": cart.data(Table([0, kcs[0], kcs[1], kcs[2], kcs[3], kcs[3], kcs[3], kcs[3]]), "kind_colour"),
+            "MAPV": cart.data(Table(mapv), "map_v"), "MAPNV": cart.data(Table(mapnv), "map_nv"),
+            "MAPF": cart.data(Table(mapf), "map_f"), "MAPC": cart.data(Table(mapc), "map_c"),
+            "MAPN": cart.data(Table(mapn), "map_n"), "ROOMMAP": cart.data(Table(roommap), "room_map"),
+            "RPX": cart.data(Table(rpx), "room_px"), "RPY": cart.data(Table(rpy), "room_py"),
+            "RPZ": cart.data(Table(rpz), "room_pz")}
+    dim = (9 << 10 | 9 << 5 | 11) << spec.OBJ_OTINT_SHIFT
+    defs = dict(HAS_MAP=1 if fold else 0, PBG_ITEMS=pbg[0], PBG_MAP=pbg[1], UIZ=q(pause.UI_Z), EXX=q(exx),
+                EXY=q(exy), EXZ=q(1.6), EXZN=q(1.15), EXXN=q(exxn), EXYN=q(exyn), FAR_UI=far_ui, NAME_WORDS=NAME_WORDS, UIW=uiw,
+                UP_N=len(words), UP_CH=-(-len(words) // 1024),
+                NAME_AT=(pause.DESC[1] + 10) << 16 | (pause.DESC[0] + 10), NAME_WH=pause.NAME_H << 16 | pause.NAME_W,
+                MCAM_X=q(mcam.x), MCAM_Y=q(mcam.y), MCAM_Z=q(mcam.z), MCAM_YAW=mcam.yaw & 1023,
+                MCAM_PITCH=mcam.pitch & 1023, MAP_SHIFT=MAP_SHIFT, MAP_DIM=spec.OBJ_OTINT | dim,
+                PAD_L=spec.PAD_L, DMA2_SRC=spec.DMA2_SRC, DMA2_DST=spec.DMA2_DST, DMA2_LEN=spec.DMA2_LEN,
+                DMA2_GO=spec.DMA2_GO)
+    return syms, defs
 
 
 def main():
@@ -285,13 +378,14 @@ def main():
         tsyms = {"FLK": cart.data(Table([1]), "flicker"), "TLIT": cart.data(Table([0]), "title_light")}
         tdef.update(TBG_LIT=0, TBG_DIM=0, TCAM_X=0, TCAM_Y=0, TCAM_Z=0, TCAM_YAW=0, TCAM_PITCH=0, TFAR=0, TNEAR=0,
                     TPAWN_X=0, TL_GH=1, PAD_START=spec.PAD_START)
+    psyms, pdef = pause_pieces(cart, rooms, names, kdesc, kcs)
     T, nres, nstream = tables(cart, rooms, names, start, FILM_WORDS if FILM else 0)
     desc = desc * (1 + PAWN_SLOTS)                   # his two halves, then a pair a pawn drawn in his room
     syms = {"SIN": cart.data(Table(spec.SIN_Q14), "sin"),
             **{k: cart.data(Table(v), k.lower()) for k, v in T.items()},
             "KDESC": cart.data(Table(kdesc), "key_desc"),
             "CLIP": cart.data(Table(clip_tab), "clips"),
-            "DESC": cart.data(Table(desc), "fighter_desc"), **tsyms}
+            "DESC": cart.data(Table(desc), "fighter_desc"), **tsyms, **psyms}
     (v0, vs0, c0, cs0), (v1, vs1, c1, cs1) = bases
     defines = dict(
         NROOM=len(names), NKEY=nkey, KCS0=kcs[0], KCS1=kcs[1], KCS2=kcs[2], HYST=q(0.3),
@@ -312,7 +406,7 @@ def main():
         SD_ASK=spec.SD_READ | 1 << spec.SD_WAIT_SHIFT, SD_MAX=spec.SD_MAX, CARD_AWAKE=60,
         FAR_ADDR=spec.FAR_ADDR, FAR_DMEM=spec.FAR_DMEM, FAR_LEN=spec.FAR_LEN, FAR_GO=spec.FAR_GO,
         FAR_STORE=spec.FAR_STORE, PLATE_BASE=spec.PLATE_BASE, GLASS_WH=spec.H << 16 | spec.W,
-        DMA_SRC=spec.DMA_SRC, DMA_DST=spec.DMA_DST, DMA_LEN=spec.DMA_LEN, DMA_GO=spec.DMA_GO, **tdef)
+        DMA_SRC=spec.DMA_SRC, DMA_DST=spec.DMA_DST, DMA_LEN=spec.DMA_LEN, DMA_GO=spec.DMA_GO, **tdef, **pdef)
     p = cart.program()
     mod = zcc.Module((HERE / "horror.c").read_text(), prefix="hr", defines=defines,
                      externs={k: int(v) for k, v in syms.items()}, alloc=cart.var)
