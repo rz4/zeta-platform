@@ -89,6 +89,7 @@ int rank[NROOM];         /* a room's place in ord */
 int vis[NROOM];
 int nord, stamp, pk;     /* pk: how far down ord the reading has got */
 int pend, pend_s, pend_a, pend_c;   /* a chunk in flight: its slot, angle, chunk */
+/*HEAD{*/int shead;               /* the stream's header (HEAD_W): 0 unread, 1 asked, 2 this cart's, 3 not -- never streamed *//*}HEAD*/
 int loads, evicts;       /* counts, for readers */
 
 int sinq(int a) { return SIN[a & 1023]; }
@@ -173,7 +174,23 @@ void stream() {
     if (__peek(REG_FRAME) < CARD_AWAKE) return;              /* the card is not up in the first second */
     if (up < UP_CH) return;                                   /* the far memory's last words are the names' first */
     if (__peek(SD_GO)) return;                                /* one in flight */
-    if (pend) {
+/*HEAD{*/    if (HEAD_W) {
+        if (shead == 0) {                                     /* block 0 first: is this file the cart's? */
+            __poke(SD_SLOT, ROOMS_SLOT);
+            __poke(SD_OFF, 0);
+            __poke(SD_DST, sbuf);
+            __poke(SD_LEN, SD_MAX);
+            __poke(SD_GO, SD_ASK);
+            shead = 1;
+            return;
+        }
+        if (shead == 1) {
+            shead = 3;
+            if (sbuf[0] == STREAM_MAGIC && sbuf[1] == STREAM_ID && sbuf[2] == NSTREAM) shead = 2;
+        }
+        if (shead == 3) return;
+    }
+/*}HEAD*/    if (pend) {
         sum = CK_SEED;
         for (i = 0; i < CH; i = i + 3) sum = sum + sbuf[i] + sbuf[i + 1] + sbuf[i + 2];
         if (sum == sbuf[CH] && ang_of[pend_s] == pend_a && sprog[pend_s] == pend_c) {
@@ -194,7 +211,7 @@ void stream() {
     if (s < 0) { pk = nord; return; }                      /* settled: nothing nearer is missing */
     c = sprog[s];
     __poke(SD_SLOT, ROOMS_SLOT);
-    __poke(SD_OFF, (a * NCH + c) * SD_MAX);
+    __poke(SD_OFF, /*HEAD{*/HEAD_W + /*}HEAD*/(a * NCH + c) * SD_MAX);
     __poke(SD_DST, sbuf);
     __poke(SD_LEN, SD_MAX);
     __poke(SD_GO, SD_ASK);

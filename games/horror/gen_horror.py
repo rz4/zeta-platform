@@ -127,6 +127,15 @@ CK_SEED = 0x5A5A5A5A
 LBUF_N = 700                                     # the biggest room's light map (a great hall: 28 x 24 cells)
 RB_N = 1024                                      # a room's record and light map, in DMEM
 ROOM_FILE = paint.OUT / "horror-rooms.bin"
+# THE STREAM'S HEADER (switch, off: HORROR_STREAM_HEAD=1; 2026-12-21, with the library core, zeta/library.py). The
+# card file was a bare run of angles: a stream.bin of another build beside this cart passes every chunk's checksum
+# and draws another house's rooms. With the switch the file opens with one block -- STREAM_MAGIC, this build's
+# STREAM_ID (a CRC of the angles), NSTREAM, NCH, CH -- read once before any angle; a file that is not this cart's
+# is never streamed from.
+STREAM_HEAD = os.environ.get("HORROR_STREAM_HEAD", "0") == "1"
+HEAD_W = spec.SD_MAX if STREAM_HEAD else 0
+STREAM_MAGIC = 0x5A535452                        # "ZSTR"
+STREAM_ID = 0
 # the start menu, and room in the CRAM for the boot film in front of it (his, 2026-12-20: "and the zeta boot movie",
 # then "no the short version of the zeta boot like in tnd": zeta/deploy.with_film(short=True) -- the white, ZETA,
 # the fade to black -- no sky plates, a few thousand CRAM words below the game's; the whole film wanted 368,641)
@@ -215,7 +224,7 @@ def tables(cart, rooms, names, start, reserve=0):
     nstream = n_cam - nres
     # the card file, written as it is painted
     img = np.lib.format.open_memmap(str(ROOM_FILE) + ".tmp.npy", mode="w+", dtype=np.uint32,
-                                    shape=(max(1, nstream) * NCH * spec.SD_MAX,))
+                                    shape=(HEAD_W + max(1, nstream) * NCH * spec.SD_MAX,))
     for i, name in enumerate(names):
         r = rooms[name]
         for j, cam in enumerate(r.cams):
@@ -233,7 +242,7 @@ def tables(cart, rooms, names, start, reserve=0):
                 s_ = c - nres
                 for ch in range(NCH):
                     piece = w[ch * CH:(ch + 1) * CH]
-                    at = (s_ * NCH + ch) * spec.SD_MAX
+                    at = HEAD_W + (s_ * NCH + ch) * spec.SD_MAX
                     img[at:at + CH] = piece.astype(np.uint32)
                     img[at + CH] = (int(piece.sum()) + CK_SEED) & 0xFFFFFFFF
             zx0, zz0, zx1, zz1 = cam.zone
@@ -241,6 +250,11 @@ def tables(cart, rooms, names, start, reserve=0):
                                                      cam.pitch & 1023, q(zx0), q(zz0), q(zx1), q(zz1)]
         if i % 20 == 0:
             print(f"  painted {i + 1}/{len(names)} rooms", flush=True)
+    global STREAM_ID
+    if HEAD_W:
+        import zlib
+        STREAM_ID = zlib.crc32(memoryview(img[HEAD_W:])) & 0x7FFFFFFF
+        img[:5] = [STREAM_MAGIC, STREAM_ID, max(1, nstream), NCH, CH]
     img.flush()
     img.tofile(ROOM_FILE)
     first = img[:spec.SD_SIM_SLOT_WORDS].tolist()
@@ -447,14 +461,18 @@ def main():
         DESC_AT=int(syms["DESC"]), V0=v0, VS0=vs0, C0=c0, CS0=cs0, V1=v1, VS1=vs1, C1=c1, CS1=cs1,
         # the stream and the cache
         NRES=nres, NSTREAM=max(1, nstream), NSLOT=NSLOT, NCH=NCH, CH=CH, FAR_STRIDE=FAR_STRIDE, CK_SEED=CK_SEED,
-        ROOMS_SLOT=ROOMS_SLOT, RB_N=RB_N,
+        ROOMS_SLOT=ROOMS_SLOT, RB_N=RB_N, HEAD_W=HEAD_W, STREAM_MAGIC=STREAM_MAGIC, STREAM_ID=STREAM_ID,
         SD_SLOT=spec.SD_SLOT, SD_OFF=spec.SD_OFF, SD_DST=spec.SD_DST, SD_LEN=spec.SD_LEN, SD_GO=spec.SD_GO,
         SD_ASK=spec.SD_READ | 1 << spec.SD_WAIT_SHIFT, SD_MAX=spec.SD_MAX, CARD_AWAKE=60,
         FAR_ADDR=spec.FAR_ADDR, FAR_DMEM=spec.FAR_DMEM, FAR_LEN=spec.FAR_LEN, FAR_GO=spec.FAR_GO,
         FAR_STORE=spec.FAR_STORE, PLATE_BASE=spec.PLATE_BASE, GLASS_WH=spec.H << 16 | spec.W,
         DMA_SRC=spec.DMA_SRC, DMA_DST=spec.DMA_DST, DMA_LEN=spec.DMA_LEN, DMA_GO=spec.DMA_GO, **tdef, **pdef)
     p = cart.program()
-    mod = zcc.Module((HERE / "horror.c").read_text(), prefix="hr", defines=defines,
+    src = (HERE / "horror.c").read_text()
+    if not STREAM_HEAD:                          # off is the cart it was, word for word: the header's code is not there
+        import re
+        src = re.sub(r"/\*HEAD\{\*/.*?/\*\}HEAD\*/", "", src, flags=re.S)
+    mod = zcc.Module(src, prefix="hr", defines=defines,
                      externs={k: int(v) for k, v in syms.items()}, alloc=cart.var)
     mod.call(p, "frame")
     p.emit("halt")

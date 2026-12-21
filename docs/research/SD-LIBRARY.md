@@ -83,3 +83,31 @@ The core booted; TND played on it (the palace's record: a twelfth run). CARD RAT
 - The rate over the sitting, all waits mixed: 17,177 words (68.7 kB) a second.
 - So the record's three pages go at a wait of two (TND S3, on his card the same visit), and the world's blocks will
   carry their own check.
+
+## ONE FOLDER A GAME: the library core (2026-12-21, staged, not yet on glass)
+
+The player, after the slot table was laid out for him: "is there a better way to organize things so that each game
+only works off and runs what it needs? a better heirachry as well?" -- then "ok" to staging it.
+
+**Observed (the core's own JSON):** the slot table is the CORE's, one for every game. Slot 5 is `stream.bin`
+whoever boots, so two houses cannot both be on the card, and the last game played owns `tape.ztp`.
+
+**Said by Analogue's docs (data-json, instance-json; 2023):** the first slot may be an INSTANCE (parameters bit 4
+with bit 1, extension json); the browser then offers .json files, each naming the file behind each slot id.
+`secondary` slots exist only when the instance names them. Bit 2 names a nonvolatile slot after the chosen file.
+Bit 1 puts files in `Assets/<platform>/<Author.Core>/` and saves in `Saves/<platform>/<Author.Core>/`. 32 slots.
+
+**Staged (`zeta/library.py`, `swarm/library/stage-probe`):** a SECOND core, `CleanRoom.ZetaLib`, beside Zeta's:
+the same bitstream copied byte for byte, the same slot ids at the same addresses (so every cart runs unchanged),
+an instance slot first (id 0, at 0x50000000, which nothing in the core decodes), every game file secondary, the
+tape named by game (bits 1, 2, 5). Two instances: Terminal Limit on floors, and folded, each with its own
+`stream.bin` in its own folder. `sdcard.push` now keeps any `.ztp`; `library.tapes_home` brings every file of the
+core's Saves folder home under whatever name the OS gave it.
+
+**Not known, for the first plug to observe:** what `data_path` resolves against (none is used; files are named
+from the instance's folder, as the docs say); how the browser shows instances; that `cart_loader.v` takes the
+cart arriving as a secondary slot; what the tape is named and that it is written.
+
+**Inside a game's file:** `HORROR_STREAM_HEAD=1` opens Terminal Limit's stream with one block (magic, the build's
+CRC, counts), read before any angle; a file that is not the cart's is never streamed from. Off in the probe, so
+the probe varies one thing.

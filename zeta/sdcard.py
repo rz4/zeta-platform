@@ -225,8 +225,9 @@ def push(card: Path, staged: Path = STAGED) -> int:
             print(f"  kept {dst.relative_to(card)} (a save lives there)")
             continue
         # ...and so is the tape: a session nobody has brought home yet may
-        # be on it, and a re-staged blank is always the newer file
-        if dst.exists() and dst.name == TAPE_NAME \
+        # be on it, and a re-staged blank is always the newer file. Any .ztp:
+        # the library core (library.py) keeps a tape a game, named after it
+        if dst.exists() and (dst.name == TAPE_NAME or dst.suffix == ".ztp") \
                 and dst.stat().st_size == src.stat().st_size:
             continue
         # the SAME file -- its stamp, or failing that its bytes -- not merely
