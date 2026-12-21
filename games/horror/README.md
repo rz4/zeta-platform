@@ -285,3 +285,10 @@ brings back the fold of doors painted as stairs.
   52 rooms. Played with the pad (hr_vert.py): every lock refuses without its key, every tall room crossed between
   levels, all five cars ridden; drops (hr_drops.py) land where they should.
 - Paintings are cached in build/horror/paintcache by what the room and camera are.
+- THE SECTOR HOUSE ON FLOORS (`HORROR_SECTOR_FLOORS`, default on): a wing's floor by its theme (industrial and
+  laboratory the basement; urban, civic, harbour the ground; arcade and medical above -- MINE). Where two wings meet
+  across floors the lower room grows galleries and a staircase (a ladder from a dead end) up to the door into the
+  upper wing; into the deep rooms an elevator car rides between them. Each room stays a room, so a sector's
+  combination lock stays a door. Seed 1: 216 rooms on three floors (62 / 108 / 43), 4 tall rooms, 3 cars; coverage
+  258,189 spots at 25 cm, 0 unseen; played by pad (hr_vert.py): all 216 rooms reached, nine keys counted, every tall
+  room crossed between levels, every car ridden; worst frame 45,124.

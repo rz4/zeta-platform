@@ -467,6 +467,8 @@ def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget, place
 # them (another room of the same wing if two fall in one, or in the start); its SHORTCUTS are doors the plan's tree
 # does not have, all locked. The themes' looks are MINE, placeholders.
 SECTOR_SEED, SECTOR_SIZE = 1, 15
+SECTOR_FLOORS = __import__("os").environ.get("HORROR_SECTOR_FLOORS", "1") != "0"
+SECTOR_FLOOR = {"industrial": 0, "laboratory": 0, "urban": 1, "civic": 1, "harbour": 1, "arcade": 2, "medical": 2}
 THEME_LOOK = {   # theme -> floor, wall, key lamp
     "urban": ("tile", "plaster", (1.0, 0.78, 0.5)), "arcade": ("tile", "paper", (1.0, 0.55, 0.85)),
     "laboratory": ("tile", "metal", (0.75, 0.88, 1.0)), "medical": ("tile", "plaster", (0.82, 1.0, 0.92)),
@@ -511,6 +513,21 @@ def generate_sectors(seed=SECTOR_SEED, size=SECTOR_SIZE, budget=CAM_BUDGET):
             short |= {(g, h_), (h_, g)}
     gdanger = [max(C.danger[n] for n in members[names[g]]) for g in range(G)]
     deep = max(C.danger) or 1
+    # ON FLOORS (his "do all these", 2026-12-20): a wing's floor by its theme; where two wings meet across floors the
+    # lower room grows galleries, and a staircase (a ladder from a dead end) climbs to the door into the upper wing --
+    # each room stays a room, so a sector's lock stays a door; into the deep rooms an elevator car rides between them
+    fl = [SECTOR_FLOOR.get(CS.THEMES[city_["theme"][wing[g]]], 1) if SECTOR_FLOORS else 0 for g in range(G)]
+    gdanger = [min(deep, gdanger[g] + FLOOR_DANGER[fl[g]]) for g in range(G)]
+    cross = {}
+    for g in range(G):
+        for h_ in gadj[g]:
+            if g < h_ and fl[g] != fl[h_]:
+                lo_, up_ = (g, h_) if fl[g] < fl[h_] else (h_, g)
+                via = "ladder" if (tree_k[lo_] == 1 or tree_k[up_] == 1) else (
+                    "elevator" if max(gdanger[g], gdanger[h_]) >= ELEVATOR_DANGER else "stairs")
+                cross[(g, h_)] = cross[(h_, g)] = (lo_, up_, fl[up_] - fl[lo_], via)
+    need = [max([c[2] for k_, c in cross.items() if k_[0] == g and c[0] == g and c[3] != "elevator"] or [0])
+            for g in range(G)]
     rooms = {}
     for g in range(G):
         n = members[names[g]][0]
@@ -529,37 +546,94 @@ def generate_sectors(seed=SECTOR_SEED, size=SECTOR_SIZE, budget=CAM_BUDGET):
             w, d = rnd.choice(((7.0, 8.0), (8.0, 9.0), (9.0, 8.0), (8.0, 10.0), (10.0, 8.0)))
             h = rnd.choice((3.0, 3.2, 3.6))
         th = CS.THEMES[city_["theme"][wing[g]]]
-        fl, wl, lamp = THEME_LOOK[th]
+        flr, wl, lamp = THEME_LOOK[th]
         amb = LOOK[min(len(LOOK) - 1, gdanger[g] * len(LOOK) // (deep + 1))][2]
-        r = R.Room(name[g], -w / 2, 0.0, w / 2, d, h, floor=fl, wall=wl, ambient=amb)
-        r.danger, r.wing, r.theme, r.lamp_rgb = gdanger[g], wing[g], th, lamp
+        if need[g]:
+            via = "ladder" if tree_k[g] == 1 else "stairs"
+            links = [(i, i + 1, via) for i in range(need[g])]
+            w, d = V.tall_size(need[g] + 1, need[g] if via == "stairs" else 0, need[g] if via == "ladder" else 0,
+                               (max(10.0, w), max(12.0, d)))
+        r = R.Room(name[g], -w / 2, 0.0, w / 2, d, h, floor=flr, wall=wl, ambient=amb)
+        r.danger, r.wing, r.theme, r.lamp_rgb, r.level = gdanger[g], wing[g], th, lamp, fl[g]
+        if need[g]:
+            r.levels = [V.STOREY * i for i in range(need[g] + 1)]
+            V.build_tall(r, links)
         rooms[name[g]] = r
+    cars = []
     for g in range(G):
         r = rooms[name[g]]
         for h_ in gadj[g]:
             n, s_ = edges[(g, h_)]
+            lev = 0
+            if (g, h_) in cross:
+                lo_, up_, dif, via = cross[(g, h_)]
+                if via == "elevator":
+                    if g == lo_:
+                        cars.append((g, h_))
+                    continue
+                lev = dif if g == lo_ else 0
             lo, hi = (r.x0, r.x1) if s_ in "ns" else (r.z0, r.z1)
             if names[g][0] == "p":
                 px, py = C.plazas[names[g][1]]
                 half = (C.xy(n)[0] - px) if s_ in "ns" else (C.xy(n)[1] - py)
                 mid = (lo + hi) / 2
                 lo, hi = (lo, mid) if half == 0 else (mid, hi)
-            taken = [d_.at for d_ in r.doors if d_.side == s_]
+            if lev:
+                lo, hi = (r.x0, r.x1) if s_ in "ns" else (r.z0, r.z1)
+            taken = [d_.at for d_ in r.doors if d_.side == s_ and d_.level == lev]
             for _ in range(100):
                 at = round(rnd.uniform(lo + 1.0, hi - 1.0), 2)
                 if all(abs(at - t_) > 1.8 for t_ in taken):
                     break
-            r.doors.append(R.Door(s_, at, name[h_], -1, shortcut=(g, h_) in short))
+            r.doors.append(R.Door(s_, at, name[h_], -1, shortcut=(g, h_) in short, level=lev))
+    for lo_, up_ in cars:                                # a car between them: a door into it in each, on its floor
+        nm = f"lift-{lo_:03d}-{up_:03d}"
+        car = V.car(nm, [fl[lo_], fl[up_]])
+        car.danger, car.wing = max(gdanger[lo_], gdanger[up_]), -1
+        rooms[nm] = car
+        name.append(nm)
+        wing.append(-1)
+        gdanger.append(car.danger)
+        tree_k.append(2)
+        for k_, g in enumerate((lo_, up_)):
+            r = rooms[name[g]]
+            use = {s_: sum(1 for o in r.doors if o.side == s_ and o.level == 0) for s_ in "nsew"}
+            if r.x1 - r.x0 < 4:
+                use["e"] = use["w"] = 99
+            if r.z1 - r.z0 < 4:
+                use["n"] = use["s"] = 99
+            s_ = min("nsew", key=lambda x: (use[x], rnd.random()))
+            lo, hi = (r.x0, r.x1) if s_ in "ns" else (r.z0, r.z1)
+            taken = [d_.at for d_ in r.doors if d_.side == s_ and d_.level == 0]
+            for _ in range(100):
+                at = round(rnd.uniform(lo + 1.0, hi - 1.0), 2)
+                if all(abs(at - t_) > 1.8 for t_ in taken):
+                    break
+            r.doors.append(R.Door(s_, at, nm, -1, via="car"))
+            car.doors.append(R.Door("s", 0.0, name[g], -1, via="car", level=k_))
+    G = len(name)
     for g in range(G):
         for d in rooms[name[g]].doors:
             d.to_door = next(i for i, e in enumerate(rooms[d.to].doors) if e.to == name[g])
+    gadj = [sorted({name.index(d_.to) for d_ in rooms[name[g]].doors}) for g in range(G)]
     # the sectors' locks, on every door between the two wings
     locks = {}
+    car_ends = {nm_: [name.index(d_.to) for d_ in rooms[nm_].doors] for nm_ in name if rooms[nm_].lift}
     for g in range(G):
         for d in rooms[name[g]].doors:
             h_ = name.index(d.to)
-            k = tuple(sorted((wing[g], wing[h_])))
-            if wing[g] != wing[h_] and k in city_["combo"]:
+            wg, wh = wing[g], wing[h_]
+            if rooms[name[g]].lift or rooms[d.to].lift:          # (a car: the crossing it rides; locked at the
+                c_ = name[g] if rooms[name[g]].lift else d.to    # door between the car and the upper room)
+                a_, b_ = car_ends[c_]
+                if name.index(c_) == g:
+                    if h_ != b_:
+                        continue
+                elif g != b_:
+                    continue
+                wg, wh = wing[a_], wing[b_]
+            k = tuple(sorted((wg, wh)))
+            if wg != wh and k in city_["combo"]:
                 d.lock = tuple(city_["combo"][k])
                 if g < h_:
                     locks[(g, h_)] = d.lock
@@ -578,6 +652,8 @@ def generate_sectors(seed=SECTOR_SEED, size=SECTOR_SIZE, budget=CAM_BUDGET):
     route = []
     for n in C.route:
         if not route or route[-1] != grp[n]:
+            if route and grp[n] not in gadj[route[-1]]:              # (ridden: the car between them)
+                route.append(next(c for c in gadj[route[-1]] if c in gadj[grp[n]] and rooms[name[c]].lift))
             route.append(grp[n])
     _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget, placed=True)
     C.start_room, C.core_room = start_g, core_g
