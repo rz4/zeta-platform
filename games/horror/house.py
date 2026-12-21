@@ -1105,6 +1105,8 @@ def _tl_cameras(rooms, name, gadj, route, start_g, ncam):
         f = f / max(1e-6, np.linalg.norm(f))
         if COVER == "grow":
             r.cams = _cover_room(r, f, rng)
+            if SHAFT and not _flat(r):
+                r.cams = _shaft_shots(r) + r.cams
         elif COVER:
             r.cams = [c for z in _zones(r, ncam[name[g]]) for c in _cover(r, z, f, rng)]
         else:
@@ -1508,6 +1510,72 @@ def _cover_level(r, f, rng, L, step=COVER_STEP, ring=2):
         todo[a:b + 1, c_:d_ + 1] = False
     COVER_LOG["zones"] += len(cams)
     return cams
+
+
+# ---- THE SHAFT SHOTS (his "do both", 2026-12-21; switch HORROR_SHAFT=1, off). Of the folded start room's broken-looking
+# shots he said "the one thing that does look cool is that it looks like we are in some sort of vertical corridor".
+# So, on every staircase and ladder of a tall room, a shot straight up or down the void: from the foot looking up
+# while he is on its lower level, from the top looking down once he is on its upper. Each is kept only if the proof's
+# own test sees him whole over the whole of its zone (grown by HYST); else that stair keeps the shots it had. Its zone
+# wins over every other where both hold him (the cart: the camera word's bit 12, PRIO). The numbers are MINE.
+SHAFT = __import__("os").environ.get("HORROR_SHAFT", "0") == "1"
+SHAFT_LOG = {"tried": 0, "kept": 0, "where": []}
+
+
+def _shaft_cam(r, zone, L, up, extra=()):
+    """the steepest shot from the void that sees him whole over zone on level L (and at the points of extra), or None"""
+    P = _stand_spots(r, zone, grow=HYST_M, L=L)
+    if extra:
+        P = np.concatenate([P, np.array(extra)]) if len(P) else np.array(extra)
+    if not len(P):
+        return None
+    vx0, vz0, vx1, vz1 = V.void(r) if not up else (r.x0, r.z0, r.x1, r.z1)   # (looking up: from under a gallery too)
+    ys = ([r.levels[L] + 0.35, r.levels[L] + 0.8] if up else [r.h - 0.35, r.h - 1.0])
+    best = None
+    for pitch in ((-240, -208, -176, -144, -112, -96, -80, -64) if up else (240, 208, 176, 144, 112, 96)):
+        for x in np.linspace(vx0 + 0.3, vx1 - 0.3, 9):
+            for z in np.linspace(vz0 + 0.3, vz1 - 0.3, 9):
+                for y in ys:
+                    if _in_struct(r, x, y, z):
+                        continue
+                    for yaw in range(0, 1024, 64):
+                        c = R.Camera(float(x), float(y), float(z), yaw, pitch, zone, L)
+                        if _sees(r, c, P, COVER_MARGIN - COVER_PLAN, pad=0.08).all():
+                            d = abs(y - r.levels[L])
+                            if best is None or d > best[0]:
+                                best = (d, c)
+        if best:
+            return best[1]                               # the steepest pitch that works at all
+    return None
+
+
+def _shaft_shots(r):
+    out = []
+    for f in r.flights:
+        xm, zm = (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2      # on a flight he is on its lower level below half its
+        low = {"z+": (f.x0, f.z0, f.x1, zm), "z-": (f.x0, zm, f.x1, f.z1),     # rise, its upper above: each half
+               "x+": (f.x0, f.z0, xm, f.z1), "x-": (xm, f.z0, f.x1, f.z1)}[f.axis]   # is one level's shot
+        high = {"z+": (f.x0, zm, f.x1, f.z1), "z-": (f.x0, f.z0, f.x1, zm),
+                "x+": (xm, f.z0, f.x1, f.z1), "x-": (f.x0, f.z0, xm, f.z1)}[f.axis]
+        for L, up, zone in ((f.lo, True, low), (f.hi, False, high)):
+            SHAFT_LOG["tried"] += 1
+            c = _shaft_cam(r, zone, L, up)
+            if c:
+                c.prio = True
+                out.append(c)
+                SHAFT_LOG["kept"] += 1
+                SHAFT_LOG["where"].append((r.name, "flight", L, c.pitch))
+    for ld in r.ladders:
+        SHAFT_LOG["tried"] += 1
+        zone = (ld.cx - 0.5, ld.cz - 0.5, ld.cx + 0.5, ld.cz + 0.5)
+        col = [(ld.cx, ld.cz, y) for y in np.arange(r.levels[ld.lo], r.levels[ld.hi] + 0.01, 0.4)]
+        c = _shaft_cam(r, zone, ld.lo, True, col)
+        if c:
+            c.prio = True
+            out.append(c)
+            SHAFT_LOG["kept"] += 1
+            SHAFT_LOG["where"].append((r.name, "ladder", ld.lo, c.pitch))
+    return out
 
 
 def coverage(h, step=COVER_STEP, margin=COVER_MARGIN):

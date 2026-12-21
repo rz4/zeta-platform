@@ -454,7 +454,7 @@ int door_here() {
 int in_zone(int k, int x, int z, int m) {
     int q;
     q = 9 + k * 10;
-    if ((rb[q + 4] >> 10) != lay) return 0;
+    if (((rb[q + 4] >> 10)/*SHAFT{*/ & 3/*}SHAFT*/) != lay) return 0;
     return x >= rb[q + 6] - m && x <= rb[q + 8] + m && z >= rb[q + 7] - m && z <= rb[q + 9] + m;
 }
 
@@ -462,6 +462,10 @@ int in_zone(int k, int x, int z, int m) {
 int zone_camera() {
     int k, n;
     n = rb[8];
+/*SHAFT{*/
+    for (k = 0; k < n; k++)                       /* a shaft shot (house._shaft_shots) takes his stair first */
+        if ((rb[9 + k * 10 + 4] >> 12) && in_zone(k, px, pz, 0)) return r_cam + k;
+/*}SHAFT*/
     if (cam >= r_cam && cam < r_cam + n && in_zone(cam - r_cam, px, pz, HYST)) return cam;
     for (k = 0; k < n; k++)
         if (in_zone(k, px, pz, 0)) return r_cam + k;

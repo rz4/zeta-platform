@@ -292,3 +292,24 @@ brings back the fold of doors painted as stairs.
   combination lock stays a door. Seed 1: 216 rooms on three floors (62 / 108 / 43), 4 tall rooms, 3 cars; coverage
   258,189 spots at 25 cm, 0 unseen; played by pad (hr_vert.py): all 216 rooms reached, nine keys counted, every tall
   room crossed between levels, every car ridden; worst frame 45,124.
+
+## Tall rooms seen right: the ray-traced painter, the cut-away, the shaft shots (2026-12-21, switches, off)
+
+He played the folded house from the library core and said "i think the folded had a corruption", then "the one
+thing that does look cool is that it looks like we are in some sort of vertical corridor"; shown the choices, "do
+both" (cut away what stands before the lens, and shots up and down the shaft).
+
+- **Found:** the corruption was the PAINTER. `paint.law_pass` draws a backdrop through the machine's geometry pass in
+  1 m tiles, and the machine drops a face with a corner nearer than ZNEAR whole. Tall-room shots stand near galleries
+  and walls: against a ray trace of the same pieces, a median 10% of a tall-room picture was the wrong piece (worst
+  71%); flat rooms 0% (`swarm/horror/shaft/raysurvey.py`).
+- **HORROR_TRACE=1** (`raytrace.py`): rooms that are not flat are painted by ray, exactly; the depth kept is the
+  machine's (512 a unit), agreeing with the law's to a median 3-8 counts where both see the same piece.
+- **HORROR_CUTAWAY=1** (`vertical.cutaway`): per shot, struct within 2.5 m of the lens and 0.5 m nearer than the
+  nearest of him is not drawn (still casts its shadow, still in his way); anything under a spot of the zone stays.
+- **HORROR_SHAFT=1** (`house._shaft_shots`): on each ladder and each half of a staircase, the steepest shot from the
+  void (up from the foot, down from the top) that the proof's own test passes over its zone; the cart's camera word
+  bit 12 makes its zone win (`zone_camera`). Folded house: 17 of 27 kept (all 7 ladders, the 10 upper halves; no
+  lower half has a shot that sees him whole), and the proof holds, 0 of 106,701 spots unseen.
+- Off, each is the cart it was, word for word (the cart's code for SHAFT is stripped; the paint cache's keys are
+  unchanged). The paint cache keys a traced or cut picture apart from the machine-painted one.

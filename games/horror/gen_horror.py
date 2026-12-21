@@ -155,12 +155,31 @@ def painted(r, cam):
     """paint.paint, kept in build/horror/paintcache by what the room and the camera ARE (their full description and
     paint.py's own bytes): a picture is painted once until either changes"""
     import hashlib
-    key = hashlib.sha1((repr(r) + repr(cam) + open(paint.__file__).read()).encode()).hexdigest()
+    import contextlib
+    import raytrace as T_
+    cut = V.cutaway(r, cam)                      # (HORROR_CUTAWAY; empty, the key is the key it always was)
+    by_ray = T_.TRACE and not house._flat(r)     # (HORROR_TRACE: the rooms the machine's pass paints wrong)
+    key = hashlib.sha1((repr(r) + repr(cam) + open(paint.__file__).read()
+                        + (f"cut{sorted(cut)}" if cut else "")
+                        + ("trace" + open(T_.__file__).read() if by_ray else "")).encode()).hexdigest()
     f = paint.OUT / "paintcache" / f"{key}.npz"
     if f.exists():
         a = np.load(f)
         return a["col"], a["z"], a["sh"]
-    col, z, sh = paint.paint(r, cam)
+    if cut:                                      # the cut boxes are not drawn, but still cast their shadows: paint's
+        import copy                              # pieces() see the room without them, its lamps the room with them
+        bare = copy.copy(r)
+        bare.boxes = [b for i, b in enumerate(r.boxes) if i not in cut]
+        whole = paint.pieces
+        paint.pieces = lambda room: whole(bare if room is r else room)
+        try:
+            with (T_.traced() if by_ray else contextlib.nullcontext()):
+                col, z, sh = paint.paint(r, cam)
+        finally:
+            paint.pieces = whole
+    else:
+        with (T_.traced() if by_ray else contextlib.nullcontext()):
+            col, z, sh = paint.paint(r, cam)
     f.parent.mkdir(parents=True, exist_ok=True)
     np.savez(f, col=col, z=z, sh=sh)
     return col, z, sh
@@ -246,7 +265,8 @@ def tables(cart, rooms, names, start, reserve=0):
                     img[at:at + CH] = piece.astype(np.uint32)
                     img[at + CH] = (int(piece.sum()) + CK_SEED) & 0xFFFFFFFF
             zx0, zz0, zx1, zz1 = cam.zone
-            recs[i][9 + 10 * j:9 + 10 * (j + 1)] = [bg, q(cam.x), q(cam.y), q(cam.z), cam.yaw & 1023 | cam.level << 10,
+            recs[i][9 + 10 * j:9 + 10 * (j + 1)] = [bg, q(cam.x), q(cam.y), q(cam.z),
+                                                     cam.yaw & 1023 | cam.level << 10 | getattr(cam, "prio", False) << 12,
                                                      cam.pitch & 1023, q(zx0), q(zz0), q(zx1), q(zz1)]
         if i % 20 == 0:
             print(f"  painted {i + 1}/{len(names)} rooms", flush=True)
@@ -469,9 +489,10 @@ def main():
         DMA_SRC=spec.DMA_SRC, DMA_DST=spec.DMA_DST, DMA_LEN=spec.DMA_LEN, DMA_GO=spec.DMA_GO, **tdef, **pdef)
     p = cart.program()
     src = (HERE / "horror.c").read_text()
-    if not STREAM_HEAD:                          # off is the cart it was, word for word: the header's code is not there
-        import re
-        src = re.sub(r"/\*HEAD\{\*/.*?/\*\}HEAD\*/", "", src, flags=re.S)
+    import re                                    # a switch that is off is the cart it was, word for word: its code is
+    for tag, on in (("HEAD", STREAM_HEAD), ("SHAFT", house.SHAFT)):     # not there (/*TAG{*/ ... /*}TAG*/)
+        if not on:
+            src = re.sub(r"/\*%s\{\*/.*?/\*\}%s\*/" % (tag, tag), "", src, flags=re.S)
     mod = zcc.Module(src, prefix="hr", defines=defines,
                      externs={k: int(v) for k, v in syms.items()}, alloc=cart.var)
     mod.call(p, "frame")

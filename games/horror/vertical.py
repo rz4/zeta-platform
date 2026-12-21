@@ -269,3 +269,45 @@ def glyph(ch, amber, plate):
         x0, y0, x1, y1 = seg[k]
         quad(x0, y0, x1, y1, 0.01, amber)
     return V, F
+
+
+# ---- THE CUT-AWAY (his "do both", 2026-12-21; switch HORROR_CUTAWAY=1, off) -----------------------------------------
+# A tall room's shots stood in a shaft of galleries, rails and rungs: what passed by the lens filled the picture as
+# great dark wedges ("i think the folded had a corruption"). Per shot, the struct near the lens and in FRONT of him is
+# not painted -- an RE wall opened toward the camera. It still casts its shadow (the room's light is one room in
+# every shot), and he still collides with it and stands on it. Kept always: anything under a spot of the shot's zone.
+import os as _os
+
+CUTAWAY = _os.environ.get("HORROR_CUTAWAY", "0") == "1"
+CUT_NEAR = 2.5        # a struct box nearer the lens than this...
+CUT_FRONT = 0.5       # ...and this much nearer than the nearest of him, is cut
+
+
+def cutaway(r, cam, step=0.25, grow=0.3):
+    """the indices of r.boxes not painted in cam's picture (empty when the switch is off, or the room is flat)"""
+    if not CUTAWAY or len(r.levels) < 2:
+        return frozenset()
+    cs, L = codes(r), cam.level
+    x0, z0, x1, z1 = cam.zone
+    S = [(x, z, height(r, cs, x, z, L)) for x in np.arange(x0 - grow, x1 + grow + 1e-9, step)
+         for z in np.arange(z0 - grow, z1 + grow + 1e-9, step) if can_stand(r, cs, x, z, L)]
+    S += [(ld.cx, ld.cz, y) for ld in r.ladders if ld.lo == L and x0 - grow <= ld.cx <= x1 + grow
+          and z0 - grow <= ld.cz <= z1 + grow for y in np.arange(r.levels[ld.lo], r.levels[ld.hi] + 0.01, 0.4)]
+    if not S:
+        return frozenset()
+    C = np.array([cam.x, cam.y, cam.z])
+    dmin = min(np.linalg.norm(np.array([x, y + 1.0, z]) - C) for x, z, y in S)
+    out = []
+    for i, b in enumerate(r.boxes):
+        if b.kind != "struct":
+            continue
+        lo, hi = np.array([b.x0, b.y0, b.z0]), np.array([b.x1, b.y0 + b.h, b.z1])
+        near = float(np.linalg.norm(np.maximum(np.maximum(lo - C, 0), C - hi)))
+        if near > CUT_NEAR or near > dmin - CUT_FRONT:
+            continue
+        top = b.y0 + b.h
+        if any(b.x0 - 0.35 <= x <= b.x1 + 0.35 and b.z0 - 0.35 <= z <= b.z1 + 0.35 and abs(y - top) < 0.4
+               for x, z, y in S):
+            continue                                   # he stands on it in this shot
+        out.append(i)
+    return frozenset(out)
