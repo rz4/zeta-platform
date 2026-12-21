@@ -56,14 +56,23 @@ def pieces(room: R.Room) -> list[Piece]:
     for d in room.doors:                                                                     # a door: a leaf, set in
         e, o_ = 0.02, d.at - d.w / 2
         mat = (({"ladder": "ladder_", "elevator": "lift_"}.get(d.via, "stair_")) + d.stair) if d.stair else "door"
+        if d.via == "car":
+            mat = "lift_up"                                   # an elevator's doors (vertical.py: into the car, or out)
+        y = 0.0 if room.lift else room.levels[d.level]        # (a car's doors are one doorway: its floor is the car's)
+        if room.lift and any(o.side == d.side and abs(o.at - d.at) < 0.01 for o in room.doors[:room.doors.index(d)]):
+            continue                                          # (painted once)
         if d.side == "n":
-            out.append(Piece((o_, 0, z1 - e), (d.w, 0, 0), (0, d.h, 0), (0, 0, -1), mat))
+            out.append(Piece((o_, y, z1 - e), (d.w, 0, 0), (0, d.h, 0), (0, 0, -1), mat))
         elif d.side == "s":
-            out.append(Piece((o_, 0, z0 + e), (d.w, 0, 0), (0, d.h, 0), (0, 0, 1), mat))
+            out.append(Piece((o_, y, z0 + e), (d.w, 0, 0), (0, d.h, 0), (0, 0, 1), mat))
         elif d.side == "e":
-            out.append(Piece((x1 - e, 0, o_), (0, 0, d.w), (0, d.h, 0), (-1, 0, 0), mat))
+            out.append(Piece((x1 - e, y, o_), (0, 0, d.w), (0, d.h, 0), (-1, 0, 0), mat))
         else:
-            out.append(Piece((x0 + e, 0, o_), (0, 0, d.w), (0, d.h, 0), (1, 0, 0), mat))
+            out.append(Piece((x0 + e, y, o_), (0, 0, d.w), (0, d.h, 0), (1, 0, 0), mat))
+    for h_ in room.holes:                                     # a broken floor (vertical.py): the dark under it
+        out.append(Piece((h_.x0, 0.005, h_.z0), (h_.x1 - h_.x0, 0, 0), (0, 0, h_.z1 - h_.z0), (0, 1, 0), "hole"))
+    for a, b, c, d_ in room.ceil_holes:                       # ...and from the room below, the hole in its ceiling
+        out.append(Piece((a, h - 0.005, b), (c - a, 0, 0), (0, 0, d_ - b), (0, -1, 0), "hole"))
     for b in room.boxes:
         y0, y1 = b.y0, b.y0 + b.h
         out.append(Piece((b.x0, y1, b.z0), (b.x1 - b.x0, 0, 0), (0, 0, b.z1 - b.z0), (0, 1, 0), b.mat))
@@ -71,6 +80,8 @@ def pieces(room: R.Room) -> list[Piece]:
         out.append(Piece((b.x0, y0, b.z1), (b.x1 - b.x0, 0, 0), (0, y1 - y0, 0), (0, 0, 1), b.mat))
         out.append(Piece((b.x0, y0, b.z0), (0, 0, b.z1 - b.z0), (0, y1 - y0, 0), (-1, 0, 0), b.mat))
         out.append(Piece((b.x1, y0, b.z0), (0, 0, b.z1 - b.z0), (0, y1 - y0, 0), (1, 0, 0), b.mat))
+        if y0 > 0.01:                                         # (a gallery, a step in the air: seen from below)
+            out.append(Piece((b.x0, y0, b.z0), (b.x1 - b.x0, 0, 0), (0, 0, b.z1 - b.z0), (0, -1, 0), b.mat))
     return out
 
 
@@ -230,6 +241,9 @@ def material(mat, u, v):
         lamp = ((u - 0.7) ** 2 + (v - 2.15) ** 2) < 0.006
         lit = [0.9, 0.75, 0.2] if mat == "lift_up" else [0.85, 0.25, 0.15]
         return np.where(lamp[..., None], lit, c)
+    if mat == "hole":                                         # a broken floor: near black, a little grain
+        k = 0.015 + 0.02 * hash2(u / 0.15, v / 0.15)
+        return np.stack([k, k, k * 1.1], -1)
     if mat == "ceiling":
         return np.stack([0.18 * one, 0.18 * one, 0.17 * one], -1)
     return np.stack([0.5 * one] * 3, -1)

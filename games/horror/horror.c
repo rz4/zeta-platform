@@ -21,6 +21,8 @@ extern int KEY[];        /* room kind(1..3) x z, a key */
 extern int ZR[], ZX[], ZZ[], ZH[], ZF[];   /* each pawn: room, x, z, heading, its walk counter (half-frames; -1 stands) */
 extern int CLIP[];       /* start length, a clip */
 extern int DESC[];       /* two cart-mesh descriptors (five words each) for him, then two for each pawn slot */
+extern int HOLE_TO[];    /* a room: the room below its broken floor, or -1 */
+extern int DDESC[];      /* an elevator car's counter: B, 1, 2, 3 (vertical.glyph), five words each */
 extern int FLK[];        /* the title's lamp, a frame each of 256: 1 on, 0 off (title.flicker) */
 extern int TLIT[];
 extern int IDESC[];      /* the items' meshes (pause.py): the handgun, then the keys red, green, yellow; five words each */
@@ -62,6 +64,18 @@ int mask[16];
    boxes, 4: x0 z0 x1 z1 | the light map, gw * gh */
 int rb[RB_N];
 int r_da, r_ba, r_la;    /* where its doors, boxes and light begin */
+int r_xa, r_lev, r_fl, r_ld, r_ho, r_li;   /* its tail (vertical.py): levels, flights, ladders, holes, the car */
+
+/* VERTICALITY (the player, 2026-12-20: "staircases that can we walked up, or ladders or elevators but not just a
+   replacement of doors" -- "do all these"; vertical.py). He stands on a LEVEL of his room (lay) at a HEIGHT (py):
+   the walk code under him says which levels a cell is, and whether it is on a staircase, where his height is the
+   flight's slope. He takes a step only onto his level, and only if the height there is within STEP_MAX of his. */
+int py, lay;             /* his height (Q16) and level */
+int clim;                /* on a ladder: its number + 1; 0 not */
+int carf[NROOM];         /* each elevator car: the floor it stands at (its door that opens) */
+int pm, sel, ride, tgt;  /* in a car: at the panel (pm), the floor chosen, the ride's frames left, where to */
+int fallx, fallz;        /* a broken floor: where he lands below */
+int fallt;               /* frames of the fall still to show before the black (he sinks through it) */
 int r_cam, r_door;       /* its first camera's and first door's global index */
 
 /* the stream and the cache */
@@ -105,6 +119,8 @@ void order_rooms() {
             v = DTO[at + k] & 4095;
             if (vis[v] != stamp) { vis[v] = stamp; rank[v] = nord; ord[nord] = v; nord = nord + 1; }
         }
+        v = HOLE_TO[u];                                /* a broken floor's room below: as near as a door's */
+        if (v >= 0 && vis[v] != stamp) { vis[v] = stamp; rank[v] = nord; ord[nord] = v; nord = nord + 1; }
     }
     pk = 0;
 }
@@ -221,6 +237,59 @@ int lit(int k, int x, int z, int r, int g, int bl) {
     return OBJ_OTINT | ((tint[t] << 10 | tint[t + 1] << 5 | tint[t + 2]) << TINT_SHIFT);
 }
 
+/* ---- the walk code, and his height ------------------------------------------------------------------------------ */
+int code_at(int x, int z) {
+    int cx, cz, gw, gh;
+    gw = rb[4];
+    gh = rb[5];
+    cx = (x - rb[0]) >> GRID_SH;
+    cz = (z - rb[1]) >> GRID_SH;
+    if (cx < 0) cx = 0;
+    if (cx >= gw) cx = gw - 1;
+    if (cz < 0) cz = 0;
+    if (cz >= gh) cz = gh - 1;
+    return rb[r_la + cz * gw + cx] & WALK_MASK;
+}
+
+int lev_h(int k) { return rb[r_lev + k]; }
+
+/* his height at (x, z) on level l: a staircase's slope where it climbs between l and another; else l's floor */
+int height(int x, int z, int l) {
+    int c, q, lo, hi, p, num, den, fr;
+    c = code_at(x, z);
+    if (c & FLIGHT) {
+        q = r_fl + 1 + ((c >> IDX_SH) & 7) * 6;
+        lo = rb[q + 3];
+        hi = rb[q + 4];
+        if (l == lo || l == hi) {
+            p = (rb[q] < 2) ? z : x;
+            den = rb[q + 2] - rb[q + 1];
+            num = (rb[q] & 1) ? rb[q + 2] - p : p - rb[q + 1];
+            if (num < 0) num = 0;
+            if (num > den) num = den;
+            fr = ((num >> 4) * rb[q + 5]) >> 12;           /* num / den, 0..65536 (2^32 / den is in the record) */
+            return lev_h(lo) + ((fr * ((lev_h(hi) - lev_h(lo)) >> 8)) >> 8);
+        }
+    }
+    return lev_h(l);
+}
+
+/* past half a staircase's rise he is on its upper level */
+int level_after(int x, int z, int l) {
+    int c, q, lo, hi;
+    c = code_at(x, z);
+    if (c & FLIGHT) {
+        q = r_fl + 1 + ((c >> IDX_SH) & 7) * 6;
+        lo = rb[q + 3];
+        hi = rb[q + 4];
+        if (l == lo || l == hi) {
+            if (height(x, z, l) * 2 > lev_h(lo) + lev_h(hi)) return hi;
+            return lo;
+        }
+    }
+    return l;
+}
+
 /* ---- where a body may stand ------------------------------------------------------------------------------------ */
 int pawn_in_way(int x, int z) {
     int k;
@@ -243,8 +312,32 @@ int walls_ok(int x, int z) {
     return 1;
 }
 
+/* his footprint's four corners on cells of his level; on the floor, clear of furniture and pawns; and no step
+   higher or lower than STEP_MAX */
+int corner_ok(int x, int z, int hc) {
+    int c;
+    c = code_at(x, z);
+    if (!(c & KB[lay])) return 0;
+    if (!(c & FLIGHT) && __abs(lev_h(lay) - hc) > STEP_MAX) return 0;    /* (no foot beside a staircase, in air) */
+    return 1;
+}
+
 int free_at(int x, int z) {
-    return walls_ok(x, z) && !pawn_in_way(x, z);
+    int hc;
+    if (x < rb[0] + RADIUS || x > rb[2] - RADIUS || z < rb[1] + RADIUS || z > rb[3] - RADIUS) return 0;
+    hc = height(x, z, lay);
+    if (__abs(hc - py) > STEP_MAX) return 0;
+    if (!corner_ok(x - RADIUS, z - RADIUS, hc)) return 0;
+    if (!corner_ok(x + RADIUS, z - RADIUS, hc)) return 0;
+    if (!corner_ok(x - RADIUS, z + RADIUS, hc)) return 0;
+    if (!corner_ok(x + RADIUS, z + RADIUS, hc)) return 0;
+    if (lay == 0 && (!walls_ok(x, z) || pawn_in_way(x, z))) return 0;
+    return 1;
+}
+
+/* a pawn keeps to the floor, off the staircases */
+int pawn_ok(int x, int z) {
+    return walls_ok(x, z) && !(code_at(x, z) & FLIGHT);
 }
 
 /* THE SHAMBLE (the player, 2026-12-19: "shamble, its the traditional zombie"). A pawn in his room turns toward him a
@@ -265,8 +358,8 @@ void shamble(int k) {
     if (fw <= 0) { ZF[k] = -1; return; }
     nx = ZX[k] - ((s * SHAMBLE) >> 14);
     nz = ZZ[k] + ((c * SHAMBLE) >> 14);
-    if (walls_ok(nx, ZZ[k])) ZX[k] = nx;
-    if (walls_ok(ZX[k], nz)) ZZ[k] = nz;
+    if (pawn_ok(nx, ZZ[k])) ZX[k] = nx;
+    if (pawn_ok(ZX[k], nz)) ZZ[k] = nz;
     if (ZF[k] < 0) ZF[k] = 0;
     ZF[k] = ZF[k] + 1;
     if (ZF[k] >= CLIP[3] * 2) ZF[k] = 0;
@@ -296,8 +389,28 @@ void place() {
     r_da = 9 + rb[8] * 10;
     r_ba = r_da + rb[7] * 3;
     r_la = r_ba + rb[6] * 4;
+    r_xa = r_la + rb[4] * rb[5];
+    r_lev = r_xa + 1;
+    r_fl = r_lev + rb[r_xa];
+    r_ld = r_fl + 1 + rb[r_fl] * 6;
+    r_ho = r_ld + 1 + rb[r_ld] * 9;
+    r_li = r_ho + 1 + rb[r_ho] * 7;
+    clim = 0;
+    pm = 0;
+    ride = 0;
+    if (arrive == FALL_DOOR) {                         /* through a broken floor: he lands where it fell to */
+        px = fallx;
+        pz = fallz;
+        lay = 0;
+        py = 0;
+        arrive = -1;
+        return;
+    }
     q = r_da + arrive * 3;
-    side = rb[q + 2];
+    side = rb[q + 2] & 3;
+    if (rb[r_li]) { carf[room] = rb[q + 2] >> 2; lay = 0; }     /* into a car: it stands at his floor */
+    else lay = rb[q + 2] >> 2;
+    py = lev_h(lay);
     px = rb[q];
     pz = rb[q + 1];
     if (side == 0) { pz = pz - STEP_IN; head = 512; }
@@ -310,8 +423,11 @@ void place() {
 int door_here() {
     int n, k, q;
     n = rb[7];
+    if (clim || ride) return -1;
     for (k = 0; k < n; k++) {
         q = r_da + k * 3;
+        if (rb[r_li]) { if ((rb[q + 2] >> 2) != carf[room]) continue; }
+        else if ((rb[q + 2] >> 2) != lay) continue;
         if (__abs(rb[q] - px) < REACH && __abs(rb[q + 1] - pz) < REACH) return k;
     }
     return -1;
@@ -321,6 +437,7 @@ int door_here() {
 int in_zone(int k, int x, int z, int m) {
     int q;
     q = 9 + k * 10;
+    if ((rb[q + 4] >> 10) != lay) return 0;
     return x >= rb[q + 6] - m && x <= rb[q + 8] + m && z >= rb[q + 7] - m && z <= rb[q + 9] + m;
 }
 
@@ -421,6 +538,14 @@ void title_frame(int press) {
    eight slots, a red cursor the d-pad moves, the chosen one turning in the window with its name (A brings it close,
    B lets it go); MAP -- the folded house's floors in layers, the rooms he has been in and the floors whose map he
    holds; UP / DOWN light a floor; a marker turns over his room. START or B: back to play. The card is read on. */
+/* byte i of w (the machine shifts by constants only) */
+int byte_of(int w, int i) {
+    if (i == 0) return w & 255;
+    if (i == 1) return (w >> 8) & 255;
+    if (i == 2) return (w >> 16) & 255;
+    return (w >> 24) & 255;
+}
+
 int put(int n, int desc, int x, int y, int z, int yaw, int fl) {
     int o;
     o = OL_BASE + 1 + n * 6;
@@ -476,10 +601,15 @@ void pause_frame(int press) {
         __poke(CAM_YAW, MCAM_YAW); __poke(CAM_PITCH, MCAM_PITCH);
         __poke(BG_SRC, PBG_MAP);
         for (k = 0; k < 16; k++) mask[k] = 0;
-        for (k = 0; k < NROOM; k++) {
+        for (k = 0; k < NROOM; k++) {                  /* a room's cells, a byte each: 128 | column << 4 | row */
             w = ROOMMAP[k];
-            row = w & 15;
-            if (visited[k] || (held & KB[4 + (row >> 2)])) mask[row] = mask[row] | KB[w >> 8];
+            for (d = 0; d < 4; d++) {
+                m = byte_of(w, d);
+                if (m & 128) {
+                    row = m & 15;
+                    if (visited[k] || (held & KB[4 + (row >> 2)])) mask[row] = mask[row] | KB[(m >> 4) & 7];
+                }
+            }
         }
         for (k = 0; k < 16; k++) {
             m = k * 16 + mask[k];
@@ -493,7 +623,7 @@ void pause_frame(int press) {
                 n = put(n, MDESC + d, 0, 0, 0, 0, OBJ_CART | ((k >> 2) == mfloor ? 0 : MAP_DIM));
             }
         }
-        n = put(n, IDESC + 5, RPX[room], RPY[room], RPZ[room], spin, OBJ_CART);
+        if (ROOMMAP[room]) n = put(n, IDESC + 5, RPX[room], RPY[room] + lay * LAYER_Q, RPZ[room], spin, OBJ_CART);
     }
     __poke(OL_BASE, n);
 }
@@ -556,10 +686,58 @@ void frame() {
         tab = 0;
         exam = 0;
         slot = 0;
-        mfloor = (ROOMMAP[room] & 15) >> 2;
+        if (ROOMMAP[room]) mfloor = (byte_of(ROOMMAP[room], lay) & 15) >> 2;
         __poke(PLATE_BASE, 0);
         __poke(OL_BASE, 0);
         return;
+    } else if (fallt) {                                /* through the floor: he sinks, then the black */
+        py = py - FALLV;
+        fallt = fallt - 1;
+        if (!fallt) { fade = FADE; py = 0; }
+        play(0);
+    } else if (clim) {                                 /* ON A LADDER: UP climbs, DOWN goes down; at an end he steps off */
+        k = r_ld + 1 + (clim - 1) * 9;
+        if (pad & PAD_UP) {
+            py = py + CLIMB;
+            play(1);
+            if (py >= lev_h(rb[k + 4])) {
+                py = lev_h(rb[k + 4]);
+                lay = rb[k + 4];
+                px = rb[k + 7];
+                pz = rb[k + 8];
+                clim = 0;
+            }
+        } else if (pad & PAD_DOWN) {
+            py = py - CLIMB;
+            play(1);
+            if (py <= lev_h(rb[k + 3])) {
+                py = lev_h(rb[k + 3]);
+                lay = rb[k + 3];
+                px = rb[k + 5];
+                pz = rb[k + 6];
+                head = (head + 512) & 1023;
+                clim = 0;
+            }
+        } else play(0);
+        for (k = 0; k < NPAWN; k++)
+            if (ZR[k] == room) shamble(k);
+    } else if (pm || ride) {                           /* AN ELEVATOR CAR: at the panel, UP / DOWN choose the floor,
+                                                          A rides there, B steps back; riding, the counter steps */
+        play(0);
+        if (ride) {
+            ride = ride - 1;
+            if ((ride & (RIDE_F - 1)) == 0) carf[room] = carf[room] + ((tgt > carf[room]) ? 1 : -1);
+            if (!ride) carf[room] = tgt;
+        } else {
+            n = rb[r_li + 3];
+            if ((press & PAD_UP) && sel < n - 1) sel = sel + 1;
+            if ((press & PAD_DOWN) && sel > 0) sel = sel - 1;
+            if (press & PAD_B) pm = 0;
+            if (press & PAD_A) {
+                pm = 0;
+                if (sel != carf[room]) { tgt = sel; ride = __abs(sel - carf[room]) * RIDE_F; }
+            }
+        }
     } else {
         if (pad & PAD_R) {
             play(3);
@@ -575,14 +753,54 @@ void frame() {
         if (sp) {
             nx = px - ((sinq(head) * sp) >> 14);
             nz = pz + ((cosq(head) * sp) >> 14);
-            if (free_at(nx, pz)) px = nx;
-            if (free_at(px, nz)) pz = nz;
+            if (free_at(nx, pz)) { px = nx; py = height(px, pz, lay); }
+            if (free_at(px, nz)) { pz = nz; py = height(px, pz, lay); }
+            k = level_after(px, pz, lay);              /* (only where he fits on the other level) */
+            if (k != lay) {
+                n = lay;
+                lay = k;
+                if (!free_at(px, pz)) lay = n;
+            }
+            n = rb[r_ho];                              /* a broken floor under him: he goes through */
+            for (k = 0; k < n && lay == 0; k++) {
+                b = r_ho + 1 + k * 7;
+                if (px > rb[b] && px < rb[b + 2] && pz > rb[b + 1] && pz < rb[b + 3]) {
+                    fallt = FALL_T;
+                    fade_room = rb[b + 4];
+                    fade_door = FALL_DOOR;
+                    fallx = rb[b + 5];
+                    fallz = rb[b + 6];
+                }
+            }
         }
         for (k = 0; k < NPAWN; k++)
             if (ZR[k] == room) shamble(k);
-        if (press & PAD_A) {
+        if ((press & PAD_A) && !fallt) {
             d = key_here();
-            if (d >= 0 && __abs(KEY[d * 4 + 2] - px) < REACH && __abs(KEY[d * 4 + 3] - pz) < REACH) {
+            n = rb[r_ld];
+            b = -1;                                    /* a ladder's foot or head in reach: he takes hold */
+            for (k = 0; k < n; k++) {
+                t = r_ld + 1 + k * 9;
+                if (lay == rb[t + 3] && __abs(rb[t + 5] - px) < REACH && __abs(rb[t + 6] - pz) < REACH) b = k;
+                if (lay == rb[t + 4] && __abs(rb[t + 7] - px) < REACH && __abs(rb[t + 8] - pz) < REACH) b = k;
+            }
+            if (b >= 0) {
+                t = r_ld + 1 + b * 9;
+                clim = b + 1;
+                if (lay == rb[t + 4]) py = lev_h(rb[t + 4]);
+                else py = lev_h(rb[t + 3]);
+                lay = rb[t + 3];                       /* (on it, he is of its foot's level: its shots) */
+                px = rb[t];
+                pz = rb[t + 1];
+                head = rb[t + 2];
+                d = -2;
+            } else if (rb[r_li] && __abs(rb[r_li + 1] - px) < REACH && __abs(rb[r_li + 2] - pz) < REACH) {
+                pm = 1;                                /* the car's panel */
+                sel = carf[room];
+                d = -2;
+            }
+            if (d == -2) {
+            } else if (d >= 0 && lay == 0 && __abs(KEY[d * 4 + 2] - px) < REACH && __abs(KEY[d * 4 + 3] - pz) < REACH) {
                 got[d] = 1;
                 held = held | kbit(KEY[d * 4 + 1]);
                 if (KEY[d * 4 + 1] < 4) hc = hc + KB[(KEY[d * 4 + 1] - 1) * 2];
@@ -629,7 +847,7 @@ void frame() {
     __poke(CAM_X, rb[b + 1]);
     __poke(CAM_Y, rb[b + 2]);
     __poke(CAM_Z, rb[b + 3]);
-    __poke(CAM_YAW, rb[b + 4]);
+    __poke(CAM_YAW, rb[b + 4] & 1023);
     __poke(CAM_PITCH, rb[b + 5]);
     if (cam < NRES) {                                  /* in the CRAM: the backdrop */
         __poke(BG_SRC, rb[b]);
@@ -649,7 +867,7 @@ void frame() {
         o = OL_BASE + 1 + n * 6;
         __poke(o, DESC_AT + h * 5);
         __poke(o + 1, px);
-        __poke(o + 2, 0);
+        __poke(o + 2, py);
         __poke(o + 3, pz);
         __poke(o + 4, head);
         __poke(o + 5, OBJ_CART | OBJ_CULL | tw);
@@ -698,6 +916,20 @@ void frame() {
         __poke(o + 4, spin);
         __poke(o + 5, OBJ_CART);
         n = n + 1;
+    }
+    if (rb[r_li]) {                                    /* the car's counter: the floor it is at, or the one chosen */
+        int o, fl;
+        fl = pm ? sel : carf[room];
+        if (!pm || (spin & 64)) {
+            o = OL_BASE + 1 + n * 6;
+            __poke(o, DDESC + rb[r_li + 4 + fl] * 5);
+            __poke(o + 1, CTR_X);
+            __poke(o + 2, CTR_Y);
+            __poke(o + 3, CTR_Z);
+            __poke(o + 4, 0);
+            __poke(o + 5, OBJ_CART);
+            n = n + 1;
+        }
     }
     __poke(OL_BASE, n);
     snap = 0;

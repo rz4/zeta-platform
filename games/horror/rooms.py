@@ -24,6 +24,8 @@ class Box:
     h: float
     mat: str = "stone"
     y0: float = 0.0
+    kind: str = ""        # "" furniture (he collides with it); "struct": a gallery, a step, a railing, a ladder --
+                          # painted and in the way of sight, but where he may stand is the room's walk code (vertical.py)
 
 
 @dataclass
@@ -38,6 +40,8 @@ class Door:
     shortcut: bool = False   # a sector shortcut (citysectors): a door the plan's tree does not have
     stair: str = ""      # "up" or "down": to the floor above or below (the fold); "" a door
     via: str = ""        # how, when stair is set: "stairs", "ladder" or "elevator"
+    level: int = 0       # the level of its room it opens on (vertical.py): 0 the floor, 1 the first gallery...; in an
+                         # elevator car, the floor the car must stand at for this door to open
 
 
 @dataclass
@@ -58,6 +62,7 @@ class Camera:
     yaw: int              # 1024ths of a turn; yaw faces (-sin, cos) in (x, z)
     pitch: int            # 1024ths; positive looks down
     zone: tuple           # (x0, z0, x1, z1): he stands here -> this is the shot
+    level: int = 0        # ...on this level of the room
 
 
 @dataclass
@@ -81,6 +86,49 @@ class Room:
     level: int = 0        # its floor (the fold)
     wing: int = -1        # its sector (the sector house: a sector is a wing)
     theme: str = ""       # its wing's theme (citysectors.THEMES)
+    # VERTICALITY (his, 2026-12-20: "staircases that can we walked up, or ladders or elevators but not just a
+    # replacement of doors"; vertical.py builds these)
+    levels: list = field(default_factory=lambda: [0.0])   # each level's floor height; a tall room has several
+    decks: list = field(default_factory=list)     # (level, x0, z0, x1, z1): where a level above the floor is walked
+    flights: list = field(default_factory=list)   # Flight: a staircase he walks up
+    ladders: list = field(default_factory=list)   # Ladder: one he climbs
+    holes: list = field(default_factory=list)     # Hole: a broken floor; he falls through to the room below
+    ceil_holes: list = field(default_factory=list)  # (x0, z0, x1, z1): the hole above, seen from below
+    lift: dict = None     # an elevator car: {"panel": (x, z), "floors": [labels]} (vertical.py)
+    cells: list = field(default_factory=list)     # (floor, x, z) of the plan's cells this room is (the pause's map)
+
+
+@dataclass
+class Flight:
+    x0: float
+    z0: float
+    x1: float
+    z1: float
+    axis: str             # "z+" climbs toward +z, "z-", "x+", "x-"
+    lo: int               # the level at its foot
+    hi: int               # the level at its head
+
+
+@dataclass
+class Ladder:
+    cx: float             # where he hangs on it
+    cz: float
+    head: int             # facing it (the cart's heading: 0 looks toward +z)
+    lo: int
+    hi: int
+    foot: tuple           # (x, z) he steps off to at the bottom, on level lo
+    top: tuple            # (x, z) he steps off to at the top, on level hi
+
+
+@dataclass
+class Hole:
+    x0: float
+    z0: float
+    x1: float
+    z1: float
+    to: str               # the room below
+    tx: float             # where he lands in it
+    tz: float
 
 
 # ---- the first two rooms: a hall and an office, a door between them -----------------------------------------------

@@ -26,7 +26,8 @@ sys.path.insert(0, str(HERE))
 from zeta import spec, zcc  # noqa: E402
 from zeta.forge import Cart, Plate, Table  # noqa: E402
 import house  # noqa: E402
-import paint  # noqa: E402
+import paint
+import vertical as V  # noqa: E402
 import rooms as R  # noqa: E402
 import title  # noqa: E402
 import pause  # noqa: E402
@@ -141,6 +142,21 @@ def plate_words(col, z):
     return ((z.astype(np.int64) & 0xFFFF) << 16) | (col.astype(np.int64) & 0x7FFF)
 
 
+def painted(r, cam):
+    """paint.paint, kept in build/horror/paintcache by what the room and the camera ARE (their full description and
+    paint.py's own bytes): a picture is painted once until either changes"""
+    import hashlib
+    key = hashlib.sha1((repr(r) + repr(cam) + open(paint.__file__).read()).encode()).hexdigest()
+    f = paint.OUT / "paintcache" / f"{key}.npz"
+    if f.exists():
+        a = np.load(f)
+        return a["col"], a["z"], a["sh"]
+    col, z, sh = paint.paint(r, cam)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(f, col=col, z=z, sh=sh)
+    return col, z, sh
+
+
 def bfs_rooms(rooms, names, start):
     order, seen = [start], {start}
     for u in order:
@@ -170,15 +186,19 @@ def tables(cart, rooms, names, start, reserve=0):
         r = rooms[name]
         gw, gh, lw = paint.body_light(r)
         assert gw * gh <= LBUF_N, (name, gw, gh)
-        rec = [q(r.x0), q(r.z0), q(r.x1), q(r.z1), gw, gh, len(r.boxes), len(r.doors), len(r.cams)]
+        furn = [b for b in r.boxes if b.kind == ""]                    # (struct: painted; he stands by the walk code)
+        rec = [q(r.x0), q(r.z0), q(r.x1), q(r.z1), gw, gh, len(furn), len(r.doors), len(r.cams)]
         rec += [0] * (10 * len(r.cams))                                 # the cameras: filled below (bg is placed later)
         for d in r.doors:
             x, z_ = {"n": (d.at, r.z1), "s": (d.at, r.z0), "e": (r.x1, d.at), "w": (r.x0, d.at)}[d.side]
-            rec += [q(x), q(z_), SIDE[d.side]]
-        for b in r.boxes:
+            rec += [q(x), q(z_), SIDE[d.side] | d.level << 2]           # (its level: vertical.py)
+        for b in furn:
             rec += [q(b.x0), q(b.z0), q(b.x1), q(b.z1)]
-        rec += [w << spec.OBJ_OTINT_SHIFT for w in lw]
-        assert len(rec) <= RB_N
+        codes = V.codes(r)                                              # the walk code, in the light word's low bits
+        assert max(codes) < 1 << spec.OBJ_OTINT_SHIFT
+        rec += [w << spec.OBJ_OTINT_SHIFT | c for w, c in zip(lw, codes)]
+        rec += V.tail_words(r, names, q)
+        assert len(rec) <= RB_N, (name, len(rec))
         recs.append(rec)
     rec_at, at_ = [], 0
     for rec in recs:
@@ -200,7 +220,7 @@ def tables(cart, rooms, names, start, reserve=0):
         r = rooms[name]
         for j, cam in enumerate(r.cams):
             c = cams_before[i] + j
-            col, z, sh = paint.paint(r, cam)
+            col, z, sh = painted(r, cam)
             if c < 8 or c % 37 == 0:
                 paint.preview(col, paint.OUT / f"{name}_{j}.png")
             if c < nres:
@@ -217,7 +237,7 @@ def tables(cart, rooms, names, start, reserve=0):
                     img[at:at + CH] = piece.astype(np.uint32)
                     img[at + CH] = (int(piece.sum()) + CK_SEED) & 0xFFFFFFFF
             zx0, zz0, zx1, zz1 = cam.zone
-            recs[i][9 + 10 * j:9 + 10 * (j + 1)] = [bg, q(cam.x), q(cam.y), q(cam.z), cam.yaw & 1023,
+            recs[i][9 + 10 * j:9 + 10 * (j + 1)] = [bg, q(cam.x), q(cam.y), q(cam.z), cam.yaw & 1023 | cam.level << 10,
                                                      cam.pitch & 1023, q(zx0), q(zz0), q(zx1), q(zz1)]
         if i % 20 == 0:
             print(f"  painted {i + 1}/{len(names)} rooms", flush=True)
@@ -273,7 +293,7 @@ def mesh_cram(cart, V, F, shift, tag):
 
 def pause_pieces(cart, rooms, names, kdesc, kcs):
     """the pause's pictures, meshes and tables -> (DMEM symbols, defines)"""
-    fold = all(nm[0] == "f" and nm[2] == "-" for nm in names)
+    fold = all(nm[0] == "f" and nm[2] == "-" for nm in names) or any(rooms[nm].cells for nm in names)
     # the items: a descriptor each (the handgun, then the keys red, green, yellow), and the cursor
     gv, gf = pause.gun_mesh()
     g_ = mesh_cram(cart, gv, gf, UI_SHIFT, "gun")
@@ -320,12 +340,15 @@ def pause_pieces(cart, rooms, names, kdesc, kcs):
                     fs = cart.cram(Table([a | b << 10 | c << 20 for (a, b, c), _ in F]), f"map{i}_{m}_f")
                     cs = cart.cram(Table(halves16([col for _, col in F])), f"map{i}_{m}_c")
                     mapf[i * 16 + m], mapc[i * 16 + m], mapn[i * 16 + m] = int(fs), int(cs), len(F)
-        for k, nm in enumerate(names):
-            f, z, x = where[nm]
-            roommap[k] = (f * 4 + z) | x << 8
-            rpx[k] = q((x - 1.5) * pause.CELL)
-            rpy[k] = q(f * pause.LAYER + pause.SLAB + 0.25)
-            rpz[k] = q((z - 1.5) * pause.CELL)
+        for k, nm in enumerate(names):                                 # a room's cells, a byte each (a tall
+            cl = where[nm]                                             # room's, by level): 128 | x << 4 | f*4+z
+            for i, (f, z, x) in enumerate(cl[:4]):
+                roommap[k] |= (128 | x << 4 | (f * 4 + z)) << 8 * i
+            if cl:
+                f, z, x = cl[0]
+                rpx[k] = q((x - 1.5) * pause.CELL)
+                rpy[k] = q(f * pause.LAYER + pause.SLAB + 0.25)
+                rpz[k] = q((z - 1.5) * pause.CELL)
     syms = {"IDESC": cart.data(Table(idesc), "item_desc"), "CDESC": cart.data(Table(cdesc), "cursor_desc"),
             "MDESC": cart.data(Table([0] * 80), "map_desc"), "SX": cart.data(Table(sx), "slot_x"),
             "SY": cart.data(Table(sy), "slot_y"), "KB": cart.data(Table([1 << k for k in range(8)]), "kbits"),
@@ -390,6 +413,15 @@ def main():
         tdef.update(TBG_LIT=0, TBG_DIM=0, TCAM_X=0, TCAM_Y=0, TCAM_Z=0, TCAM_YAW=0, TCAM_PITCH=0, TFAR=0, TNEAR=0,
                     TPAWN_X=0, TL_GH=1, PAD_START=spec.PAD_START)
     psyms, pdef = pause_pieces(cart, rooms, names, kdesc, kcs)
+    ddesc = []                                               # the cars' counters: B, 1, 2, 3
+    for fl in range(4):
+        gv, gf = V.glyph(V.LABEL[fl], pause.c5((255, 170, 40)), pause.c5((14, 12, 10)))
+        g_ = mesh_cram(cart, gv, gf, UI_SHIFT, f"floor{fl}")
+        ddesc += [len(gv) | len(gf) << 16, g_[0], g_[1], g_[2], UI_SHIFT]
+    psyms["DDESC"] = cart.data(Table(ddesc), "floor_digits")
+    psyms["HOLE_TO"] = cart.data(Table([names.index(rooms[nm].holes[0].to) if rooms[nm].holes else -1 for nm in names]),
+                                 "hole_to")
+    assert max(len(r.doors) for r in rooms.values()) < 15                  # (15: a fall, not a door)
     T, nres, nstream = tables(cart, rooms, names, start, FILM_WORDS if FILM else 0)
     desc = desc * (1 + PAWN_SLOTS)                   # his two halves, then a pair a pawn drawn in his room
     syms = {"SIN": cart.data(Table(spec.SIN_Q14), "sin"),
@@ -400,6 +432,9 @@ def main():
     (v0, vs0, c0, cs0), (v1, vs1, c1, cs1) = bases
     defines = dict(
         NROOM=len(names), NKEY=nkey, KCS0=kcs[0], KCS1=kcs[1], KCS2=kcs[2], HYST=q(0.3),
+        WALK_MASK=(1 << spec.OBJ_OTINT_SHIFT) - 1, FLIGHT=V.FLIGHT, IDX_SH=V.IDX_SH, STEP_MAX=q(V.STEP_MAX),
+        CLIMB=q(0.025), RIDE_F=64, FALL_DOOR=15, FALL_T=16, FALLV=q(0.07), LAYER_Q=q(pause.LAYER),
+        CTR_X=q(V.COUNTER[0]), CTR_Y=q(V.COUNTER[1]), CTR_Z=q(V.COUNTER[2]),
         KEY_Y=q(0.9), KDESC_AT=int(syms["KDESC"]), NPAWN=npawn, PAWN_SLOTS=PAWN_SLOTS,
         PAWN_R=PAWN_RGB[0], PAWN_G=PAWN_RGB[1], PAWN_B=PAWN_RGB[2], RADIUS=q(0.3), STEP_IN=q(0.9), REACH=q(0.8),
         TURN=6, SHAMBLE=q(0.015), ZTURN=3, NEAR=q(0.7),

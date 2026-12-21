@@ -258,3 +258,30 @@ positions allows for full traversability while keeping the cinematic angles". As
   Pillars now stand against a wall and furniture leaves no gap he can only just squeeze into: a free pillar alone tripled
   the shots a room needed.
 - Measured: the house staged before had 34% of spot checks where his shot did not show all of him.
+
+## Verticality (2026-12-20/21)
+
+His words: "staircases that can we walked up, or ladders or elevators but not just a replacement of doors. also we
+could use the 2d to 3d fold somehow, any ideas?" -- shown stairwells from the fold's stacks, elevator rooms, ladders,
+atriums, drops, floors with character and the sector house on floors: "do all these". `vertical.py`; `HORROR_VERT=0`
+brings back the fold of doors painted as stairs.
+
+- TALL ROOMS: two or more cells the fold stacks and joins by stairs or a ladder are one room, a cell a LEVEL (3.2 m
+  apart): galleries round the walls (2 m) over an open void, railings, open staircases through the void (walked: his
+  height is the stair's slope), ladders at the void's edge (A at the foot or head, UP / DOWN). Three or four stacked:
+  an atrium. Doors open on their level; cameras belong to a level.
+- THE WALK CODE (in the light map's low 17 bits): which levels a cell is, and whether it is on a staircase. He steps
+  only onto his level, never more than 0.45 m up or down, never with a foot in the air beside a staircase; past half
+  a stair's rise he is on its upper level (where he fits). vertical.py mirrors the cart exactly for the proofs.
+- ELEVATOR CARS (4 m freight cars): cells joined by an elevator keep their rooms; a car serves them, a door into it on
+  each floor. In it: A at the panel, UP / DOWN choose the floor, A rides (64 frames a floor), a counter B 1 2 3 over the
+  doors; only the door of the floor it stands at opens.
+- DROPS: three broken floors between stacked rooms not otherwise joined, one way down, never round a lock; he sinks
+  through, then the black, and lands where the ceiling above is broken too.
+- FLOORS WITH CHARACTER: basement stone and cold, ground tile and plaster, 2 tile and metal, top wood and paper; danger
+  +3 in the basement, +1 on the ground floor.
+- The pause's map draws each room's cells (a tall room's by level), elevator columns between a car's floors.
+- Proved: house.coverage() 105,774 spots at 25 cm, 0 unseen (12.5 cm: 1 of 422,488 partly out of frame); 299 shots for
+  52 rooms. Played with the pad (hr_vert.py): every lock refuses without its key, every tall room crossed between
+  levels, all five cars ridden; drops (hr_drops.py) land where they should.
+- Paintings are cached in build/horror/paintcache by what the room and camera are.

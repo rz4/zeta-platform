@@ -199,33 +199,58 @@ LOCK_COL = {"red": (255, 40, 40), "green": (40, 230, 70), "yellow": (250, 220, 4
 
 
 def map_rows(h):
-    """the folded house's map: for each (floor, row) its vertices, and for each of the 16 sets of its four rooms the
-    faces and colours to draw. -> rows: [(V, [faces(mask) for mask in 0..15]], and room -> (floor, row, column)"""
+    """the folded house's map: for each (floor, row) its vertices, and for each of the 16 sets of its four cells the
+    faces and colours to draw. -> rows: [(V, [faces(mask) for mask in 0..15]], and room -> its cells [(floor, row,
+    column)], a tall room's by level (an elevator car has none: it is the columns between floors)"""
     rooms = h["rooms"]
-    where = {}
-    for nm in rooms:
-        f, x, z = int(nm[1]), int(nm[3]), int(nm[4])
-        where[nm] = (f, z, x)
+    where, at = {}, {}
+    for nm, r in rooms.items():
+        cl = list(r.cells) or ([] if r.lift else [(int(nm[1]), int(nm[3]), int(nm[4]))])
+        where[nm] = [(f, z, x) for f, x, z in cl]
+        for lev, (f, x, z) in enumerate(cl):
+            at[(f, x, z)] = (r, lev)
+    up = {}                                                     # a cell -> how it goes up to the cell above
+    for (f, x, z), (r, lev) in at.items():
+        for fl in r.flights:
+            if fl.lo == lev:
+                up[(f, x, z)] = "stairs"
+        for ld in r.ladders:
+            if ld.lo == lev:
+                up[(f, x, z)] = "ladder"
+        for d in r.doors:
+            if d.stair == "up":
+                up[(f, x, z)] = d.via
+    for car in rooms.values():                                  # a car: a column between the floors it stops at
+        if car.lift:
+            stops = []
+            for c in car.doors:
+                o = rooms[c.to]
+                lev = o.doors[c.to_door].level
+                cl = list(o.cells) or [(int(o.name[1]), int(o.name[3]), int(o.name[4]))]
+                stops.append(cl[lev])
+            stops.sort()
+            for a_, b_ in zip(stops, stops[1:]):
+                up[a_] = "elevator"
     rows = []
     for f in range(4):
         for z in range(4):
             per = []
             for x in range(4):
-                nm = f"f{f}-{x}{z}"
-                r = rooms[nm]
+                r, lev = at[(f, x, z)]
                 X, Z, Y = (x - 1.5) * CELL, (z - 1.5) * CELL, f * LAYER
                 b = BLOCK / 2
-                shade = 165 - 9 * r.danger
+                shade = 165 - 9 * min(r.danger, 11)
                 top = c5((shade, shade + 6, shade + 22))
                 parts = [_box(X - b, Y, Z - b, X + b, Y + SLAB, Z + b, top, c5((70, 72, 90)), c5((50, 50, 66)))]
+                if (f, x, z) in up:                             # the column to the floor above
+                    col = c5(VIA_COL[up[(f, x, z)]])
+                    cx, cz = X + 0.2, Z + 0.2
+                    parts.append(_box(cx - 0.05, Y + SLAB, cz - 0.05, cx + 0.05, Y + LAYER, cz + 0.05, col, col,
+                                      c5(tuple(v * 2 // 3 for v in VIA_COL[up[(f, x, z)]]))))
                 for d in r.doors:
-                    if d.stair == "up":                         # the column to the floor above
-                        col = c5(VIA_COL[d.via])
-                        cx, cz = X + 0.2, Z + 0.2
-                        parts.append(_box(cx - 0.05, Y + SLAB, cz - 0.05, cx + 0.05, Y + LAYER, cz + 0.05, col, col,
-                                          c5(tuple(v * 2 // 3 for v in VIA_COL[d.via]))))
-                    elif not d.stair and d.side in "en":        # a door to the east or north: a slab across the gap
-                        col = c5(LOCK_COL[d.lock])
+                    if d.level == lev and not d.stair and d.via != "car" and d.side in "en":   # east or north: a slab
+                        lk = d.lock if isinstance(d.lock, str) else ""
+                        col = c5(LOCK_COL[lk])
                         if d.side == "e":
                             parts.append(_box(X + b, Y + 0.05, Z - 0.09, X + CELL - b, Y + 0.13, Z + 0.09, col, col))
                         else:
