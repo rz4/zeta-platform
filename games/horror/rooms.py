@@ -34,7 +34,8 @@ class Door:
     to_door: int         # which of that room's doors he comes out of
     w: float = 1.2
     h: float = 2.3
-    lock: str = ""       # the key it asks for ("" open)
+    lock: object = ""    # the key it asks for ("" open), or a sector lock's combo: (red, green, yellow) counts held
+    shortcut: bool = False   # a sector shortcut (citysectors): a door the plan's tree does not have
     stair: str = ""      # "up" or "down": to the floor above or below (the fold); "" a door
     via: str = ""        # how, when stair is set: "stairs", "ladder" or "elevator"
 
@@ -78,6 +79,8 @@ class Room:
     key: tuple = None     # (colour, x, z): a key lying here
     danger: int = 0
     level: int = 0        # its floor (the fold)
+    wing: int = -1        # its sector (the sector house: a sector is a wing)
+    theme: str = ""       # its wing's theme (citysectors.THEMES)
 
 
 # ---- the first two rooms: a hall and an office, a door between them -----------------------------------------------

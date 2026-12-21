@@ -14,7 +14,9 @@
 
 extern int SIN[];        /* 1024 Q14 sines (spec.SIN_Q14) */
 extern int RMAP[];       /* a room, three words: ncam | cam_at << 4;  ndoor | door_at << 4;  record (CRAM) | len << 22 */
-extern int DTO[];        /* a door: to_room | to_door << 12 | lock << 16 (lock 0, or a key kind 1..3) */
+extern int DTO[];        /* a door: to_room | to_door << 12 | lock << 16 (lock 0, or a COMBO: red | green << 2 |
+                            yellow << 4, the keys of each kind it wants held -- a sector lock; a kind's own lock
+                            asks for one of that kind) */
 extern int KEY[];        /* room kind(1..3) x z, a key */
 extern int ZR[], ZX[], ZZ[], ZH[], ZF[];   /* each pawn: room, x, z, heading, its walk counter (half-frames; -1 stands) */
 extern int CLIP[];       /* start length, a clip */
@@ -42,7 +44,9 @@ int snap;                /* a new room: the light jumps, it does not ease */
 int pf;                  /* the pawns' idle frame */
 int cam;                 /* the camera (a global index) whose shot this is; -1: none yet */
 int want;                /* the camera he should be seeing and is not, for want of its picture; -1 none */
-int held;                /* the keys he has: bit kind */
+int held;                /* the kinds he has: bit kind (the pause's items, the maps) */
+int hc;                  /* the keys he has, counted: red | green << 2 | yellow << 4 (the sector locks) */
+int got[NKEY];           /* each key: taken */
 int spin;                /* a key turns */
 int nope;                /* frames since a locked door said no (his feedback is to come) */
 int title;               /* the start menu is up (title.py): his pick, "A room behind it" */
@@ -342,10 +346,15 @@ void choose_camera() {
 
 int kbit(int k) { return KB[k]; }
 
+/* does a lock's combo give way to the keys held */
+int opens(int c) {
+    return (hc & 3) >= (c & 3) && ((hc >> 2) & 3) >= ((c >> 2) & 3) && ((hc >> 4) & 3) >= ((c >> 4) & 3);
+}
+
 int key_here() {
     int k;
     for (k = 0; k < NKEY; k++)
-        if (KEY[k * 4] == room && !(held & kbit(KEY[k * 4 + 1]))) return k;
+        if (KEY[k * 4] == room && !got[k]) return k;
     return -1;
 }
 
@@ -574,12 +583,14 @@ void frame() {
         if (press & PAD_A) {
             d = key_here();
             if (d >= 0 && __abs(KEY[d * 4 + 2] - px) < REACH && __abs(KEY[d * 4 + 3] - pz) < REACH) {
+                got[d] = 1;
                 held = held | kbit(KEY[d * 4 + 1]);
+                if (KEY[d * 4 + 1] < 4) hc = hc + KB[(KEY[d * 4 + 1] - 1) * 2];
             } else {
                 d = door_here();
                 if (d >= 0) {
                     t = DTO[r_door + d];
-                    if ((t >> 16) && !(held & kbit(t >> 16))) {
+                    if ((t >> 16) && !opens(t >> 16)) {
                         nope = 1;
                     } else {
                         fade = FADE;

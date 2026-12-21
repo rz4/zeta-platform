@@ -157,6 +157,11 @@ def _furnish(r, rnd, keep):
         if kind == "pillar":
             s = 0.6
             x, z = rnd.uniform(r.x0 + 1.2, r.x1 - 1.8), rnd.uniform(r.z0 + 1.2, r.z1 - 1.8)
+            if COVER:                                       # against the nearest wall: a free pillar hides him
+                gaps = {"w": x - r.x0, "e": r.x1 - (x + s), "s": z - r.z0, "n": r.z1 - (z + s)}   # from most shots
+                wall = min(gaps, key=gaps.get)                  # (full traversability, 2026-12-20)
+                x = r.x0 if wall == "w" else (r.x1 - s if wall == "e" else x)
+                z = r.z0 if wall == "s" else (r.z1 - s if wall == "n" else z)
             b = R.Box(x, z, x + s, z + s, r.h, "stone")
         elif kind in ("cabinet", "shelf"):
             lw, lh = (1.0, 2.0) if kind == "cabinet" else (1.8, 2.2)
@@ -183,9 +188,23 @@ def _furnish(r, rnd, keep):
             continue
         if any(b.x0 < o.x1 + 0.7 and o.x0 < b.x1 + 0.7 and b.z0 < o.z1 + 0.7 and o.z0 < b.z1 + 0.7 for o in r.boxes):
             continue
+        if COVER and _sliver(r, b):
+            continue
         r.boxes.append(b)
         if not connected(r, keep):
             r.boxes.pop()
+
+
+def _sliver(r, b, shut=2 * RADIUS, room=1.0):
+    """does box b leave a gap he can only just squeeze into -- to a wall or another box, between `shut` (closed) and
+    `room` (comfortable)? Such a strip is a spot almost no shot can see into (full traversability, 2026-12-20)"""
+    gaps = [b.x0 - r.x0, r.x1 - b.x1, b.z0 - r.z0, r.z1 - b.z1]
+    for o in r.boxes:
+        if b.z0 < o.z1 and o.z0 < b.z1:                   # side by side in x
+            gaps += [b.x0 - o.x1, o.x0 - b.x1]
+        if b.x0 < o.x1 and o.x0 < b.x1:                   # side by side in z
+            gaps += [b.z0 - o.z1, o.z0 - b.z1]
+    return any(shut <= g_ < room for g_ in gaps if g_ >= 0)
 
 
 def _zones(r, n):
@@ -197,18 +216,29 @@ def _zones(r, n):
     return [(r.x0, float(zs[i]), r.x1, float(zs[i + 1])) for i in range(n)]
 
 
+def opens(lock, held):
+    """does a door's lock give way to the keys held (a Counter by kind): a kind's key, or a sector lock's combo"""
+    if not lock:
+        return True
+    if isinstance(lock, str):
+        return held[lock] >= 1
+    return all(held[KEYS[i]] >= n for i, n in enumerate(lock))
+
+
 def solve(rooms, start):
     """from the start, taking every key in reach and opening what the keys allow: is every room reached"""
-    held, seen = set(), {start}
+    import collections
+    held, seen, got = collections.Counter(), {start}, set()
     while True:
         grew = False
         for name in list(seen):
             r = rooms[name]
-            if r.key and r.key[0] not in held:
-                held.add(r.key[0])
+            if r.key and name not in got:
+                got.add(name)
+                held[r.key[0]] += 1
                 grew = True
             for d in r.doors:
-                if d.to not in seen and (not d.lock or d.lock in held):
+                if d.to not in seen and opens(d.lock, held):
                     seen.add(d.to)
                     grew = True
         if not grew:
@@ -301,7 +331,7 @@ def generate(seed=SEED, budget=CAM_BUDGET, grid=GRID):
     return house
 
 
-def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
+def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget, placed=False):
     """locks and keys on the route, then what each room holds, then the cameras (the same for the plan and the
     fold; split out of generate() unchanged, so the 201-room house is the same house)"""
     G = len(name)
@@ -322,7 +352,7 @@ def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
 
     # three keys at dead ends hanging off the route, spread along it; each key's lock is the route's door into the
     # stretch where the next key hangs -- and the last lock is the door into the far end
-    I = [i for i in range(len(route) - 1) if hanging(i)]
+    I = [i for i in range(len(route) - 1) if hanging(i)] if not placed else []   # (placed: the sectors' own)
     pick = sorted({I[round(k * (len(I) - 1) / (len(KEYS) - 1))] for k in range(len(KEYS))}) if I else []
     locks = []
     for j, i in enumerate(pick):
@@ -359,7 +389,7 @@ def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
         area = (r.x1 - r.x0) * (r.z1 - r.z0)
         power = (2.0 + area / 8.0) * (1.0 - 0.35 * gdanger[g] / deep)
         lx, lz = rnd.uniform(cx - 1, cx + 1), rnd.uniform(cz - 1, cz + 1)
-        r.lamps = [R.Lamp(lx, r.h - 0.4, lz, rgb=look[3], power=power, key=True)]
+        r.lamps = [R.Lamp(lx, r.h - 0.4, lz, rgb=getattr(r, "lamp_rgb", None) or look[3], power=power, key=True)]
         if area > 30 or rnd.random() < 0.4:
             cx2, cz2 = rnd.choice(((r.x0 + 0.4, r.z0 + 0.4), (r.x1 - 0.4, r.z1 - 0.4), (r.x0 + 0.4, r.z1 - 0.4)))
             r.lamps.append(R.Lamp(cx2, 2.0, cz2, rgb=rnd.choice(((0.55, 0.7, 1.0), (1.0, 0.5, 0.35), (0.6, 1.0, 0.7))),
@@ -381,6 +411,134 @@ def _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget):
             r.cams = [place_camera(r, z, rnd) for z in _zones(r, ncam[nm])]
     assert solve(rooms, name[start_g]), "the house cannot be finished"
     return locks
+
+
+# ---- the SECTOR house (his, 2026-12-20: "is the house room based on the sectors we have in TND?" -- "yes thats
+# right"; asked, "Sector = wing" and "Flat first"). games/tnd/citysectors.py's city (his design of 2026-12-16) at a
+# house's size: a room a node (a courtyard's 2 x 2 one great hall, as in generate()), a SECTOR a WING -- its theme the
+# rooms' materials and lamp, its danger theirs. Its locks are the sectors': a door between two wings asks for a COMBO,
+# counts of the three kinds held (keys are kept, not spent -- citysectors' reading, MINE); its keys lie where it put
+# them (another room of the same wing if two fall in one, or in the start); its SHORTCUTS are doors the plan's tree
+# does not have, all locked. The themes' looks are MINE, placeholders.
+SECTOR_SEED, SECTOR_SIZE = 1, 15
+THEME_LOOK = {   # theme -> floor, wall, key lamp
+    "urban": ("tile", "plaster", (1.0, 0.78, 0.5)), "arcade": ("tile", "paper", (1.0, 0.55, 0.85)),
+    "laboratory": ("tile", "metal", (0.75, 0.88, 1.0)), "medical": ("tile", "plaster", (0.82, 1.0, 0.92)),
+    "industrial": ("stone", "metal", (1.0, 0.8, 0.5)), "civic": ("wood", "paper", (1.0, 0.88, 0.65)),
+    "harbour": ("stone", "stone", (0.62, 0.8, 1.0)),
+}
+
+
+def generate_sectors(seed=SECTOR_SEED, size=SECTOR_SIZE, budget=CAM_BUDGET):
+    import citysectors as CS
+    city_ = CS.build(size, seed)
+    C, lab = city_["C"], city_["lab"]
+    rnd = random.Random(seed ^ 0x5EC7012)
+    N = size * size
+    grp, names, members = [None] * N, [], {}
+    for n in range(N):
+        key = ("p", C.plaza[n]) if C.plaza and C.plaza[n] >= 0 else ("n", n)
+        if key not in members:
+            members[key] = []
+            names.append(key)
+        members[key].append(n)
+    for i, key in enumerate(names):
+        for n in members[key]:
+            grp[n] = i
+    G = len(names)
+    name = [f"w{lab[members[names[g]][0]]:02d}-{g:03d}" for g in range(G)]
+    wing = [lab[members[names[g]][0]] for g in range(G)]
+    gadj, edges, short = [[] for _ in range(G)], {}, set()
+    for n in range(N):
+        for m in C.adj[n]:
+            g, h_ = grp[n], grp[m]
+            if g != h_ and (g, h_) not in edges:
+                edges[(g, h_)] = (n, _side(C, n, m))
+                gadj[g].append(h_)
+    tree_k = [len(a) for a in gadj]
+    for (sa, sb), (u, v) in city_["shortcuts"].items():
+        g, h_ = grp[u], grp[v]
+        if (g, h_) not in edges:
+            edges[(g, h_)], edges[(h_, g)] = (u, _side(C, u, v)), (v, _side(C, v, u))
+            gadj[g].append(h_)
+            gadj[h_].append(g)
+            short |= {(g, h_), (h_, g)}
+    gdanger = [max(C.danger[n] for n in members[names[g]]) for g in range(G)]
+    deep = max(C.danger) or 1
+    rooms = {}
+    for g in range(G):
+        n = members[names[g]][0]
+        k = tree_k[g]
+        if names[g][0] == "p":
+            w, d = rnd.choice(((12.0, 12.0), (12.0, 14.0), (14.0, 12.0)))
+            h = 4.2
+        elif k == 1:
+            w, d = rnd.choice(((5.0, 5.0), (5.0, 6.0), (6.0, 5.0)))
+            h = 3.0
+        elif k == 2 and C.piece(n)[0] == city.STRAIGHT:
+            long = rnd.choice((9.0, 10.0, 11.0))
+            w, d = (3.4, long) if C.piece(n)[1] % 2 == 0 else (long, 3.4)
+            h = rnd.choice((3.0, 3.2))
+        else:
+            w, d = rnd.choice(((7.0, 8.0), (8.0, 9.0), (9.0, 8.0), (8.0, 10.0), (10.0, 8.0)))
+            h = rnd.choice((3.0, 3.2, 3.6))
+        th = CS.THEMES[city_["theme"][wing[g]]]
+        fl, wl, lamp = THEME_LOOK[th]
+        amb = LOOK[min(len(LOOK) - 1, gdanger[g] * len(LOOK) // (deep + 1))][2]
+        r = R.Room(name[g], -w / 2, 0.0, w / 2, d, h, floor=fl, wall=wl, ambient=amb)
+        r.danger, r.wing, r.theme, r.lamp_rgb = gdanger[g], wing[g], th, lamp
+        rooms[name[g]] = r
+    for g in range(G):
+        r = rooms[name[g]]
+        for h_ in gadj[g]:
+            n, s_ = edges[(g, h_)]
+            lo, hi = (r.x0, r.x1) if s_ in "ns" else (r.z0, r.z1)
+            if names[g][0] == "p":
+                px, py = C.plazas[names[g][1]]
+                half = (C.xy(n)[0] - px) if s_ in "ns" else (C.xy(n)[1] - py)
+                mid = (lo + hi) / 2
+                lo, hi = (lo, mid) if half == 0 else (mid, hi)
+            taken = [d_.at for d_ in r.doors if d_.side == s_]
+            for _ in range(100):
+                at = round(rnd.uniform(lo + 1.0, hi - 1.0), 2)
+                if all(abs(at - t_) > 1.8 for t_ in taken):
+                    break
+            r.doors.append(R.Door(s_, at, name[h_], -1, shortcut=(g, h_) in short))
+    for g in range(G):
+        for d in rooms[name[g]].doors:
+            d.to_door = next(i for i, e in enumerate(rooms[d.to].doors) if e.to == name[g])
+    # the sectors' locks, on every door between the two wings
+    locks = {}
+    for g in range(G):
+        for d in rooms[name[g]].doors:
+            h_ = name.index(d.to)
+            k = tuple(sorted((wing[g], wing[h_])))
+            if wing[g] != wing[h_] and k in city_["combo"]:
+                d.lock = tuple(city_["combo"][k])
+                if g < h_:
+                    locks[(g, h_)] = d.lock
+    start_g, core_g = grp[C.start], grp[C.core]
+    # the keys: where citysectors put them; a second in one room goes to another room of its wing (a dead end first)
+    have = set()
+    for kk in city_["keys"]:
+        g = grp[kk["node"]]
+        if g in have or g == start_g:
+            pool = [h_ for h_ in range(G) if wing[h_] == wing[g] and h_ not in have and h_ != start_g]
+            assert pool, f"no room left for a key in wing {wing[g]}"
+            pool.sort(key=lambda h_: (tree_k[h_] != 1, h_))
+            g = pool[0]
+        have.add(g)
+        rooms[name[g]].key = (KEYS[kk["kind"]],)
+    route = []
+    for n in C.route:
+        if not route or route[-1] != grp[n]:
+            route.append(grp[n])
+    _finish(rooms, name, gadj, route, start_g, gdanger, deep, rnd, budget, placed=True)
+    C.start_room, C.core_room = start_g, core_g
+    combo_s = lambda c: "+".join(f"{n}{KEYS[i][0]}" for i, n in enumerate(c) if n) or "-"
+    return dict(rooms=rooms, order=name, start=name[start_g], core=name[core_g], city=C, sectors=city_,
+                locks=[(combo_s(c) + (" shortcut" if (a, b) in short else ""), name[a], name[b], "-")
+                       for (a, b), c in sorted(locks.items())])
 
 
 # ---- the fold: the plan, folded into floors by a Hilbert curve (his, 2026-12-20; games/horror/fold.py) -------------
@@ -561,7 +719,12 @@ def _tl_cameras(rooms, name, gadj, route, start_g, ncam):
         if np.linalg.norm(f) < 0.5:
             f = np.array([fx - cx, fz - cz])
         f = f / max(1e-6, np.linalg.norm(f))
-        r.cams = [_tl_shot(r, z, f, rng) for z in _zones(r, ncam[name[g]])]
+        if COVER == "grow":
+            r.cams = _cover_room(r, f, rng)
+        elif COVER:
+            r.cams = [c for z in _zones(r, ncam[name[g]]) for c in _cover(r, z, f, rng)]
+        else:
+            r.cams = [_tl_shot(r, z, f, rng) for z in _zones(r, ncam[name[g]])]
 
 
 def _tl_shot(r, zone, f, rng):
@@ -604,6 +767,315 @@ def _tl_shot(r, zone, f, rng):
     return best[1] if best else place_camera(r, zone, rng)
 
 
+# ---- FULL TRAVERSABILITY (his, 2026-12-20: "make sure the camera positions allows for full traversability while
+# keeping the cinematic angles"). The cart shows the camera whose zone he stands in, and keeps the one it has until he
+# is HYST past its edge. So a camera is accepted only if, from EVERY spot of its zone (grown by HYST) where he can
+# stand, his whole body is in its picture -- feet and head on the screen -- and his chest is not hidden behind
+# anything taller than it. The shot is still drawn from Terminal Limit's grid (_tl_cands); if none of COVER_TRIES
+# sees all of the zone -- along the route, or TL's reverse shot back along it -- the zone is cut in two across its long axis and each half gets its own TL shot. Last, if a
+# piece too small to cut still is not seen whole, the high corners are tried (the old shots); what is left uncovered
+# is counted in COVER_LOG and printed. HORROR_COVER=0 brings back TL_SEE's 60%. The numbers are MINE.
+COVER = {"0": "", "split": "split"}.get(__import__("os").environ.get("HORROR_COVER", "grow"), "grow")
+COVER_TRIES, COVER_STEP, COVER_MIN, COVER_MARGIN = 240, 0.25, 1.0, 0.94
+HYST_M = 0.3                                            # gen_horror's HYST
+COVER_DRAWS = int(__import__("os").environ.get("HORROR_DRAWS", "10"))   # TL draws a (direction, stretch, near/far)
+COVER_PLAN = float(__import__("os").environ.get("HORROR_PLAN", "0.02"))   # the plan's frame this much slimmer than the proof's
+COVER_BODY = tuple(float(v) for v in __import__("os").environ.get("HORROR_BODY", "0.05,1.75").split(","))  # feet, head
+COVER_LOG = {"zones": 0, "split": 0, "corner": 0, "short": [], "spots": 0}
+
+
+def _stand_spots(r, zone, grow=HYST_M, step=COVER_STEP):
+    x0, z0, x1, z1 = zone                                # (the room's grid, from its corner, whatever the zone)
+    xs = np.arange(r.x0 + step / 2, r.x1, step)
+    zs = np.arange(r.z0 + step / 2, r.z1, step)
+    xs = xs[(xs >= x0 - grow) & (xs <= x1 + grow)]
+    zs = zs[(zs >= z0 - grow) & (zs <= z1 + grow)]
+    return np.array([(x, z) for x in xs for z in zs if free(r, x, z)]).reshape(-1, 2)
+
+
+def _sees(r, cam, P, margin=COVER_MARGIN, pad=0.0):
+    """for each spot (x, z) of P: is his whole body in cam's picture (within `margin` of its edges), and his chest not
+    hidden"""
+    if len(P) == 0:
+        return np.ones(0, bool)
+    ok = np.ones(len(P), bool)
+    t = cam.yaw * 2 * math.pi / 1024
+    u = cam.pitch * 2 * math.pi / 1024
+    for y in COVER_BODY:
+        dx, dy, dz = P[:, 0] - cam.x, y - cam.y, P[:, 1] - cam.z
+        c, s_ = math.cos(-t), math.sin(-t)
+        dx, dz = dx * c - dz * s_, dx * s_ + dz * c
+        c, s_ = math.cos(-u), math.sin(-u)
+        dy, dz = dy * c - dz * s_, dy * s_ + dz * c
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ok &= (dz > 0.3) & (np.abs(dx / dz * FOCAL) < W / 2 * margin) & (np.abs(dy / dz * FOCAL) < H / 2 * margin)
+    from paint import _hits_box
+    a = np.array([cam.x, cam.y, cam.z])
+    Q = np.column_stack([P[:, 0], np.full(len(P), 1.1), P[:, 1]])
+    d = Q - a
+    L = np.linalg.norm(d, axis=1)
+    d = d / L[:, None]
+    A = np.broadcast_to(a, Q.shape)
+    for b in r.boxes:
+        if b.h > 1.1:
+            if pad:
+                b = R.Box(b.x0 - pad, b.z0 - pad, b.x1 + pad, b.z1 + pad, b.h, b.mat)
+            ok &= ~_hits_box(A, d, b, L)
+    return ok
+
+
+def _tl_cands(r, zone, f, rng, n, far=False):
+    """Terminal Limit's shots for this zone (as _tl_shot draws them), n draws. far: the same composition stood
+    farther back along the route (up to the wall: clamped) and aimed at the zone's middle -- a wide zone does not fit
+    TL's half-a-cell pull-back at this lens"""
+    x0, z0, x1, z1 = zone
+    c = np.array([(x0 + x1) / 2, (z0 + z1) / 2])
+    hx, hz = (x1 - x0) / 2, (z1 - z0) / 2
+    e = 0.25
+    clampx = lambda v: min(max(v, r.x0 + e), r.x1 - e)
+    clampz = lambda v: min(max(v, r.z0 + e), r.z1 - e)
+    side = np.array([f[1], -f[0]])
+    ext = abs(f[0]) * hx + abs(f[1]) * hz
+    wid = abs(side[0]) * hx + abs(side[1]) * hz
+    for _ in range(n):
+        h_ = (rng.randrange(TL_GRID) - (TL_GRID - 1) / 2) / ((TL_GRID - 1) / 2)
+        v_ = (rng.randrange(TL_GRID) - (TL_GRID - 1) / 2) / ((TL_GRID - 1) / 2)
+        back = ext * 2 + (rng.random() * 2 * max(r.x1 - r.x0, r.z1 - r.z0) if far else 0.0)
+        cam = c - f * back + side * h_ * 2 * wid * PHI ** 4
+        y = r.h * PHI ** 5 + v_ * r.h * PHI ** 4
+        tgt = c + (f * ext * 0.5 if far else f * ext * 2) - side * h_ * wid * PHI ** 6
+        cxw, czw = clampx(cam[0]), clampz(cam[1])
+        y = min(max(y, 0.45), r.h - 0.25)
+        tx, tz = clampx(tgt[0]), clampz(tgt[1])
+        if not free(r, cxw, czw, 0.05) or math.hypot(tx - cxw, tz - czw) < 0.8:
+            continue
+        yaw, pitch = aim(cxw, y, czw, tx, 0.0, tz)
+        yield R.Camera(cxw, y, czw, yaw, pitch, zone)
+
+
+def _cands(r, zone, f, rng, per=None):
+    """the TL shots tried for a zone: looking along the route, then back along it (TL's reverse shot), then toward each
+    of the room's doors (TL's camera looks at the door it leads to); each near (TL's pull-back) and far"""
+    x0, z0, x1, z1 = zone
+    c = np.array([(x0 + x1) / 2, (z0 + z1) / 2])
+    dirs = [f, -f]
+    for d in r.doors:
+        v = np.array(_door_xz(r, d)) - c
+        if np.linalg.norm(v) > 0.5:
+            v = v / np.linalg.norm(v)
+            if all(np.dot(v, u) < 0.95 for u in dirs):
+                dirs.append(v)
+    per = per or max(8, COVER_TRIES // (2 * len(dirs)))
+    out = []
+    for g_ in dirs:
+        for far in (False, True):
+            out += list(_tl_cands(r, zone, g_, rng, per, far))
+    return out
+
+
+def _corner_cands(r, zone):
+    x0, z0, x1, z1 = zone
+    e, y = 0.25, r.h - 0.3
+    tx, tz = (x0 + x1) / 2, (z0 + z1) / 2
+    for cx, cz in ((r.x0 + e, r.z0 + e), (r.x1 - e, r.z0 + e), (r.x0 + e, r.z1 - e), (r.x1 - e, r.z1 - e),
+                   ((r.x0 + r.x1) / 2, r.z0 + e), ((r.x0 + r.x1) / 2, r.z1 - e), (r.x0 + e, (r.z0 + r.z1) / 2),
+                   (r.x1 - e, (r.z0 + r.z1) / 2)):
+        if free(r, cx, cz, 0.05):
+            for ty in (0.0, 0.5, 0.9):
+                yaw, pitch = aim(cx, y, cz, tx, ty, tz)
+                yield R.Camera(cx, y, cz, yaw, pitch, zone)
+
+
+def _cover(r, zone, f, rng, depth=0):
+    """cameras that tile `zone`, each seeing him whole wherever he stands in its own zone"""
+    COVER_LOG["zones"] += depth == 0
+    P = _stand_spots(r, zone)
+    if len(P) == 0:
+        return [_tl_shot(r, zone, f, rng)]
+    best = None
+    cands = _cands(r, zone, f, rng)
+    for cam in cands:                                    # along the route first; then TL's reverse shot (phase 4):
+        k = int(_sees(r, cam, P).sum())                  # from ahead, looking back at him coming
+        if k == len(P):
+            COVER_LOG["spots"] += len(P)
+            return [cam]
+        if best is None or k > best[0]:
+            best = (k, cam)
+    x0, z0, x1, z1 = zone
+    cuts = []
+    if x1 - x0 >= 2 * COVER_MIN:
+        m = (x0 + x1) / 2
+        cuts.append([(x0, z0, m, z1), (m, z0, x1, z1)])
+    if z1 - z0 >= 2 * COVER_MIN:
+        m = (z0 + z1) / 2
+        cuts.append([(x0, z0, x1, m), (x0, m, x1, z1)])
+    if cuts and depth < 7:
+        COVER_LOG["split"] += 1
+        if len(cuts) > 1:                                # the cut whose halves are best seen already (a quick look)
+            def promise(halves):
+                v = 0.0
+                for h_ in halves:
+                    Q = _stand_spots(r, h_)
+                    if len(Q):
+                        v += max(_sees(r, c, Q).mean() for c in _cands(r, h_, f, random.Random(1), 8))
+                return v
+            cuts.sort(key=lambda hs: -promise(hs))
+        return [c for h_ in cuts[0] for c in _cover(r, h_, f, rng, depth + 1)]
+    for cam in _corner_cands(r, zone):
+        k = int(_sees(r, cam, P).sum())
+        if k == len(P):
+            COVER_LOG["corner"] += 1
+            COVER_LOG["spots"] += len(P)
+            return [cam]
+        if best is None or k > best[0]:
+            best = (k, cam)
+    COVER_LOG["short"].append((r.name, len(P) - best[0], len(P)))
+    COVER_LOG["spots"] += best[0]
+    return [best[1]]
+
+
+def _cover_room(r, f, rng, step=COVER_STEP, ring=2):
+    """the room's cameras by growing zones (the default): TL shots drawn for the whole room -- along the route, back
+    along it, toward each door; near and far -- each marks the cells where it sees him whole AND sees him whole
+    `ring` cells round about (the cart keeps a camera HYST past its zone). Then, until every cell he can stand on lies
+    in a zone: the cell fewest shots see is taken, and for each shot that sees it a rectangle is grown about it over
+    cells that shot sees; the rectangle holding the most cells not yet in a zone wins (a route-facing shot first, at
+    equal size). The cart takes the first zone that holds him, so zones may overlap."""
+    xs = np.arange(r.x0 + step / 2, r.x1, step)          # the proof's own points (_stand_spots): a cell each,
+    zs = np.arange(r.z0 + step / 2, r.z1, step)          # step wide, from the room's corner
+    nx, nz = len(xs), len(zs)
+    bx = np.minimum(r.x0 + np.arange(nx + 1) * step, r.x1)
+    bz = np.minimum(r.z0 + np.arange(nz + 1) * step, r.z1)
+    offs = [(0.0, 0.0)]
+    sub = np.array([[[free(r, x, z)] for x in xs] for z in zs])
+    walk = sub.any(-1)
+    if not walk.any():
+        return [_tl_shot(r, (r.x0, r.z0, r.x1, r.z1), f, rng)]
+    J, I = np.nonzero(walk)
+    SJ, SI, SK = np.nonzero(sub)                       # every point of it he can stand on must be seen
+    SP = np.column_stack([xs[SI] + np.array(offs)[SK, 0], zs[SJ] + np.array(offs)[SK, 1]])
+    whole = (r.x0, r.z0, r.x1, r.z1)
+    cands, pref = [], []
+    c = np.array([(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2])
+    dirs = [(f, 1.0), (-f, 0.9)]
+    for d in r.doors:
+        v = np.array(_door_xz(r, d)) - c
+        if np.linalg.norm(v) > 0.5:
+            v = v / np.linalg.norm(v)
+            if all(np.dot(v, u) < 0.95 for u, _ in dirs):
+                dirs.append((v, 0.8))
+    subs = [whole] + [z for k in (2, 3) for z in _zones(r, k)]   # TL frames a stretch: the room, halves, thirds
+    for v, w in dirs:
+        for z in subs:
+            for far in (False, True):
+                for cam in _tl_cands(r, z, v, rng, COVER_DRAWS, far):
+                    cands.append(cam)
+                    pref.append(w)
+    for cam in _corner_cands(r, whole):
+        cands.append(cam)
+        pref.append(0.5)
+    def masks(margin, pad):
+      out = []
+      for cam in cands:
+        m = np.ones((nz, nx), bool)                      # (a cell he cannot stand on never spoils a zone)
+        bad = ~_sees(r, cam, SP, margin, pad)
+        m[SJ[bad], SI[bad]] = False
+        e = m.copy()                                     # ...and he must be seen round about it too
+        for dj in range(-ring, ring + 1):
+            for di in range(-ring, ring + 1):
+                sh = np.ones_like(m)
+                sj, si = slice(max(0, dj), nz + min(0, dj)), slice(max(0, di), nx + min(0, di))
+                tj, ti = slice(max(0, -dj), nz + min(0, -dj)), slice(max(0, -di), nx + min(0, -di))
+                sh[tj, ti] = m[sj, si]
+                e &= sh
+        out.append(e)
+      return np.array(out)
+    ok = masks(COVER_MARGIN - COVER_PLAN, 0.08)                # planned a little tighter than the proof: a slimmer frame,
+    raw = None                                           # fatter furniture; the true sight only where nothing else
+    todo = walk.copy()                                   # ...and the cells beside them: he stands between points
+    todo[1:] |= walk[:-1]; todo[:-1] |= walk[1:]         # too, and a spot in no zone gets the first camera
+    todo[:, 1:] |= walk[:, :-1]; todo[:, :-1] |= walk[:, 1:]
+    cams, targeted = [], {}
+    while todo.any():
+        tj, ti = np.nonzero(todo)
+        k = np.argmin(seen_by_cell := ok[:, tj, ti].sum(0))
+        j0, i0 = tj[k], ti[k]
+        best = None
+        for ci in np.nonzero(ok[:, j0, i0])[0]:
+            m = ok[ci]
+            a, b, c_, d_ = j0, j0, i0, i0                # grow: each side in turn while the new row/column is all seen
+            grew = True
+            while grew:
+                grew = False
+                if a > 0 and m[a - 1, c_:d_ + 1].all(): a -= 1; grew = True
+                if b < nz - 1 and m[b + 1, c_:d_ + 1].all(): b += 1; grew = True
+                if c_ > 0 and m[a:b + 1, c_ - 1].all(): c_ -= 1; grew = True
+                if d_ < nx - 1 and m[a:b + 1, d_ + 1].all(): d_ += 1; grew = True
+            gain = int(todo[a:b + 1, c_:d_ + 1].sum())
+            score = (gain * pref[ci], gain)
+            if best is None or score > best[0]:
+                best = (score, ci, (a, b, c_, d_))
+        if best is None and not ok[:, j0, i0].any() and not targeted.get((j0, i0)):
+            targeted[(j0, i0)] = True                    # nothing sees him here: high wall shots aimed at the spot
+            tx, tz = xs[i0], zs[j0]
+            add = []
+            for t_ in np.arange(0.25, 1.0, 0.125):
+                for cx, cz in ((r.x0 + 0.25, r.z0 + t_ * (r.z1 - r.z0)), (r.x1 - 0.25, r.z0 + t_ * (r.z1 - r.z0)),
+                               (r.x0 + t_ * (r.x1 - r.x0), r.z0 + 0.25), (r.x0 + t_ * (r.x1 - r.x0), r.z1 - 0.25)):
+                    if free(r, cx, cz, 0.05) and math.hypot(cx - tx, cz - tz) > 1.5:
+                        yaw, pitch = aim(cx, r.h - 0.3, cz, tx, 0.6, tz)
+                        add.append(R.Camera(cx, r.h - 0.3, cz, yaw, pitch, (r.x0, r.z0, r.x1, r.z1)))
+            if add:
+                n0 = len(cands)
+                cands += add
+                pref += [0.5] * len(add)
+                full = masks(COVER_MARGIN - COVER_PLAN, 0.08)
+                ok = np.concatenate([ok, full[n0:]])
+                if raw is not None:
+                    raw = np.concatenate([raw, masks(COVER_MARGIN, 0.0)[n0:]])
+                continue
+        if best is None and raw is None:
+            raw = masks(COVER_MARGIN, 0.0)
+        if best is None and not ok[:, j0, i0].any() and raw[:, j0, i0].any():
+            ok[:, j0, i0] = raw[:, j0, i0]                   # (this cell alone, under its true sight)
+            continue
+        if best is None:                                 # no shot sees him here whole: the best partial one, logged
+            COVER_LOG["short"].append((r.name, 1, 1))
+            todo[j0, i0] = False
+            continue
+        _, ci, (a, b, c_, d_) = best
+        cam = cands[ci]
+        zx0, zx1, zz0, zz1 = bx[c_], bx[d_ + 1], bz[a], bz[b + 1]
+        cams.append(R.Camera(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, (zx0, zz0, zx1, zz1)))
+        if pref[ci] == 0.5:
+            COVER_LOG["corner"] += 1
+        todo[a:b + 1, c_:d_ + 1] = False
+    COVER_LOG["zones"] += len(cams)
+    return cams
+
+
+def coverage(h, step=COVER_STEP, margin=COVER_MARGIN):
+    """the proof, over the house as built: for every camera, every spot he can stand on in its zone grown by HYST (where
+    the cart may show it) is seen whole; and every spot of a room lies in some zone -> (spots, unseen, worst rooms)"""
+    tot, bad, where = 0, 0, {}
+    for nm, r in h["rooms"].items():
+        P = _stand_spots(r, (r.x0, r.z0, r.x1, r.z1), grow=0, step=step)
+        held = np.zeros(len(P), bool)
+        miss = 0
+        for cam in r.cams:
+            x0, z0, x1, z1 = cam.zone
+            g = HYST_M
+            inz = (P[:, 0] >= x0 - g) & (P[:, 0] <= x1 + g) & (P[:, 1] >= z0 - g) & (P[:, 1] <= z1 + g)
+            held |= (P[:, 0] >= x0) & (P[:, 0] <= x1) & (P[:, 1] >= z0) & (P[:, 1] <= z1)
+            miss += int((~_sees(r, cam, P[inz], margin)).sum())
+            tot += int(inz.sum())
+        miss += int((~held).sum())
+        if miss:
+            bad += miss
+            where[nm] = miss
+    return tot, bad, sorted(where.items(), key=lambda kv: -kv[1])[:8]
+
+
 def summary(h):
     C = h["city"]
     lines = [f"house: {len(h['rooms'])} rooms, {sum(len(r.cams) for r in h['rooms'].values())} cameras, "
@@ -614,13 +1086,17 @@ def summary(h):
         r = h["rooms"][nm]
         lines.append(f"  {nm} {r.x1 - r.x0:.0f}x{r.z1 - r.z0:.0f} {r.floor}/{r.wall} cams {len(r.cams)} boxes "
                      f"{len(r.boxes)} pawns {len(r.pawns)} doors " +
-                     " ".join(f"{d.side}{'/' + d.via + '-' + d.stair if d.stair else ''}->{d.to}{'(' + d.lock + ')' if d.lock else ''}" for d in r.doors) +
+                     " ".join(f"{d.side}{'/' + d.via + '-' + d.stair if d.stair else ''}->{d.to}{'(' + str(d.lock) + ')' if d.lock else ''}" for d in r.doors) +
                      (f" KEY {r.key[0]}" if r.key else ""))
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["fold"]:
+    if sys.argv[1:2] == ["sectors"]:
+        h = generate_sectors(*(int(a) for a in sys.argv[2:3]))
+        print(summary(h))
+        print(coverage(h), coverage(h, COVER_STEP / 2))
+    elif sys.argv[1:2] == ["fold"]:
         h = generate_fold(*(int(a) for a in sys.argv[2:3]))
         print(summary(h))
         import collections

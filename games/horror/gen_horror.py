@@ -234,7 +234,14 @@ def tables(cart, rooms, names, start, reserve=0):
         rmap += [len(r.cams) | cams_before[i] << 4, len(r.doors) | door_before[i] << 4,
                  (rsym + rec_at[i]) | len(recs[i]) << 22]
         for d in r.doors:
-            lock = house.KEYS.index(d.lock) + 1 if d.lock else 0
+            if not d.lock:
+                lock = 0
+            elif isinstance(d.lock, str):                      # a kind's lock: one of that kind
+                lock = 1 << 2 * house.KEYS.index(d.lock)
+            else:                                              # a sector lock's combo (counts 0..3 a kind)
+                assert all(0 <= c <= 3 for c in d.lock), d.lock
+                lock = d.lock[0] | d.lock[1] << 2 | d.lock[2] << 4
+            assert len(r.doors) <= 16, (r.name, len(r.doors))  # (to_door is four bits)
             dto.append(names.index(d.to) | d.to_door << 12 | lock << 16)
         for x, z_, hd in r.pawns:
             zr.append(i); zx.append(q(x)); zz.append(q(z_)); zh.append(hd & 1023)
@@ -350,6 +357,9 @@ def main():
         if variant == "fold":                                    # his Hilbert fold: 8 x 8 -> 4 floors of 4 x 4
             ROOM_FILE = paint.OUT / "horror-fold-rooms.bin"
             h = house.generate_fold()
+        elif variant == "sectors":                               # his sectors as wings (citysectors), flat
+            ROOM_FILE = paint.OUT / "horror-sectors-rooms.bin"
+            h = house.generate_sectors()
         else:
             h = house.generate()
         print(house.summary(h).splitlines()[0])
@@ -414,7 +424,7 @@ def main():
     mod.call(p, "frame")
     p.emit("halt")
     mod.emit(p)
-    out = cart.write(HERE / ("horror-fold.zol" if variant == "fold" else "horror.zol"))
+    out = cart.write(HERE / {"fold": "horror-fold.zol", "sectors": "horror-sectors.zol"}.get(variant, "horror.zol"))
     print(cart.report())
     print(f"wrote {out}")
     if FILM:                                     # prove the short film takes it, now rather than at the plug

@@ -238,3 +238,23 @@ items", "RE grid + examine".
 3. ~~The map screen (and the keys he holds on it)~~ (the pause, above).
 4. TND's enemies, slow and persistent.
 5. Items and keys picked up; a door that asks for one.
+
+## The sector house, and full traversability (2026-12-20)
+
+His words: "is the house room based on the sectors we have in TND?" -- "yes thats right and make sure the camera
+positions allows for full traversability while keeping the cinematic angles". Asked: "Sector = wing", "Flat first".
+
+- `house.generate_sectors()` (`HORROR_ROOMS=sectors` -> `horror-sectors.zol`, `build/horror/horror-sectors-rooms.bin`):
+  `games/tnd/citysectors.py`'s city at 15 x 15, seed 1 -- 213 rooms (a node a room, a courtyard a great hall) in 21
+  wings; a wing's theme picks its floor, wall and lamp (`THEME_LOOK`, MINE). Six locks between wings ask for a COMBO
+  of key counts (one is the shortcut); nine keys, three of each kind, where citysectors put them. No map tab yet (it
+  was per floor; a wing map is to come).
+- The cart counts keys (`hc`: red | green << 2 | yellow << 4) and takes each key once (`got[]`); a door's lock is a
+  combo (a kind's old lock is a combo of one), so the fold and the 201-room house play as before.
+- Cameras (`HORROR_COVER`, default `grow`; `split` and `0` the earlier ways): Terminal Limit's shots -- along the
+  route, its reverse shot, toward each door, near and far -- mark where they see him WHOLE (feet and head in the
+  frame, chest not hidden), with the 0.3 m the cart holds a shot past its zone; zones are grown from the spot fewest
+  shots see. Proved by `house.coverage()`: every spot (25 cm grid) in every zone seen by its shot, every spot in a zone.
+  Pillars now stand against a wall and furniture leaves no gap he can only just squeeze into: a free pillar alone tripled
+  the shots a room needed.
+- Measured: the house staged before had 34% of spot checks where his shot did not show all of him.
