@@ -8,12 +8,17 @@ the file each slot id gets this time. Slots marked `secondary` exist only when t
 a nonvolatile slot after the chosen file, so each game keeps its own tape.
 
 THIS IS A PROBE, BESIDE the card's core, never instead of it: a second core folder, Cores/CleanRoom.ZetaLib, with
-the same bitstream copied byte for byte and only its JSON different. The slot IDS are the old core's, so every cart
+the same bitstream copied byte for byte and only its JSON different.
+
+OBSERVED on his card (2026-12-21), the arcade cores that use instances (boogermann.galaga, obsidian.System1): the
+.json lives in Assets/<platform>/<Author.Core>/, and the files it names resolve in Assets/<platform>/common/ --
+their file slots have parameters 0 and no `secondary`. This core copies that pattern exactly. The slot IDS are the old core's, so every cart
 runs unchanged; only which FILE stands behind an id moves into the game's folder:
 
     Cores/CleanRoom.ZetaLib/              the same zeta.rbf_r, this data.json
     Assets/zeta/CleanRoom.ZetaLib/
       <Title>.json                        the instance: what the browser lists
+    Assets/zeta/common/
       <folder>/game.zbin                  slot 1
       <folder>/stream.bin                 slot 5 (and 2, 4, 6, 7 as a game needs them)
     Saves/zeta/CleanRoom.ZetaLib/<Title>.ztp   the tape, named by bit 2 (SUPPOSED: the name is the instance's)
@@ -33,7 +38,8 @@ from . import deploy
 
 CORENAME = "ZetaLib"
 COREDIR = f"Cores/{deploy.AUTHOR}.{CORENAME}"
-ASSETS = f"Assets/zeta/{deploy.AUTHOR}.{CORENAME}"
+ASSETS = f"Assets/zeta/{deploy.AUTHOR}.{CORENAME}"      # the instances (what the browser lists)
+FILES_AT = "Assets/zeta/common"                             # the games' folders: where an instance's names resolve
 SAVES = f"Saves/zeta/{deploy.AUTHOR}.{CORENAME}"
 
 # parameters bits (Analogue, data-json)
@@ -45,18 +51,18 @@ RELOAD, OWN_FOLDER, NV_NAME, INSTANCE, NV_INIT, FULL_RELOAD = 1, 1 << 1, 1 << 2,
 SLOTS = [
     {"name": "Game", "id": 0, "required": True, "extensions": ["json"],
      "parameters": hex(RELOAD | OWN_FOLDER | INSTANCE | FULL_RELOAD), "address": "0x50000000"},
-    {"name": "Cart", "id": 1, "required": False, "secondary": True, "extensions": ["zbin"],
-     "parameters": hex(OWN_FOLDER), "address": "0x10000000"},
-    {"name": "Card", "id": 2, "required": False, "secondary": True,
-     "parameters": hex(OWN_FOLDER), "address": "0x20000000"},
-    {"name": "Card 4", "id": 4, "required": False, "secondary": True,
-     "parameters": hex(OWN_FOLDER), "address": "0x24000000"},
-    {"name": "Stream", "id": 5, "required": False, "secondary": True, "deferload": True,
-     "parameters": hex(OWN_FOLDER), "address": "0x28000000"},
-    {"name": "Card rate", "id": 6, "required": False, "secondary": True,
-     "parameters": hex(OWN_FOLDER), "address": "0x2C000000"},
-    {"name": "Music", "id": 7, "required": False, "secondary": True, "deferload": True,
-     "parameters": hex(OWN_FOLDER), "address": "0x28000000"},
+    {"name": "Cart", "id": 1, "required": False, "extensions": ["zbin"],
+     "parameters": "0x0", "address": "0x10000000"},
+    {"name": "Card", "id": 2, "required": False,
+     "parameters": "0x0", "address": "0x20000000"},
+    {"name": "Card 4", "id": 4, "required": False,
+     "parameters": "0x0", "address": "0x24000000"},
+    {"name": "Stream", "id": 5, "required": False, "deferload": True,
+     "parameters": "0x0", "address": "0x28000000"},
+    {"name": "Card rate", "id": 6, "required": False,
+     "parameters": "0x0", "address": "0x2C000000"},
+    {"name": "Music", "id": 7, "required": False, "deferload": True,
+     "parameters": "0x0", "address": "0x28000000"},
     # the tape: every game's, so not secondary. Named after the instance (bit 2), in the core's own Saves folder
     # (bit 1), and filled to full size if no file is there (bit 5) -- a save slot keeps the size it was loaded
     # with, and a guessed name that is wrong must still give a whole tape
@@ -81,12 +87,18 @@ def manifests() -> dict:
     return out
 
 
+def name_of(folder: str, role: str) -> str:
+    """a game's file, as its instance names it (from FILES_AT): in its own folder, or -- a folder name ending in
+    '.' -- flat in FILES_AT with the folder as a prefix, which is exactly the arcade cores' bare names"""
+    return f"{folder}{FILES[role]}" if folder.endswith(".") else f"{folder}/{FILES[role]}"
+
+
 def instance(folder: str, roles: dict) -> dict:
-    """the instance JSON for a game in `folder` (under ASSETS) with files for `roles` ({role: ...})"""
+    """the instance JSON for a game in `folder` (under FILES_AT) with files for `roles` ({role: ...})"""
     bad = set(roles) - set(ROLES)
     assert not bad, f"no such role: {bad}"
     return {"instance": {"magic": "APF_VER_1",
-                         "data_slots": [{"id": ROLES[r], "filename": f"{folder}/{FILES[r]}"}
+                         "data_slots": [{"id": ROLES[r], "filename": name_of(folder, r)}
                                         for r in sorted(roles, key=ROLES.get)]}}
 
 
@@ -114,13 +126,13 @@ def stage(out: Path, games: dict, core_from: Path) -> list[Path]:
     written = []
     for title, (folder, roles) in games.items():
         assert "/" not in title and len(title) <= 200
-        d = out / ASSETS / folder
-        d.mkdir(parents=True, exist_ok=True)
         for role, path in roles.items():
-            dst = d / FILES[role]
+            dst = out / FILES_AT / name_of(folder, role)
+            dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, dst)
             written.append(dst)
         j = out / ASSETS / f"{title}.json"
+        j.parent.mkdir(parents=True, exist_ok=True)
         j.write_text(json.dumps(instance(folder, roles), indent=1))
         written.append(j)
         t = out / SAVES / f"{title}.ztp"                  # a blank tape where we suppose the OS will look
@@ -138,8 +150,9 @@ def tapes_home(card: Path, out_dir: Path | None = None) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     got = []
-    for f in sorted((Path(card) / SAVES).rglob("*")) if (Path(card) / SAVES).is_dir() else []:
-        if f.is_file():
+    root = Path(card) / "Saves/zeta"                     # all of it: where the OS puts a named save is to be seen
+    for f in sorted(root.rglob("*")) if root.is_dir() else []:
+        if f.is_file() and f.relative_to(root).as_posix() != "common/tape.ztp":
             dst = out_dir / f"{stamp}.lib.{f.name}"
             shutil.copy2(f, dst)
             print(f"  {f.relative_to(card)} ({f.stat().st_size:,} bytes, written "

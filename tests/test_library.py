@@ -64,6 +64,17 @@ def test_stage(tmp_path):
                         "House B": ("house-b", {"cart": z})}, tmp_path / "core")
     assert (out / library.COREDIR / "zeta.rbf_r").read_bytes() == b"bits"
     assert json.loads((out / library.COREDIR / "core.json").read_text())["core"]["metadata"]["shortname"] == "ZetaLib"
-    assert (out / library.ASSETS / "house-a/stream.bin").read_bytes() == b"s"
-    assert not (out / library.ASSETS / "house-b/stream.bin").exists()
+    assert (out / library.FILES_AT / "house-a/stream.bin").read_bytes() == b"s"
+    assert not (out / library.FILES_AT / "house-b/stream.bin").exists()
     assert (out / library.SAVES / "House B.ztp").stat().st_size == deploy.TAPE_BYTES
+
+
+def test_file_slots_like_the_arcade_cores():
+    """the pattern seen working on his card: file slots parameters 0, not secondary"""
+    for i in (1, 2, 4, 5, 6, 7):
+        assert int(slots()[i]["parameters"], 16) == 0 and "secondary" not in slots()[i]
+
+
+def test_flat_names():
+    j = library.instance("tl-folded.", {"cart": 0, "stream": 0})
+    assert [d["filename"] for d in j["instance"]["data_slots"]] == ["tl-folded.game.zbin", "tl-folded.stream.bin"]
