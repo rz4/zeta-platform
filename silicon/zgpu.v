@@ -1200,9 +1200,17 @@ module zgpu (
   wire [7:0]  c_mnx = pb_cur[7:0],   c_mxx = pb_cur[15:8];
   wire [7:0]  c_mny = pb_cur[23:16], c_mxy = pb_cur[31:24];
   wire [16:0] c_fov = pb_cur[48:32];
+  // THE ROWS NEED NO COMPARATOR. The flush walks the frame in SCREEN
+  // order and `grow` only ever counts up between the first band's clear
+  // and the frame's end, so for any owner the FIRST row written is its
+  // topmost and the LAST is its bottommost: the top keeps the first value
+  // it is given (an empty box's 255 is the only "not yet" -- a row in twos
+  // is at most 143), the bottom simply takes every new one. Same words,
+  // two 8-bit compare-and-muxes fewer. (Found by experiments/discovery's
+  // search: first(hy) and last(hy) answer the law's top and bottom.)
   wire [48:0] pb_val = {c_fov + {16'd0, bpin},
-                        (bhy > c_mxy) ? bhy : c_mxy,
-                        (bhy < c_mny) ? bhy : c_mny,
+                        bhy,
+                        (c_mny == 8'd255) ? bhy : c_mny,
                         (bhx > c_mxx) ? bhx : c_mxx,
                         (bhx < c_mnx) ? bhx : c_mnx};
   always @(posedge clk) begin
