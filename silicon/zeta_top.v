@@ -128,6 +128,8 @@ module zeta_top #(
     output wire        dram_we_n
 );
   `include "params.vh"
+  wire opt3 = 1'b1;
+
 
   localparam I_IDLE = 7'd0, I_WF = 7'd1, I_WP = 7'd2, I_VK = 7'd3,
              I_VW = 7'd4, I_GK = 7'd5, I_GW = 7'd6, I_AUW = 7'd7,
@@ -813,7 +815,10 @@ module zeta_top #(
   reg [7:0]  sk_w, sk_r;
   reg        sk_wd;                  // write landed last cycle
   reg [7:0]  sk_n;
-  wire       skid_room = (sk_n <= 8'd64);
+  // 03. Reserve two spare words for delayed skid accounting. The CRAM
+  // row splitter still enforces physical seams, including unaligned starts.
+  wire       skid_room = opt3 ? (sk_n <= 8'd1) : (sk_n <= 8'd64);
+  wire [7:0] pump_len = (b_left >= 18'd126) ? 8'd252 : {b_left[6:0],1'b0};
   wire       blit_we_w = (sk_n != 8'd0);
   wire       blit_take;
   reg [22:0] dma_addr;               // CRAM half-word cursor (23 bits:
@@ -1319,14 +1324,14 @@ module zeta_top #(
         // (b_infl lands a cycle late) which fired after the stream ended
         // and hosed DMEM's zero page through the mover's pairing path
         if (!b_infl && !dma_ack && b_left != 18'd0 && skid_room) begin
-          dma_len <= 8'd128;            // 64 words; cram_burst's splitter
+          dma_len <= opt3 ? pump_len : 8'd128; // halfwords; splitter
           dma_go  <= 1'b1;              // makes any span legal (boot 42)
         end
         if (dma_ack)  b_infl <= 1'b1;
         if (dma_done && b_infl) begin
           b_infl   <= 1'b0;
-          dma_addr <= dma_addr + 23'd128;
-          b_left   <= b_left - 18'd64;
+          dma_addr <= dma_addr + {15'd0,dma_len};
+          b_left   <= b_left - {11'd0,dma_len[7:1]};
         end
         if (b_left == 18'd0 && sk_n == 8'd0) b_run <= 1'b0;
       end
