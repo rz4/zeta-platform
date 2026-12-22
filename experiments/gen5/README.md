@@ -28,3 +28,5 @@ It is a synthetic peak: no game's program, no overlap, repeated meshes. NOT DONE
 
 The slow path was the walk's: v -> crow, a vertex difference taken in the walk's own clock. This branch now holds the
 differences in registers while the box is set up (the vertices stand still), and takes the one-leap walker.
+
+The steps in registers whole: REFUSED, 18,515 ALMs of 18,480 (run 51187607461). Only their six signs are held now.
