@@ -582,8 +582,9 @@ module zseq (
       default: project_shift = {2'b0,mag[31:8]};
     endcase
   endfunction
-  wire shift_xy = dvs == 36'd65536 || dvs == 36'd131072 ||
-                  dvs == 36'd262144 || dvs == 36'd524288 || dvs == 36'd1048576;
+  // (LEFT OUT here, with 13 and 16: measured alone they are worth 61, 0 and 0 clocks of 844,300 on ten thousand faces,
+  //  and nothing in Hall; the device has no room for what does not pay. Tied off, so the fitter drops them.)
+  wire shift_xy = 1'b0;
   reg signed [17:0] sxr;
   // the x and y divides' divisor: the frame's one depth (ortho), or the
   // vertex's own, shifted by the view's shrink (zero: as ever)
@@ -1008,7 +1009,7 @@ module zseq (
                                     proto_den[18] ? 6 : proto_den[19] ? 7 : 8);
   wire signed [31:0] tyd = my >>> (proto_den[16] ? 4 : proto_den[17] ? 5 :
                                     proto_den[18] ? 6 : proto_den[19] ? 7 : 8);
-  wire can_inst = proto && o != 0 && !cartf && mb_s[13:0] == proto_mb &&
+  wire can_inst = 1'b0 && proto && o != 0 && !cartf && mb_s[13:0] == proto_mb &&
                   model_id && dzr == proto_z && {litf,gour,texf} == proto_mode &&
                   (((mx|my)&unit_mask)==0) &&
                   (txd[31:13]=={19{txd[13]}}) && (tyd[31:13]=={19{tyd[13]}});
@@ -1726,7 +1727,7 @@ module zseq (
           gph <= 1'b0;
           // 13. Constant depth needs neither numerator nor divide.
           dvs <= aabs[35:0];
-          if (fza == fzb && fza == fzc) begin
+          if (1'b0) begin                  // (13: left out)
             tzx <= 0; tzy <= 0;
             gch <= 2'd1;
             st <= ((gour && !far) || texf) ? S_GN : S_FE;

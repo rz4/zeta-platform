@@ -15,3 +15,21 @@ layer, small motion, eight meshes repeated, the processor all but idle), four fr
 | the whole kit | 832,681 |
 
 It is a synthetic peak: no game's program, no overlap, repeated meshes. NOT DONE: the fit; the Pocket; a real scene.
+
+## Trimmed (2026-12-22)
+
+All the front end on strict was REFUSED by the fitter: 19,326 ALMs of 18,480 (run 51181786598). Each later change was then
+switched off alone, and the clocks counted (dense40 / mix36 / relief36 / hall, of 844,300 / 807,885 / 910,265 / 247,436):
+
+| change | what its loss costs |
+|---|---|
+| 11 a mesh in one band goes straight to it | +71,683 / +65,535 / +65,535 / 0 |
+| 18 slope divides skip 20 or 8 leading zeros | +37,110 / +24,614 / +51 / 0 |
+| 20 ...16 or 4 | +18,429 / +7,534 / +25 / 0 |
+| 14 a flat attribute has no slope | +5,249 / +4,622 / 0 / 0 |
+| 12 depths of 1..16 divide by a shift | +61 / +46 / +5,017 / 0 |
+| 13 flat depth | 0 / 0 / 0 / 0 |
+| 16 copies of the first mesh | 0 / 0 / 0 / 0 |
+
+This branch now: the one-leap walker, its steps from registers, and the front end less 12, 13 and 16. dense40 (10,240
+faces): 844,361 clocks, equal to the law; 70 of 70 carts equal. dense41 (10,496) misses the frame: 868,837.
