@@ -503,20 +503,12 @@ module zgpu (
   wire signed [63:0] emP = emA_r * emB_r;
   // the steps: shifts of the same differences, sign-extended to the
   // accumulator's exact width
-  // THE WALK'S STEPS, FROM REGISTERS. The vertices stand still from the box to the row's end, so their differences are
-  // taken while the box is set up (boxing 11..1) and held: the walk's own clock no longer opens with a 37-bit
-  // subtract. (v -> crow missed setup by 1.311 ns with the early row end in it: CI run 51181798684.)
-  reg signed [36:0] q01x, q01y, q12x, q12y, q20x, q20y;
-  always @(posedge clk)
-    if (boxing != 4'd0) begin
-      q01x <= d01x; q01y <= d01y; q12x <= d12x; q12y <= d12y; q20x <= d20x; q20y <= d20y;
-    end
-  wire signed [63:0] edx0 = {{23{q01y[36]}}, q01y, {SUB{1'b0}}};
-  wire signed [63:0] edx1 = {{23{q12y[36]}}, q12y, {SUB{1'b0}}};
-  wire signed [63:0] edx2 = {{23{q20y[36]}}, q20y, {SUB{1'b0}}};
-  wire signed [63:0] edy0 = {{23{q01x[36]}}, q01x, {SUB{1'b0}}};
-  wire signed [63:0] edy1 = {{23{q12x[36]}}, q12x, {SUB{1'b0}}};
-  wire signed [63:0] edy2 = {{23{q20x[36]}}, q20x, {SUB{1'b0}}};
+  wire signed [63:0] edx0 = {{23{d01y[36]}}, d01y, {SUB{1'b0}}};
+  wire signed [63:0] edx1 = {{23{d12y[36]}}, d12y, {SUB{1'b0}}};
+  wire signed [63:0] edx2 = {{23{d20y[36]}}, d20y, {SUB{1'b0}}};
+  wire signed [63:0] edy0 = {{23{d01x[36]}}, d01x, {SUB{1'b0}}};
+  wire signed [63:0] edy1 = {{23{d12x[36]}}, d12x, {SUB{1'b0}}};
+  wire signed [63:0] edy2 = {{23{d20x[36]}}, d20x, {SUB{1'b0}}};
   wire covered = ((eacc[0] >= 0) && (eacc[1] >= 0) && (eacc[2] >= 0)) ||
                  ((eacc[0] <= 0) && (eacc[1] <= 0) && (eacc[2] <= 0));
   // frontier B1: the LEFT neighbour's coverage, one step back (x - 1 adds
@@ -534,12 +526,22 @@ module zgpu (
   wire f0 = ori_p ? (eacc[0] < 0) : (eacc[0] > 0);
   wire f1 = ori_p ? (eacc[1] < 0) : (eacc[1] > 0);
   wire f2 = ori_p ? (eacc[2] < 0) : (eacc[2] > 0);
-  wire r0 = ori_p ? (q01y < 0) : (q01y > 0);
-  wire r1 = ori_p ? (q12y < 0) : (q12y > 0);
-  wire r2 = ori_p ? (q20y < 0) : (q20y > 0);
-  wire l0 = ori_p ? (q01y > 0) : (q01y < 0);
-  wire l1 = ori_p ? (q12y > 0) : (q12y < 0);
-  wire l2 = ori_p ? (q20y > 0) : (q20y < 0);
+  // WHICH WAY EACH EDGE WANTS, FROM REGISTERS. The vertices stand still from the box to the row's end, so the signs of
+  // their differences are taken while the box is set up (boxing 11..1) and held: the early row end no longer opens
+  // with a 37-bit subtract and compare. (v -> crow missed setup by 1.311 ns: CI run 51181798684. Registering the
+  // differences whole cost some 300 ALMs, and the device: run 51187607461.)
+  reg [2:0] dpos, dneg;
+  always @(posedge clk)
+    if (boxing != 4'd0) begin
+      dpos <= {d20y > 0, d12y > 0, d01y > 0};
+      dneg <= {d20y < 0, d12y < 0, d01y < 0};
+    end
+  wire r0 = ori_p ? dneg[0] : dpos[0];
+  wire r1 = ori_p ? dneg[1] : dpos[1];
+  wire r2 = ori_p ? dneg[2] : dpos[2];
+  wire l0 = ori_p ? dpos[0] : dneg[0];
+  wire l1 = ori_p ? dpos[1] : dneg[1];
+  wire l2 = ori_p ? dpos[2] : dneg[2];
   wire want_r = (f0 && r0) || (f1 && r1) || (f2 && r2);
   wire want_l = (f0 && l0) || (f1 && l1) || (f2 && l2);
   wire stuck  = (f0 && !r0 && !l0) || (f1 && !r1 && !l1) || (f2 && !r2 && !l2);

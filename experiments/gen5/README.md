@@ -33,3 +33,5 @@ switched off alone, and the clocks counted (dense40 / mix36 / relief36 / hall, o
 
 This branch now: the one-leap walker, its steps from registers, and the front end less 12, 13 and 16. dense40 (10,240
 faces): 844,361 clocks, equal to the law; 70 of 70 carts equal. dense41 (10,496) misses the frame: 868,837.
+
+Trimmed, with the steps in registers whole: REFUSED, 18,829 ALMs (run 51190256008); the same with only the first eight was 18,515, so 11, 14, 17, 18, 20-22 cost 314 together. Now with only the six signs held.
