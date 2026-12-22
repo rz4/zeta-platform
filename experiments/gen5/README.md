@@ -15,3 +15,16 @@ layer, small motion, eight meshes repeated, the processor all but idle), four fr
 | the whole kit | 832,681 |
 
 It is a synthetic peak: no game's program, no overlap, repeated meshes. NOT DONE: the fit; the Pocket; a real scene.
+
+## The fits (2026-12-22)
+
+| build | ALMs of 18,480 | worst setup, ns | |
+|---|---:|---:|---|
+| main | 17,879 | +0.703 | |
+| strict | 17,863 | +0.017 | passes |
+| one leap of 16 (exp/seek) | 17,928 | +0.854 | passes |
+| strict + the first eight (this branch, before) | 18,038 | -1.311 | fits, too slow |
+| strict + all the front end (exp/gen5) | 19,326 | -- | does not fit |
+
+The slow path was the walk's: v -> crow, a vertex difference taken in the walk's own clock. This branch now holds the
+differences in registers while the box is set up (the vertices stand still), and takes the one-leap walker.
