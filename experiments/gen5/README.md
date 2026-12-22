@@ -45,3 +45,5 @@ The first eight changes switched off alone, too. Clocks lost on dense40 / a TND 
 6 (identity turns) 47,764 / 2,214 / 0; 7 (zero slope) 155 / 9 / 0; 8 (no 1/w without a texture) 16,521 / 7,386 / 0;
 9 (between samples) 0 / 403 / 0; 10 (twelve bits at once) 4,872 / 106 / 0. (2, the bin's misses in a pipe, has no switch.)
 So 3, 4, 7, 9 and 10 are left out here: dense40 849,391 clocks, equal to the law, 70 of 70 carts equal. Not fitted yet.
+
+The lean build on the strict walker: REFUSED by nine LABs (1,857 of 1,848; 18,394 ALMs; run 51196956713). This branch adds exp/perc-y (the boxes of PERC with two comparators fewer, exact by the flush's order; fitted alone in run 50925526499).
