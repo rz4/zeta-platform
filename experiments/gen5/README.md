@@ -30,3 +30,5 @@ The slow path was the walk's: v -> crow, a vertex difference taken in the walk's
 differences in registers while the box is set up (the vertices stand still), and takes the one-leap walker.
 
 The steps in registers whole: REFUSED, 18,515 ALMs of 18,480 (run 51187607461). Only their six signs are held now.
+
+The one-leap walker with the first eight and the six signs: REFUSED, 18,456 ALMs, 1,861 LABs of 1,848 (run 51192068218). Back to the strict walker, which fitted with the first eight (18,038) and failed only on the path the signs now cut.
