@@ -581,51 +581,15 @@ module zgpu (
                  && fits14(v[3]) && fits14(v[4]) && fits14(v[5]);
       dy0 <= mag14(d01y); dy1 <= mag14(d12y); dy2 <= mag14(d20y);
     end
-  wire step_r = !covered && (wph == W_SEEKR || (wph == W_START && dir_r));
-  wire step_l = !covered && (wph == W_SEEKLU || (wph == W_START && dir_l));
-  wire far6_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 10);
-  wire far6_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 10);
-  wire far6_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 10);
-  wire out6 = (f0 && far6_0) || (f1 && far6_1) || (f2 && far6_2);
-  wire ok6 = local_face && !degen &&
-    ((out6 && ((step_r && px + 9'd64 <= hx) || (step_l && px >= bxl + 9'd64)))
-     || (covered && seek_left && px >= bxl + 9'd64 && far6_0 && far6_1 && far6_2));
-  wire far5_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 9);
-  wire far5_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 9);
-  wire far5_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 9);
-  wire out5 = (f0 && far5_0) || (f1 && far5_1) || (f2 && far5_2);
-  wire ok5 = local_face && !degen &&
-    ((out5 && ((step_r && px + 9'd32 <= hx) || (step_l && px >= bxl + 9'd32)))
-     || (covered && seek_left && px >= bxl + 9'd32 && far5_0 && far5_1 && far5_2));
+  wire step_r = !covered && (wph == W_SEEKR);
+  wire step_l = !covered && (wph == W_SEEKLU);
   wire far4_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 8);
   wire far4_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 8);
   wire far4_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 8);
   wire out4 = (f0 && far4_0) || (f1 && far4_1) || (f2 && far4_2);
   wire ok4 = local_face && !degen &&
-    ((out4 && ((step_r && px + 9'd16 <= hx) || (step_l && px >= bxl + 9'd16)))
-     || (covered && seek_left && px >= bxl + 9'd16 && far4_0 && far4_1 && far4_2));
-  wire far3_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 7);
-  wire far3_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 7);
-  wire far3_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 7);
-  wire out3 = (f0 && far3_0) || (f1 && far3_1) || (f2 && far3_2);
-  wire ok3 = local_face && !degen &&
-    ((out3 && ((step_r && px + 9'd8 <= hx) || (step_l && px >= bxl + 9'd8)))
-     || (covered && seek_left && px >= bxl + 9'd8 && far3_0 && far3_1 && far3_2));
-  wire far2_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 6);
-  wire far2_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 6);
-  wire far2_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 6);
-  wire out2 = (f0 && far2_0) || (f1 && far2_1) || (f2 && far2_2);
-  wire ok2 = local_face && !degen &&
-    ((out2 && ((step_r && px + 9'd4 <= hx) || (step_l && px >= bxl + 9'd4)))
-     || (covered && seek_left && px >= bxl + 9'd4 && far2_0 && far2_1 && far2_2));
-  wire far1_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 5);
-  wire far1_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 5);
-  wire far1_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 5);
-  wire out1 = (f0 && far1_0) || (f1 && far1_1) || (f2 && far1_2);
-  wire ok1 = local_face && !degen &&
-    ((out1 && ((step_r && px + 9'd2 <= hx) || (step_l && px >= bxl + 9'd2)))
-     || (covered && seek_left && px >= bxl + 9'd2 && far1_0 && far1_1 && far1_2));
-  assign jump = ok6 ? 3'd6 : ok5 ? 3'd5 : ok4 ? 3'd4 : ok3 ? 3'd3 : ok2 ? 3'd2 : ok1 ? 3'd1 : 3'd0;
+    ((out4 && ((step_r && px + 9'd16 <= hx) || (step_l && px >= bxl + 9'd16))));
+  assign jump = ok4 ? 3'd4 : 3'd0;
   wire [8:0] stride_x = 9'd1 << jump;
   wire signed [45:0] stride_z = {{16{fzx[25]}}, fzx, 4'd0} <<< jump;
   wire signed [63:0] stride_e0 = edx0 <<< jump;
