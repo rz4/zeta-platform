@@ -121,6 +121,14 @@ module zseq (
     output reg signed [25:0] tzy    // (0 for DL)
 );
   `include "params.vh"
+  wire opt4 = 1'b1;
+  wire opt5 = 1'b1;
+  wire opt6 = 1'b1;
+  wire opt7 = 1'b1;
+  wire opt8 = 1'b1;
+  wire opt9 = 1'b1;
+  wire opt10 = 1'b1;
+
 
   // ---- the quarter-wave sine ROM, folded per the spec ---------------------
   reg signed [15:0] sq [0:256];
@@ -291,7 +299,8 @@ module zseq (
   wire        fb_fits = ({1'b0, fb_base} + {2'd0, nf[10:0]})
                         < {1'b0, FB_MAX[12:0]};
   // the face's own verdict, named so the bin and the branch cannot drift
-  wire        f_reject = !idx_ok || !pa[48] || !pb[48] || !pc[48]
+  wire no_sample;
+  wire        f_reject = no_sample || !idx_ok || !pa[48] || !pb[48] || !pc[48]
                       || cull_box || (oflags[0] && (area[36] || area == 0));
   always @(posedge clk) begin
     if (vc_we) vc[vc_wa] <= vc_wd;
@@ -576,6 +585,18 @@ module zseq (
   wire signed [16:0] gx = {pc[47], pc[47:32]},
                      gy = {pc[31], pc[31:16]};
   wire signed [36:0] area = (bx - ax) * (gy - ay) - (by - ay) * (gx - ax);
+
+  // 09. Strictly between two neighbouring sample centres on either
+  // axis. Guard degenerate geometry, whose edge tests have different rules.
+  function gap(input signed [16:0] a,b,c);
+    reg signed [16:0] u,v,w;
+    begin
+      u=a-17'sd8; v=b-17'sd8; w=c-17'sd8;
+      gap=(u[16:4]==v[16:4]) && (u[16:4]==w[16:4]) &&
+          (|u[3:0]) && (|v[3:0]) && (|w[3:0]);
+    end
+  endfunction
+  assign no_sample = opt9 && (area != 0) && (gap(ax,bx,gx) || gap(ay,by,gy));
 
   // THE FRUSTUM CULL. The guard band is +/-2048 PIXELS -- six screens
   // either side -- so a face far off to the left survives every check
@@ -936,12 +957,23 @@ module zseq (
     // vertex c registered (build 101): 98 and 99, the highest so far
     S_FT2 = 98,   S_CLFT2 = 99;
   reg [6:0] st;
+  // 04. Entire integer DL box misses this band. The item still
+  // consumes its PICK number, but never enters the triangle FIFO.
+  wire signed [35:0] dl_lo = {23'd0,tile_y0,4'd0};
+  wire signed [35:0] dl_end = {23'd0,tile_y1,4'd0};
+  wire dl_miss = opt4 && (((ty0 < dl_lo) && (ty1 < dl_lo) && (ty2 < dl_lo)) ||
+                           ((ty0 > dl_end) && (ty1 > dl_end) && (ty2 > dl_end)));
+  // 06. Exact identity in the machine's Q14 rotation units.
+  wire model_id = opt6 && s_r==0 && s_p==0 && s_o==0 &&
+                   c_r==16'sd16384 && c_p==16'sd16384 && c_o==16'sd16384;
+  wire view_id = opt6 && s_c==0 && s_cp==0 && s_cr==0 &&
+                  c_c==16'sd16384 && c_cp==16'sd16384 && c_cr==16'sd16384;
   // THE METER. S_DLE and S_FE are the only two states that hold a finished
   // triangle waiting on tri_rdy, so "active but not in one of those" is
   // the sequencer doing its own work and nothing else's.
   assign m_skp = (st == S_F0) && fb_skip;
   assign m_act = (st != S_IDLE);
-  assign m_blk = ((st == S_DLE) || (st == S_FE)) && !tri_rdy;
+  assign m_blk = ((st == S_DLE && !dl_miss) || (st == S_FE)) && !tri_rdy;
 
   always @(posedge clk) begin
     done <= 1'b0;
@@ -977,7 +1009,10 @@ module zseq (
         rd_addr <= (rd_data == 0) ? CAM_X[13:0] : DL_BASE[13:0] + 1'b1;
         st <= (rd_data == 0) ? S_CAM_W : S_DLT_W;
       end
-      S_DLT_W: st <= S_DLT;
+      S_DLT_W: begin // 05. Issue word two while the first read returns.
+        if (opt5 && (1'b1)) rd_addr <= rd_addr + 1'b1;
+        st <= S_DLT;
+      end
       S_DLT: begin                    // x0 y0 x1 y1 x2 y2 rgb
         case (wi)
           3'd0: tx0 <= {rd_data, 4'b0};  3'd1: ty0 <= {rd_data, 4'b0};
@@ -998,11 +1033,11 @@ module zseq (
         endcase
         if (wi == 6) begin seq_item <= 1'b1; st <= S_DLE; end
         else begin
-          wi <= wi + 1'b1; rd_addr <= rd_addr + 1'b1; st <= S_DLT_W;
+          wi <= wi + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_DLT : S_DLT_W;
         end
       end
-      S_DLE: if (tri_rdy) begin       // stalls here until the clear is done
-        tri_go <= 1'b1;
+      S_DLE: if (tri_rdy || dl_miss) begin
+        tri_go <= !dl_miss;
         t <= t + 1'b1; wi <= 0; ci <= 0;
         dl_a <= dl_a + DL_STRIDE[13:0];
         if (t + 1'b1 == n_dl) begin
@@ -1047,7 +1082,10 @@ module zseq (
       end
 
       // ---- one object: 6 words, validation, trig, mesh header -----------
-      S_OBJ_W: st <= S_OBJ;
+      S_OBJ_W: begin // 05. Issue word two while the first read returns.
+        if (opt5 && (1'b1)) rd_addr <= rd_addr + 1'b1;
+        st <= S_OBJ;
+      end
       S_OBJ: begin
         case (ci)
           3'd0: mb_s <= rd_data;  3'd1: ox <= rd_data;
@@ -1065,7 +1103,7 @@ module zseq (
           o_lo <= 9'd511; o_hi <= 9'd0;   // empty: lo > hi, so a object
           st <= S_OT1;                    // that draws nothing is skipped
         end else begin
-          ci <= ci + 1'b1; rd_addr <= rd_addr + 1'b1; st <= S_OBJ_W;
+          ci <= ci + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_OBJ : S_OBJ_W;
         end
       end
       S_OT1: begin
@@ -1160,7 +1198,10 @@ module zseq (
       end
 
       // ---- one vertex: read, rotate, translate, rotate, project ---------
-      S_VW: st <= S_VC;
+      S_VW: begin // 05. Issue word two while the first read returns.
+        if (opt5 && (vi3==0)) rd_addr <= rd_addr + 1'b1;
+        st <= S_VC;
+      end
       S_VC: begin
         case (vi3)
           2'd0: vx <= rd_data;  2'd1: vy <= rd_data;
@@ -1186,10 +1227,11 @@ module zseq (
         else if (vi3 == 3 && lt_on) st <= S_LN1;   // the table, not the dot
         else if (vi3 == 2 || vi3 == 3) begin
           if (!litf) nlev <= 6'd0;
-          rs <= s_r; rc <= c_r; rpair <= 2'd0; st <= S_RR;
+          rs <= model_id ? s_c : s_r; rc <= model_id ? c_c : c_r;
+          rpair <= model_id ? 2'd2 : 2'd0; st <= model_id ? S_ADD : S_RR;
         end
         else begin
-          vi3 <= vi3 + 1'b1; rd_addr <= rd_addr + 1'b1; st <= S_VW;
+          vi3 <= vi3 + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_VC : S_VW;
         end
       end
       // ---- spec.LIGHT_TAB: the turned normal's byte, out of DMEM ---------
@@ -1201,7 +1243,8 @@ module zseq (
       S_LN2: st <= S_LN3;             // registered-read wait
       S_LN3: begin
         nlev <= (ln_byte > 8'd32) ? 6'd32 : ln_byte[5:0];
-        rs <= s_r; rc <= c_r; rpair <= 2'd0; st <= S_RR;
+        rs <= model_id ? s_c : s_r; rc <= model_id ? c_c : c_r;
+          rpair <= model_id ? 2'd2 : 2'd0; st <= model_id ? S_ADD : S_RR;
       end
       S_RR: begin                     // roll: (x,y)
         rph <= !rph;                  // beat one: the products only
@@ -1229,7 +1272,7 @@ module zseq (
       end
       S_ADD: begin
         vx <= vx + dxr; vy <= vy + dyr; vz <= vz + dzr;
-        st <= S_R2;
+        st <= view_id ? (cl_xf ? S_CLST : S_NEAR) : S_R2;
       end
       S_R2: begin                     // camera yaw, then camera pitch
         rph <= !rph;                  // beat one: the products only
@@ -1269,7 +1312,11 @@ module zseq (
           low <= 25'd0;               // 2^30, head 2^30>>17, tail zero --
           q <= 0; k <= 5'd4;         // no precheck needed (8192 < ZNEAR)
           vz16 <= (|vz[30:23]) ? 16'hFFFF : vz[22:7];    // z >> ZSHIFT, sat
-          st <= S_DW;
+          // 08. Reciprocal W feeds only the texture path.
+          if (opt8 && !texf) begin
+            rem <= {10'd0,nabx[31:5]}; low <= {nabx[4:0],20'd0};
+            dvs <= dvs_xy; sgn <= vx[31]; st <= S_PCX;
+          end else st <= S_DW;
         end
       S_DW: begin                     // w = 2^30 / vz, the same datapath;
         q <= {q[24:0], ~rsub[37]};    // the exit cycle loads X's dividend
@@ -1381,19 +1428,35 @@ module zseq (
       end
 
       // ---- one face: two words, three lookups, test, emit ---------------
-      S_FW: begin seq_item <= 1'b1; st <= S_F0; end
-      S_F0: begin                     // rd_data = index word
-        fidx <= rd_data;
-        vc_ra <= vb_at + {4'd0, rd_data[7:0]};   // vertex a
-        rd_addr <= faddr + 1'b1;      // fetch rgb
-        // THE BIN'S SKIP LANDS HERE, not at S_FW. fb_ra is set at S_FN,
-        // so the memory reads it DURING S_FW and fb_q only settles at the
-        // end of it -- at S_FW the answer is still the previous face's.
-        // One state later it is this face's, and skipping here still
-        // avoids the vertex lookups, the cull and the whole gradient
-        // setup. (Registered reads cost a cycle of latency; that is the
-        // price of not being 73,728 flip-flops.)
-        st <= fb_skip ? S_FN : S_F1;
+      // Prefetch face i+1 while the registered bin and index for i
+      // return. If i misses this band, consume it and stay in S_F0.
+      // S_FW and every nonterminal miss issue exactly one item pulse.
+      // Only the low 12 address bits reach the bin. Speculation past
+      // the last face is read-only and its result is never consumed.
+      S_FW: begin
+        seq_item <= 1'b1;
+        fb_ra <= fb_ra + 12'd1;
+        rd_addr <= faddr + 14'd2;
+        st <= S_F0;
+      end
+      S_F0: begin
+        if (fb_skip) begin
+          fi <= fi + 1'b1;
+          faddr <= faddr + 14'd2;
+          fb_ra <= fb_ra + 12'd1;
+          rd_addr <= faddr + 14'd4;
+          if ({22'd0, fi} + 1'b1 == nf)
+            st <= S_ONXT;
+          else begin
+            seq_item <= 1'b1;
+            st <= S_F0;
+          end
+        end else begin
+          fidx <= rd_data;
+          vc_ra <= vb_at + {4'd0, rd_data[7:0]};
+          rd_addr <= faddr + 1'b1;
+          st <= S_F1;
+        end
       end
       S_F1: begin                     // (gour: start streaming the three
         vc_ra <= vb_at + {4'd0, fidx[17:10]};    //  vertex colors, same path
@@ -1566,7 +1629,15 @@ module zseq (
       S_GP: begin                     // dividend = |gnum| << ZFP (44-bit):
         rem <= {18'd0, gabs[35:17]};  // head bits [43:25]
         low <= {gabs[16:0], 8'd0};    // bits [24:0]
-        if ({18'd0, gabs[35:17]} >= {1'b0, dvs}) begin
+        if (opt7 && gabs == 0 && dvs != 0) begin
+          // 07. Exact zero gradient needs no divide.
+          q <= 0; st <= S_GQ;
+        end else if (opt10 && {5'd0,gabs[35:5]} < dvs) begin
+          // 10. First twelve quotient bits provably zero. Consume
+          // those dividend bits together, leaving thirteen steps.
+          rem <= {6'd0,gabs[35:5]}; low <= {gabs[4:0],20'd0};
+          q <= 0; k <= 5'd3; st <= S_GD;
+        end else if ({18'd0, gabs[35:17]} >= {1'b0, dvs}) begin
           q <= 26'd16777216;          // steeper than ZGRAD_MAX: clamp
           st <= S_GQ;
         end else begin q <= 0; k <= 5'd6; st <= S_GD; end
