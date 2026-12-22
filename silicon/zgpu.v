@@ -344,12 +344,12 @@ module zgpu (
   // comes out of the edge functions near the end of the clock, and a sign
   // taken from it missed setup by 0.690 ns -- zgpu v -> cacc, CI run
   // 46246130746. The operand is from registers alone.)
+  wire [2:0] jump;
   wire cbig = tanch && (am == AM_FWD || am == AM_BACK);
   wire signed [45:0] cplus [0:2], cminus [0:2];
   genvar gcm;
   generate for (gcm = 0; gcm < 3; gcm = gcm + 1) begin : g_cmove
-    wire signed [45:0] dl_ = cbig ? {{12{fcx[gcm][25]}}, fcx[gcm], 8'd0}
-                                  : {{16{fcx[gcm][25]}}, fcx[gcm], 4'd0};
+    wire signed [45:0] dl_ = {{16{fcx[gcm][25]}}, fcx[gcm], 4'd0} <<< (cbig ? 3'd4 : jump);
     assign cplus[gcm]  = cacc[gcm] + dl_;
     assign cminus[gcm] = cacc[gcm] - dl_;
   end endgenerate
@@ -557,6 +557,80 @@ module zgpu (
                || (tanch && am == AM_RUN);
   // the next row starts from the anchor -- or, when this very pixel is the
   // row's first AND its last, from here
+  function fits30(input signed [35:0] a);
+    fits30 = (a[35:29] == {7{a[29]}});
+  endfunction
+  reg seek_safe;
+  always @(posedge clk)
+    if (st == S_WALK && boxing == 4'd9 && !stall)
+      seek_safe <= fits30(v[0]) && fits30(v[1]) && fits30(v[2])
+                && fits30(v[3]) && fits30(v[4]) && fits30(v[5]);
+  wire missed = seek_safe && !degen && !covered &&
+                ((wph == W_SEEKR && want_l) || (wph == W_SEEKLU && want_r));
+  function fits14(input signed [35:0] a);
+    fits14 = (a[35:13] == {23{a[13]}});
+  endfunction
+  function [13:0] mag14(input signed [36:0] d);
+    mag14 = d[36] ? (~d[13:0] + 14'd1) : d[13:0];
+  endfunction
+  reg local_face;
+  reg [13:0] dy0,dy1,dy2;
+  always @(posedge clk)
+    if (st == S_WALK && boxing == 4'd8 && !stall) begin
+      local_face <= fits14(v[0]) && fits14(v[1]) && fits14(v[2])
+                 && fits14(v[3]) && fits14(v[4]) && fits14(v[5]);
+      dy0 <= mag14(d01y); dy1 <= mag14(d12y); dy2 <= mag14(d20y);
+    end
+  wire step_r = !covered && (wph == W_SEEKR || (wph == W_START && dir_r));
+  wire step_l = !covered && (wph == W_SEEKLU || (wph == W_START && dir_l));
+  wire far6_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 10);
+  wire far6_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 10);
+  wire far6_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 10);
+  wire out6 = (f0 && far6_0) || (f1 && far6_1) || (f2 && far6_2);
+  wire ok6 = local_face && !degen &&
+    ((out6 && ((step_r && px + 9'd64 <= hx) || (step_l && px >= bxl + 9'd64)))
+     || (covered && seek_left && px >= bxl + 9'd64 && far6_0 && far6_1 && far6_2));
+  wire far5_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 9);
+  wire far5_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 9);
+  wire far5_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 9);
+  wire out5 = (f0 && far5_0) || (f1 && far5_1) || (f2 && far5_2);
+  wire ok5 = local_face && !degen &&
+    ((out5 && ((step_r && px + 9'd32 <= hx) || (step_l && px >= bxl + 9'd32)))
+     || (covered && seek_left && px >= bxl + 9'd32 && far5_0 && far5_1 && far5_2));
+  wire far4_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 8);
+  wire far4_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 8);
+  wire far4_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 8);
+  wire out4 = (f0 && far4_0) || (f1 && far4_1) || (f2 && far4_2);
+  wire ok4 = local_face && !degen &&
+    ((out4 && ((step_r && px + 9'd16 <= hx) || (step_l && px >= bxl + 9'd16)))
+     || (covered && seek_left && px >= bxl + 9'd16 && far4_0 && far4_1 && far4_2));
+  wire far3_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 7);
+  wire far3_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 7);
+  wire far3_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 7);
+  wire out3 = (f0 && far3_0) || (f1 && far3_1) || (f2 && far3_2);
+  wire ok3 = local_face && !degen &&
+    ((out3 && ((step_r && px + 9'd8 <= hx) || (step_l && px >= bxl + 9'd8)))
+     || (covered && seek_left && px >= bxl + 9'd8 && far3_0 && far3_1 && far3_2));
+  wire far2_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 6);
+  wire far2_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 6);
+  wire far2_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 6);
+  wire out2 = (f0 && far2_0) || (f1 && far2_1) || (f2 && far2_2);
+  wire ok2 = local_face && !degen &&
+    ((out2 && ((step_r && px + 9'd4 <= hx) || (step_l && px >= bxl + 9'd4)))
+     || (covered && seek_left && px >= bxl + 9'd4 && far2_0 && far2_1 && far2_2));
+  wire far1_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 5);
+  wire far1_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 5);
+  wire far1_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 5);
+  wire out1 = (f0 && far1_0) || (f1 && far1_1) || (f2 && far1_2);
+  wire ok1 = local_face && !degen &&
+    ((out1 && ((step_r && px + 9'd2 <= hx) || (step_l && px >= bxl + 9'd2)))
+     || (covered && seek_left && px >= bxl + 9'd2 && far1_0 && far1_1 && far1_2));
+  assign jump = ok6 ? 3'd6 : ok5 ? 3'd5 : ok4 ? 3'd4 : ok3 ? 3'd3 : ok2 ? 3'd2 : ok1 ? 3'd1 : 3'd0;
+  wire [8:0] stride_x = 9'd1 << jump;
+  wire signed [45:0] stride_z = {{16{fzx[25]}}, fzx, 4'd0} <<< jump;
+  wire signed [63:0] stride_e0 = edx0 <<< jump;
+  wire signed [63:0] stride_e1 = edx1 <<< jump;
+  wire signed [63:0] stride_e2 = edx2 <<< jump;
   wire use_cur = commit && (wph != W_DRAW) && !degen;
   wire signed [63:0] rb0 = use_cur ? eacc[0] : erow[0];
   wire signed [63:0] rb1 = use_cur ? eacc[1] : erow[1];
@@ -1427,7 +1501,7 @@ module zgpu (
                                         // (12 is the commit beat itself)
           endcase
         end else if ((commit && px == hx) ||
-                     (!covered && (wph == W_DRAW ||
+                     (!covered && (wph == W_DRAW || missed ||
                        ((wph == W_SEEKR || (wph == W_START && dir_r)) && px == hx) ||
                        ((wph == W_SEEKLU || (wph == W_START && dir_l)) && px == bxl) ||
                        (wph == W_START && !dir_r && !dir_l)))) begin
@@ -1453,11 +1527,11 @@ module zgpu (
         end else if (go_left) begin
           // one step back, drawing nothing: SEEKL over the interval to its
           // left end, or SEEKLU over the uncovered gap to its right end
-          px <= px - 1'b1; tph <= 4'd0; wph <= covered ? W_SEEKL : W_SEEKLU;
-          zacc <= zacc - {{16{fzx[25]}}, fzx, 4'd0};
-          eacc[0] <= eacc[0] + edx0;
-          eacc[1] <= eacc[1] + edx1;
-          eacc[2] <= eacc[2] + edx2;
+          px <= px - stride_x; tph <= 4'd0; wph <= covered ? W_SEEKL : W_SEEKLU;
+          zacc <= zacc - stride_z;
+          eacc[0] <= eacc[0] + stride_e0;
+          eacc[1] <= eacc[1] + stride_e1;
+          eacc[2] <= eacc[2] + stride_e2;
           for (i = 0; i < 3; i = i + 1)
             cacc[i] <= cminus[i];
         end else begin                 // one step right (SEEKR, or DRAW)
@@ -1468,7 +1542,7 @@ module zgpu (
             for (i = 0; i < 3; i = i + 1) crow[i] <= cacc[i];
           end
           wph <= commit ? W_DRAW : W_SEEKR;
-          px <= px + 1'b1; tph <= 4'd0;
+          px <= px + stride_x; tph <= 4'd0;
           if (tanch && ttex && commit && am == AM_RUN) begin
             // a pixel under anchors: the next one's coordinate is an add
             accu <= accu_n; accv <= accv_n;
@@ -1476,10 +1550,10 @@ module zgpu (
             aj <= aj + 4'd1;
             if (aj == 4'd15) am <= AM_FWD;   // ...or it is the next anchor
           end
-          zacc <= zacc + {{16{fzx[25]}}, fzx, 4'd0};
-          eacc[0] <= eacc[0] - edx0;
-          eacc[1] <= eacc[1] - edx1;
-          eacc[2] <= eacc[2] - edx2;
+          zacc <= zacc + stride_z;
+          eacc[0] <= eacc[0] - stride_e0;
+          eacc[1] <= eacc[1] - stride_e1;
+          eacc[2] <= eacc[2] - stride_e2;
           for (i = 0; i < 3; i = i + 1)
             cacc[i] <= cplus[i];
         end
