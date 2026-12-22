@@ -121,13 +121,13 @@ module zseq (
     output reg signed [25:0] tzy    // (0 for DL)
 );
   `include "params.vh"
-  wire opt4 = 1'b1;
+  wire opt4 = 1'b0;
   wire opt5 = 1'b1;
   wire opt6 = 1'b1;
-  wire opt7 = 1'b1;
+  wire opt7 = 1'b0;
   wire opt8 = 1'b1;
-  wire opt9 = 1'b1;
-  wire opt10 = 1'b1;
+  wire opt9 = 1'b0;
+  wire opt10 = 1'b0;
 
 
   // ---- the quarter-wave sine ROM, folded per the spec ---------------------

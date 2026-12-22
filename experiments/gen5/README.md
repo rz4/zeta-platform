@@ -37,3 +37,11 @@ faces): 844,361 clocks, equal to the law; 70 of 70 carts equal. dense41 (10,496)
 Trimmed, with the steps in registers whole: REFUSED, 18,829 ALMs (run 51190256008); the same with only the first eight was 18,515, so 11, 14, 17, 18, 20-22 cost 314 together. Now with only the six signs held.
 
 The one-leap walker with the first eight and the six signs: REFUSED, 18,456 ALMs, 1,861 LABs of 1,848 (run 51192068218). Back to the strict walker, which fitted with the first eight (18,038) and failed only on the path the signs now cut.
+
+## The least that draws ten thousand (branch exp/gen5-min)
+
+The first eight changes switched off alone, too. Clocks lost on dense40 / a TND window's mean (..10,499) / Hall:
+3 (longer backdrop bursts) 0 / 0 / 14,350; 4 (display list outside the band) 0 / 256 / 0; 5 (read ahead) 17,138 / 3,880 / 0;
+6 (identity turns) 47,764 / 2,214 / 0; 7 (zero slope) 155 / 9 / 0; 8 (no 1/w without a texture) 16,521 / 7,386 / 0;
+9 (between samples) 0 / 403 / 0; 10 (twelve bits at once) 4,872 / 106 / 0. (2, the bin's misses in a pipe, has no switch.)
+So 3, 4, 7, 9 and 10 are left out here: dense40 849,391 clocks, equal to the law, 70 of 70 carts equal. Not fitted yet.
