@@ -344,12 +344,12 @@ module zgpu (
   // comes out of the edge functions near the end of the clock, and a sign
   // taken from it missed setup by 0.690 ns -- zgpu v -> cacc, CI run
   // 46246130746. The operand is from registers alone.)
-  wire [2:0] jump;
   wire cbig = tanch && (am == AM_FWD || am == AM_BACK);
   wire signed [45:0] cplus [0:2], cminus [0:2];
   genvar gcm;
   generate for (gcm = 0; gcm < 3; gcm = gcm + 1) begin : g_cmove
-    wire signed [45:0] dl_ = {{16{fcx[gcm][25]}}, fcx[gcm], 4'd0} <<< (cbig ? 3'd4 : jump);
+    wire signed [45:0] dl_ = cbig ? {{12{fcx[gcm][25]}}, fcx[gcm], 8'd0}
+                                  : {{16{fcx[gcm][25]}}, fcx[gcm], 4'd0};
     assign cplus[gcm]  = cacc[gcm] + dl_;
     assign cminus[gcm] = cacc[gcm] - dl_;
   end endgenerate
@@ -577,34 +577,6 @@ module zgpu (
                 && fits30(v[3]) && fits30(v[4]) && fits30(v[5]);
   wire missed = seek_safe && !degen && !covered &&
                 ((wph == W_SEEKR && want_l) || (wph == W_SEEKLU && want_r));
-  function fits14(input signed [35:0] a);
-    fits14 = (a[35:13] == {23{a[13]}});
-  endfunction
-  function [13:0] mag14(input signed [36:0] d);
-    mag14 = d[36] ? (~d[13:0] + 14'd1) : d[13:0];
-  endfunction
-  reg local_face;
-  reg [13:0] dy0,dy1,dy2;
-  always @(posedge clk)
-    if (st == S_WALK && boxing == 4'd8 && !stall) begin
-      local_face <= fits14(v[0]) && fits14(v[1]) && fits14(v[2])
-                 && fits14(v[3]) && fits14(v[4]) && fits14(v[5]);
-      dy0 <= mag14(d01y); dy1 <= mag14(d12y); dy2 <= mag14(d20y);
-    end
-  wire step_r = !covered && (wph == W_SEEKR);
-  wire step_l = !covered && (wph == W_SEEKLU);
-  wire far4_0 = (eacc[0][28:0] ^ {29{eacc[0][29]}}) > ({15'd0,dy0} << 8);
-  wire far4_1 = (eacc[1][28:0] ^ {29{eacc[1][29]}}) > ({15'd0,dy1} << 8);
-  wire far4_2 = (eacc[2][28:0] ^ {29{eacc[2][29]}}) > ({15'd0,dy2} << 8);
-  wire out4 = (f0 && far4_0) || (f1 && far4_1) || (f2 && far4_2);
-  wire ok4 = local_face && !degen &&
-    ((out4 && ((step_r && px + 9'd16 <= hx) || (step_l && px >= bxl + 9'd16))));
-  assign jump = ok4 ? 3'd4 : 3'd0;
-  wire [8:0] stride_x = 9'd1 << jump;
-  wire signed [45:0] stride_z = {{16{fzx[25]}}, fzx, 4'd0} <<< jump;
-  wire signed [63:0] stride_e0 = edx0 <<< jump;
-  wire signed [63:0] stride_e1 = edx1 <<< jump;
-  wire signed [63:0] stride_e2 = edx2 <<< jump;
   wire use_cur = commit && (wph != W_DRAW) && !degen;
   wire signed [63:0] rb0 = use_cur ? eacc[0] : erow[0];
   wire signed [63:0] rb1 = use_cur ? eacc[1] : erow[1];
@@ -1501,11 +1473,11 @@ module zgpu (
         end else if (go_left) begin
           // one step back, drawing nothing: SEEKL over the interval to its
           // left end, or SEEKLU over the uncovered gap to its right end
-          px <= px - stride_x; tph <= 4'd0; wph <= covered ? W_SEEKL : W_SEEKLU;
-          zacc <= zacc - stride_z;
-          eacc[0] <= eacc[0] + stride_e0;
-          eacc[1] <= eacc[1] + stride_e1;
-          eacc[2] <= eacc[2] + stride_e2;
+          px <= px - 1'b1; tph <= 4'd0; wph <= covered ? W_SEEKL : W_SEEKLU;
+          zacc <= zacc - {{16{fzx[25]}}, fzx, 4'd0};
+          eacc[0] <= eacc[0] + edx0;
+          eacc[1] <= eacc[1] + edx1;
+          eacc[2] <= eacc[2] + edx2;
           for (i = 0; i < 3; i = i + 1)
             cacc[i] <= cminus[i];
         end else begin                 // one step right (SEEKR, or DRAW)
@@ -1516,7 +1488,7 @@ module zgpu (
             for (i = 0; i < 3; i = i + 1) crow[i] <= cacc[i];
           end
           wph <= commit ? W_DRAW : W_SEEKR;
-          px <= px + stride_x; tph <= 4'd0;
+          px <= px + 1'b1; tph <= 4'd0;
           if (tanch && ttex && commit && am == AM_RUN) begin
             // a pixel under anchors: the next one's coordinate is an add
             accu <= accu_n; accv <= accv_n;
@@ -1524,10 +1496,10 @@ module zgpu (
             aj <= aj + 4'd1;
             if (aj == 4'd15) am <= AM_FWD;   // ...or it is the next anchor
           end
-          zacc <= zacc + stride_z;
-          eacc[0] <= eacc[0] - stride_e0;
-          eacc[1] <= eacc[1] - stride_e1;
-          eacc[2] <= eacc[2] - stride_e2;
+          zacc <= zacc + {{16{fzx[25]}}, fzx, 4'd0};
+          eacc[0] <= eacc[0] - edx0;
+          eacc[1] <= eacc[1] - edx1;
+          eacc[2] <= eacc[2] - edx2;
           for (i = 0; i < 3; i = i + 1)
             cacc[i] <= cplus[i];
         end
