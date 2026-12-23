@@ -11,7 +11,7 @@
 //
 // Two hardware truths are built in, each paid for on glass:
 //
-//  * The crossing is a 128-deep gray-coded ASYNC FIFO, not a toggle
+//  * The crossing is a gray-coded ASYNC FIFO, not a toggle
 //    handshake (boot 17). The firmware streams large files in fast
 //    bursts, and a toggle flipping twice inside one sync window is a
 //    net no-change -- words silently vanished. The FIFO holds a full
@@ -84,7 +84,17 @@
 
 module cart_loader #(
     parameter QUIET_LOG = 19,      // ~12 ms of silence means "done"
-    parameter TMO_LOG   = 26       // ~1.6 s backstop, never brick
+    parameter TMO_LOG   = 26,      // ~1.6 s backstop, never brick
+    // THE QUEUE'S SHAPE (2026-12-23). SEQ 1: a word carries no address. The
+    // OS sends a file in order, so the reader counts; a word that does not
+    // follow the last is preceded by a MARK, an entry holding its address.
+    // Any order still lands exactly. SEQ 0: kind and address beside every
+    // word, 57 bits, as builds 17-128 had it.
+    // DEPTH_LOG: a bridge word is 64 bits, two an edge of a clock of at most
+    // 74.25 MHz (apf_constraints.sdc), so words are 32 bclks apart or more;
+    // pocket/tb_delivery.cpp measures how deep the queue gets.
+    parameter SEQ       = 1,
+    parameter DEPTH_LOG = 9
 ) (
     // bridge side (clk_74a)
     input  wire        bclk,
@@ -131,15 +141,29 @@ module cart_loader #(
   wire        w_dlo = (wkind == 2'd1) && (dsub < 23'd4096);
   wire        w_zer = (bridge_wr_data == 32'd0);     // zeros ANYWHERE
 
-  function [11:0] gray(input [11:0] b); gray = b ^ (b >> 1); endfunction
+  localparam PW = DEPTH_LOG + 1;       // one spare bit for the wrap
+  function [PW-1:0] gray(input [PW-1:0] b); gray = b ^ (b >> 1); endfunction
 
   // ---- write side (bclk): capture into the FIFO, and count -------------
   // 2048 deep since build 37: the segment drain tops out near 8.6 MB/s
   // (the mirror writes both chips), and 512 words of skid was a thin
   // margin against the bridge's bursts once carts carry megabyte tails
-  reg [56:0] fifo [0:2047];            // {kind[1:0], addr[22:0], data}
-  reg [11:0] wptr;                     // binary, one spare bit for wrap
-  reg [11:0] wgray;
+  localparam FW = SEQ ? 33 : 57;       // {mark, data}, or {kind, addr, data}
+  reg [FW-1:0] fifo [0:(1<<DEPTH_LOG)-1];
+  reg [PW-1:0] wptr;                   // binary, one spare bit for wrap
+  reg [PW-1:0] wgray;
+  // the mark goes in on the write's own clock and the word on the next: the
+  // bridge holds its address and data until the next word's bytes arrive
+  reg [22:0]   nxt;                    // the word that would need no mark
+  reg          owed;                   // a mark went in; its word has not
+  wire         jump = (SEQ != 0) && (widx != nxt);
+  wire         push = hit || owed;
+  wire [FW-1:0] entry;
+  generate
+    if (SEQ) assign entry = (hit && jump) ? {1'b1, 7'd0, wkind, waddr}
+                                          : {1'b0, bridge_wr_data};
+    else     assign entry = {wkind, waddr, bridge_wr_data};
+  endgenerate
   reg [15:0] n_hi, n_dlo, n_zero, n_lo, last_lo;    // saturating
   reg        got_any;
   reg        got_all;              // the WHOLE cart is in: release
@@ -148,15 +172,19 @@ module cart_loader #(
   localparam [15:0] CART_WORDS = IMEM_WORDS[15:0] + DMEM_WORDS[15:0];
   always @(posedge bclk) begin
     if (!brst_n) begin
-      wptr <= 12'd0; wgray <= 12'd0; got_any <= 1'b0;
+      wptr <= 0; wgray <= 0; nxt <= 23'd0; owed <= 1'b0; got_any <= 1'b0;
       got_all <= 1'b0;
       n_hi <= 16'd0; n_dlo <= 16'd0; n_zero <= 16'd0;
       n_lo <= 16'd0; last_lo <= 16'd0;
     end else begin
+      owed <= hit && jump;
+      if (push) begin
+        fifo[wptr[DEPTH_LOG-1:0]] <= entry;
+        wptr  <= wptr + 1'b1;
+        wgray <= gray(wptr + 1'b1);
+      end
       if (hit) begin
-        fifo[wptr[10:0]] <= {wkind, waddr, bridge_wr_data};
-        wptr  <= wptr + 12'd1;
-        wgray <= gray(wptr + 12'd1);
+        nxt <= widx + 23'd1;
         if (~&n_hi)            n_hi   <= n_hi + 16'd1;
         if (w_dlo && ~&n_dlo)  n_dlo  <= n_dlo + 16'd1;
         if (w_zer && ~&n_zero) n_zero <= n_zero + 16'd1;
@@ -179,7 +207,9 @@ module cart_loader #(
   // static long before allcomplete propagates through three flops (the
   // bridge is quiet by then), and they are diagnostics, not machine
   // state any gate depends on.
-  reg [11:0] wg1 = 12'd0, wg2 = 12'd0, rptr = 12'd0;
+  reg [PW-1:0] wg1 = 0, wg2 = 0, rptr = 0;
+  reg [FW-1:0] q;                  // the entry just read
+  reg          qv = 1'b0;          // ...and it is one
   reg [2:0] as = 3'd0, ac = 3'd0, gs = 3'd0, fs = 3'd0;
   reg [15:0] n_late  = 16'd0;      // words that arrived after boot
                                    // and were deliberately ignored
@@ -199,7 +229,13 @@ module cart_loader #(
   // for ~300 clocks per flush: the segment tail was still in the FIFO
   // when booted latched, and every word of it was discarded as "late"
   // (build 36 on glass: banked's bunny pages from a truncated segment)
-  wire      drained = fifo_empty && !boot_busy;
+  wire      drained = fifo_empty && !qv && !boot_busy;
+  wire      q_mark  = (SEQ != 0) && q[32];
+  // where the next word goes, counted: SEQ 1's address
+  reg  [1:0] nkind = 2'd0;
+  reg [22:0] naddr = 23'd0;
+  wire       nlast = (nkind == 2'd0) ? (naddr == IMEM_WORDS[22:0] - 23'd1)
+                                     : (nkind == 2'd1) && (naddr == DMEM_WORDS[22:0] - 23'd1);
   wire      settled = have_all ? (quiet > 10'd200 && drained)
                     : (&since);                     // else: no file, fall
                                                     // back to the baked cart
@@ -215,13 +251,25 @@ module cart_loader #(
     if (sig_done) booted <= 1'b1;            // latched: from here on this
                                              // module touches nothing
     boot_we <= 1'b0;
-    if (!fifo_empty && !boot_busy) begin   // cart words first, always --
-                                           // but never faster than CRAM
-      {boot_kind, boot_addr, boot_data} <= fifo[rptr[10:0]];
+    qv <= 1'b0;
+    if (!fifo_empty && !boot_busy && !qv) begin   // cart words first, always
+                                           // -- but never faster than CRAM
+      q    <= fifo[rptr[DEPTH_LOG-1:0]];
+      qv   <= 1'b1;
+      rptr <= rptr + 1'b1;
+    end
+    if (qv && q_mark) begin
+      {nkind, naddr} <= q[24:0];
+    end else if (qv) begin
+      boot_data <= q[31:0];
+      if (SEQ) begin
+        {boot_kind, boot_addr} <= {nkind, naddr};
+        naddr <= nlast ? 23'd0 : naddr + 23'd1;
+        if (nlast) nkind <= nkind + 2'd1;
+      end else {boot_kind, boot_addr} <= q[FW-1 -: 25];
       boot_we <= apply_cart && !booted;      // counted either way; never
                                              // applied once the game runs
       if (booted && ~&n_late) n_late <= n_late + 16'd1;
-      rptr    <= rptr + 12'd1;
       if (~&n_out) n_out <= n_out + 16'd1;   // the OTHER end
     end else if (emitting) begin             // sixteen words of testimony
       boot_we   <= 1'b1;                     // (both copies), written ONCE
