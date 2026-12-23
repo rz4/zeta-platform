@@ -97,7 +97,10 @@ int main(int argc, char** argv) {
         bool burst = (w >= 512 && w < 16896);
         if (!burst)                    for (int i = 0; i < 62; i++) step();
         else if ((w & 127) == 127)     for (int i = 0; i < 600; i++) step();
-        // else: no gap at all -- the next word slams in immediately
+        else                           for (int i = 0; i < 12; i++) step();
+        // a word every 4 bclks: 8 times what the bridge can do. (It was
+        // every bclk, called the bridge's maximum. A word is 64 bits, two
+        // an edge of a 74.25 MHz clock: 32 bclks. 2026-12-23.)
     }
     // the release waits for a QUIET bridge (boot 19) and for words to
     // have actually arrived (boot 20), so idle out the quiet timer
@@ -137,11 +140,14 @@ int main(int argc, char** argv) {
             sigbad++;
         }
     }
-    if (miss || bad || sigbad || boots != 24592 || !dut->cart_ready ||
-        early_boots != 24592) {
-        printf("LOADER FAIL: boots=%ld (want 24592) miss=%ld bad=%ld "
+    // the cart and both copies of the signature. (It said 24592 until
+    // 2026-12-23: the 8,192-word program's count, long outgrown.)
+    const long WANT = Z_IMEM + 16384 + 16;
+    if (miss || bad || sigbad || boots != WANT || !dut->cart_ready ||
+        early_boots != WANT) {
+        printf("LOADER FAIL: boots=%ld (want %ld) miss=%ld bad=%ld "
                "sig=%ld ready=%d early=%ld\n",
-               boots, miss, bad, sigbad, (int)dut->cart_ready, early_boots);
+               boots, WANT, miss, bad, sigbad, (int)dut->cart_ready, early_boots);
         return 1;
     }
     // A LATE WORD: the OS pushes one more after the console started. It

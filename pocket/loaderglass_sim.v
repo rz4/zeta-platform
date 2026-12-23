@@ -32,7 +32,11 @@ module loaderglass_sim (
   wire [22:0] cl_addr;
   wire [31:0] cl_data;
 
-  cart_loader u_cart (
+`ifndef LSEQ
+  `define LSEQ 1
+  `define LDEPTH 9
+`endif
+  cart_loader #(.SEQ(`LSEQ), .DEPTH_LOG(`LDEPTH), .QUIET_LOG(12), .TMO_LOG(24)) u_cart (
     .bclk(bclk), .brst_n(brst_n),
     .bridge_addr(bridge_addr), .bridge_wr(bridge_wr),
     .bridge_wr_data(bridge_wr_data),
