@@ -217,6 +217,7 @@ class Observed:
         self.faces_listed = 0           # the most faces a frame listed, and
         self.bin_landed = False         # whether a running total hit 4,096
         self.bin_misjudged = False      # an object the bin has no room for, after one it had room for
+        self.bin_refused = False        # refused meshes' counts take it round, with real objects either side
         self.long_seen = 0              # spec.OLX_PTR: objects past the
         self.long_px = 0                # 255th on the glass, and pixels
                                         # that move if the list is short
@@ -240,12 +241,17 @@ class Observed:
             self.seals.add(d[spec.REG_SEAL])
             ol, n = spec.object_list(d)       # the short list or the long
             self.objects = max(self.objects, n)
+            real = lie = 0                    # faces drawn, and faces a refused header claims
             run = cur = was = 0               # faces, as the silicon's bin
             for k in range(n):                # counts them: every listed one
                 mb = d[ol + 1 + k * spec.OL_STRIDE]
                 if 0 <= mb < spec.DMEM_WORDS - 2 and \
                         not d[ol + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_CART:
                     nf = d[mb + 1]
+                    if nf > spec.MESH_NF_MAX or d[mb] > spec.MESH_NV_MAX: lie += nf
+                    else:
+                        self.bin_refused |= lie > 0 and real > 0 and real + lie >= 4096 and nf > 0
+                        real += nf
                     self.bin_misjudged |= cur + nf >= 4096 > cur + was
                     cur, was = cur + (nf if cur + nf < 4096 else 0), nf
                     run += nf
@@ -1152,6 +1158,11 @@ CLAIMS: list[Claim] = [
           "no object outgrows the bin right after one that would have fitted "
           "-- the shape that was judged by its neighbour's count",
           frames=12),
+    Claim("binrefuse", "zseq's face bin: a refused mesh takes no place in it",
+          lambda o: o.bin_refused,
+          "no refused header's count would carry the bin round between two "
+          "objects that are drawn",
+          frames=8),
     # CART MESHES ON THE LONG LIST: the store's table of objects, 512 deep
     # and read a clock late, asked about objects past the 64th and the
     # 256th. The mutation is OBJ_CART's own.

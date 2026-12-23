@@ -1274,6 +1274,7 @@ module zseq (
              {4'd0, rd_data[9:0], 1'b0} > DMEM_WORDS[14:0]))
           begin
             vb_ok <= 1'b0;
+            fb_ok <= 1'b0;                         // ...and it takes no place in the bin (binrefuse.zol)
             if (first_pass) onf_c <= 11'd0;        // the law skips it too
             st <= S_ONXT;
           end
