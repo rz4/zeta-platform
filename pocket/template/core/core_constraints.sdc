@@ -61,3 +61,16 @@ set_output_delay -clock dram_clk -max 2.0 [get_ports {dram_a[*] dram_ba[*] dram_
 set_output_delay -clock dram_clk -min -0.8 [get_ports {dram_a[*] dram_ba[*] dram_ras_n dram_cas_n dram_we_n dram_dq[*]}]
 set_input_delay -clock dram_clk -max 6.5 [get_ports {dram_dq[*]}]
 set_input_delay -clock dram_clk -min 2.5 [get_ports {dram_dq[*]}]
+
+
+# -- THE HOLD MARGIN, ASKED FOR (2026-12-22) -----------------------------------
+# infra/fit_ci.py refuses a fit whose hold slack is under 0.05 ns, and the
+# fitter was never told: it aims at zero, and a full device landed at +0.009,
+# +0.026, +0.040. The FITTER alone is asked for 0.06 more on the core clock;
+# the timing analyser signs off on the true figure, as before.
+if {$::quartus(nameofexecutable) eq "quartus_fit"} {
+  derive_clock_uncertainty
+  set_clock_uncertainty -add -hold 0.06 \
+   -from {ic|mp1|mf_pllbase_inst|altera_pll_i|general[0].gpll~PLL_OUTPUT_COUNTER|divclk} \
+   -to {ic|mp1|mf_pllbase_inst|altera_pll_i|general[0].gpll~PLL_OUTPUT_COUNTER|divclk}
+}
