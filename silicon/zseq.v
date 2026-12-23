@@ -1212,7 +1212,7 @@ module zseq (
         n_dl <= (rd_data > DL_MAX) ? DL_MAX[8:0] : rd_data[8:0];
         t <= 0; wi <= 0; ci <= 0;
         dl_a <= DL_BASE[13:0] + 1'b1;
-        rd_addr <= (rd_data == 0) ? CAM_X[13:0] : DL_BASE[13:0] + 1'b1;
+        rd_addr <= (rd_dmem == 0) ? CAM_X[13:0] : DL_BASE[13:0] + 1'b1;   // DMEM's word: rd_cart is down here
         st <= (rd_data == 0) ? S_CAM_W : S_DLT_W;
       end
       S_DLT_W: begin // 05. Issue word two while the first read returns.
@@ -1384,6 +1384,13 @@ module zseq (
         inst <= 0; ix <= 0; iy <= 0;
         hull_valid <= first_pass && !streaming;
         nf <= rd_data;
+        // THE NEXT ADDRESS DOES NOT WAIT FOR THE VERDICT. Set inside the
+        // tests below it hung off rd_data -- the cart store's RAM, its shifter
+        // and a 32-bit compare -- and closed a loop round zmesh that was the
+        // worst path of most failed fits. A refused object goes to S_ONXT,
+        // which loads rd_addr itself, so what is put here is never read.
+        rd_addr <= streaming ? 14'd2 :
+                   (can_inst || (!first_pass && q_ocached)) ? w_fbase : mb_s[13:0] + 2'd2;
         if (nv > MESH_NV_MAX || rd_data > MESH_NF_MAX ||
             ({1'b0, mb_s[13:0]} + 15'd2 +
              {5'd0, nv[8:0], 1'b0} + {6'd0, nv[8:0]} +
@@ -1408,11 +1415,11 @@ module zseq (
           fbase <= w_fbase;
           vi <= 0; vi3 <= 0;
           if (streaming) begin
-            vb_ok<=0; fb_ok<=0; rd_addr<=14'd2; st<=S_VW;
+            vb_ok<=0; fb_ok<=0; st<=S_VW;
           end else if (can_inst) begin
             inst <= 1; ix <= txd[15:0]; iy <= tyd[15:0];
             vb_ok <= 0; fb_ok <= 0; oab_c <= 0;
-            fi <= 0; faddr <= w_fbase; rd_addr <= w_fbase;
+            fi <= 0; faddr <= w_fbase;
             if (first_pass && iylo >= 16'sd512 && iyhi < 16'sd4608 &&
                 iylo[12:9] == iyhi[12:9] && TH == 32) begin
               o_lo <= iylo[12:4]; o_hi <= iyhi[12:4];
@@ -1427,7 +1434,6 @@ module zseq (
             oab_c <= {1'b0, fb_base, vb_fits, vb_base};
             vb_ok <= vb_fits;
             fb_ok <= 1'b0;                // (whether its bins fit: the next clock's to say, at S_VW)
-            rd_addr <= mb_s[13:0] + 2'd2;
             st <= (nv == 0) ? S_ONXT : S_VW;
           end else begin
             vb_base <= q_obase;
@@ -1440,10 +1446,9 @@ module zseq (
               // is the whole point of the buffer: it skips the projection
               // divide, ~34 cycles a vertex, for every band after the
               // first.
-              fi <= 0; faddr <= w_fbase; rd_addr <= w_fbase;
+              fi <= 0; faddr <= w_fbase;
               st <= (rd_data == 0) ? S_ONXT : S_FW;
             end else begin
-              rd_addr <= mb_s[13:0] + 2'd2;
               st <= (nv == 0) ? S_ONXT : S_VW;
             end
           end
