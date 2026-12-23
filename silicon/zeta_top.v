@@ -1,3 +1,7 @@
+`define Z33_OLD_FIELDS
+`define Z33_OLD_LIMITS
+`define Z33_OLD_OVERLAY
+`define Z33_OLD_QUEUE
 // zeta_top.v -- the whole console: zvm + zgpu + framebuffer, sequenced per
 // spec.py's frame contract. One `start` pulse = one frame:
 //   latch frame counter and pad into DMEM -> run the VM -> paint the frame.
