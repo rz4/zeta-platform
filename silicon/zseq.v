@@ -16,6 +16,9 @@
 //   the rasterizer. Painter's order throughout: DL triangles first, then
 //   objects in list order, faces in mesh order.
 `default_nettype none
+`define Z30_OLD_ADDR
+`define Z30_ADDR_HDR
+`define Z30_NO_TRACK
 
 module zseq (
     output wire page_we, page_map,
