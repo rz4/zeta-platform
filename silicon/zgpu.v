@@ -272,14 +272,8 @@ module zgpu (
   wire signed [17:0] zdx = sx[17:0] - v[0][17:0];
   wire signed [17:0] zdy = sy[17:0] - v[1][17:0];
   reg signed [43:0] zpx0, zpy0;
-  // THE EIGHT PLANE PRODUCTS, ONE MULTIPLIER (build 127). They were eight DSP blocks taken on ONE beat
-  // (boxing 2) of a triangle's setup and idle through the whole walk. Now one 18 x 26 multiplier takes them
-  // in turn on boxing 9..2 -- the beats the edge seed already spends -- so no clock is added. The gradient
-  // operand is registered a beat ahead (pm_b); the cursor's offset is zdx or zdy by a toggling bit.
-  reg signed [25:0] pm_b;
-  reg               pm_y;
-  wire signed [17:0] pm_a = pm_y ? zdy : zdx;
-  wire signed [43:0] pm_p = pm_a * pm_b;
+  // THE EIGHT PLANE PRODUCTS, A MULTIPLIER EACH AGAIN (build 128). Build 127 had one take them in turn, to spare seven
+  // DSP blocks for logic to come; the logic came, and it is the turns' muxes there is no room for, with 22 blocks idle.
   reg signed [45:0] zacc, zrow;
   wire [15:0] zsmp = zacc[45] ? 16'd0 :
                      (|zacc[44:24]) ? 16'hFFFF : zacc[23:8];
@@ -690,13 +684,8 @@ module zgpu (
   // is still the whole screen (colour goes to CRAM as it always did), so
   // its address stays global; the depth plane is one band, so its index is
   // band-local. Before the tile these were one wire, and s1_a drove both.
-  // x322 as shifts (256 + 64 + 2), not two DSP blocks (build 127). ZW is 320 by spec.W.
-  // (the shifts here and in zwalk are 320's: a different ZW refuses to build -- the module below does not exist)
-  generate if (ZW != 320) begin : zw_shifts_assume_320
-    ZW_SHIFTS_ASSUME_320 refuse ();
-  end endgenerate
-  wire [16:0] tile_base = {tile_y0, 8'd0} + {2'd0, tile_y0, 6'd0} + {7'd0, tile_y0, 1'b0};
-  wire [16:0] walk_addr = {py, 8'd0} + {2'd0, py, 6'd0} + {7'd0, py, 1'b0} + {8'd0, px};
+  wire [16:0] tile_base = {8'd0, tile_y0} * (ZW[16:0] + 17'd2);       // (a block each again: build 128)
+  wire [16:0] walk_addr = {8'd0, py} * (ZW[16:0] + 17'd2) + {8'd0, px};
   // THE BAND ON DIE HAS NO GUTTER (build 127). Its rows are ZW words, not ZW+2: the gutter exists for CRAM's
   // write bursts, and on die it was 64 words a band that took every plane past 8,192 deep -- 10,304 -- so each
   // bit column was one full 8K block and a second, nearly empty one (64 blocks for 45 bits a pixel; at 10,240
@@ -1382,21 +1371,10 @@ module zgpu (
           lod_dirty <= 1'b1;          // a new triangle owes a level
           am <= AM_FIRST; afirst <= 1'b1;
           hx <= hix[8:0]; hy <= hiy[8:0];
-          pm_b <= fzx; pm_y <= 1'b0;          // plane product 1's operands
           if (box_empty) st <= S_WAIT;
         end else if (boxing >= 4'd3) begin   // the edge seed, one product a
           boxing <= (boxing == 4'd3) ? 4'd2 : boxing - 4'd1;
           emA_r <= emA; emB_r <= emB;        // the NEXT beat's operands
-          pm_y <= ~pm_y;                     // the plane products, one a beat
-          case (boxing)
-            4'd9: begin zpx0    <= pm_p; pm_b <= fzy_m;  end
-            4'd8: begin zpy0    <= pm_p; pm_b <= fcx[0]; end
-            4'd7: begin cpx0[0] <= pm_p; pm_b <= fcy[0]; end
-            4'd6: begin cpy0[0] <= pm_p; pm_b <= fcx[1]; end
-            4'd5: begin cpx0[1] <= pm_p; pm_b <= fcy[1]; end
-            4'd4: begin cpy0[1] <= pm_p; pm_b <= fcx[2]; end
-            default: begin cpx0[2] <= pm_p; pm_b <= fcy[2]; end   // boxing == 3
-          endcase
           case (boxing)                      // phase through one multiplier
             4'd8: emac  <= emP;                        // d01x*f0y
             4'd7: emac2 <= emP;                        // d01y*f0x
@@ -1409,7 +1387,12 @@ module zgpu (
         end else if (boxing == 4'd2) begin   // plane products (depth and
           eseed[2] <= emac - emac2;          // (...and the third seed's sum)
           boxing <= 4'd1;                    // colors), off the registered
-          cpy0[2] <= pm_p;                   // the eighth product (pm_y is 1 here)
+          zpx0 <= zdx * fzx;                 // cursor
+          zpy0 <= zdy * fzy_m;               // fzy, unpackable (HOLD FIX)
+          for (i = 0; i < 3; i = i + 1) begin
+            cpx0[i] <= zdx * fcx[i];
+            cpy0[i] <= zdy * fcy[i];
+          end
         end else if (boxing == 4'd1) begin   // values at the start corner
           boxing <= 4'd0;
           zarm <= 1'b0;                      // products taken (HOLD FIX)

@@ -58,3 +58,10 @@ The lean build on the strict walker: REFUSED by nine LABs (1,857 of 1,848; 18,39
 
 Branch exp/gen5-127: the last of these merged onto exp/bandpack-127, what the player's card runs (the lease, the sized
 multiplies, the band without its gutter), numbered 128. 71 of 71 carts equal the law; dense40 849,391. Not fitted yet.
+
+## Build 128's first fit, and logic traded for what 127 left idle
+
+REFUSED by ten LABs (1,858 of 1,848; seed 3, run 51208574104) and seventeen (seed 23, 51208578304), with 22 DSP blocks and
+13 M10Ks unused. So: the plane products, the texture corners and the x322s take a DSP block each again (127 had them in
+turns, by muxes), and the triangle queue's low bits lie in M10Ks (`TQ_BLOCKS` of 40 bits; it was 28 MLABs). 72 of 72
+carts equal, dense40 849,391 as before.

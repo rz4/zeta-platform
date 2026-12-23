@@ -698,15 +698,26 @@ module zeta_top #(
   // 546 BITS AN ENTRY, COUNTED (216 vertices, 51 + 156 colour, 68 depth,
   // 16 id, 39 flags): as flip-flops a 2-deep queue is ~550 ALMs. As MLAB
   // it is 28 MLABs, 32 deep for the same price -- and M10K is 308 of 308,
-  // so it MUST say MLAB (verify in the map report).
+  // so it MUST say MLAB (verify in the map report). (True until 127: see below.)
   localparam TQ_W = 554;             // (build 110: the owner's word is twelve bits, the outline's colour in it)
 `ifndef TQ_LG
 `define TQ_LG 5
 `endif
   localparam TQ_LG = `TQ_LG;          // log2 of the depth (5: one MLAB deep)
   wire [TQ_W-1:0] tq_in;
-  (* ramstyle = "MLAB, no_rw_check" *) reg [TQ_W-1:0] tq_mem [0:(1 << TQ_LG) - 1];
-  reg  [TQ_W-1:0] tq_out;             // the head, held for zgpu
+  // MOST OF IT IN BLOCKS (build 128). The band without its gutter (127) gave M10Ks back; the ten thousand faces'
+  // front end wants the logic. The read was registered already -- the head is held for zgpu -- which is what a block
+  // is: the low TQ_M10K * 40 bits lie in blocks, the head's register theirs, and the rest in MLABs as before. An
+  // entry is never read in the clock it is written: the queue is empty until the write pointer has moved.
+`ifndef TQ_BLOCKS
+`define TQ_BLOCKS 8
+`endif
+  localparam TQ_B = `TQ_BLOCKS * 40;
+  (* ramstyle = "M10K, no_rw_check" *) reg [TQ_B-1:0] tq_blk [0:(1 << TQ_LG) - 1];
+  (* ramstyle = "MLAB, no_rw_check" *) reg [TQ_W-1:TQ_B] tq_mem [0:(1 << TQ_LG) - 1];
+  reg  [TQ_B-1:0] tq_lo;              // the head, held for zgpu
+  reg  [TQ_W-1:TQ_B] tq_hi;
+  wire [TQ_W-1:0] tq_out = {tq_hi, tq_lo};
   reg  [TQ_LG:0] tq_wp, tq_rp;        // one wrap bit each
   reg         tq_go;                  // zgpu's tri_go
   wire [TQ_LG:0] tq_n  = tq_wp - tq_rp;
@@ -717,8 +728,14 @@ module zeta_top #(
   wire        gpu_rdy_w;
   wire        tq_pop   = gpu_rdy_w && !tq_empty && !tq_go;
   always @(posedge clk) begin
-    if (tri_go) tq_mem[tq_wp[TQ_LG-1:0]] <= tq_in;
-    if (tq_pop) tq_out <= tq_mem[tq_rp[TQ_LG-1:0]];
+    if (tri_go) tq_mem[tq_wp[TQ_LG-1:0]] <= tq_in[TQ_W-1:TQ_B];
+    if (tq_pop) tq_hi <= tq_mem[tq_rp[TQ_LG-1:0]];
+  end
+  always @(posedge clk) begin
+    if (tri_go) tq_blk[tq_wp[TQ_LG-1:0]] <= tq_in[TQ_B-1:0];
+    if (tq_pop) tq_lo <= tq_blk[tq_rp[TQ_LG-1:0]];
+  end
+  always @(posedge clk) begin
     if (!core_rst_n || st == I_GK) begin   // every band starts empty
       tq_wp <= 0; tq_rp <= 0; tq_go <= 1'b0;
     end else begin

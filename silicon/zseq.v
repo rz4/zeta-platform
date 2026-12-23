@@ -535,16 +535,13 @@ module zseq (
   endfunction
   // u5*w' and v5*w' at 17 bits: both operands widened, or the products
   // land at the operands' width (12 bits) and the page reads one texel
-  // ONE PAIR, THREE CORNERS IN TURN (build 127). Six products on six DSP blocks, each used one clock a
-  // textured face. Corner a at S_TM (tc0 needs it there); corner c the clock after, while S_GZ runs (cc_r is
-  // still S_TW's word: S_GZ's own write to it lands at that clock's end); corner b the clock after that.
-  // Nothing reads ub17..vc17 before the ladder reaches gch=1, past the whole depth pass. No state added.
-  reg  [1:0]  tm_k;                 // 0: corner a (S_TM), 1: c next, 2: b next
-  wire [6:0]  tm_u = (tm_k == 2'd1) ? cc_r[6:0]  : (tm_k == 2'd2) ? cb_r[6:0]  : ca_r[6:0];
-  wire [6:0]  tm_v = (tm_k == 2'd1) ? cc_r[14:8] : (tm_k == 2'd2) ? cb_r[14:8] : ca_r[14:8];
-  wire [11:0] tm_w = (tm_k == 2'd1) ? wp_c       : (tm_k == 2'd2) ? wp_b       : wp_a;
-  wire [16:0] mua = {10'd0, uvf(tm_u)} * {5'd0, tm_w};
-  wire [16:0] mva = {10'd0, uvf(tm_v)} * {5'd0, tm_w};
+  // A BLOCK A CORNER'S COORDINATE AGAIN (build 128; in 127 one pair took the corners in turn, by muxes).
+  wire [16:0] mua = {10'd0, uvf(ca_r[6:0])}  * {5'd0, wp_a};
+  wire [16:0] mva = {10'd0, uvf(ca_r[14:8])} * {5'd0, wp_a};
+  wire [16:0] mub = {10'd0, uvf(cb_r[6:0])}  * {5'd0, wp_b};
+  wire [16:0] mvb = {10'd0, uvf(cb_r[14:8])} * {5'd0, wp_b};
+  wire [16:0] muc = {10'd0, uvf(cc_r[6:0])}  * {5'd0, wp_c};
+  wire [16:0] mvc = {10'd0, uvf(cc_r[14:8])} * {5'd0, wp_c};
 
   // ---- rotate datapath (operands latched into rs/rc before each use) ------
   reg signed [15:0] rs, rc;
@@ -1083,13 +1080,6 @@ module zseq (
   assign m_act = (st != S_IDLE);
   assign m_blk = ((st == S_DLE && !dl_miss) || (st == S_FE)) && !tri_rdy;
 
-  // the texture pair's turn (see mua): corners c, then b, after S_TM
-  always @(posedge clk) begin
-    if (!rst_n) tm_k <= 2'd0;
-    else if (st == S_TM) tm_k <= 2'd1;
-    else if (tm_k == 2'd1) begin uc17 <= mua; vc17 <= mva; tm_k <= 2'd2; end
-    else if (tm_k == 2'd2) begin ub17 <= mua; vb17 <= mva; tm_k <= 2'd0; end
-  end
   always @(posedge clk) begin
     done <= 1'b0;
     tri_go <= 1'b0;
@@ -1764,7 +1754,9 @@ module zseq (
         st <= S_TM;
       end
       S_TM: begin                     // the affine-legal trio per corner
-        ua17 <= mua;  va17 <= mva;    // (b and c follow in turn: tm_k)
+        ua17 <= mua;  va17 <= mva;
+        ub17 <= mub;  vb17 <= mvb;
+        uc17 <= muc;  vc17 <= mvc;
         tc0 <= {mua, mva, {5'd0, wp_a}};
         st <= S_GZ;
       end
