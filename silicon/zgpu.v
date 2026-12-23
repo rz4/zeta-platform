@@ -1,3 +1,5 @@
+`define Z34_OLD_SHIFT
+`define Z34_OLD_GRAD
 // zgpu.v -- the Zeta rasterizer in silicon, defined by zeta/gpu.py's
 // _fill(): SUBPIXEL vertices sampled at pixel centers, and a per-face
 // DEPTH test against an on-die z-buffer -- the two precision laws that
