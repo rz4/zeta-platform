@@ -384,10 +384,24 @@ module zseq (
                                           // roll, 1 (y,z) pitch, 2 (x,z)
   reg signed [31:0] mb_s, ox, oy, oz;
   reg [9:0]  oyaw, opit, orol;
-  reg [31:0] oflags, nv, nf;
+  reg [31:0] oflags;
+`ifdef Z32_WIDE
+  reg [31:0] nv, nf;
+`else
+  // Saturate an invalid vertex header before S_OCHK. nf is validated
+  // on the full bus there and never consumed for rejected objects.
+  reg [10:0] nv, nf;
+`endif
   assign rd_obj = o[8:0];
   always @(posedge clk) begin
+`ifdef Z32_STAGE
     if (or_we) orec[or_wa] <= or_wd;
+`else
+    // No reader consumes the result during the publishing pass.
+    // Commit directly using the still-current object index.
+    if (rst_n && first_pass && st==S_ONXT && !streaming)
+      orec[o[8:0]] <= {o_lo,o_hi,onf_c,oab_c};
+`endif
     or_q <= orec[o[8:0]];
   end
   reg signed [31:0] dxr, dyr, dzr;
@@ -1169,7 +1183,9 @@ module zseq (
 `ifdef Z31_NO_SPAN
   wire measured_miss = 1'b0;
 `else
-  (* ramstyle = "M10K, no_rw_check" *) reg [7:0] spans [0:511];
+  // 512 x 20 fits one M10K. The upper twelve bits encode either
+  // a valid base (<3832) or all ones. Never trust a masked entry.
+  (* ramstyle = "M10K, no_rw_check" *) reg [19:0] spans [0:511];
   // ONE COUNTER. While page k is drawn, ordinal is k + 1 and stays so: page k's
   // entry is written at k + 1, and page k is asked about, before it is consumed,
   // at ordinal + 1 -- the same cell. It stops at 513, a value no page of the
@@ -1178,19 +1194,31 @@ module zseq (
   reg [9:0] ordinal;
   wire [9:0] ordinal1 = ordinal + 10'd1;
   wire       past = ordinal[9] && ordinal[0];
-  reg [7:0] span_q;
+  reg [19:0] span_q;
+  wire [11:0] span_base = span_q[19:8];
+  wire publish_v = vb_ok && o_hi >= TH[8:0];
   always @(posedge clk) begin
     if (!rst_n || (st==S_IDLE && start)) ordinal<=0;
     else if (st==S_PAGE && loader==P_READY && !past) ordinal<=ordinal1;
     // The next header always has a request cycle before P_META.
     span_q<=spans[ordinal1[8:0]];
     if (first_pass && streaming && st==S_ONXT && !past)
-      spans[ordinal[8:0]]<={o_lo[8:5],o_hi[8:5]};
+      spans[ordinal[8:0]]<={publish_v ? vb_base : 12'hfff,o_lo[8:5],o_hi[8:5]};
   end
   // Invalid headers never use the entry. A masked stream keeps its
   // established masks on every pass. Remaining pages walk on overflow.
   wire measured_miss = !first_pass && !ordinal[9] && !mask_ok &&
       (tile_y0[8:5]<span_q[7:4] || tile_y0[8:5]>span_q[3:0]);
+`endif
+`ifdef Z31_NO_SPAN
+  wire [11:0] span_base = 12'hfff;
+  wire past = 1'b1;
+  wire [9:0] ordinal = 10'd513;
+`endif
+`ifdef Z32_NO_KEEP
+  wire keep_pages = 1'b0;
+`else
+  wire keep_pages = 1'b1;
 `endif
   assign vg_req = loader==P_HEADER || loader==P_READ;
   wire [9:0] header_offset = 10'd0 - {5'd0,sector};
@@ -1419,7 +1447,14 @@ module zseq (
         end
         else if (loader==P_READY) begin
           if (omit) begin seq_skip<=1; seq_skip_n<={2'd0,pf}; end
-          else begin mapped<=1; areg<=oyaw; st<=S_OT2; end
+          else begin
+            mapped<=1; areg<=oyaw; st<=S_OT2;
+            // Sample before the ordinal advances to the prefetched page.
+            if (!first_pass) begin
+              vb_ok <= keep_pages && !mask_ok && !ordinal[9] && !(&span_base);
+              vb_base <= span_base;
+            end
+          end
         end
       end
       S_OT2: begin s_o <= aval; areg <= oyaw + 10'd256; st <= S_OT2B; end
@@ -1430,7 +1465,11 @@ module zseq (
       S_OT6: begin c_r <= aval; rd_addr <= mb_s[13:0]; st <= S_HD_W; end
       S_HD_W: st <= S_HD0;
       S_HD0: begin
+`ifdef Z32_WIDE
         nv <= rd_data;
+`else
+        nv <= {|rd_data[31:10],rd_data[9:0]};
+`endif
         rd_addr <= mb_s[13:0] + 1'b1;
         st <= S_HD1;
       end
@@ -1438,13 +1477,17 @@ module zseq (
       S_OCHK: begin
         inst <= 0; ix <= 0; iy <= 0;
         hull_valid <= first_pass && !streaming;
+`ifdef Z32_WIDE
         nf <= rd_data;
+`else
+        nf <= rd_data[10:0];
+`endif
         // THE NEXT ADDRESS DOES NOT WAIT FOR THE VERDICT. Set inside the
         // tests below it hung off rd_data -- the cart store's RAM, its shifter
         // and a 32-bit compare -- and closed a loop round zmesh that was the
         // worst path of most failed fits. A refused object goes to S_ONXT,
         // which loads rd_addr itself, so what is put here is never read.
-        rd_addr <= streaming ? 14'd2 :
+        rd_addr <= streaming ? ((!first_pass && vb_ok) ? w_fbase : 14'd2) :
                    (can_inst || (!first_pass && q_ocached)) ? w_fbase : mb_s[13:0] + 2'd2;
         if (nv > MESH_NV_MAX || rd_data > MESH_NF_MAX ||
             ({1'b0, mb_s[13:0]} + 15'd2 +
@@ -1470,7 +1513,12 @@ module zseq (
           fbase <= w_fbase;
           vi <= 0; vi3 <= 0;
           if (streaming) begin
-            vb_ok<=0; fb_ok<=0; st<=S_VW;
+            fb_ok<=0;
+            if (first_pass) vb_ok<=keep_pages && !mask_ok && !past && vb_fits;
+            // Keep full page data available for clipping and attributes.
+            if (!first_pass && vb_ok) begin
+              fi<=0; faddr<=w_fbase; st<=S_FW;
+            end else st<=S_VW;
           end else if (can_inst) begin
             inst <= 1; ix <= txd[15:0]; iy <= tyd[15:0];
             vb_ok <= 0; fb_ok <= 0; oab_c <= 0;
@@ -2304,6 +2352,10 @@ module zseq (
       end
 
       S_ONXT: if (streaming) begin
+        // Same end pointer as ordinary objects. Dead pages give the
+        // tentative interval back without advancing the high-water mark.
+        if (first_pass && vb_ok && o_hi >= TH[8:0])
+          vb_base <= vb_base + {1'd0,nv[10:0]};
 `ifndef Z31_NO_SPAN
         o_lo<=9'd511; o_hi<=0;
 `endif
