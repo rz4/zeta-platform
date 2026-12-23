@@ -1561,7 +1561,10 @@ module zeta_top #(
           5'd16: o_go <= {31'd0, |dl_data};
 `endif
           5'd17: f_rgb <= dl_data;         // ...and the fog's three
-          5'd18: f_near <= dl_data;
+          // the law takes the whole word: below 0 is 0, and past the last
+          // depth there is no fog. Its low half alone turned 65,536 -- fog
+          // starting beyond everything -- into fog on everything.
+          5'd18: f_near <= dl_data[31] ? 32'd0 : {16'd0, dl_data[15:0] | {16{|dl_data[30:16]}}};
 `ifdef Z33_OLD_FIELDS
           6'd19: f_shift <= dl_data;
           6'd20: f_lod <= dl_data;
