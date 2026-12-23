@@ -1,6 +1,6 @@
 """random scenes of streamed pages (A7 and A8), OBJ_CART meshes and ordinary meshes together, in any list order, under a camera
 that moves and turns; law (pages as ordinary meshes) against silicon, picture and sound. Some frames pass through the near plane.
-argv: first seed, count. ALLBANDS=1 sends every A8 to group zero. Every frame also asks PICK and VIS and wears the answers of
+argv: first seed, count. PRESSURE=1 repeats the objects until their vertices are well past the cache's 3,832. ALLBANDS=1 sends every A8 to group zero. Every frame also asks PICK and VIS and wears the answers of
 the frame before as a triangle's colour, so a wrong answer is a wrong picture. Streamed models are flat or Gouraud (A8's page
 format here is flat only), culled or not, outlined or not."""
 import sys,random,copy,os; sys.path[:0]=['.','experiments/frontier30']
@@ -10,6 +10,7 @@ from zeta import cabinet,silicon,spec,asm
 from track30 import encode_groups
 M=0xffffffff; ONE=65536; FR=5
 CAMS=(spec.CAM_X,spec.CAM_Y,spec.CAM_Z,spec.CAM_YAW,spec.CAM_PITCH,spec.CAM_ROLL)
+full=[0]; LO=10 if os.environ.get('PRESSURE') else 3
 def go(seed):
     r=random.Random(seed); dm={}; cram=[]; far={}; at=[600]; slot=0
     def put(a,w):
@@ -25,7 +26,7 @@ def go(seed):
     for k,a in enumerate(CAMS): put(40+k*FR,[c[k] for c in cam])
     things=[]                                       # (law's words, the chip's words by frame, faces, paged)
     for _ in range(r.choice((1,2,3))):              # streamed
-        V,F=mesh(r.randrange(3,13),r.randrange(3,13),r.uniform(.4,3),r.uniform(.4,3)); mb=alloc(2+3*len(V)+2*len(F))
+        V,F=mesh(r.randrange(LO,13),r.randrange(LO,13),r.uniform(.4,3),r.uniform(.4,3)); mb=alloc(2+3*len(V)+2*len(F))
         put(mb,[len(V),len(F)]+[c for v in V for c in v]+[x for (a,b,c),k in F for x in(a|b<<10|c<<20,k)])
         n=r.choice((1,2,3)); z=-(-len(F)//n); pages=[]
         for i in range(0,len(F),z):
@@ -44,7 +45,7 @@ def go(seed):
                 far.update({slot*1024+j:v for j,v in enumerate(w)}); slot+=1
             things.append((mg,[int(r.uniform(-1.6,1.6)*ONE),int(r.uniform(-1,1)*ONE),int(r.uniform(3,6)*ONE),r.randrange(1024)],spec.OBJ_GOURAUD,[0xA7000000|(slot-g0)<<16|g0]*FR,len(F),1))
     for _ in range(r.choice((1,2,4))):              # actors: a mesh each from the cart, two poses
-        V,F=mesh(r.randrange(2,12),r.randrange(2,12),r.uniform(.3,1.2),r.uniform(.3,1.4)); vs=[]
+        V,F=mesh(r.randrange(LO-1,12),r.randrange(LO-1,12),r.uniform(.3,1.2),r.uniform(.3,1.4)); vs=[]
         for p in range(2):
             h=[(c+(p*3000 if i%3==0 else 0))>>4 for i,c in enumerate(c for v in V for c in v)]; h+=[0]*(len(h)&1); vs.append(len(cram)); cram+=[(h[i]&65535)|(h[i+1]&65535)<<16 for i in range(0,len(h),2)]
         fs=len(cram); cram+=[a|b<<10|c<<20 for (a,b,c),_ in F]; cc=[r.randrange(1<<15) for _ in F]; cc+=[0]*(len(cc)&1); cs=len(cram); cram+=[cc[i]|cc[i+1]<<16 for i in range(0,len(cc),2)]
@@ -52,7 +53,15 @@ def go(seed):
             mb=alloc(5); put(mb,[len(V)|len(F)<<16,v,fs,cs,4])
             for _ in range(r.choice((1,1,3))): things.append((mb,[int(r.uniform(-1.8,1.8)*ONE),int(r.uniform(-1,1)*ONE),int(r.uniform(2.5,6)*ONE),r.randrange(1024)],spec.OBJ_CART,[mb]*FR,len(F),0))
     V,F=mesh(4,4,.8,.8); mb=alloc(2+3*len(V)+2*len(F)); put(mb,[len(V),len(F)]+[c for v in V for c in v]+[x for (a,b,c),k in F for x in(a|b<<10|c<<20,k)])
-    things.append((mb,[0,0,int(3.5*ONE),r.randrange(1024)],0,[mb]*FR,len(F),0)); r.shuffle(things); N=len(things)
+    things.append((mb,[0,0,int(3.5*ONE),r.randrange(1024)],0,[mb]*FR,len(F),0)); 
+    if os.environ.get('PRESSURE'):
+        src=list(things); goal=r.choice((3700,3832,4200,6000)); have=sum(dm[t[0]]&511 for t in things)
+        while have<goal and len(things)<63:
+            t=r.choice(src)
+            if t[3][0]>>24==0xA8: continue                       # (its masks belong to its own place)
+            have+=dm[t[0]]&511; things.append((t[0],[int(r.uniform(-1.8,1.8)*ONE),int(r.uniform(-1.2,1.2)*ONE),int(r.uniform(3,6)*ONE),r.randrange(1024)],*t[2:]))
+        full[0]+=have>3832
+    r.shuffle(things); N=len(things)
     B=spec.OL_BASE+1; dm[spec.OL_BASE]=N; law=dict(dm); chip=dict(dm); T=100; prog=[]
     for k,a in enumerate(CAMS): prog+=['load 1',f'addk {40+k*FR}','loadi',f'store {a}']
     for i,(mb,o,fl,words,_,_) in enumerate(things):
@@ -75,4 +84,4 @@ for seed in range(int(sys.argv[1]),int(sys.argv[1])+int(sys.argv[2])):
     except AssertionError: continue
     n+=1; near+=cl; both+=pg>0 and ac>0
     if any(o): bad+=1; print('seed',seed,'objects',N,'paged',pg,'actors',ac,'faces',fa,'close' if cl else '','pixels',o,flush=True)
-print('scenes',n,'with pages and actors',both,'near the camera',near,'that differ',bad)
+print('scenes',n,'with pages and actors',both,'near the camera',near,'past the vertex cache',full[0],'that differ',bad)
