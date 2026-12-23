@@ -216,6 +216,7 @@ class Observed:
         self.ev_top_runs = 0            # on sample 0
         self.faces_listed = 0           # the most faces a frame listed, and
         self.bin_landed = False         # whether a running total hit 4,096
+        self.bin_misjudged = False      # an object the bin has no room for, after one it had room for
         self.long_seen = 0              # spec.OLX_PTR: objects past the
         self.long_px = 0                # 255th on the glass, and pixels
                                         # that move if the list is short
@@ -239,12 +240,15 @@ class Observed:
             self.seals.add(d[spec.REG_SEAL])
             ol, n = spec.object_list(d)       # the short list or the long
             self.objects = max(self.objects, n)
-            run = 0                           # faces, as the silicon's bin
+            run = cur = was = 0               # faces, as the silicon's bin
             for k in range(n):                # counts them: every listed one
                 mb = d[ol + 1 + k * spec.OL_STRIDE]
                 if 0 <= mb < spec.DMEM_WORDS - 2 and \
                         not d[ol + 1 + k * spec.OL_STRIDE + 5] & spec.OBJ_CART:
-                    run += d[mb + 1]
+                    nf = d[mb + 1]
+                    self.bin_misjudged |= cur + nf >= 4096 > cur + was
+                    cur, was = cur + (nf if cur + nf < 4096 else 0), nf
+                    run += nf
                     self.bin_landed |= run == 4096
             self.faces_listed = max(self.faces_listed, run)
             if ol != spec.OL_BASE:
@@ -1142,6 +1146,11 @@ CLAIMS: list[Claim] = [
           lambda o: o.bin_landed and o.faces_listed > 4096,
           "no frame's running total of faces lands on 4,096 with more "
           "listed after it -- the one shape that wrapped the bin's cursor",
+          frames=12),
+    Claim("binlast", "zseq's face bin: a small object, then one that does not fit",
+          lambda o: o.bin_misjudged and o.faces_listed > 4096,
+          "no object outgrows the bin right after one that would have fitted "
+          "-- the shape that was judged by its neighbour's count",
           frames=12),
     # CART MESHES ON THE LONG LIST: the store's table of objects, 512 deep
     # and read a clock late, asked about objects past the 64th and the

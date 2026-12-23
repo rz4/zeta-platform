@@ -1299,9 +1299,9 @@ module zseq (
             // the other bands can find them. An object that will not fit
             // the cache is marked uncached and works out of the scratch
             // slots -- re-transformed every band, exactly as before.
-            oab_c <= {fb_fits, fb_base, vb_fits, vb_base};
+            oab_c <= {1'b0, fb_base, vb_fits, vb_base};
             vb_ok <= vb_fits;
-            fb_ok <= fb_fits;
+            fb_ok <= 1'b0;                // (whether its bins fit: the next clock's to say, at S_VW)
             rd_addr <= mb_s[13:0] + 2'd2;
             st <= (nv == 0) ? S_ONXT : S_VW;
           end else begin
@@ -1327,6 +1327,11 @@ module zseq (
 
       // ---- one vertex: read, rotate, translate, rotate, project ---------
       S_VW: begin // 05. Issue word two while the first read returns.
+        // DO THIS OBJECT'S BINS FIT -- BY ITS OWN FACES (build 128). It was asked at S_OCHK, in the clock that latches
+        // nf: so by the count of the object BEFORE. A small one and then a big one, near 4,096 faces, was let in, ran
+        // round the end and wrote its rows over the first object's (carts/witness/binlast.zol: 181 pixels on every
+        // build from the bin's first to 127). nf is this object's from here on; a mesh with no vertices has no bins.
+        if (first_pass && vi == 0) begin fb_ok <= fb_fits; oab_c[25] <= fb_fits; end
         if (opt5 && (vi3==0)) rd_addr <= rd_addr + 1'b1;
         st <= S_VC;
       end

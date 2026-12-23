@@ -65,3 +65,13 @@ REFUSED by ten LABs (1,858 of 1,848; seed 3, run 51208574104) and seventeen (see
 13 M10Ks unused. So: the plane products, the texture corners and the x322s take a DSP block each again (127 had them in
 turns, by muxes), and the triangle queue's low bits lie in M10Ks (`TQ_BLOCKS` of 40 bits; it was 28 MLABs). 72 of 72
 carts equal, dense40 849,391 as before.
+
+## The second fits, and an old bug a sculpture found (2026-12-22)
+
+Queue with 8 blocks (exp/gen5-127 c11e1f9): 18,010 ALMs, fits, misses 0C setup by 0.402 (v -> eacc). With 12
+(exp/gen5-127b 5a8aee5): PASSES, 17,963 ALMs, setup +0.734, hold +0.060 (run 51214420778).
+
+THEN, a scene of thirteen thousand faces (a museum scan) parted from the law, on this build and not on main. The cause
+is main's and every build's since the bin: whether an object's faces fit the bin was asked by the count of the object
+before it. The one-band shortcut only changed which objects ask. Fixed at S_VW; `carts/witness/binlast.zol` (14,851 pixels
+wrong on main and on 127) and `tools/crowd_fuzz.py` (6 of 60 random crowds wrong before the fix; 0 of 440 after).
