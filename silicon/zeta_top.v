@@ -710,7 +710,7 @@ module zeta_top #(
   // is: the low TQ_M10K * 40 bits lie in blocks, the head's register theirs, and the rest in MLABs as before. An
   // entry is never read in the clock it is written: the queue is empty until the write pointer has moved.
 `ifndef TQ_BLOCKS
-`define TQ_BLOCKS 8
+`define TQ_BLOCKS 12
 `endif
   localparam TQ_B = `TQ_BLOCKS * 40;
   (* ramstyle = "M10K, no_rw_check" *) reg [TQ_B-1:0] tq_blk [0:(1 << TQ_LG) - 1];
