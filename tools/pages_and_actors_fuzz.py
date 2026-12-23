@@ -1,6 +1,8 @@
 """random scenes of streamed pages (A7 and A8), OBJ_CART meshes and ordinary meshes together, in any list order, under a camera
 that moves and turns; law (pages as ordinary meshes) against silicon, picture and sound. Some frames pass through the near plane.
-argv: first seed, count. ALLBANDS=1 sends every A8 to group zero."""
+argv: first seed, count. ALLBANDS=1 sends every A8 to group zero. Every frame also asks PICK and VIS and wears the answers of
+the frame before as a triangle's colour, so a wrong answer is a wrong picture. Streamed models are flat or Gouraud (A8's page
+format here is flat only), culled or not, outlined or not."""
 import sys,random,copy,os; sys.path[:0]=['.','experiments/frontier30']
 import tempfile
 from pathlib import Path
@@ -34,6 +36,13 @@ def go(seed):
         far.update(ram); things.append((mb,o,0,[0xA8000000|len(pages)<<19|slot if os.environ.get('ALLBANDS') else sel(p) for p in pose],len(F),1))
         if r.random()<.5: things.append((mb,[int(r.uniform(-1.6,1.6)*ONE),int(r.uniform(-1,1)*ONE),int(r.uniform(3,6)*ONE),0],0,[0xA7000000|len(pages)<<16|slot]*FR,len(F),1))
         slot+=len(pages)
+        if r.random()<.5:                           # a Gouraud one, all bands or measured
+            G=[r.randrange(1<<24) for _ in V]; mg=alloc(2+4*len(V)+2*len(F)); put(mg,[len(V),len(F)]+[c for v in V for c in v]+G+[x for (a,b,c),k in F for x in(a|b<<10|c<<20,k)]); g0=slot
+            for i in range(0,len(F),40):
+                P=F[i:i+40]; ids=sorted({q for f,_ in P for q in f}); ix={v:j for j,v in enumerate(ids)}
+                w=[len(ids)|len(P)<<9|511<<18]+[c&M for q in ids for c in V[q]]+[G[q] for q in ids]+[x for (a,b,c),k in P for x in(ix[a]|ix[b]<<10|ix[c]<<20,k)]; assert len(w)<=1024
+                far.update({slot*1024+j:v for j,v in enumerate(w)}); slot+=1
+            things.append((mg,[int(r.uniform(-1.6,1.6)*ONE),int(r.uniform(-1,1)*ONE),int(r.uniform(3,6)*ONE),r.randrange(1024)],spec.OBJ_GOURAUD,[0xA7000000|(slot-g0)<<16|g0]*FR,len(F),1))
     for _ in range(r.choice((1,2,4))):              # actors: a mesh each from the cart, two poses
         V,F=mesh(r.randrange(2,12),r.randrange(2,12),r.uniform(.3,1.2),r.uniform(.3,1.4)); vs=[]
         for p in range(2):
@@ -47,16 +56,19 @@ def go(seed):
     B=spec.OL_BASE+1; dm[spec.OL_BASE]=N; law=dict(dm); chip=dict(dm); T=100; prog=[]
     for k,a in enumerate(CAMS): prog+=['load 1',f'addk {40+k*FR}','loadi',f'store {a}']
     for i,(mb,o,fl,words,_,_) in enumerate(things):
-        for j,v in enumerate([mb]+o+[fl|r.choice((0,spec.OBJ_CULL))]): law[B+i*6+j]=chip[B+i*6+j]=v&M
+        for j,v in enumerate([mb]+o+[fl|r.choice((0,spec.OBJ_CULL))|r.choice((0,0,spec.OBJ_EDGE))]): law[B+i*6+j]=chip[B+i*6+j]=v&M
         for f in range(FR): law[T+i*FR+f]=mb; chip[T+i*FR+f]=words[f]
         prog+=['load 1',f'addk {T+i*FR}','loadi',f'store {B+i*6}']
+    prog+=['push 0']+[x for a in [spec.PICK_ID,spec.PICK_Z]+[spec.VIS_BASE+i for i in range(min(N,64))] for x in('push 5','mul',f'load {a}','add')]+['push 16777215','and',f'store {spec.DL_BASE+7}']
+    prog+=[f'push {r.randrange(60,260)}','load 1','push 9','mul','add',f'store {spec.PICK_X}',f'push {r.randrange(80,200)}',f'store {spec.PICK_Y}']
+    for d in(law,chip): d.update({spec.DL_BASE+i:v for i,v in enumerate([1,0,0,24,0,0,24,0])})
     with tempfile.TemporaryDirectory() as td:
         q=Path(td)/'m.zol'; q.write_text('\n'.join(prog)+'\nhalt\n'); base=asm.assemble(q)
     L,C=copy.deepcopy(base),copy.deepcopy(base)
     for c,d in((L,law),(C,chip)): c['dmem']={str(a):v for a,v in d.items()}; c['cram']={str(a):v for a,v in enumerate(cram)}
     a=cabinet.VirtualMachine(L); b=cabinet.VirtualMachine(C); b.vm.far.update(far); s=silicon.SiliconMachine(C,state=b.pack()); out=[]
-    for f in range(FR): a.frame(f,0,0,0); s.frame(f,0,0,0); out.append(int((a.framebuffer()!=s.framebuffer()).any(2).sum())+int((a.audio()!=s.audio()).any()))
-    s.close(); return out,N,sum(t[5] for t in things),sum(bool(t[2]) for t in things),sum(t[4] for t in things),close
+    for f in [*range(FR),0]: a.frame(f,0,0,0); s.frame(f,0,0,0); out.append(int((a.framebuffer()!=s.framebuffer()).any(2).sum())+int((a.audio()!=s.audio()).any()))
+    s.close(); return out,N,sum(t[5] for t in things),sum(bool(t[2]&spec.OBJ_CART) for t in things),sum(t[4] for t in things),close
 n=bad=near=both=0
 for seed in range(int(sys.argv[1]),int(sys.argv[1])+int(sys.argv[2])):
     try: o,N,pg,ac,fa,cl=go(seed)

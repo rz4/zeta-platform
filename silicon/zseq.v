@@ -1163,6 +1163,31 @@ module zseq (
 `else
   wire want_page=1'b0, launch=1'b0;
 `endif
+  // F31. Track page occurrences, never physical slots: two instances
+  // may share the same bytes and project to different rows. The loader
+  // can run one page ahead. Only a consumed page advances the ordinal.
+`ifdef Z31_NO_SPAN
+  wire measured_miss = 1'b0;
+`else
+  (* ramstyle = "M10K, no_rw_check" *) reg [7:0] spans [0:511];
+  reg [9:0] ordinal, drawing;
+  reg [7:0] span_q;
+  always @(posedge clk) begin
+    if (!rst_n || (st==S_IDLE && start)) ordinal<=0;
+    else if (st==S_PAGE && loader==P_READY && !ordinal[9]) begin
+      drawing<=ordinal;
+      ordinal<=ordinal+10'd1;
+    end
+    // The next header always has a request cycle before P_META.
+    span_q<=spans[ordinal[8:0]];
+    if (rst_n && first_pass && streaming && st==S_ONXT && !drawing[9])
+      spans[drawing[8:0]]<={o_lo[8:5],o_hi[8:5]};
+  end
+  // Invalid headers never use the entry. A masked stream keeps its
+  // established masks on every pass. Remaining pages walk on overflow.
+  wire measured_miss = !first_pass && !ordinal[9] && !mask_ok &&
+      (tile_y0[8:5]<span_q[7:4] || tile_y0[8:5]>span_q[3:0]);
+`endif
   assign vg_req = loader==P_HEADER || loader==P_READ;
   wire [9:0] header_offset = 10'd0 - {5'd0,sector};
   assign vg_addr = {slot,loader==P_READ ? 10'd1 : header_offset};
@@ -1184,7 +1209,7 @@ module zseq (
       P_HEADER: loader<=P_META;
       P_META: if (vg_ack) begin
         pn<=hn; pf<=hf; words<=payload[10:0]; pos<=0;
-        if (hn==0 || hn>256 || hf==0 || payload>(atlas ? 992 : 1023) || (mask_ok && !bands[tile_y0[8:5]])) begin
+        if (hn==0 || hn>256 || hf==0 || payload>(atlas ? 992 : 1023) || measured_miss || (mask_ok && !bands[tile_y0[8:5]])) begin
           omit<=1; loader<=P_READY;
         end else begin omit<=0; loader<=P_READ; end
       end
@@ -2274,7 +2299,12 @@ module zseq (
         st <= S_FN;
       end
 
-      S_ONXT: if (streaming) st<=S_PAGE; else begin
+      S_ONXT: if (streaming) begin
+`ifndef Z31_NO_SPAN
+        o_lo<=9'd511; o_hi<=0;
+`endif
+        st<=S_PAGE;
+      end else begin
         // Band 0 publishes what it measured. Later bands must NOT write:
         // they only saw the faces inside their own band, so re-storing
         // would narrow the span and make band 2 skip what band 1 drew.
