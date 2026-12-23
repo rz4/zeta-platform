@@ -315,6 +315,12 @@ def write_zbin(cart: dict, path: Path) -> None:
     dmem = [0] * spec.DMEM_WORDS
     for a, v in cart.get("dmem", {}).items():
         dmem[int(a)] = v & spec.WORD_MASK
+    # THE LOADER SIGNS ITS WORK over these cells at every boot, and no law or simulation shows it: a mesh laid across
+    # LOADER_SIG2 lost four faces on the Pocket and nowhere else (2026-12-22, found by the tape's sum of the cart).
+    lost = [a for b in (spec.LOADER_SIG, spec.LOADER_SIG2) for a in range(b, b + spec.LOADER_SIG_WORDS) if dmem[a]]
+    if lost:
+        raise SystemExit(f"REFUSED: {path.name} keeps data at {lost}, where the Pocket's loader writes its signature "
+                         f"(spec.LOADER_SIG, LOADER_SIG2). Lay it elsewhere.")
     seg = cart.get("cram", {})
     cram = [0] * ((max(int(a) for a in seg) + 1) if seg else 0)
     for a, v in seg.items():

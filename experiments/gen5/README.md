@@ -75,3 +75,11 @@ THEN, a scene of thirteen thousand faces (a museum scan) parted from the law, on
 is main's and every build's since the bin: whether an object's faces fit the bin was asked by the count of the object
 before it. The one-band shortcut only changed which objects ask. Fixed at S_VW; `carts/witness/binlast.zol` (14,851 pixels
 wrong on main and on 127) and `tools/crowd_fuzz.py` (6 of 60 random crowds wrong before the fix; 0 of 440 after).
+
+## On the Pocket (2026-12-22)
+
+71c280d: fit run 51227791567 PASS, 18,021 ALMs, setup +0.266, hold +0.122; every gate green (51227793413). On the player's
+Pocket as a third core, his word: "everything looks good". From the tapes it recorded: ten-thousand-faces, 7 of 7 seals
+equal the law; the sculpture, 1 of 1 -- both with the tape's first frame left out, an offset not yet explained. A seal
+covers the PROGRAM, not the picture. The sculpture's tape summed its cart wrong: its mesh lay across LOADER_SIG2, where the loader signs
+its work, so four faces of the repeated figure were not its own. deploy.write_zbin refuses such a cart now.
