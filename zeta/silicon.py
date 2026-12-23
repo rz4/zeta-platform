@@ -381,20 +381,20 @@ def loader_check() -> int:
     return r.returncode
 
 
-def delivery_sim(seq: int = 1, depth_log: int = 9) -> Path:
-    """Verilate the whole delivery path (pocket/tb_delivery.cpp) with the cart's queue in one shape, and return it."""
+def delivery_sim(depth_log: int = 9) -> Path:
+    """Verilate the whole delivery path (pocket/tb_delivery.cpp) with the cart's queue 2**depth_log deep, and return it."""
     pocket = ROOT / "pocket"
     build()
     srcs = [pocket / "loaderglass_sim.v", pocket / "cart_loader.v", pocket / "zeta_glass.v", SIL / "cram_sync_chip.v",
             SIL / "card_model.v", SIL / "sram_model.v", SIL / "sdram_model.v", *(SIL / f for f in RTL),
             pocket / "tb_delivery.cpp"]
-    blob = "".join(p.read_text() for p in srcs) + (SIL / "gen" / "params.vh").read_text() + f"{seq} {depth_log}"
+    blob = "".join(p.read_text() for p in srcs) + (SIL / "gen" / "params.vh").read_text() + f"{depth_log}"
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-delivery-{hashlib.sha256(blob.encode()).hexdigest()[:12]}"
     sim = out / "sim"
     if not sim.exists():
         r = subprocess.run(["verilator", "--cc", "--exe", "--build", "-O3", "-Wno-lint", "-Wno-style", "--public-flat-rw",
                             "--top-module", "loaderglass_sim", "-Mdir", str(out), "-o", "sim", "-I" + str(SIL / "gen"),
-                            f"-DLSEQ={seq}", f"-DLDEPTH={depth_log}", "-CFLAGS",
+                            f"-DLDEPTH={depth_log}", "-CFLAGS",
                             f"-O2 -DDEPTH_LOG={depth_log} -DZ_IMEM={spec.IMEM_WORDS} -DZ_DMEM={spec.DMEM_WORDS}",
                             *map(str, srcs)], capture_output=True, text=True)
         if not sim.exists():

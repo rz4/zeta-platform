@@ -118,11 +118,11 @@ int main(int argc, char** argv) {
     }
     // the signature: what the loader says the bridge did to it
     const unsigned want[8] = {0x5A455441u, (Z_IMEM + 16384u), (Z_IMEM + 16384u), 0u,
-                              FOREIGN_N, 0u,        // no re-arm yet
+                              0u, 0u,           // no re-arm yet
                               0xFFFFFFFFu,          // elapsed: any nonzero
                               LOADER_BUILD};
     const char* nm[8] = {"magic", "accepted", "replayed", "zeros",
-                         "foreign_seen", "late_ignored", "elapsed", "build"};
+                         "(was foreign_seen)", "late_ignored", "elapsed", "build"};
     long sigbad = 0;
     for (int copy = 0; copy < 2; copy++)
     for (int i = 0; i < 8; i++) {

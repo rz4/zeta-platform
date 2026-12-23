@@ -1979,6 +1979,8 @@ AU_PAGE_SHIFT, AU_PAGE_MASK = 8, 7
 # A cart may not use them: they are overwritten every boot. The Python
 # law has no loader, so under the VM they simply stay zero -- carts that
 # read them are reading a hardware fact, not a legislated value.
+# As built now: +0 magic, +1 accepted, +2 replayed, +3 and +4 zero (their counters went 2026-12-23), +5 late, +6 the
+# clock at signing, +7 LOADER_BUILD.
 LOADER_SIG = 16376
 LOADER_SIG_WORDS = 8
 LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
