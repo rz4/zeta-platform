@@ -1,3 +1,4 @@
+`define Z33_OLD_EDGE
 `define ZETA_VIRTUAL
 // zseq.v -- the frame sequencer: walks the display list, then transforms
 // and projects every object in the object list, feeding the rasterizer one
