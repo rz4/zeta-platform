@@ -1,0 +1,14 @@
+# Static scenery visibility
+
+    export PYTHONPATH="$PWD"
+    python "$K/cells.py" "$K/Court.obj" "$K/cells.json" > /tmp/pages.json
+    diff -u "$K/Court.pages.json" /tmp/pages.json
+    python "$K/test_cells.py"
+
+Use the same triangulated OBJ, material files, order setting and bundled F32 page layout as the exporter. pack32.load recentres the mesh and scales its bounding radius to 106496 fixed-point counts. Offset is the final static object translation in signed Q16.16 counts. No model rotation. The default example places scenery at Z = 4 units. Each camera cell gives inclusive camera position bounds in the same units and an explicit nonempty list of [yaw,pitch,roll] triples in 1024 ticks per revolution. No interpolation between listed angles. Supply every legal orientation or fall back to all pages. Use only for standard full-screen perspective without a shifted viewport or orthographic mode.
+
+The output lists zero-based global A7 page slots that might contribute, including occluded pages. It uses the exact integer vertices in the packed pages. For each axis pair the camera transform bounds the four interval corners with the SDK sine table and arithmetic right shift. After each rotation, independent intervals may grow but still enclose every result. Potential signed wrap returns visible. A box entirely below the near plane is outside. A near straddle or possible guard excursion stays visible. Otherwise reject only if the whole box is beyond one screen edge, even at its farthest depth, with two pixels of margin. Union over orientations preserves any page visible from any supported pose.
+
+Court.pages.json is an example for static scenery only. The side cell keeps three pages. The sample cells are test positions, not a recording. test_cells.py checks the eight position corners at each listed orientation and 5,000 seeded random page poses against gpu._verts. Each excluded pose has all vertices behind near or all projected vertices outside a common screen plane. See cells.log. Sampling supplements the interval argument.
+
+For integration, validate the manifest at asset build time. Its digest covers the full sequence of little-endian 1024-word A7 pages. Reject stale or malformed manifests. lookup returns all slots for an unknown cell, outside position, missing angle, wrong offset, digest or count, or standard_view=False. Set that flag false for any unsupported transform or projection. Never apply the list to actors or changing geometry. For different translations, compile separate manifests. Keep original page order, identifiers, object indices and face accounting. Verify PICK, VIS, overflow behavior, seals and game state before removing any submissions. A visible-only list may change those observables even when the picture matches. No runtime loader or descriptor edits are included. The tool needs no additional silicon. No clock savings are claimed.

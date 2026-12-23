@@ -789,14 +789,39 @@ module zeta_top #(
   wire [14:0] q_tint;
   wire [13:0] q_oid;
   wire [4:0]  q_alpha, q_page;
-  assign tq_in = {tx0, ty0, tx1, ty1, tx2, ty2, tc0,
-                  tcxr, tcyr, tcxg, tcyg, tcxb, tcyb, tz0, tzx, tzy,
+  // F35: store paired differences over GF(2). The partner travels in this same entry.
+  localparam F35_CYR = 1'b1;
+  wire [25:0] enc_cyr = tcyr ^ (F35_CYR ? tcxr : 26'd0);
+  wire [25:0] stored_cyr;
+  localparam F35_ZX = 1'b1;
+  wire [25:0] enc_zx = tzx ^ (F35_ZX ? tzy : 26'd0);
+  wire [25:0] stored_zx;
+  localparam F35_CYG = 1'b0;
+  wire [25:0] enc_cyg = tcyg ^ (F35_CYG ? tcxg : 26'd0);
+  wire [25:0] stored_cyg;
+  localparam F35_CYB = 1'b0;
+  wire [25:0] enc_cyb = tcyb ^ (F35_CYB ? tcxb : 26'd0);
+  wire [25:0] stored_cyb;
+  localparam F35_X1 = 1'b0;
+  wire [35:0] enc_x1 = tx1 ^ (F35_X1 ? ty1 : 36'd0);
+  wire [35:0] stored_x1;
+  localparam F35_X2 = 1'b0;
+  wire [35:0] enc_x2 = tx2 ^ (F35_X2 ? ty2 : 36'd0);
+  wire [35:0] stored_x2;
+  assign tq_in = {tx0, ty0, enc_x1, ty1, enc_x2, ty2, tc0,
+                  tcxr, enc_cyr, tcxg, enc_cyg, tcxb, enc_cyb, tz0, enc_zx, tzy,
                   cur_tri, t_tex, t_tint, t_tinton, t_otint, t_span,
                   t_blend, t_add, t_oid, t_alpha, t_page, t_wrap, t_join};
-  assign {qx0, qy0, qx1, qy1, qx2, qy2, qc0,
-          qcxr, qcyr, qcxg, qcyg, qcxb, qcyb, qz0, qzx, qzy,
+  assign {qx0, qy0, stored_x1, qy1, stored_x2, qy2, qc0,
+          qcxr, stored_cyr, qcxg, stored_cyg, qcxb, stored_cyb, qz0, stored_zx, qzy,
           q_tri, q_tex, q_tint, q_tinton, q_otint, q_span,
           q_blend, q_add, q_oid, q_alpha, q_page, q_wrap, q_join} = tq_out;
+  assign qcyr = stored_cyr ^ (F35_CYR ? qcxr : 26'd0);
+  assign qzx = stored_zx ^ (F35_ZX ? qzy : 26'd0);
+  assign qcyg = stored_cyg ^ (F35_CYG ? qcxg : 26'd0);
+  assign qcyb = stored_cyb ^ (F35_CYB ? qcxb : 26'd0);
+  assign qx1 = stored_x1 ^ (F35_X1 ? qy1 : 36'd0);
+  assign qx2 = stored_x2 ^ (F35_X2 ? qy2 : 36'd0);
   reg [31:0] pick_id;
   reg [15:0] pick_z;
   reg        pick_sh;
