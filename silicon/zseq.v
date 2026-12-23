@@ -190,7 +190,11 @@ module zseq (
   // (CL_SLOT), so a clipped face and an overflowed object cannot collide
   // 72 AND NOT 66: bits 71:66 are spec.OBJ_LIT's LEVEL for this
   // vertex, PREPENDED so that every existing field keeps its place.
+`ifdef Z128_NO_PACK
   (* ramstyle = "M10K" *) reg [71:0] vc [0:4095];
+`else
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [71:0] vc [0:4095];
+`endif
   reg [11:0] vc_wa, vc_ra;
   reg [71:0] vc_wd, vc_q;
   // VERTEX C, REGISTERED (build 101). At 51.84 MHz the worst path on
@@ -1280,7 +1284,16 @@ module zseq (
         if (opt5 && (1'b1)) rd_addr <= rd_addr + 1'b1;
         st <= S_OBJ;
       end
-      S_OBJ: begin
+      // S_OBJ_W clocked orec. Later bands can retire a miss now.
+      S_OBJ:
+`ifndef Z128_NO_EARLY
+        if (!first_pass && ci==0 && !band_hit) begin
+          vb_ok<=0; fb_ok<=0;
+          seq_skip<=1; seq_skip_n<=q_onf;
+          st<=S_ONXT;
+        end else
+`endif
+        begin
         case (ci)
           3'd0: mb_s <= rd_data;  3'd1: ox <= rd_data;
           3'd2: oy <= rd_data;    3'd3: oz <= rd_data;
@@ -2225,8 +2238,16 @@ module zseq (
         // the running base advances ONLY for an object band 0 really
         // cached: a rejected or overflowed one leaves vb_ok low above,
         // so its slots are never claimed and the next object gets them
-        if (first_pass && vb_ok) vb_base <= vb_base + {1'd0, nv[10:0]};
-        if (first_pass && fb_ok) fb_base <= fb_base + {1'd0, nf[10:0]};
+        // Later bands reject every descriptor ending below TH.
+        // Assumes build 128's can_inst remains tied off.
+        if (first_pass
+`ifndef Z128_NO_RELEASE
+            && o_hi >= TH[8:0]
+`endif
+        ) begin
+          if (vb_ok) vb_base <= vb_base + {1'd0, nv[10:0]};
+          if (fb_ok) fb_base <= fb_base + {1'd0, nf[10:0]};
+        end
         o <= o + 1'b1; ci <= 0;
         rd_cart <= 1'b0;                  // the next object's six words are DMEM's
         obase <= obase + OL_STRIDE[13:0];
