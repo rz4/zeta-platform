@@ -1,5 +1,6 @@
 import sys,os,random,tempfile,re; from pathlib import Path
-R=Path.cwd(); K=Path(os.environ['VIRTUAL_KIT'])/'tools'      # run from the repo's root; sys.path[:0]=[str(R),str(R/'experiments/frontier30'),str(K)]
+R=Path.cwd(); K=Path(os.environ['VIRTUAL_KIT'])/'tools'      # run from the repo's root
+sys.path[:0]=[str(R),str(R/'experiments/frontier30'),str(K)]
 import numpy as np
 from zeta import cabinet,silicon,spec,asm
 import atlas,model
