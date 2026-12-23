@@ -38,8 +38,8 @@
 // This module SIGNS ITS OWN DELIVERY: after the last word it
 // writes six words at LOADER_SIG (see spec.py) reporting what the
 // bridge actually did -- words accepted, how many landed in the
-// suspect range, how many carried zeros, and how many writes appeared
-// in the no-longer-claimed low window. The console reports its own
+// suspect range. (How many carried zeros, and how many writes appeared
+// in the no-longer-claimed low window, until 2026-12-23.) The console reports its own
 // boot on screen instead of us inferring it from artifacts.
 //
 // Build 22/23 named the last one. Two carts, two different corruptions:
@@ -83,17 +83,15 @@
 `default_nettype none
 
 module cart_loader #(
-    parameter QUIET_LOG = 19,      // ~12 ms of silence means "done"
+    parameter QUIET_LOG = 9,       // saturates; `settled` asks for 200 clocks
     parameter TMO_LOG   = 26,      // ~1.6 s backstop, never brick
-    // THE QUEUE'S SHAPE (2026-12-23). SEQ 1: a word carries no address. The
-    // OS sends a file in order, so the reader counts; a word that does not
-    // follow the last is preceded by a MARK, an entry holding its address.
-    // Any order still lands exactly. SEQ 0: kind and address beside every
-    // word, 57 bits, as builds 17-128 had it.
+    // THE QUEUE (2026-12-23): a word carries the low 7 bits of its place in
+    // the file, which its M10Ks had spare; when the 128-word block changes, a
+    // MARK goes in first with the rest. Any order lands exactly. (Kind and address rode beside every word, 57 bits
+    // by 2,048, in builds 17-128: 12 M10Ks where this is 2.)
     // DEPTH_LOG: a bridge word is 64 bits, two an edge of a clock of at most
     // 74.25 MHz (apf_constraints.sdc), so words are 32 bclks apart or more;
     // pocket/tb_delivery.cpp measures how deep the queue gets.
-    parameter SEQ       = 1,
     parameter DEPTH_LOG = 9
 ) (
     // bridge side (clk_74a)
@@ -113,9 +111,9 @@ module cart_loader #(
                                       // the delivery counters get read on
                                       // real hardware at all
     output reg         boot_we,
-    output reg   [1:0] boot_kind,     // 0 IMEM, 1 DMEM, 2 CRAM segment
-    output reg  [22:0] boot_addr,
-    output reg  [31:0] boot_data,
+    output wire  [1:0] boot_kind,     // 0 IMEM, 1 DMEM, 2 CRAM segment
+    output wire [22:0] boot_addr,
+    output wire [31:0] boot_data,
     output reg         cart_ready
 );
   `include "params.vh"
@@ -124,22 +122,11 @@ module cart_loader #(
                 (bridge_addr[27:25] == 3'd0);          // 32 MB of window
                                                        // (build 105: the
                                                        // second dies)
-  wire in_lo  = (bridge_addr[31:17] == 15'd0);       // 0x00000000: NOT
   wire hit    = bridge_wr && in_hi;
-  wire lo_hit = bridge_wr && in_lo;
 
   // the cart is IMEM, then DMEM, then however many words of CRAM segment
   // the game carries -- so the window is now 16 MB, not 128 KB
   wire [22:0] widx  = bridge_addr[24:2];
-  wire [22:0] dsub  = widx - IMEM_WORDS[22:0];
-  wire [22:0] csub  = widx - (IMEM_WORDS[22:0] + DMEM_WORDS[22:0]);
-  wire [1:0]  wkind = (widx < IMEM_WORDS[22:0])                  ? 2'd0 :
-                      (widx < IMEM_WORDS[22:0] + DMEM_WORDS[22:0]) ? 2'd1
-                                                                   : 2'd2;
-  wire [22:0] waddr = (wkind == 2'd0) ? widx :
-                      (wkind == 2'd1) ? dsub : csub;
-  wire        w_dlo = (wkind == 2'd1) && (dsub < 23'd4096);
-  wire        w_zer = (bridge_wr_data == 32'd0);     // zeros ANYWHERE
 
   localparam PW = DEPTH_LOG + 1;       // one spare bit for the wrap
   function [PW-1:0] gray(input [PW-1:0] b); gray = b ^ (b >> 1); endfunction
@@ -148,23 +135,19 @@ module cart_loader #(
   // 2048 deep since build 37: the segment drain tops out near 8.6 MB/s
   // (the mirror writes both chips), and 512 words of skid was a thin
   // margin against the bridge's bursts once carts carry megabyte tails
-  localparam FW = SEQ ? 33 : 57;       // {mark, data}, or {kind, addr, data}
-  reg [FW-1:0] fifo [0:(1<<DEPTH_LOG)-1];
+  reg [39:0] fifo [0:(1<<DEPTH_LOG)-1];   // {mark, low place, data -- or the block}
   reg [PW-1:0] wptr;                   // binary, one spare bit for wrap
   reg [PW-1:0] wgray;
   // the mark goes in on the write's own clock and the word on the next: the
   // bridge holds its address and data until the next word's bytes arrive
-  reg [22:0]   nxt;                    // the word that would need no mark
+  reg [15:0]   block;                  // the last word's
   reg          owed;                   // a mark went in; its word has not
-  wire         jump = (SEQ != 0) && (widx != nxt);
+  wire         jump = (widx[22:7] != block);
   wire         push = hit || owed;
-  wire [FW-1:0] entry;
-  generate
-    if (SEQ) assign entry = (hit && jump) ? {1'b1, 7'd0, wkind, waddr}
-                                          : {1'b0, bridge_wr_data};
-    else     assign entry = {wkind, waddr, bridge_wr_data};
-  endgenerate
-  reg [15:0] n_hi, n_dlo, n_zero, n_lo, last_lo;    // saturating
+  // (the block's low bits lie on the data's: a mux of 16, not of 40)
+  wire [39:0]  entry = {hit && jump, widx[6:0], bridge_wr_data[31:16],
+                        (hit && jump) ? widx[22:7] : bridge_wr_data[15:0]};
+  reg [15:0] n_hi;    // saturating
   reg        got_any;
   reg        got_all;              // the WHOLE cart is in: release
   // "the whole cart is in" means the resident image; a CRAM segment is
@@ -172,10 +155,9 @@ module cart_loader #(
   localparam [15:0] CART_WORDS = IMEM_WORDS[15:0] + DMEM_WORDS[15:0];
   always @(posedge bclk) begin
     if (!brst_n) begin
-      wptr <= 0; wgray <= 0; nxt <= 23'd0; owed <= 1'b0; got_any <= 1'b0;
+      wptr <= 0; wgray <= 0; block <= 16'd0; owed <= 1'b0; got_any <= 1'b0;
       got_all <= 1'b0;
-      n_hi <= 16'd0; n_dlo <= 16'd0; n_zero <= 16'd0;
-      n_lo <= 16'd0; last_lo <= 16'd0;
+      n_hi <= 16'd0;
     end else begin
       owed <= hit && jump;
       if (push) begin
@@ -184,17 +166,11 @@ module cart_loader #(
         wgray <= gray(wptr + 1'b1);
       end
       if (hit) begin
-        nxt <= widx + 23'd1;
+        block <= widx[22:7];
         if (~&n_hi)            n_hi   <= n_hi + 16'd1;
-        if (w_dlo && ~&n_dlo)  n_dlo  <= n_dlo + 16'd1;
-        if (w_zer && ~&n_zero) n_zero <= n_zero + 16'd1;
       end
       if (hit) got_any <= 1'b1;        // level flag: the OS really spoke
       if (hit && n_hi == CART_WORDS - 16'd1) got_all <= 1'b1;
-      if (lo_hit) begin                // observed, deliberately ignored
-        if (~&n_lo) n_lo <= n_lo + 16'd1;
-        last_lo <= {1'b0, widx};
-      end
     end
   end
 
@@ -208,8 +184,22 @@ module cart_loader #(
   // bridge is quiet by then), and they are diagnostics, not machine
   // state any gate depends on.
   reg [PW-1:0] wg1 = 0, wg2 = 0, rptr = 0;
-  reg [FW-1:0] q;                  // the entry just read
-  reg          qv = 1'b0;          // ...and it is one
+  reg [39:0]   q;                  // the entry just read; it stands until
+                                   // the word it holds has left
+  reg          qv = 1'b0;          // ...and it is new
+  reg          word = 1'b0;        // it is a word of the cart, leaving now
+  reg [15:0]   place = 16'd0;      // the block it goes to
+  reg [1:0]    kind  = 2'd0;       // ...and the memory: `place`, a clock
+                                   // behind (two clocks part any two words)
+  // both memories' edges and both signatures lie whole in blocks of 128
+  localparam [15:0] DM0 = IMEM_WORDS[22:7], CR0 = IMEM_WORDS[22:7] + DMEM_WORDS[22:7];
+  reg          signing = 1'b0;     // the word leaving is the signature's
+  reg [31:0]   sigw;
+  reg [6:0]    sigl;
+  assign boot_kind = kind;
+  assign boot_addr = {kind[1] ? place - CR0 : kind[0] ? place - DM0 : place,
+                      signing ? sigl : q[38:32]};
+  assign boot_data = signing ? sigw : q[31:0];
   reg [2:0] as = 3'd0, ac = 3'd0, gs = 3'd0, fs = 3'd0;
   reg [15:0] n_late  = 16'd0;      // words that arrived after boot
                                    // and were deliberately ignored
@@ -217,6 +207,7 @@ module cart_loader #(
                                    // minus this is FIFO loss
   reg        emitting = 1'b0;
   reg        booted   = 1'b0;      // the console has started
+  reg       sigp = 1'b0, sigw_v = 1'b0;   // `place` and `kind` stand at this copy
   reg [3:0] sigi = 4'd0;
   reg       sig_done = 1'b0;
   reg [QUIET_LOG-1:0] quiet = 0;   // console clocks since the last write
@@ -229,13 +220,7 @@ module cart_loader #(
   // for ~300 clocks per flush: the segment tail was still in the FIFO
   // when booted latched, and every word of it was discarded as "late"
   // (build 36 on glass: banked's bunny pages from a truncated segment)
-  wire      drained = fifo_empty && !qv && !boot_busy;
-  wire      q_mark  = (SEQ != 0) && q[32];
-  // where the next word goes, counted: SEQ 1's address
-  reg  [1:0] nkind = 2'd0;
-  reg [22:0] naddr = 23'd0;
-  wire       nlast = (nkind == 2'd0) ? (naddr == IMEM_WORDS[22:0] - 23'd1)
-                                     : (nkind == 2'd1) && (naddr == DMEM_WORDS[22:0] - 23'd1);
+  wire      drained = fifo_empty && !qv && !word && !boot_busy;
   wire      settled = have_all ? (quiet > 10'd200 && drained)
                     : (&since);                     // else: no file, fall
                                                     // back to the baked cart
@@ -251,47 +236,47 @@ module cart_loader #(
     if (sig_done) booted <= 1'b1;            // latched: from here on this
                                              // module touches nothing
     boot_we <= 1'b0;
-    qv <= 1'b0;
+    qv   <= 1'b0;
+    word <= qv && !q[39];
+    kind <= (place < DM0) ? 2'd0 : (place < CR0) ? 2'd1 : 2'd2;
+    signing <= 1'b0;
     if (!fifo_empty && !boot_busy && !qv) begin   // cart words first, always
                                            // -- but never faster than CRAM
       q    <= fifo[rptr[DEPTH_LOG-1:0]];
       qv   <= 1'b1;
       rptr <= rptr + 1'b1;
     end
-    if (qv && q_mark) begin
-      {nkind, naddr} <= q[24:0];
-    end else if (qv) begin
-      boot_data <= q[31:0];
-      if (SEQ) begin
-        {boot_kind, boot_addr} <= {nkind, naddr};
-        naddr <= nlast ? 23'd0 : naddr + 23'd1;
-        if (nlast) nkind <= nkind + 2'd1;
-      end else {boot_kind, boot_addr} <= q[FW-1 -: 25];
+    if (qv && q[39]) place <= q[15:0];
+    if (qv && !q[39]) begin
       boot_we <= apply_cart && !booted;      // counted either way; never
                                              // applied once the game runs
       if (booted && ~&n_late) n_late <= n_late + 16'd1;
       if (~&n_out) n_out <= n_out + 16'd1;   // the OTHER end
-    end else if (emitting) begin             // sixteen words of testimony
-      boot_we   <= 1'b1;                     // (both copies), written ONCE
-                                             // while the console is still
+    end else if (emitting && !sigp) begin    // each copy's place first...
+      sigp  <= 1'b1;
+      place <= DM0 + (sigi[3] ? LOADER_SIG2[22:7] : LOADER_SIG[22:7]);
+    end else if (emitting && !sigw_v) begin  // (and `kind` a clock behind it)
+      sigw_v <= 1'b1;
+    end else if (emitting && !signing) begin // sixteen words of testimony
+      boot_we <= 1'b1;                       // (both copies), written ONCE
+      sigl    <= (sigi[3] ? LOADER_SIG2[6:0] : LOADER_SIG[6:0]) + {4'd0, sigi[2:0]};
+      signing <= 1'b1;                       // while the console is still
                                              // in reset -- see below
-      boot_kind <= 2'd1;
-      boot_addr <= {9'd0, (sigi[3] ? LOADER_SIG2[13:0] : LOADER_SIG[13:0])
-                          + {11'd0, sigi[2:0]}};
       case (sigi[2:0])
-        3'd0:    boot_data <= 32'h5A455441;       // 'ZETA'
-        3'd1:    boot_data <= {16'd0, n_hi};
-        3'd2:    boot_data <= {16'd0, n_out};
-        3'd3:    boot_data <= {16'd0, n_zero};
-        3'd4:    boot_data <= {16'd0, n_lo};
-        3'd5:    boot_data <= {16'd0, n_late};
-        3'd6:    boot_data <= {16'd0, since[TMO_LOG-1:TMO_LOG-16]};
-        default: boot_data <= LOADER_BUILD;   // WHICH core is running
+        3'd0:    sigw <= 32'h5A455441;       // 'ZETA'
+        3'd1:    sigw <= {16'd0, n_hi};
+        3'd2:    sigw <= {16'd0, n_out};
+        3'd3, 3'd4: sigw <= 32'd0;           // (the zeros and the low window's
+                                             // writes, counted until 2026-12-23)
+        3'd5:    sigw <= {16'd0, n_late};
+        3'd6:    sigw <= {16'd0, since[TMO_LOG-1:TMO_LOG-16]};
+        default: sigw <= LOADER_BUILD;   // WHICH core is running
       endcase
+      if (sigi[2:0] == 3'd7) begin sigp <= 1'b0; sigw_v <= 1'b0; end
       if (sigi == 4'd15) begin
         emitting <= 1'b0; sig_done <= 1'b1;
       end else sigi <= sigi + 4'd1;
-    end else if (as[2] && settled && !sig_done) begin
+    end else if (as[2] && settled && !sig_done && !emitting) begin
       emitting <= 1'b1;                      // the one and only emission
       sigi     <= 4'd0;
     end

@@ -34,3 +34,9 @@ def test_the_check_can_fail(cart):
     """Faster than the program's SRAM can be written, the queue overflows and the bench must say so."""
     rc, out = run(cart, 12)
     assert rc == 1 and "DELIVERY FAIL" in out, out
+
+
+def test_the_loader_signs_and_releases():
+    """pocket/tb_loader: early allcomplete, a gap mid-file, foreign writes, the signature, a late word. (Only `zeta
+    deploy` ran it, and it had been failing on a stale count.)"""
+    assert silicon.loader_check() == 0
