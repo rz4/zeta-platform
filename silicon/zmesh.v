@@ -19,6 +19,11 @@
 `default_nettype none
 
 module zmesh (
+    // During single-object streaming there are no OBJ_CART reads or loads.
+    input wire page_we, page_map,
+    input wire [10:0] page_wa, page_ra,
+    input wire [31:0] page_data,
+    output wire [31:0] page_q,
     input  wire        clk,
     // ---- the loader's side ------------------------------------------------
     input  wire        ld_new,      // pulse: a new frame's walk (the store is empty)
@@ -88,7 +93,9 @@ module zmesh (
   wire        v_we = v_hf && vph == 2'd2;              // its z: the vertex is whole
   wire        c_we = c_hf && c_w != c_end;             // (an odd count's pad is not one)
   wire        f_bad = |{ld_word[29:28], ld_word[19:18], ld_word[9:8]};
-  always @(posedge clk) if (v_we) vmem[v_w] <= {hw, vxy};
+  always @(posedge clk)
+    if (page_we || v_we)
+      vmem[page_we ? page_wa : v_w] <= page_we ? {16'd0,page_data} : {hw,vxy};
   always @(posedge clk) if (c_we) cmem[c_w] <= hw[14:0];
   always @(posedge clk) if (f_we) fmem[f_w] <= {f_bad, ld_word[27:20], ld_word[17:10], ld_word[7:0]};
 
@@ -151,7 +158,8 @@ module zmesh (
   reg  [3:0]  q_sh;
   reg  [8:0]  q_nv;
   reg  [9:0]  q_nf;
-  always @(posedge clk) vq <= vmem[v_ra];
+  always @(posedge clk) vq <= vmem[page_map ? page_ra : v_ra];
+  assign page_q = vq[31:0];
   always @(posedge clk) fq <= fmem[f_ra];
   always @(posedge clk) cq <= cmem[f_ra];
   always @(posedge clk) begin

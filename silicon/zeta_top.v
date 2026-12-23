@@ -1120,22 +1120,35 @@ module zeta_top #(
   // has moved on by the time the answer comes (the first build waited on the far memory for a lease word)
   always @(posedge clk) if (vf_req) g_wait <= vf_g;
 
+  // ---- A MODEL IN THE FAR MEMORY, A PAGE AT A TIME (experimental: ZETA_VIRTUAL; see zseq.v, S_PAGE) ----
+  wire page_we,page_map;
+  wire [10:0] page_wa,page_ra;
+  wire [31:0] page_q;
   zmesh u_mesh (
+    .page_we(page_we), .page_map(page_map), .page_wa(page_wa),
+    .page_ra(page_ra), .page_q(page_q), .page_data(f_rd),
     .clk(clk),
     .ld_new(ml_new), .ld_obj(ml_obj), .ld_o(ml_o[8:0]), .ld_ok(ml_okr),
     .ld_nv(ml_nv[8:0]), .ld_nf(ml_nf[9:0]), .ld_sh(ml_d4[3:0]),
     .ld_sel(dma_mesh), .ld_we(dma_we && dma_mesh != 2'd0), .ld_word(dma_word),
     .rd_obj(seq_obj), .rd_addr(seq_addr), .cm_ok(cm_ok), .rd_data(mesh_q));
 
+  wire vg_req;
+  wire [23:0] vg_addr;
+  wire [12:0] vg_len;
   zseq u_seq (
+    .page_we(page_we), .page_map(page_map), .page_wa(page_wa),
+    .page_ra(page_ra), .page_q(page_q),
+    .vg_allow(pl_n == 0), .vg_req(vg_req), .vg_addr(vg_addr), .vg_len(vg_len),
+    .vg_ack(f_ack), .vg_data(f_rd),
     .clk(clk), .rst_n(core_rst_n),
     .start(st == I_GK), .done(seq_done),
     .lg_req(vm_far && vf_req && vf_g), .lg_wr(vf_wr), .lg_a(vf_addr[11:0]), .lg_wd(vf_wd),
     .lg_ack(lg_ack), .lg_rd(lg_rd),
     .m_act(seq_m_act), .m_blk(seq_m_blk), .m_skp(seq_m_skp),
     .tile_y0(tile_y0), .first_pass(tpass == 6'd0),
-    .rd_addr(seq_addr), .rd_data(seq_cart ? mesh_q : dl_data),
-    .rd_cart(seq_cart), .rd_obj(seq_obj), .cm_ok(cm_ok), .rd_dmem(dl_data),
+    .rd_addr(seq_addr), .base_data(seq_cart ? mesh_q : dl_data),
+    .rd_cart(seq_cart), .rd_obj(seq_obj), .cm_ok(cm_ok), .base_dmem(dl_data),
     .ol_base(ol_base), .ol_long(ol_long),
     .ortho_z(d_ortho[30:0]), .ortho(ortho),
     .view_on(view_on), .view_s(view_on ? d_ortho[21:20] : 2'd0),
@@ -1158,9 +1171,9 @@ module zeta_top #(
   wire vm_far = (st == I_VW) && !pf_act;
   zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
     .clk(clk), .clk_rd(far_clk_rd), .rst_n(rst_n),
-    .req(f_req | pf_req), .wr(f_store && !tf_on && !pf_act),
-    .rlen(pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
-    .addr(pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
+    .req(f_req | pf_req | vg_req), .wr(!vg_req && f_store && !tf_on && !pf_act),
+    .rlen(vg_req ? vg_len : pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),
+    .addr(vg_req ? vg_addr : pf_act ? r_addr : tf_on ? tf_a + {14'd0, t_i} : d_fa[23:0] + {11'd0, f_i}),
     .wdata(f_wd), .ack(f_ack), .rdata(f_rd), .ready(f_ready),
     .sd_a(dram_a), .sd_ba(dram_ba), .sd_dq_o(dram_dq_o),
     .sd_dq_oe(dram_dq_oe), .sd_dq_i(dram_dq_i),

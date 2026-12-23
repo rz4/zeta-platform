@@ -1,3 +1,4 @@
+`define ZETA_VIRTUAL
 // zseq.v -- the frame sequencer: walks the display list, then transforms
 // and projects every object in the object list, feeding the rasterizer one
 // screen triangle at a time. This is the silicon half of spec.py's GEOM
@@ -17,6 +18,14 @@
 `default_nettype none
 
 module zseq (
+    output wire page_we, page_map,
+    output wire [10:0] page_wa, page_ra,
+    input wire [31:0] page_q,
+    input wire vg_allow, vg_ack,
+    input wire [31:0] vg_data,
+    output wire vg_req,
+    output wire [23:0] vg_addr,
+    output wire [12:0] vg_len,
     input  wire        clk,
     input  wire        rst_n,
     input  wire        start,       // pulse: sequence one band
@@ -40,7 +49,7 @@ module zseq (
     output reg         done,        // pulse
     // DMEM external read port (registered: data 2 states after address)
     output reg  [13:0] rd_addr,
-    input  wire [31:0] rd_data,
+    input  wire [31:0] base_data,
     // spec.OBJ_CART (frontier 20): with rd_cart up, rd_addr is a word of
     // object rd_obj's mesh AS THE STORE HOLDS IT -- [nv, nf, 3 a vertex,
     // 2 a face], a DMEM mesh's own layout -- and zmesh answers on rd_data
@@ -74,7 +83,7 @@ module zseq (
     // the lit normal's three multiplies. A cart mesh is never lit, so that
     // path need not wait for the store's answer (the first fit that placed
     // failed there: zmesh's RAM -> nlev, a nanosecond over).
-    input  wire [31:0] rd_dmem,
+    input  wire [31:0] base_dmem,
     // triangle handshake to the rasterizer
     input  wire        tri_rdy,
     output reg         tri_go,
@@ -127,6 +136,7 @@ module zseq (
     output reg         lg_ack,
     output reg  [31:0] lg_rd
 );
+  wire [31:0] rd_data, rd_dmem;
   `include "params.vh"
   wire opt4 = 1'b0;
   wire opt5 = 1'b1;
@@ -1078,6 +1088,80 @@ module zseq (
   // the sequencer doing its own work and nothing else's.
   assign m_skp = (st == S_F0) && fb_skip;
   assign m_act = (st != S_IDLE);
+  // A7 | count[7:0] | first 1024-word slot[13:0] (bit 14 selects yaw headers).
+  // One object, no planes. A page header supplies mask, nf, nv.
+  // Page payload excludes the two local count words, which are synthesized.
+  localparam S_PAGE=103;
+  localparam P_OFF=0,P_HEADER=1,P_META=2,P_READ=3,P_BODY=4,P_READY=5;
+  reg [2:0] loader;
+  reg [13:0] slot;
+  reg [7:0] remaining;
+  reg [8:0] pn,pf,active_n,active_f;
+  reg [10:0] words;
+  reg [9:0] pos;
+  // Bit 14 opts into 32 headers per page. The first remains at 0,
+  // the others descend from 1023, leaving payload 1..992 contiguous.
+  reg mask_ok, atlas;
+  reg [4:0] sector;
+  reg wrbank, rdbank, omit, streaming, mapped;
+  assign page_we = loader==P_BODY && vg_ack;
+  assign page_map = mapped;
+  assign page_wa = {wrbank,pos};
+  assign page_ra = {rdbank,offset};
+  reg [1:0] hdr_q;
+  wire [9:0] offset = rd_addr[9:0] - 10'd2;
+  always @(posedge clk) begin
+    hdr_q <= rd_addr == 0 ? 1 : rd_addr == 1 ? 2 : 0;
+  end
+  wire [31:0] local_word = hdr_q==1 ? {23'd0,active_n} :
+                           hdr_q==2 ? {23'd0,active_f} : page_q;
+  assign rd_data = mapped ? local_word : base_data;
+  assign rd_dmem = mapped ? local_word : base_dmem;
+  wire [8:0] hn=vg_data[8:0], hf=vg_data[17:9];
+  wire [11:0] payload = {1'b0,hn,2'b0} - ((gour||texf) ? 12'd0 : {3'd0,hn}) + {2'd0,hf,1'b0};
+  wire [8:0] bands = vg_data[26:18];
+  wire [14:0] slot_end = {1'b0,mb_s[13:0]} + {7'd0,mb_s[23:16]};
+  // Experimental format. Stock builds keep the original invalid pointer behavior.
+`ifdef ZETA_VIRTUAL
+  wire launch = st==S_OT1 && vg_allow && n_ol==1 && !cartf &&
+                mb_s[31:24]==8'hA7 && !mb_s[15] && mb_s[23:16]!=0 && !mb_s[23] && slot_end<=16384;
+`else
+  wire launch = 1'b0;
+`endif
+  assign vg_req = loader==P_HEADER || loader==P_READ;
+  wire [9:0] header_offset = 10'd0 - {5'd0,sector};
+  assign vg_addr = {slot,loader==P_READ ? 10'd1 : header_offset};
+  assign vg_len = loader==P_HEADER ? 13'd1 : {2'd0,words};
+  always @(posedge clk)
+    if (!rst_n) loader<=P_OFF;
+    else if (launch) begin
+      // The fast mask is certified for the asset at Y=0, Z=4 in the
+      // default camera, including X translation and certified yaw sectors. Otherwise visit all.
+      atlas<=mb_s[14]; sector<=mb_s[14] ? oyaw[9:5] : 5'd0;
+      mask_ok<=view_id && !view_on && !ortho && (mb_s[14] || oyaw==0) && opit==0 &&
+               orol==0 && oy==cy && oz-cz==32'd262144;
+      slot<=mb_s[13:0]; remaining<=mb_s[23:16]; wrbank<=0; loader<=P_HEADER;
+    end else case(loader)
+      P_HEADER: loader<=P_META;
+      P_META: if (vg_ack) begin
+        pn<=hn; pf<=hf; words<=payload[10:0]; pos<=0;
+        if (hn==0 || hn>256 || hf==0 || payload>(atlas ? 992 : 1023) || (mask_ok && !bands[tile_y0[8:5]])) begin
+          omit<=1; loader<=P_READY;
+        end else begin omit<=0; loader<=P_READ; end
+      end
+      P_READ: loader<=P_BODY;
+      P_BODY: if (vg_ack) begin
+        pos<=pos+1'b1;
+        if ({1'b0,pos}+11'd1==words) loader<=P_READY;
+      end
+      P_READY: if (st==S_PAGE) begin
+        if (!omit) begin rdbank<=wrbank; wrbank<=!wrbank; active_n<=pn; active_f<=pf; end
+        remaining<=remaining-1'b1; slot<=slot+1'b1;
+        loader<=remaining==1 ? P_OFF : P_HEADER;
+      end
+      default: ;
+    endcase
+
   assign m_blk = ((st == S_DLE && !dl_miss) || (st == S_FE)) && !tri_rdy;
 
   always @(posedge clk) begin
@@ -1089,6 +1173,7 @@ module zseq (
     fb_we <= 1'b0;
     or_we <= 1'b0;
     if (!rst_n) begin           // (m_act/m_blk are assigned below the case)
+      mapped <= 0; streaming <= 0;
       rd_cart <= 1'b0;
       rph <= 1'b0;
       st <= S_IDLE;
@@ -1219,7 +1304,9 @@ module zseq (
         areg <= oyaw;
         // THE SKIP: a later band that this object's measured span cannot
         // reach costs one state instead of a full mesh walk.
-        if (mb_s[31] || mb_s >= DMEM_WORDS - 2 || (cartf && !cm_ok)) begin
+        if (launch) begin
+          streaming<=1; mb_s<=0; vb_ok<=0; fb_ok<=0; inst<=0; st<=S_PAGE;
+        end else if (mb_s[31] || mb_s >= DMEM_WORDS - 2 || (cartf && !cm_ok)) begin
           vb_ok <= 1'b0;                          // (a cart mesh the loader
           // ...AND IT CLAIMS NO BINS. fb_ok was left as the object before
           // had it, so an object passed over here still moved the bin
@@ -1244,6 +1331,13 @@ module zseq (
           st <= S_OT2;
         end
       end
+      S_PAGE: begin
+        if (loader==P_OFF) begin mapped<=0; streaming<=0; st<=S_FIN; end
+        else if (loader==P_READY) begin
+          if (omit) begin seq_skip<=1; seq_skip_n<={2'd0,pf}; end
+          else begin mapped<=1; areg<=oyaw; st<=S_OT2; end
+        end
+      end
       S_OT2: begin s_o <= aval; areg <= oyaw + 10'd256; st <= S_OT2B; end
       S_OT2B: begin c_o <= aval; areg <= opit; st <= S_OT3; end
       S_OT3: begin s_p <= aval; areg <= opit + 10'd256; st <= S_OT4; end
@@ -1259,7 +1353,7 @@ module zseq (
       S_HD1: st <= S_OCHK;
       S_OCHK: begin
         inst <= 0; ix <= 0; iy <= 0;
-        hull_valid <= first_pass;
+        hull_valid <= first_pass && !streaming;
         nf <= rd_data;
         if (nv > MESH_NV_MAX || rd_data > MESH_NF_MAX ||
             ({1'b0, mb_s[13:0]} + 15'd2 +
@@ -1273,7 +1367,7 @@ module zseq (
           end
         else begin
           if (first_pass) onf_c <= rd_data[10:0];
-          if (first_pass && o == 0 && !cartf && model_id && view_id &&
+          if (!streaming && first_pass && o == 0 && !cartf && model_id && view_id &&
               !ortho && !view_on && nv != 0 && vb_fits) begin
             proto <= 1; proto_mb <= mb_s[13:0];
             proto_x <= dxr; proto_y <= dyr; proto_z <= dzr;
@@ -1284,7 +1378,9 @@ module zseq (
           cbase <= w_cbase;
           fbase <= w_fbase;
           vi <= 0; vi3 <= 0;
-          if (can_inst) begin
+          if (streaming) begin
+            vb_ok<=0; fb_ok<=0; rd_addr<=14'd2; st<=S_VW;
+          end else if (can_inst) begin
             inst <= 1; ix <= txd[15:0]; iy <= tyd[15:0];
             vb_ok <= 0; fb_ok <= 0; oab_c <= 0;
             fi <= 0; faddr <= w_fbase; rd_addr <= w_fbase;
@@ -2118,7 +2214,7 @@ module zseq (
         st <= S_FN;
       end
 
-      S_ONXT: begin
+      S_ONXT: if (streaming) st<=S_PAGE; else begin
         // Band 0 publishes what it measured. Later bands must NOT write:
         // they only saw the faces inside their own band, so re-storing
         // would narrow the span and make band 2 skip what band 1 drew.
