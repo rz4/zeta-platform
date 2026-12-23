@@ -1170,18 +1170,22 @@ module zseq (
   wire measured_miss = 1'b0;
 `else
   (* ramstyle = "M10K, no_rw_check" *) reg [7:0] spans [0:511];
-  reg [9:0] ordinal, drawing;
+  // ONE COUNTER. While page k is drawn, ordinal is k + 1 and stays so: page k's
+  // entry is written at k + 1, and page k is asked about, before it is consumed,
+  // at ordinal + 1 -- the same cell. It stops at 513, a value no page of the
+  // table has: stopped at 512 with the drawing index held at 511, page 513
+  // wrote its rows over page 512's (experiments/frontier31/overflow512.py).
+  reg [9:0] ordinal;
+  wire [9:0] ordinal1 = ordinal + 10'd1;
+  wire       past = ordinal[9] && ordinal[0];
   reg [7:0] span_q;
   always @(posedge clk) begin
     if (!rst_n || (st==S_IDLE && start)) ordinal<=0;
-    else if (st==S_PAGE && loader==P_READY && !ordinal[9]) begin
-      drawing<=ordinal;
-      ordinal<=ordinal+10'd1;
-    end
+    else if (st==S_PAGE && loader==P_READY && !past) ordinal<=ordinal1;
     // The next header always has a request cycle before P_META.
-    span_q<=spans[ordinal[8:0]];
-    if (rst_n && first_pass && streaming && st==S_ONXT && !drawing[9])
-      spans[drawing[8:0]]<={o_lo[8:5],o_hi[8:5]};
+    span_q<=spans[ordinal1[8:0]];
+    if (first_pass && streaming && st==S_ONXT && !past)
+      spans[ordinal[8:0]]<={o_lo[8:5],o_hi[8:5]};
   end
   // Invalid headers never use the entry. A masked stream keeps its
   // established masks on every pass. Remaining pages walk on overflow.
