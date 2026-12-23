@@ -1133,13 +1133,25 @@ module zeta_top #(
     .ld_sel(dma_mesh), .ld_we(dma_we && dma_mesh != 2'd0), .ld_word(dma_word),
     .rd_obj(seq_obj), .rd_addr(seq_addr), .cm_ok(cm_ok), .rd_data(mesh_q));
 
+  // The plate pump gets exclusive SDRAM use before the page loader.
+  reg vg_turn;
+`ifdef Z128_NO_PLATES
+  wire vg_plates=1'b0;
+`else
+  wire vg_plates=1'b1;
+`endif
+  always @(posedge clk)
+    if (!core_rst_n) vg_turn<=0;
+    else if (st==I_GK) vg_turn<=(pl_n==0);
+    else if (pf_st==P_DONE && !pump_wait) vg_turn<=1;
   wire vg_req;
   wire [23:0] vg_addr;
   wire [12:0] vg_len;
   zseq u_seq (
     .page_we(page_we), .page_map(page_map), .page_wa(page_wa),
     .page_ra(page_ra), .page_q(page_q),
-    .vg_allow(pl_n == 0), .vg_req(vg_req), .vg_addr(vg_addr), .vg_len(vg_len),
+    .vg_allow(ml_uv==0 && ml_uf==0 && (pl_n==0 || vg_plates)),
+    .vg_turn(vg_turn), .vg_req(vg_req), .vg_addr(vg_addr), .vg_len(vg_len),
     .vg_ack(f_ack), .vg_data(f_rd),
     .clk(clk), .rst_n(core_rst_n),
     .start(st == I_GK), .done(seq_done),

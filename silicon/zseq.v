@@ -21,7 +21,7 @@ module zseq (
     output wire page_we, page_map,
     output wire [10:0] page_wa, page_ra,
     input wire [31:0] page_q,
-    input wire vg_allow, vg_ack,
+    input wire vg_allow, vg_turn, vg_ack,
     input wire [31:0] vg_data,
     output wire vg_req,
     output wire [23:0] vg_addr,
@@ -190,7 +190,11 @@ module zseq (
   // (CL_SLOT), so a clipped face and an overflowed object cannot collide
   // 72 AND NOT 66: bits 71:66 are spec.OBJ_LIT's LEVEL for this
   // vertex, PREPENDED so that every existing field keeps its place.
+`ifdef Z128_NO_PACK
   (* ramstyle = "M10K" *) reg [71:0] vc [0:4095];
+`else
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [71:0] vc [0:4095];
+`endif
   reg [11:0] vc_wa, vc_ra;
   reg [71:0] vc_wd, vc_q;
   // VERTEX C, REGISTERED (build 101). At 51.84 MHz the worst path on
@@ -1123,10 +1127,17 @@ module zseq (
   wire [14:0] slot_end = {1'b0,mb_s[13:0]} + {7'd0,mb_s[23:16]};
   // Experimental format. Stock builds keep the original invalid pointer behavior.
 `ifdef ZETA_VIRTUAL
-  wire launch = st==S_OT1 && vg_allow && n_ol==1 && !cartf &&
-                mb_s[31:24]==8'hA7 && !mb_s[15] && mb_s[23:16]!=0 && !mb_s[23] && slot_end<=16384;
+  wire want_page = st==S_OT1 && vg_allow && !cartf &&
+`ifdef Z128_NO_MULTI
+                   n_ol==1 &&
+`endif
+`ifdef Z128_NO_WINDOW
+                   !mb_s[15] &&
+`endif
+                   mb_s[31:24]==8'hA7 && mb_s[23:16]!=0 && !mb_s[23] && slot_end<=16384;
+  wire launch = want_page && vg_turn;
 `else
-  wire launch = 1'b0;
+  wire want_page=1'b0, launch=1'b0;
 `endif
   assign vg_req = loader==P_HEADER || loader==P_READ;
   wire [9:0] header_offset = 10'd0 - {5'd0,sector};
@@ -1136,10 +1147,12 @@ module zseq (
     if (!rst_n) loader<=P_OFF;
     else if (launch) begin
       // The fast mask is certified for the asset at Y=0, Z=4 in the
-      // default camera, including X translation and certified yaw sectors. Otherwise visit all.
+      // default camera. Bit 15 requires masks covering every relative Y
+      // from -8192 through 8191. Other poses fetch all valid pages.
       atlas<=mb_s[14]; sector<=mb_s[14] ? oyaw[9:5] : 5'd0;
       mask_ok<=view_id && !view_on && !ortho && (mb_s[14] || oyaw==0) && opit==0 &&
-               orol==0 && oy==cy && oz-cz==32'd262144;
+               orol==0 && (mb_s[15] ? (dyr[31:13]=={19{dyr[13]}}) : oy==cy)
+               && dzr==32'sd262144;
       slot<=mb_s[13:0]; remaining<=mb_s[23:16]; wrbank<=0; loader<=P_HEADER;
     end else case(loader)
       P_HEADER: loader<=P_META;
@@ -1280,7 +1293,16 @@ module zseq (
         if (opt5 && (1'b1)) rd_addr <= rd_addr + 1'b1;
         st <= S_OBJ;
       end
-      S_OBJ: begin
+      // S_OBJ_W clocked orec. Later bands can retire a miss now.
+      S_OBJ:
+`ifndef Z128_NO_EARLY
+        if (!first_pass && ci==0 && !band_hit) begin
+          vb_ok<=0; fb_ok<=0;
+          seq_skip<=1; seq_skip_n<=q_onf;
+          st<=S_ONXT;
+        end else
+`endif
+        begin
         case (ci)
           3'd0: mb_s <= rd_data;  3'd1: ox <= rd_data;
           3'd2: oy <= rd_data;    3'd3: oz <= rd_data;
@@ -1304,7 +1326,8 @@ module zseq (
         areg <= oyaw;
         // THE SKIP: a later band that this object's measured span cannot
         // reach costs one state instead of a full mesh walk.
-        if (launch) begin
+        if (want_page && !vg_turn) st<=S_OT1;
+        else if (launch) begin
           streaming<=1; mb_s<=0; vb_ok<=0; fb_ok<=0; inst<=0; st<=S_PAGE;
         end else if (mb_s[31] || mb_s >= DMEM_WORDS - 2 || (cartf && !cm_ok)) begin
           vb_ok <= 1'b0;                          // (a cart mesh the loader
@@ -1332,7 +1355,13 @@ module zseq (
         end
       end
       S_PAGE: begin
-        if (loader==P_OFF) begin mapped<=0; streaming<=0; st<=S_FIN; end
+        if (loader==P_OFF) begin
+          // The loader accounted for face IDs page by page. Force
+          // an object-list visit in every later band, reusing no bins.
+          mapped<=0; streaming<=0; vb_ok<=0; fb_ok<=0;
+          o_lo<=0; o_hi<=ZH[8:0]-9'd1; onf_c<=0; oab_c<=0;
+          st<=S_ONXT;
+        end
         else if (loader==P_READY) begin
           if (omit) begin seq_skip<=1; seq_skip_n<={2'd0,pf}; end
           else begin mapped<=1; areg<=oyaw; st<=S_OT2; end
@@ -1427,7 +1456,7 @@ module zseq (
         // nf: so by the count of the object BEFORE. A small one and then a big one, near 4,096 faces, was let in, ran
         // round the end and wrote its rows over the first object's (carts/witness/binlast.zol: 181 pixels on every
         // build from the bin's first to 127). nf is this object's from here on; a mesh with no vertices has no bins.
-        if (first_pass && vi == 0) begin fb_ok <= fb_fits; oab_c[25] <= fb_fits; end
+        if (first_pass && !streaming && vi == 0) begin fb_ok <= fb_fits; oab_c[25] <= fb_fits; end
         if (opt5 && (vi3==0)) rd_addr <= rd_addr + 1'b1;
         st <= S_VC;
       end
@@ -2225,8 +2254,16 @@ module zseq (
         // the running base advances ONLY for an object band 0 really
         // cached: a rejected or overflowed one leaves vb_ok low above,
         // so its slots are never claimed and the next object gets them
-        if (first_pass && vb_ok) vb_base <= vb_base + {1'd0, nv[10:0]};
-        if (first_pass && fb_ok) fb_base <= fb_base + {1'd0, nf[10:0]};
+        // Later bands reject every descriptor ending below TH.
+        // Assumes build 128's can_inst remains tied off.
+        if (first_pass
+`ifndef Z128_NO_RELEASE
+            && o_hi >= TH[8:0]
+`endif
+        ) begin
+          if (vb_ok) vb_base <= vb_base + {1'd0, nv[10:0]};
+          if (fb_ok) fb_base <= fb_base + {1'd0, nf[10:0]};
+        end
         o <= o + 1'b1; ci <= 0;
         rd_cart <= 1'b0;                  // the next object's six words are DMEM's
         obase <= obase + OL_STRIDE[13:0];
