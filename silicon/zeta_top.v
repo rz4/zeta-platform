@@ -1,3 +1,4 @@
+`define Z34_OLD_SKID
 // zeta_top.v -- the whole console: zvm + zgpu + framebuffer, sequenced per
 // spec.py's frame contract. One `start` pulse = one frame:
 //   latch frame counter and pad into DMEM -> run the VM -> paint the frame.
