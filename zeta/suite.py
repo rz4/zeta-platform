@@ -1399,6 +1399,10 @@ CLAIMS: list[Claim] = [
           "either the cart no longer uses ldg and stg, or a word read back wrong: kept from a frame before, the "
           "geometry's vertex showing through, or a write lost",
           frames=12),
+    Claim("gourclip", "spec.OBJ_GOURAUD through the clipper: the face's first corner cut off",
+          lambda o: o.any_flag(spec.OBJ_GOURAUD) and o.clip_px > 5000,
+          "nothing is Gouraud, or no face of it is being cut on the glass",
+          frames=4),
     Claim("litclip", "spec.OBJ_LIT through the clipper: a lit face cut by the lens",
           lambda o: o.any_flag(spec.OBJ_LIT) and o.clip_px > 5000,
           "either nothing is lit, or switching the clipper off changes "

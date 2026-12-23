@@ -1892,8 +1892,7 @@ module zseq (
           // themselves -- while ca_r/cb_r/cc_r carried the right
           // gradients around it. Two ways of saying the same vertex,
           // and only one of them had been told about the light.
-          tc0 <= {12'd0, vword[23:19], 12'd0, vword[15:11],
-                  12'd0, vword[7:3]};     // (textured: S_TM overwrites)
+          // (So it is said ONCE now: tc0 is loaded from ca_r at S_GZ.)
           rd_addr <= cbase + {2'd0, fidx[29:20]};
         end
         st <= S_FT;
@@ -1998,7 +1997,13 @@ module zseq (
         tc0 <= {mua, mva, {5'd0, wp_a}};
         st <= S_GZ;
       end
-      S_GZ:                           // gradient setup: dzdx pass first
+      S_GZ: begin                     // gradient setup: dzdx pass first
+        // THE CORNER THE FILL STARTS FROM, off the same register the
+        // gradients are taken from. Loaded back at S_F2 it was the PARENT
+        // face's vertex a, and stayed so for the pieces of a clipped face --
+        // whose first corner is a cut, whenever a itself is what was cut off
+        // (carts/witness/gourclip.zol). Texture has its own, from S_TM.
+        if (gour && !texf) tc0 <= {12'd0, ca_r[23:19], 12'd0, ca_r[15:11], 12'd0, ca_r[7:3]};
         if (farea == 0) begin
           t_tex <= texf; t_tinton <= tintf | otintf;
           t_otint <= otintf; t_tint <= otintf ? otintv : tint;
@@ -2030,6 +2035,7 @@ module zseq (
             st <= ((gour && !far) || texf) ? S_GN : S_FE;
           end else begin gch <= 2'd0; st <= S_GN; end
         end
+      end
       S_GP: begin                     // dividend = |gnum| << ZFP (44-bit):
         rem <= {18'd0, gabs[35:17]};  // head bits [43:25]
         low <= {gabs[16:0], 8'd0};    // bits [24:0]
