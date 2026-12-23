@@ -1093,7 +1093,7 @@ module zseq (
   assign m_skp = (st == S_F0) && fb_skip;
   assign m_act = (st != S_IDLE);
   // A7 | count[7:0] | first 1024-word slot[13:0] (bit 14 selects yaw headers).
-  // One object, no planes. A page header supplies mask, nf, nv.
+  // A page header supplies mask, nf, nv. Plates have priority.
   // Page payload excludes the two local count words, which are synthesized.
   localparam S_PAGE=103;
   localparam P_OFF=0,P_HEADER=1,P_META=2,P_READ=3,P_BODY=4,P_READY=5;
@@ -1110,13 +1110,29 @@ module zseq (
   reg wrbank, rdbank, omit, streaming, mapped;
   assign page_we = loader==P_BODY && vg_ack;
   assign page_map = mapped;
+  // Rotate writes within each bank. Count words at logical 0 and 1
+  // are synthesized. Logical 1024 reads physical 0, not a count.
+`ifdef Z30_OLD_ADDR
   assign page_wa = {wrbank,pos};
+`else
+  assign page_wa = {wrbank,(pos + 10'd2)};
+`endif
   assign page_ra = {rdbank,offset};
-  reg [1:0] hdr_q;
+`ifdef Z30_OLD_ADDR
   wire [9:0] offset = rd_addr[9:0] - 10'd2;
+`else
+  wire [9:0] offset = rd_addr[9:0];
+`endif
+`ifdef Z30_ADDR_HDR
+  reg [1:0] hdr_q;
   always @(posedge clk) begin
     hdr_q <= rd_addr == 0 ? 1 : rd_addr == 1 ? 2 : 0;
   end
+`else
+  // Only these two states consume synthetic headers. Address zero
+  // alone is insufficient because page data may wrap within the bank.
+  wire [1:0] hdr_q = {st==S_OCHK,st==S_HD0};
+`endif
   wire [31:0] local_word = hdr_q==1 ? {23'd0,active_n} :
                            hdr_q==2 ? {23'd0,active_f} : page_q;
   assign rd_data = mapped ? local_word : base_data;
@@ -1124,7 +1140,14 @@ module zseq (
   wire [8:0] hn=vg_data[8:0], hf=vg_data[17:9];
   wire [11:0] payload = {1'b0,hn,2'b0} - ((gour||texf) ? 12'd0 : {3'd0,hn}) + {2'd0,hf,1'b0};
   wire [8:0] bands = vg_data[26:18];
-  wire [14:0] slot_end = {1'b0,mb_s[13:0]} + {7'd0,mb_s[23:16]};
+  // A8 trusted track: count[23:19], pose[18:14], slot[13:0].
+`ifdef Z30_NO_TRACK
+  wire track = 1'b0;
+`else
+  wire track = mb_s[31:24]==8'hA8;
+`endif
+  wire [7:0] page_count = track ? {3'd0,mb_s[23:19]} : mb_s[23:16];
+  wire [14:0] slot_end = {1'b0,mb_s[13:0]} + {7'd0,page_count};
   // Experimental format. Stock builds keep the original invalid pointer behavior.
 `ifdef ZETA_VIRTUAL
   wire want_page = st==S_OT1 && vg_allow && !cartf &&
@@ -1134,7 +1157,8 @@ module zseq (
 `ifdef Z128_NO_WINDOW
                    !mb_s[15] &&
 `endif
-                   mb_s[31:24]==8'hA7 && mb_s[23:16]!=0 && !mb_s[23] && slot_end<=16384;
+                   ((mb_s[31:24]==8'hA7 && !mb_s[23]) || track) &&
+                   page_count!=0 && slot_end<=16384;
   wire launch = want_page && vg_turn;
 `else
   wire want_page=1'b0, launch=1'b0;
@@ -1146,14 +1170,16 @@ module zseq (
   always @(posedge clk)
     if (!rst_n) loader<=P_OFF;
     else if (launch) begin
-      // The fast mask is certified for the asset at Y=0, Z=4 in the
+      // A7: the fast mask is certified for the asset at Y=0, Z=4 in the
       // default camera. Bit 15 requires masks covering every relative Y
       // from -8192 through 8191. Other poses fetch all valid pages.
-      atlas<=mb_s[14]; sector<=mb_s[14] ? oyaw[9:5] : 5'd0;
-      mask_ok<=view_id && !view_on && !ortho && (mb_s[14] || oyaw==0) && opit==0 &&
+      atlas<=track || mb_s[14];
+      sector<=track ? mb_s[18:14] : (mb_s[14] ? oyaw[9:5] : 5'd0);
+      mask_ok<=track ? (mb_s[18:14]!=0 && !view_on && !ortho) :
+               view_id && !view_on && !ortho && (mb_s[14] || oyaw==0) && opit==0 &&
                orol==0 && (mb_s[15] ? (dyr[31:13]=={19{dyr[13]}}) : oy==cy)
                && dzr==32'sd262144;
-      slot<=mb_s[13:0]; remaining<=mb_s[23:16]; wrbank<=0; loader<=P_HEADER;
+      slot<=mb_s[13:0]; remaining<=page_count; wrbank<=0; loader<=P_HEADER;
     end else case(loader)
       P_HEADER: loader<=P_META;
       P_META: if (vg_ack) begin

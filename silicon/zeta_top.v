@@ -1124,7 +1124,12 @@ module zeta_top #(
   wire page_we,page_map;
   wire [10:0] page_wa,page_ra;
   wire [31:0] page_q;
-  zmesh u_mesh (
+`ifdef Z30_SHARED
+  localparam VG_SEPARATE = 0;
+`else
+  localparam VG_SEPARATE = 1;
+`endif
+  zmesh #(.SEPARATE_PAGES(VG_SEPARATE)) u_mesh (
     .page_we(page_we), .page_map(page_map), .page_wa(page_wa),
     .page_ra(page_ra), .page_q(page_q), .page_data(f_rd),
     .clk(clk),
@@ -1150,7 +1155,8 @@ module zeta_top #(
   zseq u_seq (
     .page_we(page_we), .page_map(page_map), .page_wa(page_wa),
     .page_ra(page_ra), .page_q(page_q),
-    .vg_allow(ml_uv==0 && ml_uf==0 && (pl_n==0 || vg_plates)),
+    .vg_allow((VG_SEPARATE != 0 || (ml_uv==0 && ml_uf==0)) &&
+              (pl_n==0 || vg_plates)),
     .vg_turn(vg_turn), .vg_req(vg_req), .vg_addr(vg_addr), .vg_len(vg_len),
     .vg_ack(f_ack), .vg_data(f_rd),
     .clk(clk), .rst_n(core_rst_n),
