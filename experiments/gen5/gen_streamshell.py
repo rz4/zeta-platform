@@ -7,7 +7,8 @@ sys.path[:0]=[str(R),str(K/'tools')]
 from zeta import spec
 import atlas,model
 out=Path(sys.argv[1]).resolve(); bare='bare' in sys.argv
-os.chdir(out.parent); V,F=model.pod()      # (it leaves a shell.obj where it runs); pages=atlas.compile_atlas(V,F); n=len(pages)
+os.chdir(out.parent); V,F=model.pod()      # (it leaves a shell.obj where it runs)
+pages=atlas.compile_atlas(V,F); n=len(pages)
 while len(pages)%4: pages.append([0]*1024)
 moves=len(pages)//4; print('pages',n,'faces',len(F),'boot frames',moves)
 M=0xffffffff; ONE=65536
