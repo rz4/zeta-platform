@@ -16,6 +16,7 @@
 //   the rasterizer. Painter's order throughout: DL triangles first, then
 //   objects in list order, faces in mesh order.
 `default_nettype none
+`define Z30_NO_TRACK   // frontier 31: pages are measured; A8 selected masks are off
 
 module zseq (
     output wire page_we, page_map,
