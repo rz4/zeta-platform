@@ -853,7 +853,11 @@ module zseq (
                                     // a measurement -- attrs keep the
                                     // source word's layout so the existing
                                     // setup path reads them unchanged
+`ifdef Z33_OLD_EDGE
   reg signed [49:0] cld [0:7];      // this plane's distance per vertex
+`else
+  (* ramstyle = "M10K, no_rw_check" *) reg signed [49:0] cld [0:7];      // this plane's distance per vertex
+`endif
   reg [3:0]  cl_n, cl_m;            // input / output vertex counts
   reg        cl_bk;                 // which bank is the input
   reg [2:0]  cl_i, cl_di, cl_vi, cl_t;
@@ -967,8 +971,23 @@ module zseq (
   wire signed [31:0] cl_res = cl_va + cl_qs[31:0];
   // da - db in full width; at a crossing the two have opposite signs, so
   // this cannot cancel and |den| >= |da|
+`ifdef Z33_OLD_EDGE
   wire signed [50:0] cl_dsub = {cld[cl_i][49], cld[cl_i]}
                              - {cld[cl_nx][49], cld[cl_nx]};
+`else
+  // Read the two distances in the same order as the two vertices.
+  // Only a crossing reaches CLX0. Then |a-b|=|a|+|b| and sign(a-b)
+  // equals sign(a), including the zero endpoint on the inside.
+  reg [49:0] edge_q, edge_mag;
+  reg edge_a_neg, edge_b_neg;
+  wire [49:0] edge_abs = edge_q[49] ? (~edge_q + 50'd1) : edge_q;
+  always @(posedge clk) begin
+    edge_q <= cld[st==S_CLE0 ? cl_i : cl_nx];
+    edge_mag <= edge_abs;
+    if (st==S_CLE1) edge_a_neg <= edge_q[49];
+    if (st==S_CLE2) edge_b_neg <= edge_q[49];
+  end
+`endif
   // the coordinate this step is interpolating, off the HOLDERS -- a field
   // select, not an indexed lookup
   wire [3:0] cl_ai = {1'b0, cl_i}  | {cl_bk, 3'd0};
@@ -2192,27 +2211,49 @@ module zseq (
         cl_ri <= cl_bi; st <= S_CLE2;
       end
       S_CLE2: begin
+`ifdef Z33_OLD_EDGE
         hb_x <= rd_x; hb_y <= rd_y; hb_z <= rd_z; hb_a <= rd_a;
+`else
+        hb_x <= rd_x; hb_y <= rd_y; hb_z <= rd_z; hb_a <= rd_a;
+        cl_dam <= edge_mag;
+`endif
         st <= S_CLE;
       end
+`ifdef Z33_OLD_EDGE
       S_CLE: begin
+`else
+      S_CLE: begin
+        cl_den <= {1'b0,cl_dam} + {1'b0,edge_mag};
+`endif
         // the law emits vertex a when it is inside, THEN the crossing when
         // the edge changes side -- both can happen on one edge, in that
         // order, which is why cl_m may advance twice
+`ifdef Z33_OLD_EDGE
         if (!cld[cl_i][49]) begin
+`else
+        if (!edge_a_neg) begin
+`endif
           clx[cl_ob | {1'b0, cl_m[2:0]}] <= ha_x;
           cly[cl_ob | {1'b0, cl_m[2:0]}] <= ha_y;
           clz[cl_ob | {1'b0, cl_m[2:0]}] <= ha_z;
           cla[cl_ob | {1'b0, cl_m[2:0]}] <= ha_a;
           cl_m <= cl_m + 1'b1;
         end
+`ifdef Z33_OLD_EDGE
         if (cld[cl_i][49] != cld[cl_nx][49]) st <= S_CLX0;
+`else
+        if (edge_a_neg != edge_b_neg) st <= S_CLX0;
+`endif
         else st <= S_CLN;
       end
       S_CLX0: begin                   // one crossing: |da|, |den|, signs
+`ifdef Z33_OLD_EDGE
         cl_dam <= cld[cl_i][49] ? (~cld[cl_i][49:0] + 1'b1) : cld[cl_i][49:0];
         cl_den <= cl_dsub[50] ? (~cl_dsub[50:0] + 1'b1) : cl_dsub[50:0];
         cl_dasg <= cl_dsub[50] ^ cld[cl_i][49];
+`else
+        cl_dasg <= 1'b0;
+`endif
         cl_k <= 3'd0;
         st <= S_CLM0;
       end

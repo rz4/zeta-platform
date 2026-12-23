@@ -619,6 +619,7 @@ module zeta_top #(
   wire [31:0] ml_vw = ({22'd0, ml_nv[8:0], 1'b0} + {23'd0, ml_nv[8:0]} + 32'd1) >> 1;
   wire [31:0] ml_fw = {22'd0, ml_nf[9:0]};
   wire [31:0] ml_cw = ({22'd0, ml_nf[9:0]} + 32'd1) >> 1;
+`ifdef Z33_OLD_STREAM
   wire [31:0] ml_e1 = ml_d1 + d_seg, ml_e2 = ml_d2 + d_seg, ml_e3 = ml_d3 + d_seg;
   wire       ml_valid = (ml_nv <= MESH_NV_MAX) && (ml_nf <= MESH_NF_MAX) &&
                         (ml_d4[31:4] == 28'd0) &&
@@ -627,6 +628,33 @@ module zeta_top #(
                         !ml_d3[31] && !ml_e3[31] && (ml_e3 + ml_cw <= CRAM_WORDS) &&
                         ({1'b0, ml_uv} + {5'd0, ml_nv[8:0]} <= CM_VMAX) &&
                         ({1'b0, ml_uf} + {4'd0, ml_nf[9:0]} <= CM_FMAX);
+`else
+  // Z33. The three source fields arrive two clocks apart. Use the
+  // intervening I_MRD to add the signed segment, then validate at I_MCK.
+  // The last verdict lands with the shift word, before I_MCHK.
+  reg [31:0] stream_raw, stream_eff;
+  reg [9:0] stream_len;
+  reg stream_negative, stream_bad;
+  wire [31:0] ml_e1 = ml_d1, ml_e2 = ml_d2, ml_e3 = ml_d3;
+  wire stream_reject = stream_negative || |stream_eff[31:22] ||
+       ({1'b0,stream_eff[21:0]} + {13'd0,stream_len} > CRAM_WORDS[22:0]);
+  always @(posedge clk) begin
+    if (st==I_MRD) begin
+      stream_eff <= stream_raw + d_seg;
+      stream_negative <= stream_raw[31];
+      stream_len <= msel==5 ? ml_vw[9:0] : msel==6 ? ml_fw[9:0] : ml_cw[9:0];
+    end
+    if (st==I_MCK) begin
+      stream_raw <= dl_data;
+      if (msel==4) stream_bad <= 0;
+      else if (msel>=5) stream_bad <= stream_bad || stream_reject;
+    end
+  end
+  wire       ml_valid = !stream_bad && (ml_nv <= MESH_NV_MAX) && (ml_nf <= MESH_NF_MAX) &&
+                        (ml_d4[31:4] == 28'd0) &&
+                        ({1'b0, ml_uv} + {5'd0, ml_nv[8:0]} <= CM_VMAX) &&
+                        ({1'b0, ml_uf} + {4'd0, ml_nf[9:0]} <= CM_FMAX);
+`endif
   wire [31:0] ml_eff = (ml_str == 3'd1) ? ml_e1 : (ml_str == 3'd2) ? ml_e2 : ml_e3;
   wire [31:0] ml_len = (ml_str == 3'd1) ? ml_vw : (ml_str == 3'd2) ? ml_fw : ml_cw;
   wire [13:0] ml_addr = (msel == 3'd0) ? ol_base :
@@ -714,7 +742,11 @@ module zeta_top #(
 `endif
   localparam TQ_B = `TQ_BLOCKS * 40;
   (* ramstyle = "M10K, no_rw_check" *) reg [TQ_B-1:0] tq_blk [0:(1 << TQ_LG) - 1];
+`ifdef Z33_OLD_QUEUE
   (* ramstyle = "MLAB, no_rw_check" *) reg [TQ_W-1:TQ_B] tq_mem [0:(1 << TQ_LG) - 1];
+`else
+  (* ramstyle = "M10K, no_rw_check" *) reg [TQ_W-1:TQ_B] tq_mem [0:(1 << TQ_LG) - 1];
+`endif
   reg  [TQ_B-1:0] tq_lo;              // the head, held for zgpu
   reg  [TQ_W-1:TQ_B] tq_hi;
   wire [TQ_W-1:0] tq_out = {tq_hi, tq_lo};
@@ -837,7 +869,11 @@ module zeta_top #(
                                      // two dies a chip, build 105)
   reg [IMEM_BITS-1:0] dma_dst;       // DMEM word cursor -- or IMEM's, for an
                                      // overlay: as wide as IMEM (frontier 19)
+`ifdef Z33_OLD_LIMITS
   reg [31:0] dma_left;               // cart words still to move
+`else
+  reg [15:0] dma_left;  // largest legal transfer is OVL_MAX = 32768
+`endif
   reg [7:0]  dma_len;
   reg        dma_go, dma_hi;
   reg [7:0]  bh;                     // halves accepted this burst
@@ -856,10 +892,18 @@ module zeta_top #(
   wire [31:0] eff_dma = d_src + d_seg;
   wire [31:0] eff_ovl = o_src + d_seg;
   wire [31:0] eff_bg  = d_bg  + d_seg;
+`ifdef Z33_OLD_LIMITS
   wire       req_ok = (d_len != 0) && (d_len <= DMA_MAX) &&
                       !d_src[31] && !d_dst[31] && !eff_dma[31] &&
                       (eff_dma + d_len <= CRAM_WORDS) &&
                       (d_dst + d_len <= DMEM_WORDS);
+`else
+  // Check the high half before reducing each unsigned range sum.
+  wire       req_ok = (d_len != 0) && (d_len <= DMA_MAX) &&
+                      !d_src[31] && !(|eff_dma[31:22]) && !(|d_dst[31:14]) &&
+                      ({1'b0,eff_dma[21:0]} + {10'd0,d_len[12:0]} <= CRAM_WORDS[22:0]) &&
+                      ({1'b0,d_dst[13:0]} + {2'd0,d_len[12:0]} <= DMEM_WORDS[14:0]);
+`endif
   wire        gfb_we;
   wire [16:0] gfb_a;
   wire [14:0] gfb_d;
@@ -1069,7 +1113,11 @@ module zeta_top #(
   wire [1:0]  ic_wo;
   wire [31:0] ic_wd;
   wire        prog_busy;
+`ifdef Z33_OLD_OVERLAY
   (* ramstyle = "MLAB, no_rw_check" *) reg [31:0] ofifo [0:63];
+`else
+  (* ramstyle = "M10K, no_rw_check" *) reg [31:0] ofifo [0:63];
+`endif
   reg  [6:0]  of_w = 7'd0, of_r = 7'd0;
   reg  [IMEM_BITS-1:0] od_addr;      // where the next queued word lands
   reg         od_we = 1'b0;          // a drained word, offered to zimem
@@ -1239,8 +1287,13 @@ module zeta_top #(
   wire [5:0]  go_wait = (s_go[7:4] == 4'd0) ? SD_LATENCY[5:0] : {2'd0, s_go[7:4]};
   wire        req_ok_sd = (go_read || go_save) && (s_go[31:8] == 24'd0)
                           && !(s_len == 32'd0 || s_len > SD_MAX[31:0] ||
+`ifdef Z33_OLD_LIMITS
                                s_slot[31] || s_off[31] || s_dst[31] ||
                                s_dst + s_len > DMEM_WORDS[31:0]);
+`else
+                               s_slot[31] || s_off[31] || |s_dst[31:14] ||
+                               {1'b0,s_dst[13:0]} + {2'd0,s_len[12:0]} > DMEM_WORDS[14:0]);
+`endif
   // a save must hand its words over BEFORE the command goes out, so the
   // request pulse waits until the buffer is filled (state I_CSV)
   wire        card_req = ((st == I_CARD) && !c_busy && (s_go != 32'd0)
@@ -1468,35 +1521,69 @@ module zeta_top #(
       I_DCK: begin                        // ...and readable this cycle
         case (dsel)
           4'd0: d_src <= dl_data;
+`ifdef Z33_OLD_FIELDS
           4'd1: d_dst <= dl_data;
           4'd2: d_len <= dl_data;
           4'd3: d_go <= dl_data;
+`else
+          4'd1: d_dst <= {17'd0, |dl_data[31:14], dl_data[13:0]};
+          4'd2: d_len <= {18'd0, |dl_data[31:13], dl_data[12:0]};
+          4'd3: d_go <= {31'd0, |dl_data};
+`endif
           4'd4: d_bg <= dl_data;            // the backdrop source
           4'd5: d_wp <= dl_data;            // the probe cell
+`ifdef Z33_OLD_FIELDS
           4'd6: d_px <= dl_data;            // the watched pixel
           4'd7: d_py <= dl_data;
+`else
+          4'd6: d_px <= {22'd0, |dl_data[31:9], dl_data[8:0]};            // the watched pixel
+          4'd7: d_py <= {22'd0, |dl_data[31:9], dl_data[8:0]};
+`endif
           4'd8: s_slot <= dl_data;          // ...and the card's five
           4'd9: s_off <= dl_data;
+`ifdef Z33_OLD_FIELDS
           4'd10: s_dst <= dl_data;
           4'd11: s_len <= dl_data;
           4'd12: s_go <= dl_data;
+`else
+          4'd10: s_dst <= {17'd0, |dl_data[31:14], dl_data[13:0]};
+          4'd11: s_len <= {18'd0, |dl_data[31:13], dl_data[12:0]};
+          4'd12: s_go <= {23'd0, |dl_data[31:8], dl_data[7:0]};
+`endif
           5'd13: o_src <= dl_data;         // ...and the overlay's four
+`ifdef Z33_OLD_FIELDS
           5'd14: o_dst <= dl_data;
           5'd15: o_len <= dl_data;
           5'd16: o_go <= dl_data;
+`else
+          5'd14: o_dst <= {16'd0, |dl_data[31:15], dl_data[14:0]};
+          5'd15: o_len <= {15'd0, |dl_data[31:16], dl_data[15:0]};
+          5'd16: o_go <= {31'd0, |dl_data};
+`endif
           5'd17: f_rgb <= dl_data;         // ...and the fog's three
           5'd18: f_near <= dl_data;
+`ifdef Z33_OLD_FIELDS
           6'd19: f_shift <= dl_data;
           6'd20: f_lod <= dl_data;
+`else
+          6'd19: f_shift <= {26'd0, |dl_data[31:5], dl_data[4:0]};
+          6'd20: f_lod <= {15'd0, |dl_data[31:16], dl_data[15:0]};
+`endif
           6'd34: e_rgb <= dl_data;         // ...and the outline's colour
           6'd35: l_dir <= dl_data[23:0];   // ...and the light's three
           6'd36: l_amb <= (dl_data[31:0] > 32) ? 6'd32 : dl_data[5:0];
           6'd37: l_dif <= (dl_data[31:0] > 32) ? 6'd32 : dl_data[5:0];
           6'd38: d_seg <= dl_data;         // ...and the segment window
           6'd39: m2_src <= dl_data;        // ...and the second request
+`ifdef Z33_OLD_FIELDS
           6'd40: m2_dst <= dl_data;
           6'd41: m2_len <= dl_data;
           6'd42: m2_go  <= dl_data;
+`else
+          6'd40: m2_dst <= {17'd0, |dl_data[31:14], dl_data[13:0]};
+          6'd41: m2_len <= {18'd0, |dl_data[31:13], dl_data[12:0]};
+          6'd42: m2_go  <= {31'd0, |dl_data};
+`endif
           // ---- the gaze: n, then eight words, judged as they arrive ----
           6'd43: begin
             gz_on  <= (dl_data != 32'd0);
@@ -1504,14 +1591,29 @@ module zeta_top #(
             gz_n   <= 4'd0;
             gz_cut <= 1'b0;
           end
+`ifdef Z33_OLD_FIELDS
           6'd52: d_olx <= dl_data;         // ...and where the list is
+`else
+          6'd52: d_olx <= {17'd0, |dl_data[31:14], dl_data[13:0]};         // ...and where the list is
+`endif
           6'd53: d_ortho <= dl_data;       // ...and the orthographic depth
+`ifdef Z33_OLD_FIELDS
           6'd54: d_ltab <= dl_data;        // ...and the light table
+`else
+          6'd54: d_ltab <= {17'd0, |dl_data[31:14], dl_data[13:0]};        // ...and the light table
+`endif
           6'd55: d_fwin <= dl_data;        // ...and the window
+`ifdef Z33_OLD_FIELDS
           6'd56: d_fa <= dl_data;          // ...and the far mover's four
           6'd57: d_fm <= dl_data;
           6'd58: d_fl <= dl_data;
           6'd59: d_fg <= dl_data;
+`else
+          6'd56: d_fa <= {7'd0, |dl_data[31:24], dl_data[23:0]};          // ...and the far mover's four
+          6'd57: d_fm <= {17'd0, |dl_data[31:14], dl_data[13:0]};
+          6'd58: d_fl <= {18'd0, |dl_data[31:13], dl_data[12:0]};
+          6'd59: d_fg <= {29'd0, |dl_data[31:2], dl_data[1:0]};
+`endif
           6'd60: d_anch <= (dl_data != 32'd0);   // ...and the crown at anchors
           6'd62: e_pal0 <= dl_data[30:0];        // ...and the outline's other colours
           6'd63: e_pal1 <= dl_data[14:0];        //    (the sweep's last two codes)
@@ -1608,10 +1710,20 @@ module zeta_top #(
                 ml_mesh <= DMEM_WORDS - CMESH_WORDS) msel <= 3'd3;
             else begin ml_obj <= 1'b1; ml_okr <= 1'b0; st <= I_MNX; end
           3'd3: begin ml_d0 <= dl_data; msel <= 3'd4; end
+`ifdef Z33_OLD_STREAM
           3'd4: begin ml_d1 <= dl_data; msel <= 3'd5; end
           3'd5: begin ml_d2 <= dl_data; msel <= 3'd6; end
           3'd6: begin ml_d3 <= dl_data; msel <= 3'd7; end
+`else
+          3'd4: msel <= 3'd5;
+          3'd5: begin ml_d1 <= stream_eff; msel <= 3'd6; end
+          3'd6: begin ml_d2 <= stream_eff; msel <= 3'd7; end
+`endif
+`ifdef Z33_OLD_STREAM
           default: begin ml_d4 <= dl_data; st <= I_MCHK; end
+`else
+          default: begin ml_d3 <= stream_eff; ml_d4 <= dl_data; st <= I_MCHK; end
+`endif
         endcase
       end
       I_MCHK: begin                       // the verdict (gpu.py _cart_mesh)
@@ -1686,9 +1798,15 @@ module zeta_top #(
         if (o_go == 32'd0) st <= I_CARD;
         else if (vpm_on ||                // (spec.VPM_BASE: the SRAM is the program's cache -- nothing moves under it)
                  o_len == 32'd0 || o_len > OVL_MAX[31:0] || o_src[31] ||
+`ifdef Z33_OLD_LIMITS
                  o_dst[31] || eff_ovl[31] ||
                  eff_ovl + o_len > CRAM_WORDS[31:0] ||
                  o_dst + o_len > IMEM_WORDS[31:0]) st <= I_OCLR;
+`else
+                 |o_dst[31:15] || |eff_ovl[31:22] ||
+                 {1'b0,eff_ovl[21:0]} + {7'd0,o_len[15:0]} > CRAM_WORDS[22:0] ||
+                 {1'b0,o_dst[14:0]} + o_len[15:0] > IMEM_WORDS[15:0]) st <= I_OCLR;
+`endif
         else begin
           dma_addr <= CRAM_CART_BASE[22:0] + {eff_ovl[21:0], 1'b0};
           dma_dst  <= o_dst[IMEM_BITS-1:0];
