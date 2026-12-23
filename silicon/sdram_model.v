@@ -77,10 +77,14 @@ module sdram_model #(
 
   always @(negedge clk) begin
     for (k = 0; k < 4; k = k + 1) begin
-      since_act[k] = since_act[k] + 1; since_pre[k] = since_pre[k] + 1;
-      since_wr[k] = since_wr[k] + 1;
+      // (they stop: a bank left alone for 2^31 clocks -- forty seconds of
+      // a cart that never touches it -- rolled over to a negative age, and
+      // its next command was refused as too soon)
+      if (since_act[k] < 1000) since_act[k] = since_act[k] + 1;
+      if (since_pre[k] < 1000) since_pre[k] = since_pre[k] + 1;
+      if (since_wr[k] < 1000) since_wr[k] = since_wr[k] + 1;
     end
-    since_ref = since_ref + 1;
+    if (since_ref < 1000) since_ref = since_ref + 1;
     if (moded) begin
       ref_t = ref_t + 1;
       if (ref_t >= REF_EVERY) begin ref_t = 0; owed = owed + 1; end
