@@ -796,16 +796,16 @@ module zeta_top #(
   localparam F35_ZX = 1'b1;
   wire [25:0] enc_zx = tzx ^ (F35_ZX ? tzy : 26'd0);
   wire [25:0] stored_zx;
-  localparam F35_CYG = 1'b0;
+  localparam F35_CYG = 1'b1;
   wire [25:0] enc_cyg = tcyg ^ (F35_CYG ? tcxg : 26'd0);
   wire [25:0] stored_cyg;
-  localparam F35_CYB = 1'b0;
+  localparam F35_CYB = 1'b1;
   wire [25:0] enc_cyb = tcyb ^ (F35_CYB ? tcxb : 26'd0);
   wire [25:0] stored_cyb;
-  localparam F35_X1 = 1'b0;
+  localparam F35_X1 = 1'b1;
   wire [35:0] enc_x1 = tx1 ^ (F35_X1 ? ty1 : 36'd0);
   wire [35:0] stored_x1;
-  localparam F35_X2 = 1'b0;
+  localparam F35_X2 = 1'b1;
   wire [35:0] enc_x2 = tx2 ^ (F35_X2 ? ty2 : 36'd0);
   wire [35:0] stored_x2;
   assign tq_in = {tx0, ty0, enc_x1, ty1, enc_x2, ty2, tc0,
