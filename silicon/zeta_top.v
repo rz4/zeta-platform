@@ -858,7 +858,14 @@ module zeta_top #(
   // the device by exactly that order. sk_n counts a cycle late (sk_wd)
   // so the prefetch never reads the word the RAM is committing.
   reg [31:0] skid [0:127];
+`ifdef Z34_OLD_SKID
   reg [31:0] sk_q;
+`else
+  // Reversible encoding puts a functional LUT on the low-half
+  // RAM input path. Retain the same synchronous read and FIFO cadence.
+  reg [31:0] sk_encoded;
+  wire [31:0] sk_q = {sk_encoded[31:16],sk_encoded[15:0]^sk_encoded[31:16]};
+`endif
   reg [7:0]  sk_w, sk_r;
   reg        sk_wd;                  // write landed last cycle
   reg [7:0]  sk_n;
@@ -884,7 +891,11 @@ module zeta_top #(
   reg [31:0] dma_word;
   wire       dma_step, dma_done, dma_ack;
   always @(posedge clk)
+`ifdef Z34_OLD_SKID
     sk_q <= skid[blit_take ? sk_r[6:0] + 7'd1 : sk_r[6:0]];
+`else
+    sk_encoded <= skid[blit_take ? sk_r[6:0] + 7'd1 : sk_r[6:0]];
+`endif
   wire [15:0] dma_data;
   // THE SEGMENT WINDOW (SEG_BASE): every presented CRAM offset is read
   // as offset + d_seg. The presented value keeps its old refusals (a
@@ -1415,7 +1426,11 @@ module zeta_top #(
       if (dma_step && b_run) begin
         if (!b_hi) begin b_lo <= {16'd0, dma_data}; b_hi <= 1'b1; end
         else begin
+`ifdef Z34_OLD_SKID
           skid[sk_w[6:0]] <= {dma_data, b_lo[15:0]};
+`else
+          skid[sk_w[6:0]] <= {dma_data, b_lo[15:0]^dma_data};
+`endif
           sk_w <= sk_w + 8'd1;
           b_hi <= 1'b0;
         end

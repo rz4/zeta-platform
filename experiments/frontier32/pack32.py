@@ -133,9 +133,15 @@ def actor():
     vs=pair(h)
     return vs+faces+pair(colors),[len(verts)|(len(faces)<<16),0,len(vs),len(vs)+len(faces),4]
 
-def build(src,dst,ordered=False,cull=False,add_actor=False,depth=262144):
+def build(src,dst,ordered=False,cull=False,add_actor=False,depth=262144,exact_texture=False):
     pages,objs,ids,tex=layout(*load(src),ordered,cull)
-    for obj in objs:obj[3]=depth
+    # TEX_ANCHOR is global. Opt out for the original per-pixel sampler.
+    fast=False
+    for obj in objs:
+        obj[3]=depth
+        if not exact_texture and obj[5]&S.OBJ_TEX and not obj[5]&(S.OBJ_WRAP|S.OBJ_JOIN):
+            obj[5]|=S.OBJ_LODSPAN
+            fast=True
     n=len(pages);moves=(n+3)//4;lines=[]
     if moves*4096+1024>S.CRAM_WORDS:raise ValueError('Cart too large')
     def put(tag,at,w):
@@ -149,6 +155,7 @@ def build(src,dst,ordered=False,cull=False,add_actor=False,depth=262144):
     if len(objs)>S.OL_MAX:raise ValueError('Actor needs one additional object')
     ob=S.OL_BASE+1
     for i,obj in enumerate(objs):put('.data',ob+6*i,obj)
+    if fast:put('.data',S.TEX_ANCHOR,[1])
     put('.data',S.CLEAR_SET,[0x101429])
     def e(*a):lines.extend(a)
     def store(a,v):e(f'push {v}',f'store {a}')
@@ -180,5 +187,5 @@ def build(src,dst,ordered=False,cull=False,add_actor=False,depth=262144):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('obj',type=Path);p.add_argument('output',type=Path)
-    for flag in ('preserve-order','cull','actor'):p.add_argument('--'+flag,action='store_true')
-    a=p.parse_args();build(a.obj,a.output,a.preserve_order,a.cull,a.actor)
+    for flag in ('preserve-order','cull','actor','exact-texture'):p.add_argument('--'+flag,action='store_true')
+    a=p.parse_args();build(a.obj,a.output,a.preserve_order,a.cull,a.actor,exact_texture=a.exact_texture)

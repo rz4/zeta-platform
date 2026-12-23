@@ -407,14 +407,39 @@ module zgpu (
                             + (44'sd1 <<< (emsb + 5'd6));
   wire signed [43:0] pmul_v = pclip(cacc[1]) * $signed({1'b0, rr1})
                             + (44'sd1 <<< (emsb + 5'd6));
+`ifdef Z34_OLD_SHIFT
   wire signed [43:0] psh_u = praw_u >>> (emsb + 5'd7);
   wire signed [43:0] psh_v = praw_v >>> (emsb + 5'd7);
+`else
+  // W is clamped to [256,1048575]. The right shift is 15..26.
+  // Prepare the variable part in beat 1, three beats before use.
+  (* preserve *) reg [3:0] shift_tail;
+  always @(posedge clk)
+    if (st==S_WALK && !stall && boxing==0 && tph==4'd1)
+      shift_tail <= emsb[3:0] - 4'd8;
+  wire signed [43:0] psh_u = $signed(praw_u[43:15]) >>> shift_tail;
+  wire signed [43:0] psh_v = $signed(praw_v[43:15]) >>> shift_tail;
+`endif
   // the LOD by the quotient rule (thresholds multiplied through by W),
   // ONE term per beat through ONE multiplier: four beats, a running max.
   // Packed into a single beat this was the whole timing violation --
   // four multiplies, four absolutes and a max tree between two flops.
+`ifdef Z34_OLD_GRAD
   wire [14:0] ua_sel = (tph <= 4'd8) ? ucfp0 : ucfp1;
   wire signed [25:0] gg_sel = (tph == 4'd7 || tph == 4'd9) ? fcx[2] : fcy[2];
+`else
+  // Only phases 7..10 consume the gradient. Keep their operands
+  // independent of the commit/seek enable. At 4/5 prepare X, at
+  // 7/8/9 prepare Y/X/Y. A stall must hold both selections.
+  (* preserve *) reg signed [25:0] gg_sel;
+  (* preserve *) reg use_v;
+  always @(posedge clk)
+    if (st==S_WALK && !stall) begin
+      gg_sel <= (tph==4'd7 || tph==4'd9) ? fcy[2] : fcx[2];
+      use_v <= tph==4'd8 || tph==4'd9;
+    end
+  wire [14:0] ua_sel = use_v ? ucfp1 : ucfp0;
+`endif
   wire signed [25:0] gb_sel = (tph == 4'd7) ? fcx[0] :
                               (tph == 4'd8) ? fcy[0] :
                               (tph == 4'd9) ? fcx[1] : fcy[1];
@@ -508,9 +533,22 @@ module zgpu (
   wire signed [63:0] emP = emA_r * emB_r;
   // the steps: shifts of the same differences, sign-extended to the
   // accumulator's exact width
+`ifdef Z34_OLD_STEP
   wire signed [63:0] edx0 = {{23{d01y[36]}}, d01y, {SUB{1'b0}}};
   wire signed [63:0] edx1 = {{23{d12y[36]}}, d12y, {SUB{1'b0}}};
   wire signed [63:0] edx2 = {{23{d20y[36]}}, d20y, {SUB{1'b0}}};
+`else
+  // Only Y deltas feed the left lookahead, seek and commit chain.
+  // Capture once in the existing setup window, before the first pixel.
+  (* preserve *) reg signed [36:0] step01, step12, step20;
+  always @(posedge clk)
+    if (st==S_WALK && boxing==4'd9 && !stall) begin
+      step01 <= d01y; step12 <= d12y; step20 <= d20y;
+    end
+  wire signed [63:0] edx0 = {{23{step01[36]}}, step01, {SUB{1'b0}}};
+  wire signed [63:0] edx1 = {{23{step12[36]}}, step12, {SUB{1'b0}}};
+  wire signed [63:0] edx2 = {{23{step20[36]}}, step20, {SUB{1'b0}}};
+`endif
   wire signed [63:0] edy0 = {{23{d01x[36]}}, d01x, {SUB{1'b0}}};
   wire signed [63:0] edy1 = {{23{d12x[36]}}, d12x, {SUB{1'b0}}};
   wire signed [63:0] edy2 = {{23{d20x[36]}}, d20x, {SUB{1'b0}}};
