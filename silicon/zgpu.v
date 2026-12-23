@@ -537,12 +537,22 @@ module zgpu (
   wire f0 = ori_p ? (eacc[0] < 0) : (eacc[0] > 0);
   wire f1 = ori_p ? (eacc[1] < 0) : (eacc[1] > 0);
   wire f2 = ori_p ? (eacc[2] < 0) : (eacc[2] > 0);
-  wire r0 = ori_p ? (d01y < 0) : (d01y > 0);
-  wire r1 = ori_p ? (d12y < 0) : (d12y > 0);
-  wire r2 = ori_p ? (d20y < 0) : (d20y > 0);
-  wire l0 = ori_p ? (d01y > 0) : (d01y < 0);
-  wire l1 = ori_p ? (d12y > 0) : (d12y < 0);
-  wire l2 = ori_p ? (d20y > 0) : (d20y < 0);
+  // WHICH WAY EACH EDGE WANTS, FROM REGISTERS. The vertices stand still from the box to the row's end, so the signs of
+  // their differences are taken while the box is set up (boxing 11..1) and held: the early row end no longer opens
+  // with a 37-bit subtract and compare. (v -> crow missed setup by 1.311 ns: CI run 51181798684. Registering the
+  // differences whole cost some 300 ALMs, and the device: run 51187607461.)
+  reg [2:0] dpos, dneg;
+  always @(posedge clk)
+    if (boxing != 4'd0) begin
+      dpos <= {d20y > 0, d12y > 0, d01y > 0};
+      dneg <= {d20y < 0, d12y < 0, d01y < 0};
+    end
+  wire r0 = ori_p ? dneg[0] : dpos[0];
+  wire r1 = ori_p ? dneg[1] : dpos[1];
+  wire r2 = ori_p ? dneg[2] : dpos[2];
+  wire l0 = ori_p ? dpos[0] : dneg[0];
+  wire l1 = ori_p ? dpos[1] : dneg[1];
+  wire l2 = ori_p ? dpos[2] : dneg[2];
   wire want_r = (f0 && r0) || (f1 && r1) || (f2 && r2);
   wire want_l = (f0 && l0) || (f1 && l1) || (f2 && l2);
   wire stuck  = (f0 && !r0 && !l0) || (f1 && !r1 && !l1) || (f2 && !r2 && !l2);
@@ -568,6 +578,16 @@ module zgpu (
                || (tanch && am == AM_RUN);
   // the next row starts from the anchor -- or, when this very pixel is the
   // row's first AND its last, from here
+  function fits30(input signed [35:0] a);
+    fits30 = (a[35:29] == {7{a[29]}});
+  endfunction
+  reg seek_safe;
+  always @(posedge clk)
+    if (st == S_WALK && boxing == 4'd9 && !stall)
+      seek_safe <= fits30(v[0]) && fits30(v[1]) && fits30(v[2])
+                && fits30(v[3]) && fits30(v[4]) && fits30(v[5]);
+  wire missed = seek_safe && !degen && !covered &&
+                ((wph == W_SEEKR && want_l) || (wph == W_SEEKLU && want_r));
   wire use_cur = commit && (wph != W_DRAW) && !degen;
   wire signed [63:0] rb0 = use_cur ? eacc[0] : erow[0];
   wire signed [63:0] rb1 = use_cur ? eacc[1] : erow[1];
@@ -1228,9 +1248,17 @@ module zgpu (
   wire [7:0]  c_mnx = pb_cur[7:0],   c_mxx = pb_cur[15:8];
   wire [7:0]  c_mny = pb_cur[23:16], c_mxy = pb_cur[31:24];
   wire [16:0] c_fov = pb_cur[48:32];
+  // THE ROWS NEED NO COMPARATOR. The flush walks the frame in SCREEN
+  // order and `grow` only ever counts up between the first band's clear
+  // and the frame's end, so for any owner the FIRST row written is its
+  // topmost and the LAST is its bottommost: the top keeps the first value
+  // it is given (an empty box's 255 is the only "not yet" -- a row in twos
+  // is at most 143), the bottom simply takes every new one. Same words,
+  // two 8-bit compare-and-muxes fewer. (Found by experiments/discovery's
+  // search: first(hy) and last(hy) answer the law's top and bottom.)
   wire [48:0] pb_val = {c_fov + {16'd0, bpin},
-                        (bhy > c_mxy) ? bhy : c_mxy,
-                        (bhy < c_mny) ? bhy : c_mny,
+                        bhy,
+                        (c_mny == 8'd255) ? bhy : c_mny,
                         (bhx > c_mxx) ? bhx : c_mxx,
                         (bhx < c_mnx) ? bhx : c_mnx};
   always @(posedge clk) begin
@@ -1463,7 +1491,7 @@ module zgpu (
                                         // (12 is the commit beat itself)
           endcase
         end else if ((commit && px == hx) ||
-                     (!covered && (wph == W_DRAW ||
+                     (!covered && (wph == W_DRAW || missed ||
                        ((wph == W_SEEKR || (wph == W_START && dir_r)) && px == hx) ||
                        ((wph == W_SEEKLU || (wph == W_START && dir_l)) && px == bxl) ||
                        (wph == W_START && !dir_r && !dir_l)))) begin

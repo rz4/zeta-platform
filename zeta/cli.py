@@ -84,6 +84,9 @@ def main(argv=None) -> int:
                    help="the save the Pocket was left with: the replay "
                         "must write the same words")
     p.add_argument("--shot", default=None, help="write the last frame here (.ppm)")
+    p.add_argument("--exact", action="store_true",
+                   help="the card as the session STARTED, from the copies earlier visits brought home "
+                        "(build/tapes); no pictures but the senses; stop at the first seal that breaks")
 
     p = sub.add_parser("same", help="two carts on one tape: every named cell, "
                                     "every frame (zeta/measure.py)")
@@ -241,6 +244,10 @@ def main(argv=None) -> int:
             cart = cabinet.load_cart(carts.resolve(args.game))
         if args.card:
             cart["sd"] = deploy.card_images(Path(args.card))
+        if args.exact:
+            from . import sdcard
+            cart["sd"], used = sdcard.session_start(Path(args.tape))
+            print("the card as the session started:\n  " + "\n  ".join(used or ["(nothing brought home before it)"]))
         blob = Path(args.tape).read_bytes()
         pads = ztape.read4(args.tape)
         if ztape._is_image(blob):
@@ -249,12 +256,33 @@ def main(argv=None) -> int:
                 print(f"NOT THIS GAME: {why}")
                 return 1
         t0 = time.time()
+        seals = dict(ztape.decode(blob)[0].get("seals", ())) if args.exact and ztape._is_image(blob) else {}
+        good = [-1]
+
+        class Broke(Exception):
+            pass
 
         def each(f, m):
-            if f % 600 == 599:
+            if f % (6000 if args.exact else 600) == (6000 if args.exact else 600) - 1:
                 print(f"  frame {f + 1:,} of {len(pads):,} "
                       f"({(f + 1) / (time.time() - t0):.0f} a second)", flush=True)
-        m = ztape.replay(cart, pads, each)
+            if f in seals:
+                if m.frame_seals[f] != seals[f]:
+                    raise Broke(f)
+                good[0] = f
+        if args.exact:
+            from . import measure
+            try:
+                with measure._Blind(senses=True):
+                    m = ztape.replay(cart, pads, each)
+            except Broke as e:
+                print(f"NOT THE SESSION: the Pocket and the law agree to frame {good[0]:,} (a seal) and part by "
+                      f"frame {e.args[0]:,} ({e.args[0] / 3600:.1f} min). The card as it started is above; if it "
+                      f"is right, the Pocket did something the law does not -- snapshot at {good[0]:,} and run "
+                      f"the silicon from there (SiliconMachine(state=...)).")
+                return 1
+        else:
+            m = ztape.replay(cart, pads, each)
         if ztape._is_image(blob):
             head = ztape.decode(blob)[0]
             why = ztape.sealed(head, m)

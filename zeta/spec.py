@@ -1986,7 +1986,7 @@ LOADER_SIG2 = 11700             # a MIRROR of the signature, written into
                                 # delivers intact -- so the loader's
                                 # testimony survives even if the top of
                                 # memory does not
-LOADER_BUILD = 127              # bumped per bitstream: word +7 of the
+LOADER_BUILD = 128              # bumped per bitstream: word +7 of the
                                 # (127 = 126 and ldg / stg: the lease, the vertex cache the VM borrows while
                                 #  it runs; the band on die without its gutter; the DSP batch)
                                 # (126 = 125 and ldf / stf: the far memory a word at a
