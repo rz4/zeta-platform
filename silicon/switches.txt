@@ -6,3 +6,4 @@
 # F39_DMEM_CE  the program's data read only when a load wants it
 # F39_SKEW     the program cache's sets rotated by region (diagnostic)
 # F40_VIS_SKIP a short object list's visibility walk stops at its end
+F38_RESTART
