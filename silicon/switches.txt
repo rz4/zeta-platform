@@ -5,3 +5,4 @@
 # F39_PACK_CMEM, F39_PACK_TMEM   ask Quartus for 2,048-deep slices of the colour band and the texture store
 # F39_DMEM_CE  the program's data read only when a load wants it
 # F39_SKEW     the program cache's sets rotated by region (diagnostic)
+F39_PACK_TMEM
