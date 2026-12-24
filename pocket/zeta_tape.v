@@ -122,6 +122,7 @@ module zeta_tape #(
   // Prefix grows up, timings down. Footer is the committed count.
   localparam [2:0] J_TIME=3'd5;
   reg [19:0] elapsed = 0;
+  reg [19:0] held = 0;                // the frame just ended, until its three halves are written
   reg counting = 0, pending_time = 0;
   reg [HW-2:0] samples = 0;
   wire [HW-1:0] boundary = LAST - {samples,1'b0} - 2'd2;
@@ -212,8 +213,8 @@ module zeta_tape #(
       J_TIME: begin
         w_last = step==2;
         case(step)
-          0: begin wa=boundary; wd=elapsed[15:0]; end
-          1: begin wa=boundary+1'b1; wd={12'hc38,elapsed[19:16]}; end
+          0: begin wa=boundary; wd=held[15:0]; end
+          1: begin wa=boundary+1'b1; wd={12'hc38,held[19:16]}; end
           default: begin wa=LAST; wd=samples+1'b1; end
         endcase
       end
@@ -255,13 +256,14 @@ module zeta_tape #(
     if (counting && !meter_done && !(&elapsed)) elapsed <= elapsed+1'b1;
     if (meter_done && counting) begin
       counting <= 0;
-      if (!fz_s[2] && !full) pending_time <= 1;
+      if (!fz_s[2] && !full) begin pending_time <= 1; held <= elapsed; end
     end
-    if (pad_stb && run && !fz_s[2] && !full && !meter_busy && !counting) begin
-      counting<=1; elapsed<=20'd2;
-`else
-    if (pad_stb && run && !fz_s[2]) begin
+    // A PAD IS NEVER REFUSED FOR THE METER (as sent, it was: a frame that ends inside the vblank is followed by the
+    // next frame's pad three clocks later, the time's write was still pending, and that pad never reached the tape --
+    // on exactly the frames that ran long). The finished time waits in `held`; the count starts again at once.
+    if (pad_stb && run && !fz_s[2] && !full) begin counting<=1; elapsed<=20'd2; end
 `endif
+    if (pad_stb && run && !fz_s[2]) begin
       pend_pad <= 1'b1; pend_word <= pad_word; pend_x <= pad_xword;
       pend_seal <= seal_word;
     end
