@@ -393,7 +393,13 @@ module zseq (
   reg [10:0] nv, nf;
 `endif
   assign rd_obj = o[8:0];
+  // F37: sample the pending write halfway before its original edge.
+  // Reader and ownership updates stay on the rising edge.
+`ifdef F37_RISE_OBJECT
   always @(posedge clk) begin
+`else
+  always @(negedge clk) begin
+`endif
 `ifdef Z32_STAGE
     if (or_we) orec[or_wa] <= or_wd;
 `else
@@ -402,6 +408,8 @@ module zseq (
     if (rst_n && first_pass && st==S_ONXT && !streaming)
       orec[o[8:0]] <= {o_lo,o_hi,onf_c,oab_c};
 `endif
+  end
+  always @(posedge clk) begin
     or_q <= orec[o[8:0]];
   end
   reg signed [31:0] dxr, dyr, dzr;

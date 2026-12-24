@@ -759,12 +759,28 @@ module zeta_top #(
   wire        tq_rdy   = (tq_n < (1 << TQ_LG) - 1);
   wire        gpu_rdy_w;
   wire        tq_pop   = gpu_rdy_w && !tq_empty && !tq_go;
+  // F37: sample the pending write halfway before its original edge.
+  // Reader and ownership updates stay on the rising edge.
+`ifdef F37_RISE_QUEUE
   always @(posedge clk) begin
+`else
+  always @(negedge clk) begin
+`endif
     if (tri_go) tq_mem[tq_wp[TQ_LG-1:0]] <= tq_in[TQ_W-1:TQ_B];
-    if (tq_pop) tq_hi <= tq_mem[tq_rp[TQ_LG-1:0]];
   end
   always @(posedge clk) begin
+    if (tq_pop) tq_hi <= tq_mem[tq_rp[TQ_LG-1:0]];
+  end
+  // F37: sample the pending write halfway before its original edge.
+  // Reader and ownership updates stay on the rising edge.
+`ifdef F37_RISE_QUEUE
+  always @(posedge clk) begin
+`else
+  always @(negedge clk) begin
+`endif
     if (tri_go) tq_blk[tq_wp[TQ_LG-1:0]] <= tq_in[TQ_B-1:0];
+  end
+  always @(posedge clk) begin
     if (tq_pop) tq_lo <= tq_blk[tq_rp[TQ_LG-1:0]];
   end
   always @(posedge clk) begin

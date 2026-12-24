@@ -1,0 +1,4 @@
+both PASS 200000 cycles, 132997 queue pops, 38282 object publishes, 132322 object reads
+queue PASS 200000 cycles, 132997 queue pops, 38282 object publishes, 132322 object reads
+object PASS 200000 cycles, 132997 queue pops, 38282 object publishes, 132322 object reads
+off PASS 200000 cycles, 132997 queue pops, 38282 object publishes, 132322 object reads
