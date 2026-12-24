@@ -424,7 +424,7 @@ def tape_sim() -> Path:
     if not sim.exists():
         cmd = ["verilator", *SWITCH_ARGS, "--cc", "--exe", "--build", "-O2", "-Wno-lint",
                "--top-module", "zeta_tape", "-Mdir", str(out), "-o", "sim",
-               "-I" + str(SIL / "gen"), "-CFLAGS", "-O2",
+               "-I" + str(SIL / "gen"), "-CFLAGS", " ".join(["-O2"] + ["-D" + m.split("=")[0] for m in switches()]),
                str(pocket / "zeta_tape.v"), str(pocket / "tb_tape.cpp")]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if not sim.exists():
