@@ -7,3 +7,4 @@
 # F39_SKEW     the program cache's sets rotated by region (diagnostic)
 # F40_VIS_SKIP a short object list's visibility walk stops at its end
 F38_RESTART
+F39_PACK_TMEM
