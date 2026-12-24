@@ -656,7 +656,11 @@ module zgpu (
   // THIS STEP ADDS NO BLENDING. It moves the writes on die and flushes
   // them, and the picture must not change by a pixel. Blending is a
   // read-modify-write on top, once cross says the move itself is exact.
+`ifdef F39_PACK_CMEM
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [14:0] cmem [0:ZW * TH - 1];
+`else
   (* ramstyle = "M10K" *) reg [14:0] cmem [0:ZW * TH - 1];
+`endif
   // THE IDENTITY PLANE (spec.OBJ_EDGE): who owns each pixel of this
   // band. Written where the depth is written -- only by OPAQUE faces,
   // for the same reason: a blended face is a veil, and outlining the
@@ -756,7 +760,11 @@ module zgpu (
   // held 8.1 M10K blocks of nothing, a third of the texture memory.
   // 1360 = 1024 + 256 + 64 + 16, so the multiply is four shifts and
   // three adds on a THREE-BIT page number.
+`ifdef F39_PACK_TMEM
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [14:0] tmem [0:TEX_PAGES*TEX_STRIDE-1];
+`else
   (* ramstyle = "M10K" *) reg [14:0] tmem [0:TEX_PAGES*TEX_STRIDE-1];
+`endif
   // ...AND IT IS RESOLVED PER TRIANGLE, NOT PER PIXEL. The page latches
   // once at tri_go; putting the four-term add in the per-pixel address
   // cost 0.715 ns of setup for seven M10K blocks, which is the wrong way

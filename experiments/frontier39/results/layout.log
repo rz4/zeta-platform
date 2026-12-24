@@ -1,0 +1,4 @@
+Training frames 5 chosen stride 116 insert before PC 30156 padding words 192
+baseline train 11929 test 12085 total 24014 worst 2493
+rotated train 11421 test 11521 total 22942 worst 2362
+padding train 11848 test 11988 total 23836 worst 2476

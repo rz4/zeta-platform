@@ -246,7 +246,15 @@ module zvm #(
   wire [31:0] a_data = st_seti ? {22'd0, iq[23:14]} : st_store ? tos : nos;
   always @(posedge clk) begin
     if (a_we) dmem[a_addr] <= a_data;
+`ifdef F39_DMEM_CE
+    // Port A's read result is consumed only in V_LOAD. Keep the enable
+    // independent of hit and fuel to avoid extending their timing cone.
+    else if (running && vst == V_EXEC &&
+             (op == OP_LOAD || op == OP_LOADI || op == OP_SINQ))
+      dq <= dmem[a_addr];
+`else
     else dq <= dmem[a_addr];
+`endif
   end
   always @(posedge clk) begin
     if (ext_we && !running) dmem[ext_addr] <= ext_wdata;
@@ -262,26 +270,43 @@ module zvm #(
     if (!rst_n) seal <= 32'd0;
     else if (f_we) seal <= ({seal[26:0], seal[31:27]} ^ {18'd0, f_a}) + f_d;
 
+`ifdef F39_SKEW
+  // Rotate each 1K-word region by -12 lines per region number.
+  // Low two set bits stay untouched. Tags and word offsets are unchanged.
+  function [6:0] f39_set(input [PAW-1:3] ln);
+    reg [4:0] bank;
+    begin
+      bank = ln[9:5] - ln[14:10] - {ln[13:10],1'b0};
+      f39_set = {bank,ln[4:3]};
+    end
+  endfunction
+  wire [6:0] fetch_set = f39_set(fetch_addr[PAW-1:3]);
+  wire [6:0] fill_set  = f39_set(ic_line);
+`else
+  wire [6:0] fetch_set = fetch_addr[CI-1:3];
+  wire [6:0] fill_set  = ic_line[CI-1:3];
+`endif
+
   always @(posedge clk) begin
     // THE CACHE: a refill writes, the fetch reads (a simple dual port)
-    if (ic_we) cdata[{ic_line[CI-1:3], ic_wo}] <= ic_wd;
-    iq   <= cdata[fetch_addr[CI-1:0]];
-    tq   <= ctag[fetch_addr[CI-1:3]];
+    if (ic_we) cdata[{fill_set, ic_wo}] <= ic_wd;
+    iq   <= cdata[{fetch_set,fetch_addr[2:0]}];
+    tq   <= ctag[fetch_set];
 `ifdef F38_RESTART
     if (!rst_n || ic_done || ic_flush || !ic_req) committed <= 0;
     else if (ic_we) committed <= ic_wo + 3'd1;
     just_done <= rst_n && ic_done;
     prefix_hit <= rst_n && ic_req && !ic_flush &&
                   fetch_addr[PAW-1:3] == ic_line && fetch_addr[2:0] < committed;
-    vq <= cval[fetch_addr[CI-1:3]] && !ic_flush &&
-          !(ic_req && fetch_addr[CI-1:3] == ic_line[CI-1:3]);
+    vq <= cval[fetch_set] && !ic_flush &&
+          !(ic_req && fetch_set == fill_set);
 `else
-    vq   <= cval[fetch_addr[CI-1:3]] && !(ic_we || ic_done || ic_flush);
+    vq   <= cval[fetch_set] && !(ic_we || ic_done || ic_flush);
 `endif
     fa_r <= fetch_addr;
     if (ic_done) begin
-      ctag[ic_line[CI-1:3]] <= ic_line[PAW-1:CI];
-      cval[ic_line[CI-1:3]] <= 1'b1;
+      ctag[fill_set] <= ic_line[PAW-1:CI];
+      cval[fill_set] <= 1'b1;
       ic_req <= 1'b0;
     end
     if (ic_flush) cval <= {(1 << (CI-3)){1'b0}};
