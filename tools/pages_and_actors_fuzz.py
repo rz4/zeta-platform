@@ -1,6 +1,6 @@
 """random scenes of streamed pages (A7 and A8), OBJ_CART meshes and ordinary meshes together, in any list order, under a camera
 that moves and turns; law (pages as ordinary meshes) against silicon, picture and sound. Some frames pass through the near plane.
-argv: first seed, count. PRESSURE=1 repeats the objects until their vertices are well past the cache's 3,832. ALLBANDS=1 sends every A8 to group zero. Every frame also asks PICK and VIS and wears the answers of
+argv: first seed, count. SLOT=n: the pages start at far page n (16340: they straddle the window the SRAM holds, frontier 36). PRESSURE=1 repeats the objects until their vertices are well past the cache's 3,832. ALLBANDS=1 sends every A8 to group zero. Every frame also asks PICK and VIS and wears the answers of
 the frame before as a triangle's colour, so a wrong answer is a wrong picture. Streamed models are flat or Gouraud (A8's page
 format here is flat only), culled or not, outlined or not."""
 import sys,random,copy,os; sys.path[:0]=['.','experiments/frontier30']
@@ -12,7 +12,7 @@ M=0xffffffff; ONE=65536; FR=5
 CAMS=(spec.CAM_X,spec.CAM_Y,spec.CAM_Z,spec.CAM_YAW,spec.CAM_PITCH,spec.CAM_ROLL)
 full=[0]; LO=10 if os.environ.get('PRESSURE') else 3
 def go(seed):
-    r=random.Random(seed); dm={}; cram=[]; far={}; at=[600]; slot=0
+    r=random.Random(seed); dm={}; cram=[]; far={}; at=[600]; slot=int(os.environ.get('SLOT',0))
     def put(a,w):
         for i,v in enumerate(w): dm[a+i]=v&M
     def alloc(n):
