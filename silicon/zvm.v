@@ -78,7 +78,7 @@ module zvm #(
   reg [PAW-CI-1:0] tq;                      // the tag read beside iq
   reg              vq;                      // ...and its valid bit
   reg [PAW-1:0]    fa_r;                    // the address iq was fetched from
-  wire hit = vq && (tq == fa_r[PAW-1:CI]);
+  wire tag_hit = vq && (tq == fa_r[PAW-1:CI]);
   initial cval = {(1 << (CI-3)){1'b0}};
   reg [31:0] dmem [0:DMEM_WORDS-1];
 `ifdef ZETA_BAKE_CART
@@ -135,6 +135,15 @@ module zvm #(
   wire is_g   = (op == OP_LDG) || (op == OP_STG);
   wire is_ld  = (op == OP_LDF) || (op == OP_LDG);     // the far word's and the lease's: one wait, one handshake
   wire is_st  = (op == OP_STF) || (op == OP_STG);
+`ifdef F38_RESTART
+  // In-order refill, one owner. Prefix length at the RAM READ edge,
+  // excluding a concurrent write (no mixed-port forwarding assumption).
+  reg [2:0] committed;
+  reg prefix_hit, just_done;
+  wire hit = (prefix_hit || tag_hit) && !(ic_req && (is_ld || is_st));
+`else
+  wire hit = tag_hit;
+`endif
   wire bad_w  = is_g ? tos_bad_lease : tos_bad_far;
   wire imm_bad_sh   = (imm < 0) || (imm > 31);
   // ISA GENERATION 3: jnz is jz with the test turned over; they share
@@ -258,7 +267,17 @@ module zvm #(
     if (ic_we) cdata[{ic_line[CI-1:3], ic_wo}] <= ic_wd;
     iq   <= cdata[fetch_addr[CI-1:0]];
     tq   <= ctag[fetch_addr[CI-1:3]];
+`ifdef F38_RESTART
+    if (!rst_n || ic_done || ic_flush || !ic_req) committed <= 0;
+    else if (ic_we) committed <= ic_wo + 3'd1;
+    just_done <= rst_n && ic_done;
+    prefix_hit <= rst_n && ic_req && !ic_flush &&
+                  fetch_addr[PAW-1:3] == ic_line && fetch_addr[2:0] < committed;
+    vq <= cval[fetch_addr[CI-1:3]] && !ic_flush &&
+          !(ic_req && fetch_addr[CI-1:3] == ic_line[CI-1:3]);
+`else
     vq   <= cval[fetch_addr[CI-1:3]] && !(ic_we || ic_done || ic_flush);
+`endif
     fa_r <= fetch_addr;
     if (ic_done) begin
       ctag[ic_line[CI-1:3]] <= ic_line[PAW-1:CI];
@@ -275,7 +294,11 @@ module zvm #(
       vst <= V_FETCH;                // one cycle to latch imem[0] into iq
     end else if (running) case (vst)
       V_FETCH: vst <= V_EXEC;
+`ifdef F38_RESTART
+      V_MISS: if (ic_done || (ic_we && ic_wo == pc[2:0])) vst <= V_FETCH;
+`else
       V_MISS:  if (ic_done) vst <= V_FETCH;   // the line is in: fetch it again
+`endif
       V_FARL:  if (vf_ack) begin t0 <= vf_rd; vst <= V_EXEC; end   // ldf: the word replaces the address
       V_FARS:  if (vf_ack) vst <= V_ST2;      // stf: written; its second pop as storei's
       V_LOAD: begin                  // dq now holds the loaded word
@@ -292,7 +315,13 @@ module zvm #(
       default: begin                 // V_EXEC: one vm.py loop iteration
         if (fuel == 0) begin running <= 1'b0; vst <= V_FETCH; end
         else if (!hit) begin         // a miss: nothing happens, the line comes
-          ic_req <= 1'b1; ic_line <= fa_r[PAW-1:3]; vst <= V_MISS;
+`ifdef F38_RESTART
+          // Retain line ownership even on a branch or a FAR operation.
+          if (ic_req || just_done)
+            vst <= V_FETCH;
+          else
+`endif
+          begin ic_req <= 1'b1; ic_line <= fa_r[PAW-1:3]; vst <= V_MISS; end
         end
         else begin
           fuel <= fuel - 1'b1;

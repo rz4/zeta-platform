@@ -42,6 +42,9 @@ module zsnd (
     input  wire        aud_rd,       // THE MIXER AS A SENSOR: readback
     input  wire [3:0]  aud_a,        // (spec.AUD_BASE)
     output wire [23:0] aud_q,
+`ifdef F38_STEREO
+    output reg signed [15:0] left, right,
+`endif
     output reg signed [15:0] sample
 );
   `include "params.vh"
@@ -293,6 +296,34 @@ module zsnd (
 
   // ---- THE MIX: the last whole round's sum, >> 2, clamped (spec.AU_CLAMP) -
   reg tick_d;
+`ifdef F38_STEREO
+  // Fixed hard routing per dedicated build. Voice 0 occupies bits 1:0.
+`ifdef F38_ROUTES
+  localparam [31:0] ROUTES = `F38_ROUTES;
+`else
+  localparam [31:0] ROUTES = 32'd0;
+`endif
+  wire [1:0] route = ROUTES[{rv,1'b0} +: 2];
+  reg signed [21:0] al, ar, tl, tr;
+  wire signed [21:0] voice = {{6{bav[15]}},bav};
+  wire signed [21:0] nl = (rv==0 ? 22'sd0 : al) + (route[1] ? 22'sd0 : voice);
+  wire signed [21:0] nr = (rv==0 ? 22'sd0 : ar) + (route[0] ? 22'sd0 : voice);
+  function signed [15:0] sat;
+    input signed [21:0] x;
+    begin sat = x > 22'sd131071 ? 16'sh7fff :
+                x < -22'sd131072 ? 16'sh8000 : x[17:2]; end
+  endfunction
+  always @(posedge clk) begin
+    if (!rst_n) begin left<=0; right<=0; tl<=0; tr<=0; al<=0; ar<=0; end
+    else begin
+      if (vb) begin
+        al<=nl; ar<=nr;
+        if (rv==4'd15) begin tl<=nl; tr<=nr; end
+      end
+      if (tick_d) begin left<=sat(tl); right<=sat(tr); end
+    end
+  end
+`endif
   wire signed [19:0] mix_s = total[21:2];
   wire signed [15:0] mix_c =
       (mix_s < -20'sd32768) ? -16'sd32768 :

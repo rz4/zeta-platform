@@ -41,6 +41,14 @@ template = ROOT / "pocket/template"
 # KEPT is still a commit to ap_core.qsf, with its reason.
 import os  # noqa: E402
 
+# EXPERIMENT SWITCHES (silicon/switches.txt, as zeta/silicon.py reads it): the same macros, to every file of the project
+_sw = ROOT / "silicon/switches.txt"
+_macros = [l.split("#")[0].strip() for l in _sw.read_text().splitlines() if l.split("#")[0].strip()] if _sw.exists() else []
+if _macros:
+    _q = template / "ap_core.qsf"
+    _q.write_text(_q.read_text().rstrip("\n") + "\n" + "".join(
+        f'set_global_assignment -name VERILOG_MACRO "{m if "=" in m else m + "=1"}"\n' for m in _macros))
+    print("switches:", " ".join(_macros))
 seed = os.environ.get("ZETA_FIT_SEED", "").strip()
 if seed:
     qsf = template / "ap_core.qsf"

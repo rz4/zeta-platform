@@ -53,6 +53,9 @@ module zeta_tape #(
     input  wire [22:0] boot_addr,
     input  wire [31:0] boot_data,
     // the frame's pad word, as the machine latches it into REG_PAD
+`ifdef F38_METER
+    input  wire        meter_done,
+`endif
     input  wire        pad_stb,
     input  wire [15:0] pad_word,
     input  wire [47:0] pad_xword,       // {pad 4, pad 3, pad 2}, the same instant
@@ -115,6 +118,15 @@ module zeta_tape #(
   //   READ  both halves of one word, for the bridge
   localparam [2:0] J_IDLE = 3'd0, J_HEAD = 3'd1, J_NEW = 3'd2,
                    J_HOLD = 3'd3, J_READ = 3'd4;
+`ifdef F38_METER
+  // Prefix grows up, timings down. Footer is the committed count.
+  localparam [2:0] J_TIME=3'd5;
+  reg [19:0] elapsed = 0;
+  reg counting = 0, pending_time = 0;
+  reg [HW-2:0] samples = 0;
+  wire [HW-1:0] boundary = LAST - {samples,1'b0} - 2'd2;
+  wire meter_busy = pending_time || job==J_TIME;
+`endif
   reg [2:0]  job;
   reg [3:0]  step;                    // HEAD's half-word; READ's half
   reg [2:0]  o;                       // NEW and HOLD: the half, from the run's first
@@ -175,17 +187,37 @@ module zeta_tape #(
     wa = {{(17 - HW){1'b0}}, wh}; wd = 16'd0; w_last = 1'b0; o_next = 3'd0;
     case (job)
       J_HEAD: begin
+`ifdef F38_METER
+        w_last = (step == 4'd9);
+`else
         w_last = (step == 4'd8);
+`endif
         wa = {13'd0, step};
         case (step)
           4'd0: wd = MAGIC[15:0];         4'd1: wd = MAGIC[31:16];
           4'd2: wd = LOADER_BUILD[15:0];  4'd3: wd = 16'd0;
           4'd4: wd = csum[15:0];          4'd5: wd = csum[31:16];
-          4'd6: wd = 16'd1;               // flags: sealed (tape.SEALED)...
+`ifdef F38_METER
+          4'd6: wd = 16'd3;
+          4'd9: begin wa = LAST; wd = 0; end
+`else
+          4'd6: wd = 16'd1;
+`endif
+               // flags: sealed (tape.SEALED)...
           4'd7: wd = 16'd8;               // ...every eighth run (tape.SEAL_EVERY)
           default: wd = 16'd0;            // ...and the tape's end
         endcase
       end
+`ifdef F38_METER
+      J_TIME: begin
+        w_last = step==2;
+        case(step)
+          0: begin wa=boundary; wd=elapsed[15:0]; end
+          1: begin wa=boundary+1'b1; wd={12'hc38,elapsed[19:16]}; end
+          default: begin wa=LAST; wd=samples+1'b1; end
+        endcase
+      end
+`endif
       J_NEW, J_HOLD: begin
         if (job == J_NEW && o == cur_size) wd = 16'd0;                 // the end, moved on
         else if (o == 3'd0) wd = cur_flip ? {1'b1, cur_bit, cur_n[10:0]}
@@ -217,7 +249,19 @@ module zeta_tape #(
     rq_s <= {rq_s[1:0], rd_req};
     fz_s <= {fz_s[1:0], freeze};
     if (rq_edge) pend_rd <= 1'b1;
+`ifdef F38_METER
+    // I_WF (pad_stb) is the second accepted frame edge. frame_done is
+    // registered at I_FIN and observed one edge after that last edge.
+    if (counting && !meter_done && !(&elapsed)) elapsed <= elapsed+1'b1;
+    if (meter_done && counting) begin
+      counting <= 0;
+      if (!fz_s[2] && !full) pending_time <= 1;
+    end
+    if (pad_stb && run && !fz_s[2] && !full && !meter_busy && !counting) begin
+      counting<=1; elapsed<=20'd2;
+`else
     if (pad_stb && run && !fz_s[2]) begin
+`endif
       pend_pad <= 1'b1; pend_word <= pad_word; pend_x <= pad_xword;
       pend_seal <= seal_word;
     end
@@ -227,12 +271,25 @@ module zeta_tape #(
         sram_we_n <= 1'b1; sram_oe_n <= 1'b1; sram_doe <= 1'b0;
         step <= 4'd0; ph <= 3'd0;
         if (run && !headed) job <= J_HEAD;
+`ifdef F38_METER
+        else if (pending_time && !pend_pad && !full) begin
+          pending_time<=0;
+          if (!fz_s[2]) job<=J_TIME;
+        end
+        else if (pend_pad && headed && !full && ni >= boundary) begin
+          pend_pad<=0; full<=1;
+        end
+`endif
         else if (pend_pad && headed && !full) begin
           pend_pad <= pad_stb && run && !fz_s[2];   // (one arriving this very clock stays)
           if (first || pend_word != cur_pad || pend_x != cur_x
               || cur_n == (cur_flip ? FLIP_MAX : WHOLE_MAX)) begin
             // a new run -- unless there is no half left to end the tape in
+`ifdef F38_METER
+            if (ne >= {1'b0,boundary}) full<=1;
+`else
             if (ne > {1'b0, LAST}) full <= 1'b1;
+`endif
             else begin
               idx <= ni;
               first <= 1'b0;
@@ -275,6 +332,9 @@ module zeta_tape #(
         if (ph == 3'd4) begin
           ph <= 3'd0;
           if (w_last) begin
+`ifdef F38_METER
+            if (job == J_TIME) samples<=samples+1'b1;
+`endif
             if (job == J_HEAD) headed <= 1'b1;
             job <= J_IDLE;
           end

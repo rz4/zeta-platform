@@ -76,6 +76,9 @@ module zeta_top #(
     input  wire [31:0] card_diag1,   // into DMEM each frame (CARD_DIAG)
     input  wire [31:0] card_diag2,
     output wire        snd_busy,   // events still pending this sample
+`ifdef F38_STEREO
+    output wire signed [15:0] snd_l, snd_r,
+`endif
     output wire signed [15:0] snd_sample,
     // framebuffer line access (the CRAM front buffer): request a line,
     // wait for line_rdy, then read pixels at {line parity, x}; px_rgb is
@@ -1339,6 +1342,9 @@ module zeta_top #(
   zsnd u_snd (
     .clk(clk), .rst_n(core_rst_n),
     .reg_we(st == I_AUC), .reg_idx(aui), .reg_data(dl_data),
+`ifdef F38_STEREO
+    .left(snd_l), .right(snd_r),
+`endif
     .tick(snd_tick), .sample(snd_sample), .busy(snd_busy),
     .aud_rd(st == I_AUD), .aud_a(audi[3:0]), .aud_q(aud_q),
     .frame_go(st == I_GK && tpass == 6'd0),
@@ -1541,7 +1547,11 @@ module zeta_top #(
         // The mover brings the page -- the cart's words from VPM_BASE + v*1,024
         // into frame v mod 32 -- through the overlay's queue, and the VM waits.
         st <= I_PF;
+`ifdef F38_RESTART
+      end else if (!vm_running && !ic_req) begin  // drain before any mover or overlay
+`else
       end else if (!vm_running) begin     // halt, fuel out, or trap:
+`endif
         dsel <= 3'd0; swept2 <= 1'b0;     // first the mover, then render
         dma_two <= 1'b0;
         st <= I_DRD;

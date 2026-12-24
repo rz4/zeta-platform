@@ -25,6 +25,14 @@ from . import clip, spec
 
 ROOT = Path(__file__).resolve().parents[1]
 SIL = ROOT / "silicon"
+# EXPERIMENT SWITCHES: silicon/switches.txt, one Verilog macro a line (NAME or NAME=value; # comments). Every simulation
+# here is built with them, and infra/fit_ci.py gives the same list to Quartus. Empty: the plain machine.
+def switches() -> list[str]:
+    f = Path(__file__).resolve().parent.parent / "silicon" / "switches.txt"
+    return [l.split("#")[0].strip() for l in f.read_text().splitlines() if l.split("#")[0].strip()] if f.exists() else []
+
+
+SWITCH_ARGS = ["-D" + m for m in switches()]
 RTL = ["zvm.v", "zimem.v", "zseq.v", "zmesh.v", "zgpu.v", "zsnd.v", "zcard.v", "zfar.v", "cram_burst.v",
        "cram_fb.v", "zeta_top.v"]
 
@@ -221,14 +229,14 @@ def build() -> Path:
     blob += (SIL / "sram_model.v").read_text()
     blob += (SIL / "sdram_model.v").read_text()
     blob += (SIL / "server.cpp").read_text()
-    tag = hashlib.sha256(blob.encode()).hexdigest()[:12]
+    tag = hashlib.sha256((blob + " ".join(SWITCH_ARGS)).encode()).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-sim-{tag}"
     sim = out / "sim"
     if sim.exists():
         return sim
     _prune(out.parent)
     print("building the silicon simulation (one-time, ~30 s)...")
-    cmd = ["verilator", "--cc", "--exe", "--build", "-O2", "-Wno-lint",
+    cmd = ["verilator", *SWITCH_ARGS, "--cc", "--exe", "--build", "-O2", "-Wno-lint",
            "--top-module", "zeta_sim", "-Mdir", str(out), "-o", "sim",
            "-I" + str(gen),
            "-CFLAGS", f"-DZW={spec.W} -DZH={spec.H} -O2 "
@@ -308,14 +316,14 @@ def build_glass() -> Path:
             *(SIL / f for f in RTL)]
     blob = params + gen_sinq() + "".join(p.read_text() for p in srcs)
     blob += (pocket / "tb_glass.cpp").read_text()
-    tag = hashlib.sha256(blob.encode()).hexdigest()[:12]
+    tag = hashlib.sha256((blob + " ".join(SWITCH_ARGS)).encode()).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-glass-{tag}"
     sim = out / "sim"
     if sim.exists():
         return sim
     _prune(out.parent)
     print("building the video-head simulation (one-time, ~30 s)...")
-    cmd = ["verilator", "--cc", "--exe", "--build", "-O2", "-Wno-lint",
+    cmd = ["verilator", *SWITCH_ARGS, "--cc", "--exe", "--build", "-O2", "-Wno-lint",
            "--top-module", "glass_sim", "-Mdir", str(out), "-o", "sim",
            "-I" + str(gen),
            "-CFLAGS", f"-DZW={spec.W} -DZH={spec.H} -O2",
@@ -334,11 +342,11 @@ def cram_check() -> int:
             ("cram_pair_tb.v", "cram_burst.v", "cram_sync_chip.v")]
     blob = "".join(p.read_text() for p in srcs)
     blob += (SIL / "tb_cram.cpp").read_text()
-    tag = hashlib.sha256(blob.encode()).hexdigest()[:12]
+    tag = hashlib.sha256((blob + " ".join(SWITCH_ARGS)).encode()).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-cram-{tag}"
     sim = out / "sim"
     if not sim.exists():
-        cmd = ["verilator", "--cc", "--exe", "--build", "-O2", "-Wno-lint",
+        cmd = ["verilator", *SWITCH_ARGS, "--cc", "--exe", "--build", "-O2", "-Wno-lint",
                "--top-module", "cram_pair_tb", "-Mdir", str(out), "-o", "sim",
                *[str(p) for p in srcs], str(SIL / "tb_cram.cpp")]
         r = subprocess.run(cmd, capture_output=True, text=True)
@@ -357,11 +365,11 @@ def loader_check() -> int:
     blob = (pocket / "cart_loader.v").read_text()
     blob += (pocket / "tb_loader.cpp").read_text()
     blob += (SIL / "gen" / "params.vh").read_text()
-    tag = hashlib.sha256(blob.encode()).hexdigest()[:12]
+    tag = hashlib.sha256((blob + " ".join(SWITCH_ARGS)).encode()).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-loader-{tag}"
     sim = out / "sim"
     if not sim.exists():
-        cmd = ["verilator", "--cc", "--exe", "--build", "-O2", "-Wno-lint",
+        cmd = ["verilator", *SWITCH_ARGS, "--cc", "--exe", "--build", "-O2", "-Wno-lint",
                "--top-module", "cart_loader", "-Mdir", str(out), "-o", "sim",
                "-I" + str(SIL / "gen"),
                # the release timers are legislated in real console clocks;
@@ -410,11 +418,11 @@ def tape_sim() -> Path:
     blob = (pocket / "zeta_tape.v").read_text()
     blob += (pocket / "tb_tape.cpp").read_text()
     blob += (SIL / "gen" / "params.vh").read_text()
-    tag = hashlib.sha256(blob.encode()).hexdigest()[:12]
+    tag = hashlib.sha256((blob + " ".join(SWITCH_ARGS)).encode()).hexdigest()[:12]
     out = Path(tempfile.gettempdir()) / f"zeta-sdk-tape-{tag}"
     sim = out / "sim"
     if not sim.exists():
-        cmd = ["verilator", "--cc", "--exe", "--build", "-O2", "-Wno-lint",
+        cmd = ["verilator", *SWITCH_ARGS, "--cc", "--exe", "--build", "-O2", "-Wno-lint",
                "--top-module", "zeta_tape", "-Mdir", str(out), "-o", "sim",
                "-I" + str(SIL / "gen"), "-CFLAGS", "-O2",
                str(pocket / "zeta_tape.v"), str(pocket / "tb_tape.cpp")]

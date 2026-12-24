@@ -58,6 +58,12 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     // (H_TOT*V_TOT*FPS*DIV / 48000 = 180*DIV clocks per sample, exact)
     output reg         snd_strobe,
     output wire signed [15:0] snd_sample,
+`ifdef F38_METER
+    output wire        meter_done,
+`endif
+`ifdef F38_STEREO
+    output wire signed [15:0] snd_l, snd_r,
+`endif
     output wire        trapped,
     output wire        pad_stb,       // the tape's tap (zeta_tape.v)
     output wire [15:0] pad_word,
@@ -244,6 +250,9 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
   wire [23:0] px_final = gr_on ? {gq_r, gq_g, gq_b} : px_out;
   wire        line_rdy, swap_pending;
   wire        frame_done, busy;
+`ifdef F38_METER
+  assign meter_done = frame_done;
+`endif
   wire in_vblank = (vcnt >= V_ACT) && (vcnt < V_TOT - 1);
 
   localparam SND_DIV = 180 * DIV;
@@ -272,6 +281,9 @@ module zeta_glass #(parameter DIV = 6, parameter EXT_CE = 0,
     .g_oe_n(g_oe_n), .g_we_n(g_we_n),
     .frame_done(frame_done), .trapped(trapped), .busy(busy),
     .pad_stb(pad_stb), .pad_word(pad_word), .pad_xword(pad_xword), .seal_word(seal_word),
+`ifdef F38_STEREO
+    .snd_l(snd_l), .snd_r(snd_r),
+`endif
     .snd_tick(snd_strobe), .snd_sample(snd_sample), .snd_busy(),
     .sd_req(sd_req), .sd_save(sd_save), .sd_sw_we(sd_sw_we),
     .sd_sw_a(sd_sw_a), .sd_sw_d(sd_sw_d),

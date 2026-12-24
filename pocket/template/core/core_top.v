@@ -645,7 +645,24 @@ always @(posedge clk_74a) begin
         tape_freeze  <= 1'b1;
     end
 end
+`ifdef F38_METER
+wire meter_done;
+`endif
+`ifdef F38_STEREO
+wire [15:0] z38_l,z38_r;
+wire z38_tick;
+// A cart opts in by marking the upper 20 bits of the first two
+// initial voice control words. Ordinary control bytes are unchanged.
+reg z38_key0=0,z38_key1=0;
+always @(posedge clk_zeta) if (cl_we && cl_kind==1) begin
+    if (cl_addr==14481) z38_key0<=cl_data[31:12]==20'h5a338;
+    if (cl_addr==14483) z38_key1<=cl_data[31:12]==20'h53542;
+end
+`endif
 zeta_tape #(.LOG_WORDS(15)) u_tape (
+`ifdef F38_METER
+    .meter_done(meter_done),
+`endif
     .clk(clk_zeta), .run(cart_ready_eff),
     .boot_we(cl_we), .boot_kind(cl_kind),
     .boot_addr(cl_addr), .boot_data(cl_data),
@@ -677,7 +694,15 @@ zeta_glass #(.EXT_CE(1), .FAR_CLEAR(1)) u_zeta (
     .boot_done(cart_ready),
     .ce_pix(), .rgb(zeta_rgb),
     .hs(zeta_hs), .vs(zeta_vs), .de(zeta_de),
-    .snd_strobe(), .snd_sample(zeta_snd),
+`ifdef F38_METER
+    .meter_done(meter_done),
+`endif
+`ifdef F38_STEREO
+    .snd_l(z38_l), .snd_r(z38_r), .snd_strobe(z38_tick),
+`else
+    .snd_strobe(),
+`endif
+    .snd_sample(zeta_snd),
     .trapped(),
     .pad_stb(tape_pad_stb), .pad_word(tape_pad_word), .pad_xword(tape_pad_xword),
     .seal_word(tape_seal_word),
@@ -768,13 +793,36 @@ reg [1:0]  aud_div;
 reg [5:0]  aud_slot;
 reg [16:0] aud_sh;
 reg [15:0] aud_m0, aud_m1;
+`ifdef F38_STEREO
+// Signal a stable pair after tick_d updates the source. Capture both
+// channels on one event, then retain the right half through its slot.
+reg [2:0] z38_delay=0;
+reg z38_toggle=0;
+always @(posedge clk_zeta) begin
+    z38_delay<={z38_delay[1:0],z38_tick};
+    if (z38_delay[2]) z38_toggle<=~z38_toggle;
+end
+reg [2:0] z38_sync=0;
+reg [1:0] z38_en=0;
+reg [31:0] z38_pair=0;
+reg [15:0] z38_hold=0;
+always @(posedge clk_audio) begin
+    z38_sync<={z38_sync[1:0],z38_toggle};
+    z38_en<={z38_en[0],cart_ready_eff && z38_key0 && z38_key1};
+    if (z38_sync[2]!=z38_sync[1]) z38_pair<={z38_l,z38_r};
+    if (aud_div==3 && aud_slot==63) z38_hold<=z38_pair[15:0];
+end
+wire [15:0] z38_dac = z38_en[1] ? (aud_slot[5] ? z38_pair[31:16] : z38_hold) : aud_m1;
+`else
+wire [15:0] z38_dac = aud_m1;
+`endif
 always @(posedge clk_audio) begin
     aud_div <= aud_div + 1'b1;
     aud_m0 <= zeta_snd;
     aud_m1 <= aud_m0;
     if (aud_div == 2'd3) begin      // one sclk period per 4 mclk
         aud_slot <= aud_slot + 1'b1;
-        if (aud_slot[4:0] == 5'd31) aud_sh <= {1'b0, aud_m1};
+        if (aud_slot[4:0] == 5'd31) aud_sh <= {1'b0, z38_dac};
         else aud_sh <= {aud_sh[15:0], 1'b0};
     end
 end

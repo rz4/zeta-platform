@@ -1,0 +1,4 @@
+# experiment switches: one Verilog macro a line. Empty: the plain machine (frontier 37).
+# F38_METER    the tape keeps each frame's clocks
+# F38_RESTART  the program runs on from a line still arriving
+# F38_STEREO   two channels; F38_ROUTES=32'h... routes the voices
