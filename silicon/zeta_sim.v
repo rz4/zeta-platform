@@ -20,6 +20,7 @@ module zeta_sim #(
     input  wire [22:0] boot_addr,
     input  wire [31:0] boot_data,
     output wire        frame_done,
+    output wire        mem_live,
     output wire        trapped,
     output wire        busy,
     output wire        boot_busy,
@@ -34,6 +35,7 @@ module zeta_sim #(
     output wire        snd_busy,
     output wire [287:0] meter        // METER: per-stage paint cycles
 );
+  assign mem_live = u_top.f_ready;
   wire [5:0]  a0, a1;
   wire [15:0] dqo0, dqo1, dqi0, dqi1;
   wire oe0, oe1, cd0, cd1;

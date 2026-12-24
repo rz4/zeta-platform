@@ -53,6 +53,10 @@ module zfar #(
     // a RUN of rlen words from addr: an ack a word, in order, rdata valid
     // with each -- two clocks apart while the run stays in one row, the
     // commands going out back to back and the halves coming in behind.
+    input wire physical,
+    output wire side_read, side_write,
+    output wire [14:0] side_addr, output wire [31:0] side_data,
+    input wire side_done, input wire [31:0] side_rd,
     input  wire        req,
     input  wire        wr,
     input  wire [12:0] rlen,
@@ -136,6 +140,15 @@ module zfar #(
   reg [15:0] dq_in;
   reg        r2v, r2h;
 
+  // The high FAR window starts at a row boundary. Re-check after
+  // every row, including a burst crossing into the SRAM window.
+  localparam [4:0] S_SIDE=20;
+  reg raw;
+  wire divert = !raw && (&p_addr[23:15]);
+  assign side_read = st==S_SIDE && !p_wr;
+  assign side_write = st==S_IDLE && owed==0 && pend && divert && p_wr;
+  assign side_addr = p_addr[14:0];
+  assign side_data = p_wdata;
   wire [14:0] want_row = p_addr[23:9];
   wire [9:0]  want_col = {p_addr[8:0], 1'b0};
   assign ready = (st >= S_IDLE);
@@ -171,7 +184,7 @@ module zfar #(
     end else ref_t <= ref_t + 9'd1;
 
     if (req) begin                     // one request at a time, by contract
-      pend <= 1'b1; p_wr <= wr; p_addr <= addr; p_wdata <= wdata;
+      raw <= physical; pend <= 1'b1; p_wr <= wr; p_addr <= addr; p_wdata <= wdata;
       p_left <= wr ? 13'd1 : rlen;
     end
 
@@ -219,9 +232,16 @@ module zfar #(
       S_IDLE: begin
         if (owed != 4'd0) st <= open ? S_RFP : S_RF;
         else if (pend) begin
-          if (open && open_row == want_row) st <= p_wr ? S_WR0 : S_RD0;
+          if (divert) st <= S_SIDE;
+          else if (open && open_row == want_row) st <= p_wr ? S_WR0 : S_RD0;
           else st <= open ? S_PRE : S_ACT;
         end
+      end
+      S_SIDE: if(side_done) begin
+        ack<=1; rdata<=side_rd;
+        p_addr<=p_addr+1'b1; p_left<=p_left-1'b1;
+        if(p_left==1) pend<=0;
+        st<=S_IDLE;
       end
       S_PRE: begin cmd(C_PRE); sd_a <= 13'h0400; open <= 1'b0;
                    hold(16'd2, S_ACT); end
@@ -263,3 +283,90 @@ module zfar #(
   end
 endmodule
 `default_nettype wire
+
+ // Frontier 36. Swap the low half of SRAM and the last 128 KiB of FAR.
+ // The loader must never wait for SDRAM power-on clear. Copy only once,
+ // when core_en promises that boot writes have stopped. Keep the recorder
+ // on zimem's existing independent guest port throughout.
+module z36 #(parameter CLEAR=1, INIT_WAIT=12000)(
+ input wire clk,clk_rd,rst_n,core_en,
+ input wire ic_req, input wire [14:3] ic_line,
+ output wire ic_we,output wire [2:0] ic_wo,output wire [31:0] ic_wd,
+ output wire ic_done,ic_flush,
+ input wire prog_we,input wire [14:0] prog_addr,input wire [31:0] prog_wdata,
+ output wire prog_busy,
+ input wire g_req,output wire g_gnt,input wire [16:0] g_a,input wire [15:0] g_do,
+ input wire g_doe,g_oe_n,g_we_n,
+ output wire [16:0] sram_a,output wire [15:0] sram_do,output wire sram_doe,
+ input wire [15:0] sram_di,output wire sram_oe_n,sram_we_n,
+ input wire req,wr,input wire [12:0] rlen,input wire [23:0] addr,
+ input wire [31:0] wdata,output wire ack,output wire [31:0] rdata,output wire ready,
+ output wire [12:0] sd_a,output wire [1:0] sd_ba,output wire [15:0] sd_dq_o,
+ output wire sd_dq_oe,input wire [15:0] sd_dq_i, output wire sd_ras_n,sd_cas_n,sd_we_n
+);
+ localparam BOOT=0, COPY=1, DRAIN=2, LIVE=3, FILL=4, PATCH=5;
+ reg [2:0] state;
+ reg [14:0] cursor;
+ reg [2:0] off;
+ reg landed;
+ wire raw_ready,raw_ack,sbusy,sdone,scommit;
+ wire [31:0] sdata;
+ wire side_read,side_write;
+ wire [14:0] side_addr;
+ wire [31:0] side_data;
+ wire clone_word = state==COPY && sdone;
+ wire launch = state==LIVE && ic_req && !prog_we && !req;
+ wire edit = state==LIVE && prog_we;
+ wire private_req = clone_word || launch || edit;
+ wire [14:0] private_addr = clone_word ? cursor : edit ? prog_addr : {ic_line,3'd0};
+ assign ready = state>=LIVE;
+ assign prog_busy = ready ? (prog_we || state==PATCH) : sbusy;
+ assign ic_flush = state==PATCH && raw_ack;
+ assign ic_we = state==FILL && raw_ack;
+ assign ic_wd = rdata;
+ assign ic_wo = off;
+ assign ic_done = ic_we && (&off);
+ assign ack = state==LIVE && raw_ack;
+
+ zimem u_imem(.clk(clk),.ic_req(state==COPY || side_read),
+   .ic_line(state==COPY ? cursor : side_addr),.ic_done(sdone),.ic_wd(sdata),
+   .ic_we(),.ic_wo(),.ic_flush(scommit),
+   .prog_we((state==BOOT && prog_we) || clone_word || side_write),
+   .prog_addr(state==BOOT ? prog_addr : clone_word ? cursor : side_addr),
+   .prog_wdata(state==BOOT ? prog_wdata : clone_word ? 32'd0 : side_data),
+   .prog_busy(sbusy),.g_req(g_req),.g_gnt(g_gnt),.g_a(g_a),.g_do(g_do),
+   .g_doe(g_doe),.g_oe_n(g_oe_n),.g_we_n(g_we_n),.sram_a(sram_a),
+   .sram_do(sram_do),.sram_doe(sram_doe),.sram_di(sram_di),
+   .sram_oe_n(sram_oe_n),.sram_we_n(sram_we_n));
+
+ zfar #(.CLEAR(CLEAR),.INIT_WAIT(INIT_WAIT)) u_far(
+   .clk(clk),.clk_rd(clk_rd),.rst_n(rst_n),.physical(private_req),
+   .side_read(side_read),.side_write(side_write),.side_addr(side_addr),
+   .side_data(side_data),.side_done(sdone || scommit),.side_rd(sdata),
+   .req(private_req || (state==LIVE && req)),.wr(private_req ? !launch : wr),
+   .rlen(launch ? 13'd8 : rlen),.addr(private_req ? {9'h1ff,private_addr} : addr),
+   .wdata(clone_word ? sdata : edit ? prog_wdata : wdata),
+   .ack(raw_ack),.rdata(rdata),.ready(raw_ready),
+   .sd_a(sd_a),.sd_ba(sd_ba),.sd_dq_o(sd_dq_o),.sd_dq_oe(sd_dq_oe),
+   .sd_dq_i(sd_dq_i),.sd_ras_n(sd_ras_n),.sd_cas_n(sd_cas_n),.sd_we_n(sd_we_n));
+
+ always @(posedge clk) begin
+   if(!rst_n) begin state<=BOOT; cursor<=0; off<=0; landed<=0; end
+   else case(state)
+     BOOT: if(core_en && raw_ready && !sbusy) state<=COPY;
+     COPY: if(sdone) begin state<=DRAIN; landed<=0; end
+     DRAIN: begin
+       if(raw_ack) landed<=1;
+       if((landed || raw_ack) && !sbusy) begin
+         cursor<=cursor+1'b1;
+         state<=(&cursor) ? LIVE : COPY;
+       end
+     end
+     LIVE: if(edit) state<=PATCH;
+           else if(launch) begin state<=FILL; off<=0; end
+     FILL: if(raw_ack) begin off<=off+1'b1; if(&off) state<=LIVE; end
+     PATCH: if(raw_ack) state<=LIVE;
+     default: state<=BOOT;
+   endcase
+ end
+endmodule

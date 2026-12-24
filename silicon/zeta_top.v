@@ -1105,7 +1105,7 @@ module zeta_top #(
   wire [31:0] lg_rd;
   wire [23:0] vf_addr;
   wire [31:0] vf_wd;
-  wire [VPM_BITS-1:2] ic_line;          // (the VM's line: a virtual address on the cart's program)
+  wire [VPM_BITS-1:3] ic_line;          // (the VM's line: a virtual address on the cart's program)
   // ---- THE PAGES (build 125): the SRAM's 32 frames of 1,024 words, page v in
   // frame v mod 32 while spec.VPM_BASE is latched nonzero. A line is passed to
   // zimem only when its page is in; otherwise the mover brings the page (I_PF)
@@ -1121,7 +1121,7 @@ module zeta_top #(
   reg         vpm_new = 1'b0;           // a new base this frame: the VM's line cache emptied too (its lines are
                                         // tagged by the program's address, not by whose program it is)
   wire        zi_req = ic_req && page_in && !pf_ret && st != I_PF && st != I_PFW && st != I_PFD;
-  wire [1:0]  ic_wo;
+  wire [2:0]  ic_wo;
   wire [31:0] ic_wd;
   wire        prog_busy;
 `ifdef Z33_OLD_OVERLAY
@@ -1152,19 +1152,6 @@ module zeta_top #(
     if (st == I_PF)  od_addr <= {pf_frame, 10'd0};
   end
   wire boot_prog = boot_we && (boot_kind == 2'd0);
-  zimem #(.PAW(IMEM_BITS)) u_imem (
-    .clk(clk),
-    .ic_req(zi_req), .ic_line(ic_line[IMEM_BITS-1:2]), .ic_we(ic_we), .ic_wo(ic_wo),
-    .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush),
-    .prog_we(boot_prog || od_we),
-    .prog_addr(od_we ? od_addr : boot_addr[IMEM_BITS-1:0]),
-    .prog_wdata(od_we ? od_data : boot_data),
-    .prog_busy(prog_busy),
-    .g_req(g_req), .g_gnt(g_gnt), .g_a(g_a), .g_do(g_do), .g_doe(g_doe),
-    .g_oe_n(g_oe_n), .g_we_n(g_we_n),
-    .sram_a(sram_a), .sram_do(sram_do), .sram_doe(sram_doe), .sram_di(sram_di),
-    .sram_oe_n(sram_oe_n), .sram_we_n(sram_we_n));
-
   zvm #(.PAW(VPM_BITS)) u_vm (
     .clk(clk), .rst_n(core_rst_n),
     .start(st == I_VK), .vpm(vpm_on), .running(vm_running), .trapped(trapped),
@@ -1246,7 +1233,18 @@ module zeta_top #(
   // request registers carry the VM's word (I_VW, below): no new path to zfar
   // -- the first fits came out six to ten LABs over with one
   wire vm_far = (st == I_VW) && !pf_act;
-  zfar #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_far (
+  z36 #(.CLEAR(FAR_CLEAR), .INIT_WAIT(FAR_INIT_WAIT)) u_mem (
+    .core_en(core_en),
+    .ic_req(zi_req), .ic_line(ic_line[IMEM_BITS-1:3]), .ic_we(ic_we), .ic_wo(ic_wo),
+    .ic_wd(ic_wd), .ic_done(ic_done), .ic_flush(ic_flush),
+    .prog_we(boot_prog || od_we),
+    .prog_addr(od_we ? od_addr : boot_addr[IMEM_BITS-1:0]),
+    .prog_wdata(od_we ? od_data : boot_data),
+    .prog_busy(prog_busy),
+    .g_req(g_req), .g_gnt(g_gnt), .g_a(g_a), .g_do(g_do), .g_doe(g_doe),
+    .g_oe_n(g_oe_n), .g_we_n(g_we_n),
+    .sram_a(sram_a), .sram_do(sram_do), .sram_doe(sram_doe), .sram_di(sram_di),
+    .sram_oe_n(sram_oe_n), .sram_we_n(sram_we_n),
     .clk(clk), .clk_rd(far_clk_rd), .rst_n(rst_n),
     .req(f_req | pf_req | vg_req), .wr(!vg_req && f_store && !tf_on && !pf_act),
     .rlen(vg_req ? vg_len : pf_act ? {9'd0, pf_len} : tf_on ? 13'd680 : d_fl[12:0]),

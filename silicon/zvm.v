@@ -32,9 +32,9 @@ module zvm #(
     // THE PROGRAM IS IN THE SRAM (frontier 19): a miss asks zimem for its
     // line, and the refill arrives a word at a time
     output reg            ic_req,
-    output reg  [PAW-1:2] ic_line,
+    output reg  [PAW-1:3] ic_line,
     input  wire           ic_we,
-    input  wire [1:0]     ic_wo,
+    input  wire [2:0]     ic_wo,
     input  wire [31:0]    ic_wd,
     input  wire           ic_done,
     input  wire           ic_flush,
@@ -73,13 +73,13 @@ module zvm #(
   // ALMs left that is the dearest 3% on it.
   localparam CI = 10;                       // index bits: 1,024 words
   (* ramstyle = "M10K" *) reg [31:0] cdata [0:(1 << CI)-1];
-  reg [PAW-CI-1:0] ctag [0:(1 << (CI-2))-1];
-  reg [(1 << (CI-2))-1:0] cval;             // valid bits: flops, cleared at once
+  reg [PAW-CI-1:0] ctag [0:(1 << (CI-3))-1];
+  reg [(1 << (CI-3))-1:0] cval;             // valid bits: flops, cleared at once
   reg [PAW-CI-1:0] tq;                      // the tag read beside iq
   reg              vq;                      // ...and its valid bit
   reg [PAW-1:0]    fa_r;                    // the address iq was fetched from
   wire hit = vq && (tq == fa_r[PAW-1:CI]);
-  initial cval = {(1 << (CI-2)){1'b0}};
+  initial cval = {(1 << (CI-3)){1'b0}};
   reg [31:0] dmem [0:DMEM_WORDS-1];
 `ifdef ZETA_BAKE_CART
   initial $readmemh("cart_dmem.hex", dmem);   // deploy bakes the cart in;
@@ -255,17 +255,17 @@ module zvm #(
 
   always @(posedge clk) begin
     // THE CACHE: a refill writes, the fetch reads (a simple dual port)
-    if (ic_we) cdata[{ic_line[CI-1:2], ic_wo}] <= ic_wd;
+    if (ic_we) cdata[{ic_line[CI-1:3], ic_wo}] <= ic_wd;
     iq   <= cdata[fetch_addr[CI-1:0]];
-    tq   <= ctag[fetch_addr[CI-1:2]];
-    vq   <= cval[fetch_addr[CI-1:2]] && !(ic_we || ic_done || ic_flush);
+    tq   <= ctag[fetch_addr[CI-1:3]];
+    vq   <= cval[fetch_addr[CI-1:3]] && !(ic_we || ic_done || ic_flush);
     fa_r <= fetch_addr;
     if (ic_done) begin
-      ctag[ic_line[CI-1:2]] <= ic_line[PAW-1:CI];
-      cval[ic_line[CI-1:2]] <= 1'b1;
+      ctag[ic_line[CI-1:3]] <= ic_line[PAW-1:CI];
+      cval[ic_line[CI-1:3]] <= 1'b1;
       ic_req <= 1'b0;
     end
-    if (ic_flush) cval <= {(1 << (CI-2)){1'b0}};
+    if (ic_flush) cval <= {(1 << (CI-3)){1'b0}};
 
     if (!rst_n) begin
       running <= 1'b0; trapped <= 1'b0; sp <= 0; pc <= 0; fuel <= 0;
@@ -292,7 +292,7 @@ module zvm #(
       default: begin                 // V_EXEC: one vm.py loop iteration
         if (fuel == 0) begin running <= 1'b0; vst <= V_FETCH; end
         else if (!hit) begin         // a miss: nothing happens, the line comes
-          ic_req <= 1'b1; ic_line <= fa_r[PAW-1:2]; vst <= V_MISS;
+          ic_req <= 1'b1; ic_line <= fa_r[PAW-1:3]; vst <= V_MISS;
         end
         else begin
           fuel <= fuel - 1'b1;

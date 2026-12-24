@@ -94,6 +94,13 @@ static void load_state(const char* path) {
             uint32_t pg = u32(t); t += 4;
             for (size_t i = 0; i < PAGE; i++, t += 4) {
                 size_t a = ((size_t)pg * PAGE + i) * 2;
+                if (pg >= 4096) exit(6);
+                if (a >= 0x1ff0000) {
+                    a -= 0x1ff0000;
+                    dut->rootp->zeta_sim__DOT__u_sram__DOT__mem[a] = u32(t) & 0xffff;
+                    dut->rootp->zeta_sim__DOT__u_sram__DOT__mem[a+1] = u32(t) >> 16;
+                    continue;
+                }
                 dut->rootp->zeta_sim__DOT__u_far_chip__DOT__mem[a] = u32(t) & 0xFFFF;
                 dut->rootp->zeta_sim__DOT__u_far_chip__DOT__mem[a + 1] = u32(t) >> 16;
             }
@@ -107,8 +114,8 @@ static void load_state(const char* path) {
     r->zeta_sim__DOT__u_top__DOT__n_copy = u32(o) & 0xFF; o += 12;   // copied; staged
     r->zeta_sim__DOT__u_top__DOT__c_lat = u32(o) & 0xFF; o += 4;     // and counted are
     for (int i = 0; i < Z_IMEM; i++, o += 4) {                       // the card model's;
-        r->zeta_sim__DOT__u_sram__DOT__mem[2 * i] = u32(o) & 0xFFFF;  // IMEM is in the
-        r->zeta_sim__DOT__u_sram__DOT__mem[2 * i + 1] = u32(o) >> 16; // SRAM (frontier 19)
+        r->zeta_sim__DOT__u_far_chip__DOT__mem[0x1ff0000 + 2 * i] = u32(o) & 0xFFFF;  // IMEM is in the
+        r->zeta_sim__DOT__u_far_chip__DOT__mem[0x1ff0000 + 2 * i + 1] = u32(o) >> 16; // SRAM (frontier 19)
     }
     memset(&r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__cval, 0,         // ...and the cache
            sizeof r->zeta_sim__DOT__u_top__DOT__u_vm__DOT__cval);     // forgets it all
@@ -154,7 +161,11 @@ int main(int argc, char** argv) {
     boot(argv[1], 0);
     boot(argv[2], 1);
     if (argc > 3) boot(argv[3], 2);      // the CRAM segment
-    dut->core_en = 1;                    // cart complete: run
+    dut->core_en = 1;
+    for(int n=0;!dut->mem_live;++n) {
+        if(n>2000000){fprintf(stderr,"F36 migration timeout\n");return 9;}
+        tick();
+    }                    // cart complete: run
     for (int i = 0; i < 8; i++) tick();
     if (const char* sp = getenv("ZETA_STATE")) load_state(sp);
 #ifdef ZDBGMEM

@@ -31,7 +31,7 @@ module zimem #(
     input  wire           clk,
     // ---- zvm's cache ----
     input  wire           ic_req,      // a line is wanted (held until ic_done)
-    input  wire [PAW-1:2] ic_line,
+    input  wire [PAW-1:0] ic_line,
     output reg            ic_we,       // one word of the refill
     output reg  [1:0]     ic_wo,       // ...at this offset in the line
     output reg  [31:0]    ic_wd,
@@ -100,9 +100,9 @@ module zimem #(
         else if (w_pend)  st <= S_WRITE;
         else if (g_req)   st <= S_GUEST;
       end
-      // eight halves, three beats each: the line's words low half first
+      // F36 single word, two halves, four beats each: the line's words low half first
       S_READ: begin
-        a <= {{(17 - PAW - 1){1'b0}}, ic_line, half[2:0]};
+        a <= {{(17 - PAW - 1){1'b0}}, ic_line, half[0]};
         doe <= 1'b0; we_n <= 1'b1; oe_n <= 1'b0;
         ph <= ph + 3'd1;
         if (ph == 3'd3) begin
@@ -111,7 +111,7 @@ module zimem #(
           else begin
             ic_we <= 1'b1; ic_wo <= half[2:1]; ic_wd <= {sram_di, lo};
           end
-          if (half == 4'd7) begin
+          if (half == 4'd1) begin
             oe_n <= 1'b1; ic_done <= 1'b1; st <= S_IDLE;
           end else half <= half + 4'd1;
         end
