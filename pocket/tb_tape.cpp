@@ -11,6 +11,7 @@
 //   X p2 p3 p4         what the other three pads hold from here on (hex)
 //   S seal             the machine's seal from here on (hex)
 //   D n                read tape words 0..n-1 through the bridge port
+//   M gap              (F38_METER) the frame's end, then `gap` idle clocks
 //   F                  the collection has begun: freeze
 //   Q                  what the recorder asked of the SRAM: accesses, and
 //                      the shortest write pulse and address hold seen
@@ -86,6 +87,11 @@ int main(int argc, char** argv) {
                 if (guard <= 0) { fprintf(stderr, "read %u never answered\n", w); return 2; }
                 printf("%08x\n", dut->rd_data);
             }
+#ifdef F38_METER
+        } else if (line[0] == 'M' && sscanf(line + 1, "%u", &a) == 1) {   // the frame is done; then `a` idle clocks
+            dut->meter_done = 1; tick(); dut->meter_done = 0;
+            for (unsigned i = 0; i < a; i++) tick();
+#endif
         } else if (line[0] == 'F') {
             dut->freeze = 1; for (int i = 0; i < 8; i++) tick();
         } else if (line[0] == 'Q') {
