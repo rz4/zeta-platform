@@ -134,6 +134,10 @@ def _cart_script(cart) -> str:
     return "\n".join(out) + "\n"
 
 
+from zeta import silicon  # noqa: E402
+METERED = "F38_METER" in silicon.switches()
+
+
 def _halves(words) -> list[int]:
     return [h for w in words for h in (w & 0xFFFF, w >> 16)]
 
@@ -147,6 +151,8 @@ def _is_reference(words, pads, seals, cart_sum_=0):
                                  tape.encode(pads, cart_sum_, seals=seals)[:4 * ((end + 1) // 2)]))
     got = _halves(words)
     assert len(got) > end, "read too little"
+    if METERED:
+        want[6] |= 2                    # the header says so (frontier 38), and nothing else differs
     assert got[:end] == want[:end]
     assert got[end] == 0, "the tape does not end where the session did"
 
@@ -229,6 +235,7 @@ def test_the_recorder_holds_three_times_what_build_114s_did():
     assert len(head["seals"]) == -(-runs // tape.SEAL_EVERY)
 
 
+@pytest.mark.skipif(METERED, reason="a metered tape ends sooner: its times grow down from the top (frontier 38)")
 @needs_verilator
 def test_a_tape_of_whole_runs_fills_and_stops_whole():
     """The worst case: every run two buttons from the last (a whole run,
@@ -630,3 +637,24 @@ def test_a_sealed_tape_whose_magic_lost_its_low_bit_is_read_as_what_it_is():
     assert head["used"] == tape.HEADER_WORDS + 2 * head["runs"]
     old = tape.encode(pads, cart_sum_=7, form=0)
     assert tape.from_card(old) == old
+
+
+@needs_verilator
+@pytest.mark.skipif(not METERED, reason="the clock meter is a switch (silicon/switches.txt)")
+@pytest.mark.parametrize("gap", [2, 3, 6, 12, 20, 80, 2000])
+def test_the_meter_never_costs_a_pad(gap):
+    """A frame that ends inside the vblank is followed by the next frame's pad three clocks later (measured on the
+    video head). As sent, the meter refused that pad while its own write was pending: half of these were lost."""
+    n = 40
+    sim = silicon.tape_sim()
+    script = "R\n" + "".join(f"P {0x10 + i:x} {3000 + 7 * i}\nM {gap}\n" for i in range(n)) + "D 32768\n"
+    r = subprocess.run([str(sim)], input=script, capture_output=True, text=True)
+    words = [int(l, 16) for l in r.stdout.split("\n") if len(l) == 8]
+    blob = struct.pack(f"<{len(words)}I", *words)
+    _, pads = tape.decode4(blob)
+    assert [p[0] for p in pads] == [0x10 + i for i in range(n)]
+    h = _halves(words)
+    assert h[-1] == n
+    clocks = [(h[-2 - 2 * j] & 15) << 16 | h[-3 - 2 * j] for j in range(n)]
+    assert all(h[-2 - 2 * j] >> 4 == 0xC38 for j in range(n))
+    assert clocks == [3002 + 7 * i for i in range(n)], clocks[:4]
