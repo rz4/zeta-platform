@@ -2210,6 +2210,13 @@ module zeta_top #(
       // every beat but the first.
       I_VIS: begin
         if (!pwalk) begin
+`ifdef F40_VIS_SKIP
+          // Beat OL_MAX still commits the last registered short-list tally.
+          // For short lists vis_wr is false on every beat from 65 to 511.
+          // Keep all eight gaze slots and the independent perception walk.
+          if (!ol_long && visi == OL_MAX[9:0]) visi <= 10'd512;
+          else
+`endif
           visi <= visi + 10'd1;
           // 512 beats for the tallies, then GAZE_MAX for the gaze's answers
           if (visi == 10'd511 + GAZE_MAX[9:0]) begin

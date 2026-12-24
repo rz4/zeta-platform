@@ -1,0 +1,14 @@
+long_list 0 frames 53
+restart_gain min -9 mean 2582.74 max 68683 negative 12
+skip_gain min 434 mean 446.32 max 466 negative 0
+clear min 97652 mean 114374.66 max 245201 negative 0
+clear_seq_blocked min 0 mean 2157.11 max 20386 negative 0
+final_flush min 10916 mean 10922.85 max 10934 negative 0
+vis_beats min 73 mean 73.0 max 73 negative 0
+long_list 1 frames 8
+restart_gain min -2 mean 2.5 max 7 negative 4
+skip_gain min 0 mean 0.0 max 0 negative 0
+clear min 97677 mean 97677.5 max 97678 negative 0
+clear_seq_blocked min 0 mean 0.0 max 0 negative 0
+final_flush min 10919 mean 10923.0 max 10927 negative 0
+vis_beats min 520 mean 520.0 max 520 negative 0
