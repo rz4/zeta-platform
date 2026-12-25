@@ -80,7 +80,7 @@ module zvm #(
   reg [PAW-1:0]    fa_r;                    // the address iq was fetched from
   wire tag_hit = vq && (tq == fa_r[PAW-1:CI]);
   initial cval = {(1 << (CI-3)){1'b0}};
-  reg [31:0] dmem [0:DMEM_WORDS-1];
+  (* ramstyle = "M10K" *) reg [31:0] dmem [0:DMEM_WORDS-1];
 `ifdef ZETA_BAKE_CART
   initial $readmemh("cart_dmem.hex", dmem);   // deploy bakes the cart in;
 `endif                                        // sim boots over the port
@@ -94,7 +94,7 @@ module zvm #(
   // everything beneath them lives in one M10K, exactly the shape the paint
   // FIFO was cured into at boot 62.
   reg [31:0] t0, t1;                 // tos and nos themselves
-  reg [31:0] sbody [0:STACK_MAX-1];  // stack[i] for i <= sp-3
+  (* ramstyle = "M10K" *) reg [31:0] sbody [0:STACK_MAX-1];  // stack[i] for i <= sp-3
   reg [31:0] sq;                     // the body's registered read
   reg        fwd_v;                  // ...forwarded when that read collided
   reg [31:0] fwd_d;                  // with the same cycle's push

@@ -49,7 +49,7 @@ module zcard (
 );
   `include "params.vh"
 
-  reg [31:0] stage [0:SD_MAX-1];
+  (* ramstyle = "M10K" *) reg [31:0] stage [0:SD_MAX-1];
   reg [12:0] wp;                      // where the next arriving word goes
 
   always @(posedge clk) begin

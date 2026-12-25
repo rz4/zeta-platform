@@ -126,7 +126,7 @@ module cram_fb (
   // M10K; h0/h1 are the visible shadow, kept full by a show-ahead read
   // with write-forwarding for the empty-body corner. The shadow holds
   // min(fcount, 2) entries ALWAYS -- every branch below preserves it.
-  reg [31:0] fbody [0:511];          // the body (BRAM)
+  (* ramstyle = "M10K" *) reg [31:0] fbody [0:511];          // the body (BRAM)
   reg [8:0]  fwp;                    // body write pointer
   reg [8:0]  fbp;                    // body read pointer (next to fetch)
   reg [31:0] fb_ram;                 // show-ahead: the entry at fbp
@@ -442,7 +442,7 @@ module cram_fb (
   end
 
   // ---- line server: 320 words as 128+128+64 into the line BRAM ---------
-  reg [14:0] lb [0:1023];      // {parity, x[8:0]}: indexed sparse, 1 M10K
+  (* ramstyle = "M10K" *) reg [14:0] lb [0:1023];      // {parity, x[8:0]}: indexed sparse, 1 M10K
   always @(posedge clk) px_q <= lb[px_addr];
   reg [1:0]  lseg;
   reg [8:0]  lfx;

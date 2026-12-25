@@ -135,7 +135,7 @@ module cart_loader #(
   // 2048 deep since build 37: the segment drain tops out near 8.6 MB/s
   // (the mirror writes both chips), and 512 words of skid was a thin
   // margin against the bridge's bursts once carts carry megabyte tails
-  reg [39:0] fifo [0:(1<<DEPTH_LOG)-1];   // {mark, low place, data -- or the block}
+  (* ramstyle = "M10K" *) reg [39:0] fifo [0:(1<<DEPTH_LOG)-1];   // {mark, low place, data -- or the block}
   reg [PW-1:0] wptr;                   // binary, one spare bit for wrap
   reg [PW-1:0] wgray;
   // the mark goes in on the write's own clock and the word on the next: the

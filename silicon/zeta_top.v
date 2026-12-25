@@ -876,7 +876,7 @@ module zeta_top #(
   // 128x32 array plus its async mux cost ~250 LABs and build 36 blew
   // the device by exactly that order. sk_n counts a cycle late (sk_wd)
   // so the prefetch never reads the word the RAM is committing.
-  reg [31:0] skid [0:127];
+  (* ramstyle = "M10K" *) reg [31:0] skid [0:127];
 `ifdef Z34_OLD_SKID
   reg [31:0] sk_q;
 `else
