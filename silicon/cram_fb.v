@@ -210,10 +210,10 @@ module cram_fb (
   reg        seg_wr;
   reg [22:0] seg_addr;
   reg [7:0]  seg_len;
-  reg [31:0] cb0c0 [0:63];             // bank 0, chip0's copy (BRAM)
-  reg [31:0] cb0c1 [0:63];             // bank 0, chip1's copy
-  reg [31:0] cb1c0 [0:63];             // bank 1, chip0's copy
-  reg [31:0] cb1c1 [0:63];             // bank 1, chip1's copy
+  (* ramstyle = "M10K" *) reg [31:0] cb0c0 [0:63];             // bank 0, chip0's copy (BRAM)
+  (* ramstyle = "M10K" *) reg [31:0] cb0c1 [0:63];             // bank 0, chip1's copy
+  (* ramstyle = "M10K" *) reg [31:0] cb1c0 [0:63];             // bank 1, chip0's copy
+  (* ramstyle = "M10K" *) reg [31:0] cb1c1 [0:63];             // bank 1, chip1's copy
   reg        fbank;                    // bank now filling
   reg [6:0]  fcnt;                     // words held there (0..63:
                                      // one LOGICAL ROW per bank, so

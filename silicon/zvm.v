@@ -73,7 +73,7 @@ module zvm #(
   // ALMs left that is the dearest 3% on it.
   localparam CI = 10;                       // index bits: 1,024 words
   (* ramstyle = "M10K" *) reg [31:0] cdata [0:(1 << CI)-1];
-  reg [PAW-CI-1:0] ctag [0:(1 << (CI-3))-1];
+  (* ramstyle = "M10K" *) reg [PAW-CI-1:0] ctag [0:(1 << (CI-3))-1];
   reg [(1 << (CI-3))-1:0] cval;             // valid bits: flops, cleared at once
   reg [PAW-CI-1:0] tq;                      // the tag read beside iq
   reg              vq;                      // ...and its valid bit
