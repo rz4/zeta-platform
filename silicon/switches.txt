@@ -6,8 +6,10 @@
 # F39_DMEM_CE  the program's data read only when a load wants it
 # F39_SKEW     the program cache's sets rotated by region (diagnostic)
 # F40_VIS_SKIP a short object list's visibility walk stops at its end
+# F41_ATTR8    a cut edge's colour and texture divide runs 8 steps, not 33 (Astra, Frontier 41)
 F38_RESTART
 F40_VIS_SKIP
 F39_PACK_TMEM
 F39_PACK_CMEM
 F38_METER
+F41_ATTR8

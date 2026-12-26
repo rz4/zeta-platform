@@ -2275,11 +2275,28 @@ module zseq (
         cl_mac <= cl_mul * cl_dam;
         st <= S_CLV0;
       end
+`ifdef F41_ATTR8
+      S_CLV0: begin
+        // A crossing has |da| <= den. RGB and UV deltas fit eight
+        // bits, so the first 25 quotient bits are zero. Preload the
+        // remainder after those shifts. XYZ retains the full path.
+        if (cl_k >= 3'd3) begin
+          cl_rem <= cl_mac[59:8];
+          cl_low <= {cl_mac[7:0],25'd0};
+          cl_ck  <= 6'd7;
+        end else begin
+          cl_rem <= {3'd0, cl_mac[81:33]};
+          cl_low <= cl_mac[32:0];
+          cl_ck  <= 6'd32;
+        end
+        cl_q <= 33'd0;
+`else
       S_CLV0: begin                   // THE DIVIDE SKIPS 49 BEATS. |q| can
         cl_rem <= {3'd0, cl_mac[81:33]};   // never exceed |vb-va| < 2^33,
         cl_low <= cl_mac[32:0];            // so the top 49 quotient bits
         cl_q   <= 33'd0;                   // are provably zero and the
         cl_ck  <= 6'd32;                   // preload is exact, not a guess
+`endif
         st <= S_CLDV;
       end
       S_CLDV: begin                   // restoring divide, truncating --
