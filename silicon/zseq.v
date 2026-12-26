@@ -1048,7 +1048,16 @@ module zseq (
   // ...AND NOT IN AN ORTHOGRAPHIC VIEW (spec.CAM_ORTHO): the clipper's
   // planes are a frustum's. Such a face takes the path it took before
   // there was a clipper -- f_reject, an empty bin entry, the next face.
+`ifdef F43_DROP_NEAR
+  // Only invalid near-tagged corners. Bit zero of a valid word is data.
+  reg drop_near;
+  wire near_fail = (!pa[48] && pa[0]) || (!pb[48] && pb[0]) ||
+                   (!pc[48] && pc[0]);
+`endif
   wire f_clip = idx_ok && (!pa[48] || !pb[48] || !pc[48]) && !f_allnear
+`ifdef F43_DROP_NEAR
+                && !(drop_near && near_fail)
+`endif
                 && !ortho;
 
   localparam [6:0]     // 7 bits since the bank: at [5:0] the new
@@ -1187,7 +1196,12 @@ module zseq (
 `else
   wire track = mb_s[31:24]==8'hA8;
 `endif
+`ifdef F43_DROP_NEAR
+  // A7 bit 23 was invalid. A8 retains its complete count field.
+  wire [7:0] page_count = track ? {3'd0,mb_s[23:19]} : {1'b0,mb_s[22:16]};
+`else
   wire [7:0] page_count = track ? {3'd0,mb_s[23:19]} : mb_s[23:16];
+`endif
   wire [14:0] slot_end = {1'b0,mb_s[13:0]} + {7'd0,page_count};
   // Experimental format. Stock builds keep the original invalid pointer behavior.
 `ifdef ZETA_VIRTUAL
@@ -1198,9 +1212,18 @@ module zseq (
 `ifdef Z128_NO_WINDOW
                    !mb_s[15] &&
 `endif
+`ifdef F43_DROP_NEAR
+                   (mb_s[31:24]==8'hA7 || track) &&
+`else
                    ((mb_s[31:24]==8'hA7 && !mb_s[23]) || track) &&
+`endif
                    page_count!=0 && slot_end<=16384;
   wire launch = want_page && vg_turn;
+`ifdef F43_DROP_NEAR
+  always @(posedge clk)
+    if (!rst_n) drop_near <= 1'b0;
+    else if (st==S_OT1) drop_near <= launch && !track && mb_s[23];
+`endif
 `else
   wire want_page=1'b0, launch=1'b0;
 `endif
