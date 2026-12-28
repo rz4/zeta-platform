@@ -126,6 +126,9 @@ module cram_fb (
   // M10K; h0/h1 are the visible shadow, kept full by a show-ahead read
   // with write-forwarding for the empty-body corner. The shadow holds
   // min(fcount, 2) entries ALWAYS -- every branch below preserves it.
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] fbody [0:511];          // the body (BRAM)
   reg [8:0]  fwp;                    // body write pointer
   reg [8:0]  fbp;                    // body read pointer (next to fetch)
@@ -210,9 +213,21 @@ module cram_fb (
   reg        seg_wr;
   reg [22:0] seg_addr;
   reg [7:0]  seg_len;
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] cb0c0 [0:63];             // bank 0, chip0's copy (BRAM)
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] cb0c1 [0:63];             // bank 0, chip1's copy
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] cb1c0 [0:63];             // bank 1, chip0's copy
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] cb1c1 [0:63];             // bank 1, chip1's copy
   reg        fbank;                    // bank now filling
   reg [6:0]  fcnt;                     // words held there (0..63:
@@ -442,6 +457,9 @@ module cram_fb (
   end
 
   // ---- line server: 320 words as 128+128+64 into the line BRAM ---------
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [14:0] lb [0:1023];      // {parity, x[8:0]}: indexed sparse, 1 M10K
   always @(posedge clk) px_q <= lb[px_addr];
   reg [1:0]  lseg;

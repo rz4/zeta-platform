@@ -17,3 +17,5 @@ F46_PLATE_BANDS
 F46_VC8K
 # F46_FBINS  streamed pages get face bins (12,288 entries of five bits); later bands skip faces outside the band in one clock
 F46_FBINS
+# F46_PIN_RAMS  cram_fb memories say M10K (with the device nearly full of blocks, synthesis built them from 40,800 registers)
+F46_PIN_RAMS
