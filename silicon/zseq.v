@@ -315,9 +315,20 @@ module zseq (
     $display("zseq: the face bin needs TH a power of two"); $finish;
   end
   // synthesis translate_on
-  (* ramstyle = "M10K" *) reg [2*FB_BW-1:0] fbin [0:FDEPTH-1];
+`ifdef F46_FBINS
+  // FIVE BITS AN ENTRY AND NOT EIGHT (second fit, 2026-12-28): at eight this was twelve blocks, synthesis
+  // ran short and built cram_fb's memories from 40,800 registers. Five bits are 2,048 a block: six blocks.
+  // {first band, also the next}; first band 15 = culled, 14 = three bands or more (never skipped).
+  localparam FBW = 5;
+  function [4:0] fb_enc(input [3:0] lo, input [3:0] hi, input cull);
+    fb_enc = cull ? 5'b11111 : (hi == lo) ? {lo, 1'b0} : (hi == lo + 4'd1) ? {lo, 1'b1} : 5'b11100;
+  endfunction
+`else
+  localparam FBW = 2*FB_BW;
+`endif
+  (* ramstyle = "M10K" *) reg [FBW-1:0] fbin [0:FDEPTH-1];
   reg [FAW-1:0] fb_ra, fb_wa;
-  reg [2*FB_BW-1:0] fb_q, fb_wd;
+  reg [FBW-1:0] fb_q, fb_wd;
   wire [FB_BW-1:0] fb_band = tile_y0[8:FB_SH];
   reg        fb_we;
   reg [FAW-1:0] fb_base;
@@ -334,10 +345,17 @@ module zseq (
     if (fb_we) fbin[fb_wa] <= fb_wd;
     fb_q <= fbin[fb_ra];
   end
+`ifdef F46_FBINS
   wire        fb_skip = !first_pass && fb_ok
+                     && ((fb_q[4:1] == 4'd15)
+                      || (fb_q[4:1] != 4'd14 && ((fb_band < fb_q[4:1])
+                                              || ({1'b0, fb_band} > {1'b0, fb_q[4:1]} + {4'd0, fb_q[0]}))));
+`else
+  wire        fb_skip     = !first_pass && fb_ok
                      && ((fb_q[2*FB_BW-1:FB_BW] > fb_q[FB_BW-1:0])   // culled
                       || (fb_q[FB_BW-1:0] < fb_band)              // above the band
                       || (fb_q[2*FB_BW-1:FB_BW] > fb_band));      // below it
+`endif
   // STRICTLY LESS, AND A FRAME OF EXACTLY 4,096 FACES IS WHY (2026-11-28).
   // This read "<= FB_MAX" and the cursor is twelve bits: an object that
   // brought the running total to 4,096 exactly was admitted, the cursor
@@ -2032,9 +2050,13 @@ module zseq (
         if (first_pass && fb_ok) begin      // one entry per face examined
           fb_we <= 1'b1;
           fb_wa <= fb_base + {2'd0, fi};
+`ifdef F46_FBINS
+          fb_wd <= fb_enc(fy_lo[8:5], fy_hi[8:5], f_reject || fy_lo > fy_hi);
+`else
           fb_wd <= (f_reject || fy_lo > fy_hi)
                    ? {{FB_BW{1'b1}}, {FB_BW{1'b0}}}
                    : {fy_lo[8:FB_SH], fy_hi[8:FB_SH]};
+`endif
         end
         // AND BAND 0 REJECTS TOO. It used to carry `!first_pass`, so band
         // 0 set up and submitted every accepted face on the whole screen
@@ -2460,8 +2482,12 @@ module zseq (
         if (first_pass && fb_ok) begin
           fb_we <= 1'b1;
           fb_wa <= fb_base + {2'd0, fi};
+`ifdef F46_FBINS
+          fb_wd <= fb_enc(cl_lo[8:5], cl_hi[8:5], cl_lo > cl_hi);
+`else
           fb_wd <= (cl_lo > cl_hi) ? {{FB_BW{1'b1}}, {FB_BW{1'b0}}}
                                    : {cl_lo[8:FB_SH], cl_hi[8:FB_SH]};
+`endif
         end
         cl_on <= 1'b0;
         st <= S_FN;

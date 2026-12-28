@@ -15,5 +15,5 @@ F38_METER
 F46_PLATE_BANDS
 # F46_VC8K  the vertex cache 6,144 deep (5,880 cached corners), one more address bit
 F46_VC8K
-# F46_FBINS  streamed pages get face bins (12,288 entries); later bands skip faces outside the band in one clock
+# F46_FBINS  streamed pages get face bins (12,288 entries of five bits); later bands skip faces outside the band in one clock
 F46_FBINS
