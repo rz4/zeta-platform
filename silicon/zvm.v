@@ -80,6 +80,9 @@ module zvm #(
   reg [PAW-1:0]    fa_r;                    // the address iq was fetched from
   wire tag_hit = vq && (tq == fa_r[PAW-1:CI]);
   initial cval = {(1 << (CI-3)){1'b0}};
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] dmem [0:DMEM_WORDS-1];
 `ifdef ZETA_BAKE_CART
   initial $readmemh("cart_dmem.hex", dmem);   // deploy bakes the cart in;

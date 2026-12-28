@@ -712,6 +712,9 @@ module zgpu (
   // ONE BAND of depth, not a screen: (ZW+2)*TH instead of (ZW+2)*ZH.
   // This array was 61% of the device's block memory; at TH=144 it is
   // half that, and the shrink funds everything queued behind it.
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [15:0] zmem [0:ZW * TH - 1];
   reg [15:0] zq;
 

@@ -49,6 +49,9 @@ module zcard (
 );
   `include "params.vh"
 
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] stage [0:SD_MAX-1];
   reg [12:0] wp;                      // where the next arriving word goes
 
