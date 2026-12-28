@@ -19,3 +19,5 @@ F46_VC8K
 F46_FBINS
 # F46_PIN_RAMS  cram_fb memories say M10K (with the device nearly full of blocks, synthesis built them from 40,800 registers)
 F46_PIN_RAMS
+# F48_BOOT  cram_fb boot tables as two 128 x 32 memories
+F48_BOOT
