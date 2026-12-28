@@ -186,12 +186,16 @@ module zseq (
   // of more vertices than 2,048 no longer re-transforms what overflows
   // in every band it touches.
 `ifdef F46_VC8K
-  // FRONTIER 46: the cache 8,192 deep. A close-up of 6,112 corners left 22 pages out of 3,832 and
+  // FRONTIER 46: the cache 6,144 deep. A close-up of 6,112 corners left 22 pages out of 3,832 and
   // re-transformed 3,979 corners in the later bands (layer/out/pgtrace). One more address bit, same word.
+  // 6,144 DEEP AND NOT 8,192 (first fit, 2026-12-28): 8,192 is 60 blocks of this word and the device ended
+  // at 309 of 308. Three slices of 2,048 are 45. Blocks are the limit here, not bits (84 % of the bits).
   localparam VAW = 13;
-  localparam VB_CACHE = 7928, VB_SCRATCH = 7928;
+  localparam VDEPTH = 6144;
+  localparam VB_CACHE = 5880, VB_SCRATCH = 5880;
 `else
   localparam VAW = 12;
+  localparam VDEPTH = 4096;
   localparam VB_CACHE = 3832, VB_SCRATCH = 3832;
 `endif
   // ...plus eight slots above the scratch for THE CLIPPER's own vertices
@@ -199,9 +203,9 @@ module zseq (
   // 72 AND NOT 66: bits 71:66 are spec.OBJ_LIT's LEVEL for this
   // vertex, PREPENDED so that every existing field keeps its place.
 `ifdef Z128_NO_PACK
-  (* ramstyle = "M10K" *) reg [71:0] vc [0:(1<<VAW)-1];
+  (* ramstyle = "M10K" *) reg [71:0] vc [0:VDEPTH-1];
 `else
-  (* ramstyle = "M10K", max_depth = 2048 *) reg [71:0] vc [0:(1<<VAW)-1];
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [71:0] vc [0:VDEPTH-1];
 `endif
   reg [VAW-1:0] vc_wa, vc_ra;
   reg [71:0] vc_wd, vc_q;
@@ -295,12 +299,14 @@ module zseq (
   // question the sequencer asks of it is the same.
   localparam FB_MAX = 4096;
 `ifdef F46_FBINS
-  // FRONTIER 46: STREAMED PAGES GET BINS TOO. 16,384 entries; a page's base and whether it has bins ride
+  // FRONTIER 46: STREAMED PAGES GET BINS TOO. 12,288 entries; a page's base and whether it has bins ride
   // in its span entry. Measured on a 10,703-face close-up: 26,924 later-band face visits, 6,027 of them drew.
   // Ordinary objects keep their twelve-bit base in the object record, so they bin only below 4,096.
   localparam FAW = 14;
+  localparam FDEPTH = 12288;     // (twelve blocks; 16,384 would be sixteen)
 `else
   localparam FAW = 12;
+  localparam FDEPTH = FB_MAX;
 `endif
   localparam FB_SH  = $clog2(TH);            // rows a band, as a shift
   localparam FB_BW  = 9 - FB_SH;             // bits of a band's number
@@ -309,7 +315,7 @@ module zseq (
     $display("zseq: the face bin needs TH a power of two"); $finish;
   end
   // synthesis translate_on
-  (* ramstyle = "M10K" *) reg [2*FB_BW-1:0] fbin [0:(1<<FAW)-1];
+  (* ramstyle = "M10K" *) reg [2*FB_BW-1:0] fbin [0:FDEPTH-1];
   reg [FAW-1:0] fb_ra, fb_wa;
   reg [2*FB_BW-1:0] fb_q, fb_wd;
   wire [FB_BW-1:0] fb_band = tile_y0[8:FB_SH];
@@ -877,7 +883,7 @@ module zseq (
   // take the re-transform. The rotate chain (S_VW..S_R2C) is re-entered
   // with cl_xf set, which is the whole "second path" the fork feared and it
   // is four lines.
-  localparam CL_SLOT = (1<<VAW) - 8;        // 8 cache slots for clipped vertices,
+  localparam CL_SLOT = VDEPTH - 8;        // 8 cache slots for clipped vertices,
                                     // clear of VB_SCRATCH so an overflowed
                                     // object can still be clipped
   // MLAB: three sixteen-word tables were three M10K blocks (build 98),
@@ -1590,7 +1596,7 @@ module zseq (
           if (streaming) begin
 `ifdef F46_FBINS
             // band 0: bins if they fit (rd_data is nf this clock); later: what band 0 published for this page
-            fb_ok <= first_pass ? (!mask_ok && !past && (({1'b0, fb_base} + {4'd0, rd_data[10:0]}) < 15'd16384))
+            fb_ok <= first_pass ? (!mask_ok && !past && (({1'b0, fb_base} + {4'd0, rd_data[10:0]}) < FDEPTH[14:0]))
                                 : sfb_ok;
             fb_ra <= fb_base;
 `else
