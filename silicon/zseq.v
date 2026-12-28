@@ -191,8 +191,8 @@ module zseq (
   // 6,144 DEEP AND NOT 8,192 (first fit, 2026-12-28): 8,192 is 60 blocks of this word and the device ended
   // at 309 of 308. Three slices of 2,048 are 45. Blocks are the limit here, not bits (84 % of the bits).
   localparam VAW = 13;
-  localparam VDEPTH = 6144;
-  localparam VB_CACHE = 5880, VB_SCRATCH = 5880;
+  localparam VDEPTH = 5120;   // (exp/f46-vc5k: 38 blocks; 6,144 is 45)
+  localparam VB_CACHE = 4856, VB_SCRATCH = 4856;
 `else
   localparam VAW = 12;
   localparam VDEPTH = 4096;
