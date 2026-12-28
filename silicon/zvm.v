@@ -73,6 +73,9 @@ module zvm #(
   // ALMs left that is the dearest 3% on it.
   localparam CI = 10;                       // index bits: 1,024 words
   (* ramstyle = "M10K" *) reg [31:0] cdata [0:(1 << CI)-1];
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [PAW-CI-1:0] ctag [0:(1 << (CI-3))-1];
   reg [(1 << (CI-3))-1:0] cval;             // valid bits: flops, cleared at once
   reg [PAW-CI-1:0] tq;                      // the tag read beside iq
@@ -97,6 +100,9 @@ module zvm #(
   // everything beneath them lives in one M10K, exactly the shape the paint
   // FIFO was cured into at boot 62.
   reg [31:0] t0, t1;                 // tos and nos themselves
+`ifdef F46_PIN_RAMS
+  (* ramstyle = "M10K" *)
+`endif
   reg [31:0] sbody [0:STACK_MAX-1];  // stack[i] for i <= sp-3
   reg [31:0] sq;                     // the body's registered read
   reg        fwd_v;                  // ...forwarded when that read collided
