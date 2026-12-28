@@ -11,3 +11,5 @@ F40_VIS_SKIP
 F39_PACK_TMEM
 F39_PACK_CMEM
 F38_METER
+# F46_PLATE_BANDS  the plate pump (and its hold on far memory) only in bands where a plate has rows
+F46_PLATE_BANDS

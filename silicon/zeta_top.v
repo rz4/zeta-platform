@@ -1205,6 +1205,18 @@ module zeta_top #(
 
   // The plate pump gets exclusive SDRAM use before the page loader.
   reg vg_turn;
+`ifdef F46_PLATE_BANDS
+  // q_end is exclusive. Skip BOTH the consumer and its FAR reservation.
+  reg [TROWS-1:0] plate_bands;
+  genvar pb;
+  generate for (pb=0; pb<TROWS; pb=pb+1) begin : g_plate_bands
+    always @(posedge clk)
+      if (!core_rst_n || st==I_PLN3) plate_bands[pb] <= 1'b0;
+      else if (pm_we && q_vis && q_row0 < (pb+1)*TH && q_end > pb*TH)
+        plate_bands[pb] <= 1'b1;
+  end endgenerate
+  wire band_pump = plate_bands[tpass];
+`endif
 `ifdef Z128_NO_PLATES
   wire vg_plates=1'b0;
 `else
@@ -1212,7 +1224,11 @@ module zeta_top #(
 `endif
   always @(posedge clk)
     if (!core_rst_n) vg_turn<=0;
+`ifdef F46_PLATE_BANDS
+    else if (st==I_GK) vg_turn<=!band_pump;
+`else
     else if (st==I_GK) vg_turn<=(pl_n==0);
+`endif
     else if (pf_st==P_DONE && !pump_wait) vg_turn<=1;
   wire vg_req;
   wire [23:0] vg_addr;
@@ -1282,7 +1298,12 @@ module zeta_top #(
     .blit_mode(blit_on), .blit_we(blit_we_w),
     .blit_word(sk_q), .blit_take(blit_take),
     .anch_on(d_anch), .clear555(d_clear),
-    .pump_on(pl_n != 3'd0), .pump_row(pump_row), .pump_x(pump_x), .pump_y(pump_y),
+`ifdef F46_PLATE_BANDS
+    .pump_on(band_pump),
+`else
+    .pump_on(pl_n != 3'd0),
+`endif
+    .pump_row(pump_row), .pump_x(pump_x), .pump_y(pump_y),
     .pump_we(pump_we), .pump_word(pump_word), .pump_end(pump_end),
     .pump_take(pump_take), .pump_wait(pump_wait),
     .tri_go(tq_go),                      // from the queue's head (B2)
