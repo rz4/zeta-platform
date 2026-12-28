@@ -303,7 +303,7 @@ module zseq (
   // in its span entry. Measured on a 10,703-face close-up: 26,924 later-band face visits, 6,027 of them drew.
   // Ordinary objects keep their twelve-bit base in the object record, so they bin only below 4,096.
   localparam FAW = 14;
-  localparam FDEPTH = 12288;     // (twelve blocks; 16,384 would be sixteen)
+  localparam FDEPTH = 10240;     // (five blocks of five bits; 12,288 put the device at 309 of 308)
 `else
   localparam FAW = 12;
   localparam FDEPTH = FB_MAX;
