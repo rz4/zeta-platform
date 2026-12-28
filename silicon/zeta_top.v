@@ -876,16 +876,26 @@ module zeta_top #(
   // 128x32 array plus its async mux cost ~250 LABs and build 36 blew
   // the device by exactly that order. sk_n counts a cycle late (sk_wd)
   // so the prefetch never reads the word the RAM is committing.
+`ifdef F48_FIFO
+  // 0..127 backdrop, 128..191 overlay. One synchronous reader and writer.
+  (* ramstyle = "M10K, no_rw_check" *) reg [31:0] transfer_ram [0:191];
+  reg [31:0] transfer_q;
+`else
 `ifdef F46_PIN_RAMS
   (* ramstyle = "M10K" *)
 `endif
   reg [31:0] skid [0:127];
+`endif
 `ifdef Z34_OLD_SKID
   reg [31:0] sk_q;
 `else
   // Reversible encoding puts a functional LUT on the low-half
   // RAM input path. Retain the same synchronous read and FIFO cadence.
+`ifdef F48_FIFO
+  wire [31:0] sk_encoded = transfer_q;
+`else
   reg [31:0] sk_encoded;
+`endif
   wire [31:0] sk_q = {sk_encoded[31:16],sk_encoded[15:0]^sk_encoded[31:16]};
 `endif
   reg [7:0]  sk_w, sk_r;
@@ -912,11 +922,14 @@ module zeta_top #(
   reg        dma_we;                 // a whole 32-bit word is ready
   reg [31:0] dma_word;
   wire       dma_step, dma_done, dma_ack;
+`ifdef F48_FIFO
+`else
   always @(posedge clk)
 `ifdef Z34_OLD_SKID
     sk_q <= skid[blit_take ? sk_r[6:0] + 7'd1 : sk_r[6:0]];
 `else
     sk_encoded <= skid[blit_take ? sk_r[6:0] + 7'd1 : sk_r[6:0]];
+`endif
 `endif
   wire [15:0] dma_data;
   // THE SEGMENT WINDOW (SEG_BASE): every presented CRAM offset is read
@@ -1146,26 +1159,56 @@ module zeta_top #(
   wire [2:0]  ic_wo;
   wire [31:0] ic_wd;
   wire        prog_busy;
+`ifdef F48_FIFO
+`else
 `ifdef Z33_OLD_OVERLAY
   (* ramstyle = "MLAB, no_rw_check" *) reg [31:0] ofifo [0:63];
 `else
   (* ramstyle = "M10K, no_rw_check" *) reg [31:0] ofifo [0:63];
 `endif
+`endif
   reg  [6:0]  of_w = 7'd0, of_r = 7'd0;
   reg  [IMEM_BITS-1:0] od_addr;      // where the next queued word lands
   reg         od_we = 1'b0;          // a drained word, offered to zimem
   reg         od_g = 1'b0;           // ...and the cycle after (zimem's busy
+`ifdef F48_FIFO
+  wire [31:0] od_data = transfer_q;
+`else
   reg  [31:0] od_data;               // rises then: no second offer)
+`endif
   wire        of_empty = (of_w == of_r);
+`ifdef F48_FIFO
+  wire ov_read = !of_empty && !prog_busy && !od_we && !od_g;
+  wire ov_write = dma_we && dma_imem;
+  wire bg_write = dma_step && b_run && b_hi;
+  wire [7:0] tx_rd = ov_read ? {2'b10,of_r[5:0]} :
+                      {1'b0,(blit_take ? sk_r[6:0]+7'd1 : sk_r[6:0])};
+  wire [7:0] tx_wr = ov_write ? {2'b10,of_w[5:0]} : {1'b0,sk_w[6:0]};
+  wire [31:0] tx_data = ov_write ? dma_word : {dma_data,b_lo[15:0]^dma_data};
+  always @(posedge clk) begin
+    if (ov_write || bg_write) transfer_ram[tx_wr] <= tx_data;
+    transfer_q <= transfer_ram[tx_rd];
+    // synthesis translate_off
+    if (core_rst_n && ((ov_write && bg_write) || (ov_read && b_run)))
+      $fatal(1,"F48 transfer port collision");
+    // synthesis translate_on
+  end
+`endif
   always @(posedge clk) begin
     od_we <= 1'b0;
     od_g  <= od_we;
     if (dma_we && dma_imem) begin
+`ifdef F48_FIFO
+`else
       ofifo[of_w[5:0]] <= dma_word;
+`endif
       of_w <= of_w + 7'd1;
     end
     if (!of_empty && !prog_busy && !od_we && !od_g) begin
+`ifdef F48_FIFO
+`else
       od_data <= ofifo[of_r[5:0]];
+`endif
       od_we   <= 1'b1;
       of_r    <= of_r + 7'd1;
     end
@@ -1470,10 +1513,13 @@ module zeta_top #(
       if (dma_step && b_run) begin
         if (!b_hi) begin b_lo <= {16'd0, dma_data}; b_hi <= 1'b1; end
         else begin
+`ifdef F48_FIFO
+`else
 `ifdef Z34_OLD_SKID
           skid[sk_w[6:0]] <= {dma_data, b_lo[15:0]};
 `else
           skid[sk_w[6:0]] <= {dma_data, b_lo[15:0]^dma_data};
+`endif
 `endif
           sk_w <= sk_w + 8'd1;
           b_hi <= 1'b0;

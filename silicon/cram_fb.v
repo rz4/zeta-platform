@@ -213,6 +213,11 @@ module cram_fb (
   reg        seg_wr;
   reg [22:0] seg_addr;
   reg [7:0]  seg_len;
+`ifdef F48_BOOT
+  // One bank-select address bit per reader. Independent CRAM takes.
+  (* ramstyle = "M10K" *) reg [31:0] boot0 [0:127];
+  (* ramstyle = "M10K" *) reg [31:0] boot1 [0:127];
+`else
 `ifdef F46_PIN_RAMS
   (* ramstyle = "M10K" *)
 `endif
@@ -229,6 +234,7 @@ module cram_fb (
   (* ramstyle = "M10K" *)
 `endif
   reg [31:0] cb1c1 [0:63];             // bank 1, chip1's copy
+`endif
   reg        fbank;                    // bank now filling
   reg [6:0]  fcnt;                     // words held there (0..63:
                                      // one LOGICAL ROW per bank, so
@@ -318,6 +324,13 @@ module cram_fb (
   // (build 37's first fitter overflow).
   wire [5:0]  pfa0 = (take0 ? crd0 + 8'd1 : crd0) >> 1;
   wire [5:0]  pfa1 = (take1 ? crd1 + 8'd1 : crd1) >> 1;
+`ifdef F48_BOOT
+  reg [31:0] cq0, cq1;
+  always @(posedge clk) begin
+    cq0 <= boot0[{xbank,pfa0}];
+    cq1 <= boot1[{xbank,pfa1}];
+  end
+`else
   reg [31:0] q0a, q0b, q1a, q1b;
   always @(posedge clk) begin
     q0a <= cb0c0[pfa0]; q0b <= cb1c0[pfa0];
@@ -325,6 +338,7 @@ module cram_fb (
   end
   wire [31:0] cq0 = xbank ? q0b : q0a;
   wire [31:0] cq1 = xbank ? q1b : q1a;
+`endif
   // fill writes: one word per pulse into both chip-copies of the bank
   wire        ldpush = ld_we && !pendv &&
                       (fcnt == 7'd0 || (fcnt != 7'd63 &&
@@ -334,6 +348,10 @@ module cram_fb (
                       fcnt == 7'd0;    // side latch into a fresh bank
   always @(posedge clk) begin
     if (ldpush || pmove) begin
+`ifdef F48_BOOT
+      boot0[{fbank,(ldpush ? fwa : 6'd0)}] <= ldpush ? ld_data : pendd;
+      boot1[{fbank,(ldpush ? fwa : 6'd0)}] <= ldpush ? ld_data : pendd;
+`else
       if (fbank) begin
         cb1c0[ldpush ? fwa : 6'd0] <= ldpush ? ld_data : pendd;
         cb1c1[ldpush ? fwa : 6'd0] <= ldpush ? ld_data : pendd;
@@ -341,6 +359,7 @@ module cram_fb (
         cb0c0[ldpush ? fwa : 6'd0] <= ldpush ? ld_data : pendd;
         cb0c1[ldpush ? fwa : 6'd0] <= ldpush ? ld_data : pendd;
       end
+`endif
     end
   end
 
