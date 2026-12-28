@@ -13,3 +13,5 @@ F39_PACK_CMEM
 F38_METER
 # F46_PLATE_BANDS  the plate pump (and its hold on far memory) only in bands where a plate has rows
 F46_PLATE_BANDS
+# F46_VC8K  the vertex cache 8,192 deep (7,928 cached corners), one more address bit
+F46_VC8K

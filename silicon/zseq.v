@@ -185,17 +185,25 @@ module zseq (
   // 256 of scratch and the clipper's eight, to the last word. A frame
   // of more vertices than 2,048 no longer re-transforms what overflows
   // in every band it touches.
+`ifdef F46_VC8K
+  // FRONTIER 46: the cache 8,192 deep. A close-up of 6,112 corners left 22 pages out of 3,832 and
+  // re-transformed 3,979 corners in the later bands (layer/out/pgtrace). One more address bit, same word.
+  localparam VAW = 13;
+  localparam VB_CACHE = 7928, VB_SCRATCH = 7928;
+`else
+  localparam VAW = 12;
   localparam VB_CACHE = 3832, VB_SCRATCH = 3832;
+`endif
   // ...plus eight slots above the scratch for THE CLIPPER's own vertices
   // (CL_SLOT), so a clipped face and an overflowed object cannot collide
   // 72 AND NOT 66: bits 71:66 are spec.OBJ_LIT's LEVEL for this
   // vertex, PREPENDED so that every existing field keeps its place.
 `ifdef Z128_NO_PACK
-  (* ramstyle = "M10K" *) reg [71:0] vc [0:4095];
+  (* ramstyle = "M10K" *) reg [71:0] vc [0:(1<<VAW)-1];
 `else
-  (* ramstyle = "M10K", max_depth = 2048 *) reg [71:0] vc [0:4095];
+  (* ramstyle = "M10K", max_depth = 2048 *) reg [71:0] vc [0:(1<<VAW)-1];
 `endif
-  reg [11:0] vc_wa, vc_ra;
+  reg [VAW-1:0] vc_wa, vc_ra;
   reg [71:0] vc_wd, vc_q;
   // VERTEX C, REGISTERED (build 101). At 51.84 MHz the worst path on
   // the die ran from this cache's read port through gx/gy, the area
@@ -207,7 +215,7 @@ module zseq (
   // always registered. One clock a face; the law is unchanged.
   reg [71:0] pc;
   reg        vc_we;
-  reg [11:0] vb_base;                // where this object's vertices start
+  reg [VAW-1:0] vb_base;             // where this object's vertices start
   reg        vb_ok;                  // ...and whether they fit the cache
   // ---- ONE RECORD AN OBJECT, IN BLOCK RAM (spec.OLX_PTR) --------------
   // Band 0 learns five things about each object and the later bands read
@@ -226,13 +234,19 @@ module zseq (
   // the next object's six list words are read before anything asks about
   // it; and a band never reads what it wrote -- band 0 only writes, the
   // rest only read.
-  (* ramstyle = "M10K, no_rw_check" *) reg [54:0] orec [0:511];
-  reg  [54:0] or_q, or_wd;
+  // (56 with F46_VC8K: the base's thirteenth bit rides on top, every other field in its place)
+  (* ramstyle = "M10K, no_rw_check" *) reg [42+VAW:0] orec [0:511];
+  reg  [42+VAW:0] or_q, or_wd;
   reg         or_we;
   reg  [8:0]  or_wa;
   reg  [10:0] onf_c;                 // this object's, held until it ends
   reg  [25:0] oab_c;
+  reg         oab_hi;                // (F46_VC8K: the base's thirteenth bit, held with oab_c)
+`ifdef F46_VC8K
+  wire [VAW-1:0] q_obase = {or_q[55], or_q[11:0]};
+`else
   wire [11:0] q_obase   = or_q[11:0];
+`endif
   wire        q_ocached = or_q[12];
   wire [11:0] q_fbase   = or_q[24:13];
   wire        q_fcached = or_q[25];
@@ -240,13 +254,13 @@ module zseq (
   // 16. Reuse projected slot zero for exact translated instances
   // of the first DMEM mesh. Do not claim another cache allocation.
   reg inst;
-  wire [11:0] vb_at = inst ? 12'd0 : (vb_ok ? vb_base : VB_SCRATCH[11:0]);
+  wire [VAW-1:0] vb_at = inst ? {VAW{1'b0}} : (vb_ok ? vb_base : VB_SCRATCH[VAW-1:0]);
   // the mesh's section bases, as WIRES: S_OCHK needs fbase in the same
   // cycle it assigns it, to jump straight to the faces on a later band
   wire [13:0] w_cbase = mb_s[13:0] + 14'd2 + {nv[9:0], 1'b0} + nv[9:0];
   wire [13:0] w_fbase = w_cbase + ((gour || texf) ? nv[9:0] : 10'd0);
-  wire        vb_fits = ({1'b0, vb_base} + {2'd0, nv[10:0]})
-                        <= {1'b0, VB_CACHE[11:0]};
+  wire        vb_fits = ({1'b0, vb_base} + {{(VAW-10){1'b0}}, nv[10:0]})
+                        <= {1'b0, VB_CACHE[VAW-1:0]};
 
   // ---- THE FACE-LEVEL BIN, REGISTERED ---------------------------------
   // Band 0 records each face's screen rows; later bands skip a face they
@@ -406,7 +420,11 @@ module zseq (
     // No reader consumes the result during the publishing pass.
     // Commit directly using the still-current object index.
     if (rst_n && first_pass && st==S_ONXT && !streaming)
+`ifdef F46_VC8K
+      orec[o[8:0]] <= {oab_hi,o_lo,o_hi,onf_c,oab_c};
+`else
       orec[o[8:0]] <= {o_lo,o_hi,onf_c,oab_c};
+`endif
 `endif
   end
   always @(posedge clk) begin
@@ -846,7 +864,7 @@ module zseq (
   // take the re-transform. The rotate chain (S_VW..S_R2C) is re-entered
   // with cl_xf set, which is the whole "second path" the fork feared and it
   // is four lines.
-  localparam CL_SLOT = 4088;        // 8 cache slots for clipped vertices,
+  localparam CL_SLOT = (1<<VAW) - 8;        // 8 cache slots for clipped vertices,
                                     // clear of VB_SCRATCH so an overflowed
                                     // object can still be clipped
   // MLAB: three sixteen-word tables were three M10K blocks (build 98),
@@ -1212,7 +1230,7 @@ module zseq (
 `else
   // 512 x 20 fits one M10K. The upper twelve bits encode either
   // a valid base (<3832) or all ones. Never trust a masked entry.
-  (* ramstyle = "M10K, no_rw_check" *) reg [19:0] spans [0:511];
+  (* ramstyle = "M10K, no_rw_check" *) reg [VAW+7:0] spans [0:511];
   // ONE COUNTER. While page k is drawn, ordinal is k + 1 and stays so: page k's
   // entry is written at k + 1, and page k is asked about, before it is consumed,
   // at ordinal + 1 -- the same cell. It stops at 513, a value no page of the
@@ -1221,8 +1239,8 @@ module zseq (
   reg [9:0] ordinal;
   wire [9:0] ordinal1 = ordinal + 10'd1;
   wire       past = ordinal[9] && ordinal[0];
-  reg [19:0] span_q;
-  wire [11:0] span_base = span_q[19:8];
+  reg [VAW+7:0] span_q;
+  wire [VAW-1:0] span_base = span_q[VAW+7:8];
   wire publish_v = vb_ok && o_hi >= TH[8:0];
   always @(posedge clk) begin
     if (!rst_n || (st==S_IDLE && start)) ordinal<=0;
@@ -1230,7 +1248,7 @@ module zseq (
     // The next header always has a request cycle before P_META.
     span_q<=spans[ordinal1[8:0]];
     if (first_pass && streaming && st==S_ONXT && !past)
-      spans[ordinal[8:0]]<={publish_v ? vb_base : 12'hfff,o_lo[8:5],o_hi[8:5]};
+      spans[ordinal[8:0]]<={publish_v ? vb_base : {VAW{1'b1}},o_lo[8:5],o_hi[8:5]};
   end
   // Invalid headers never use the entry. A masked stream keeps its
   // established masks on every pass. Remaining pages walk on overflow.
@@ -1238,7 +1256,7 @@ module zseq (
       (tile_y0[8:5]<span_q[7:4] || tile_y0[8:5]>span_q[3:0]);
 `endif
 `ifdef Z31_NO_SPAN
-  wire [11:0] span_base = 12'hfff;
+  wire [VAW-1:0] span_base = {VAW{1'b1}};
   wire past = 1'b1;
   wire [9:0] ordinal = 10'd513;
 `endif
@@ -1561,7 +1579,7 @@ module zseq (
             // the other bands can find them. An object that will not fit
             // the cache is marked uncached and works out of the scratch
             // slots -- re-transformed every band, exactly as before.
-            oab_c <= {1'b0, fb_base, vb_fits, vb_base};
+            oab_c <= {1'b0, fb_base, vb_fits, vb_base[11:0]}; oab_hi <= vb_base[VAW-1];
             vb_ok <= vb_fits;
             fb_ok <= 1'b0;                // (whether its bins fit: the next clock's to say, at S_VW)
             st <= (nv == 0) ? S_ONXT : S_VW;
@@ -1806,7 +1824,7 @@ module zseq (
           begin vinv_near <= 1'b0; st <= S_VINV; end
         else begin
           vc_we <= 1'b1;
-          vc_wa <= cl_prj ? (CL_SLOT[11:0] + {9'd0, cl_vi})
+          vc_wa <= cl_prj ? (CL_SLOT[VAW-1:0] + {{(VAW-3){1'b0}}, cl_vi})
                           : (vb_at + {4'd0, vi[7:0]});
           vc_wd <= {nlev, wv, 1'b1, sx16, sxr[15:0], vz16};
           st <= cl_prj ? S_CLPN : S_VST;
@@ -1823,7 +1841,7 @@ module zseq (
         // interpolated coordinate back toward the inside vertex. If this
         // ever fires for a clipped vertex the cross will say so loudly.
         vc_we <= 1'b1;
-        vc_wa <= cl_prj ? (CL_SLOT[11:0] + {9'd0, cl_vi})
+        vc_wa <= cl_prj ? (CL_SLOT[VAW-1:0] + {{(VAW-3){1'b0}}, cl_vi})
                         : (vb_at + {4'd0, vi[7:0]});
         // ...AND ITS LEVEL STAYS (spec.OBJ_LIT, bits 71:66). This wrote
         // zeros there: a vertex that cannot be projected -- behind the
@@ -2339,19 +2357,19 @@ module zseq (
       // the attributes come out of the CLIPPER, not DMEM -- read one a
       // state, through the same single port
       S_CLFA: begin
-        vc_ra <= CL_SLOT[11:0];
+        vc_ra <= CL_SLOT[VAW-1:0];
         cl_ri <= {cl_bk, 3'd0};
         st <= S_CLFB;
       end
       S_CLFB: begin
-        vc_ra <= CL_SLOT[11:0] + {9'd0, cl_t} + 12'd1;
+        vc_ra <= CL_SLOT[VAW-1:0] + {{(VAW-3){1'b0}}, cl_t} + 12'd1;
         ca_r <= rd_a;
         cl_ri <= {cl_bk, 3'd0} | {1'b0, (cl_t + 3'd1)};
         st <= S_CLFC;
       end
       S_CLFC: begin
         pa <= vc_q;
-        vc_ra <= CL_SLOT[11:0] + {9'd0, cl_t} + 12'd2;
+        vc_ra <= CL_SLOT[VAW-1:0] + {{(VAW-3){1'b0}}, cl_t} + 12'd2;
         cb_r <= rd_a;
         cl_ri <= {cl_bk, 3'd0} | {1'b0, (cl_t + 3'd2)};
         st <= S_CLFD;
@@ -2421,7 +2439,11 @@ module zseq (
         // would narrow the span and make band 2 skip what band 1 drew.
         if (first_pass) begin
           or_we <= 1'b1; or_wa <= o[8:0];
+`ifdef F46_VC8K
+          or_wd <= {oab_hi, o_lo, o_hi, onf_c, oab_c};
+`else
           or_wd <= {o_lo, o_hi, onf_c, oab_c};
+`endif
         end
         // the running base advances ONLY for an object band 0 really
         // cached: a rejected or overflowed one leaves vb_ok low above,
