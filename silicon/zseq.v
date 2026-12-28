@@ -294,6 +294,14 @@ module zseq (
   // depth; build 116's fit); eight bits is four. The answer to every
   // question the sequencer asks of it is the same.
   localparam FB_MAX = 4096;
+`ifdef F46_FBINS
+  // FRONTIER 46: STREAMED PAGES GET BINS TOO. 16,384 entries; a page's base and whether it has bins ride
+  // in its span entry. Measured on a 10,703-face close-up: 26,924 later-band face visits, 6,027 of them drew.
+  // Ordinary objects keep their twelve-bit base in the object record, so they bin only below 4,096.
+  localparam FAW = 14;
+`else
+  localparam FAW = 12;
+`endif
   localparam FB_SH  = $clog2(TH);            // rows a band, as a shift
   localparam FB_BW  = 9 - FB_SH;             // bits of a band's number
   // synthesis translate_off
@@ -301,13 +309,14 @@ module zseq (
     $display("zseq: the face bin needs TH a power of two"); $finish;
   end
   // synthesis translate_on
-  (* ramstyle = "M10K" *) reg [2*FB_BW-1:0] fbin [0:FB_MAX-1];
-  reg [11:0] fb_ra, fb_wa;
+  (* ramstyle = "M10K" *) reg [2*FB_BW-1:0] fbin [0:(1<<FAW)-1];
+  reg [FAW-1:0] fb_ra, fb_wa;
   reg [2*FB_BW-1:0] fb_q, fb_wd;
   wire [FB_BW-1:0] fb_band = tile_y0[8:FB_SH];
   reg        fb_we;
-  reg [11:0] fb_base;
+  reg [FAW-1:0] fb_base;
   reg        fb_ok;
+  reg        sfb_ok;                 // (F46_FBINS: the streamed page's, sampled with its span)
   // HOW MANY PLACES THIS OBJECT SPENDS IN THE WALK, remembered by band 0.
   // A later band that skips the object whole still owes them: the pick id
   // is a face's position in the walk "drawn or not", and the law walks
@@ -334,8 +343,12 @@ module zseq (
   // on the number, which sixty-four objects seldom did and five hundred
   // small ones do. The last slot is given up: the cursor never reaches
   // the top.
+`ifdef F46_FBINS
+  wire        fb_fits = ({1'b0, fb_base} + {4'd0, nf[10:0]}) < 15'd4096;
+`else
   wire        fb_fits = ({1'b0, fb_base} + {2'd0, nf[10:0]})
                         < {1'b0, FB_MAX[12:0]};
+`endif
   // the face's own verdict, named so the bin and the branch cannot drift
   wire no_sample;
   wire        f_reject = no_sample || !idx_ok || !pa[48] || !pb[48] || !pc[48]
@@ -1228,9 +1241,14 @@ module zseq (
 `ifdef Z31_NO_SPAN
   wire measured_miss = 1'b0;
 `else
+`ifdef F46_FBINS
+  localparam SPW = VAW + 8 + FAW + 1;
+`else
+  localparam SPW = VAW + 8;
+`endif
   // 512 x 20 fits one M10K. The upper twelve bits encode either
   // a valid base (<3832) or all ones. Never trust a masked entry.
-  (* ramstyle = "M10K, no_rw_check" *) reg [VAW+7:0] spans [0:511];
+  (* ramstyle = "M10K, no_rw_check" *) reg [SPW-1:0] spans [0:511];
   // ONE COUNTER. While page k is drawn, ordinal is k + 1 and stays so: page k's
   // entry is written at k + 1, and page k is asked about, before it is consumed,
   // at ordinal + 1 -- the same cell. It stops at 513, a value no page of the
@@ -1239,7 +1257,12 @@ module zseq (
   reg [9:0] ordinal;
   wire [9:0] ordinal1 = ordinal + 10'd1;
   wire       past = ordinal[9] && ordinal[0];
-  reg [VAW+7:0] span_q;
+  reg [SPW-1:0] span_q;
+`ifdef F46_FBINS
+  wire [FAW-1:0] span_fbase = span_q[VAW+8+FAW-1:VAW+8];
+  wire           span_fok   = span_q[VAW+8+FAW];
+  wire publish_f = fb_ok && o_hi >= TH[8:0];
+`endif
   wire [VAW-1:0] span_base = span_q[VAW+7:8];
   wire publish_v = vb_ok && o_hi >= TH[8:0];
   always @(posedge clk) begin
@@ -1248,7 +1271,11 @@ module zseq (
     // The next header always has a request cycle before P_META.
     span_q<=spans[ordinal1[8:0]];
     if (first_pass && streaming && st==S_ONXT && !past)
+`ifdef F46_FBINS
+      spans[ordinal[8:0]]<={publish_f, fb_base, publish_v ? vb_base : {VAW{1'b1}},o_lo[8:5],o_hi[8:5]};
+`else
       spans[ordinal[8:0]]<={publish_v ? vb_base : {VAW{1'b1}},o_lo[8:5],o_hi[8:5]};
+`endif
   end
   // Invalid headers never use the entry. A masked stream keeps its
   // established masks on every pass. Remaining pages walk on overflow.
@@ -1498,6 +1525,9 @@ module zseq (
             if (!first_pass) begin
               vb_ok <= keep_pages && !mask_ok && !ordinal[9] && !(&span_base);
               vb_base <= span_base;
+`ifdef F46_FBINS
+              fb_base <= span_fbase; sfb_ok <= !mask_ok && !ordinal[9] && span_fok;
+`endif
             end
           end
         end
@@ -1558,7 +1588,14 @@ module zseq (
           fbase <= w_fbase;
           vi <= 0; vi3 <= 0;
           if (streaming) begin
+`ifdef F46_FBINS
+            // band 0: bins if they fit (rd_data is nf this clock); later: what band 0 published for this page
+            fb_ok <= first_pass ? (!mask_ok && !past && (({1'b0, fb_base} + {4'd0, rd_data[10:0]}) < 15'd16384))
+                                : sfb_ok;
+            fb_ra <= fb_base;
+`else
             fb_ok<=0;
+`endif
             if (first_pass) vb_ok<=keep_pages && !mask_ok && !past && vb_fits;
             // Keep full page data available for clipping and attributes.
             if (!first_pass && vb_ok) begin
@@ -1579,7 +1616,7 @@ module zseq (
             // the other bands can find them. An object that will not fit
             // the cache is marked uncached and works out of the scratch
             // slots -- re-transformed every band, exactly as before.
-            oab_c <= {1'b0, fb_base, vb_fits, vb_base[11:0]}; oab_hi <= vb_base[VAW-1];
+            oab_c <= {1'b0, fb_base[11:0], vb_fits, vb_base[11:0]}; oab_hi <= vb_base[VAW-1];
             vb_ok <= vb_fits;
             fb_ok <= 1'b0;                // (whether its bins fit: the next clock's to say, at S_VW)
             st <= (nv == 0) ? S_ONXT : S_VW;
@@ -2429,6 +2466,10 @@ module zseq (
         // tentative interval back without advancing the high-water mark.
         if (first_pass && vb_ok && o_hi >= TH[8:0])
           vb_base <= vb_base + {1'd0,nv[10:0]};
+`ifdef F46_FBINS
+        if (first_pass && fb_ok && o_hi >= TH[8:0])
+          fb_base <= fb_base + {3'd0,nf[10:0]};
+`endif
 `ifndef Z31_NO_SPAN
         o_lo<=9'd511; o_hi<=0;
 `endif
