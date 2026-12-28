@@ -23,3 +23,5 @@ F46_PIN_RAMS
 F48_BOOT
 # F48_FIFO  backdrop skid and overlay fifo share one 192 x 32 memory
 F48_FIFO
+# F49_SPAN  bin entry = first later band (1..8) and a length up to four bands
+F49_SPAN
