@@ -321,7 +321,21 @@ module zseq (
   // {first band, also the next}; first band 15 = culled, 14 = three bands or more (never skipped).
   localparam FBW = 5;
   function [4:0] fb_enc(input [3:0] lo, input [3:0] hi, input cull);
+`ifdef F49_SPAN
+    // F49, 2026-12-28. Only bands 1..8 consume a bin. 30 and 31
+    // are impossible four-band intervals starting at 7 or 8.
+    reg [3:0] start_band, span_delta, index0;
+    begin
+      start_band = lo == 0 ? 4'd1 : lo;
+      span_delta = hi - start_band;
+      index0 = start_band - 4'd1;
+      if (cull || hi == 0) fb_enc = 5'd31;
+      else if (hi > 8 || start_band > hi || span_delta > 3) fb_enc = 5'd30;
+      else fb_enc = {span_delta[1:0], index0[2:0]};
+    end
+`else
     fb_enc = cull ? 5'b11111 : (hi == lo) ? {lo, 1'b0} : (hi == lo + 4'd1) ? {lo, 1'b1} : 5'b11100;
+`endif
   endfunction
 `else
   localparam FBW = 2*FB_BW;
@@ -346,10 +360,17 @@ module zseq (
     fb_q <= fbin[fb_ra];
   end
 `ifdef F46_FBINS
+`ifdef F49_SPAN
+  wire [3:0] f49_distance = fb_band - {1'b0, fb_q[2:0]} - 4'd1;
+  wire        fb_skip = !first_pass && fb_ok && fb_band >= 1 && fb_band <= 8
+                     && (fb_q == 5'd31 || (fb_q != 5'd30 &&
+                         f49_distance > {2'b00, fb_q[4:3]}));
+`else
   wire        fb_skip = !first_pass && fb_ok
                      && ((fb_q[4:1] == 4'd15)
                       || (fb_q[4:1] != 4'd14 && ((fb_band < fb_q[4:1])
                                               || ({1'b0, fb_band} > {1'b0, fb_q[4:1]} + {4'd0, fb_q[0]}))));
+`endif
 `else
   wire        fb_skip     = !first_pass && fb_ok
                      && ((fb_q[2*FB_BW-1:FB_BW] > fb_q[FB_BW-1:0])   // culled
