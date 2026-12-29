@@ -19,3 +19,5 @@ F46_VC8K
 F46_FBINS
 # F46_PIN_RAMS  cram_fb memories say M10K (with the device nearly full of blocks, synthesis built them from 40,800 registers)
 F46_PIN_RAMS
+# F50_PARTS  flags bit 11 (untextured, not a cart mesh): a part of the object before -- its place and turns are in that body's frame, its pixels the body's
+F50_PARTS
