@@ -479,13 +479,15 @@ module zseq (
   wire       fig_now = rd_data[10] && !rd_data[2] && !rd_data[14];
   wire       figf = oflags[10] && !oflags[2] && !oflags[14];
   reg [9:0]  od;            // the data memory's record now being read (o is the object's number: od, or 384 + a part's turn)
-  reg [8:0]  ofar;
-  reg        cur_far;
+  reg [6:0]  ofar;
+  reg        cur_far, pa_done;
   reg [7:0]  fl_left;
   reg [23:0] fl_addr;
-  // (the pointer's first word: top byte 0xA9, or 0xFFA9A9nn -- which a program pushes in one word, sign-extended)
-  wire       fl_ptr = mb_s[31:24]==8'hA9 || mb_s[31:8]==24'hFFA9A9;
   wire       fl_part = vg_data[11] && !vg_data[2] && !vg_data[14];
+  // (ONE subtractor set for "place minus camera", shared by the list's records and the far memory's, body or part: the first
+  //  fit was one ALM over with four of them)
+  wire       dx_part = (st==S_FREC) ? fl_part : part_now;
+  wire signed [31:0] dx_w = (dx_part ? pox : ox) - cx, dy_w = (dx_part ? poy : oy) - cy, dz_w = (dx_part ? poz : oz) - cz;
 `else
   wire       partf = 1'b0;
 `endif
@@ -1543,7 +1545,7 @@ module zseq (
         o <= 0; ci <= 0; vb_base <= 12'd0; vb_ok <= 1'b0;
 `ifdef F50_PARTS
         if (first_pass) parts_seen <= 1'b0;
-        fl_left <= 8'd0; od <= 10'd0; ofar <= 9'd0; cur_far <= 1'b0;
+        fl_left <= 8'd0; od <= 10'd0; ofar <= 7'd0; cur_far <= 1'b0; pa_done <= 1'b0;
 `endif
         fb_base <= 12'd0; fb_ok <= 1'b0;
         obase <= ol_base + 1'b1;
@@ -1563,8 +1565,7 @@ module zseq (
         // (a frame with parts reads every record whole in every band: a part needs its body's place and turns even
         // where the body itself is passed over. The same skip, five reads later.)
         if (!first_pass && !band_hit && (parts_seen ? ci==5 : ci==0) && !(ci==5 && fig_now)) begin
-          if (ci==5 && !part_now && !fl_ptr) begin pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
-          if (ci==5 && fl_ptr) begin fl_left <= mb_s[7:0]; fl_addr <= ox[23:0]; end
+          if (ci==5 && !part_now) begin pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
 `else
         if (!first_pass && ci==0 && !band_hit) begin
 `endif
@@ -1589,17 +1590,18 @@ module zseq (
 `ifdef F50_DEBUG
           if (o<5) $fdisplay(32'h80000002, "OBJ o=%0d fp=%0d part=%0d hit=%0d seen=%0d rd=%0h", o, first_pass, part_now, band_hit, parts_seen, rd_data);
 `endif
-          dxr <= ox - cx; dyr <= oy - cy; dzr <= oz - cz;
 `ifdef F50_PARTS
-          if (part_now) begin dxr <= pox - cx; dyr <= poy - cy; dzr <= poz - cz; parts_seen <= 1'b1; end
-          else if (!fl_ptr) begin pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end   // (the 0xA9 record is not a body)
+          dxr <= dx_w; dyr <= dy_w; dzr <= dz_w;
+          if (part_now) parts_seen <= 1'b1;
+          else begin pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
+`else
+          dxr <= ox - cx; dyr <= oy - cy; dzr <= oz - cz;
 `endif
           o_lo <= 9'd511; o_hi <= 9'd0;   // empty: lo > hi, so a object
           st <= S_OT1;                    // that draws nothing is skipped
 `ifdef F50_PARTS
           if (part_now) begin areg <= pyaw; st <= S_PT1; end   // the body's six trig values first
           if (fig_now) begin rd_addr <= mb_s[13:0]; st <= S_FG1; end
-          if (fl_ptr) begin fl_left <= mb_s[7:0]; fl_addr <= ox[23:0]; end
 `endif
         end else begin
           ci <= ci + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_OBJ : S_OBJ_W;
@@ -1629,11 +1631,9 @@ module zseq (
           if (ci == 5) begin
             fl_left <= fl_left - 1'b1; fl_addr <= fl_addr + 24'd6;
             o_lo <= 9'd511; o_hi <= 9'd0;
-            if (fl_part) begin
-              dxr <= pox - cx; dyr <= poy - cy; dzr <= poz - cz; parts_seen <= 1'b1; areg <= pyaw; st <= S_PT1;
-            end else begin
-              dxr <= ox - cx; dyr <= oy - cy; dzr <= oz - cz; st <= S_OT1;
-            end
+            dxr <= dx_w; dyr <= dy_w; dzr <= dz_w;
+            if (fl_part) begin parts_seen <= 1'b1; areg <= pyaw; st <= S_PT1; end
+            else st <= S_OT1;
           end else ci <= ci + 1'b1;
         end
 `endif
@@ -1902,17 +1902,10 @@ module zseq (
         if (rph) begin
           vx <= rot_a[45:14]; vz <= rot_b[45:14];
           rs <= s_c; rc <= c_c;
-          st <= partf ? S_PA : S_ADD;
+          st <= S_ADD;
         end
       end
 `ifdef F50_PARTS
-      S_PA: begin                     // the part's place, in the body's frame
-`ifdef F50_DEBUG
-        if (first_pass) $fdisplay(32'h80000002, "PA o=%0d po=%0d v=%0d %0d %0d o=%0d %0d %0d d=%0d %0d %0d ps=%0d %0d %0d %0d %0d %0d", o, po, vx, vy, vz, ox, oy, oz, dxr, dyr, dzr, ps_o, pc_o, ps_p, pc_p, ps_r, pc_r);
-`endif
-        vx <= vx + ox; vy <= vy + oy; vz <= vz + oz;
-        rs <= ps_r; rc <= pc_r; rpair <= 2'd0; st <= S_PRR;
-      end
       S_PRR: begin                    // the body's roll
         rph <= !rph;
         if (rph) begin
@@ -1939,8 +1932,16 @@ module zseq (
 `ifdef F50_DEBUG
         if (first_pass && o>=1 && o<4) $fdisplay(32'h80000002, "ADD pf=%0d fl=%0h o=%0d v=%0d %0d %0d", partf, oflags, o, vx, vy, vz);
 `endif
+`ifdef F50_PARTS
+        // (a part comes here twice: first its own place, in the body's frame, and on to the body's three turns; then the
+        //  body's place against the camera. The same adders.)
+        vx <= vx + ((partf && !pa_done) ? ox : dxr); vy <= vy + ((partf && !pa_done) ? oy : dyr); vz <= vz + ((partf && !pa_done) ? oz : dzr);
+        if (partf && !pa_done) begin pa_done <= 1'b1; rs <= ps_r; rc <= pc_r; rpair <= 2'd0; st <= S_PRR; end
+        else begin pa_done <= 1'b0; st <= view_id ? (cl_xf ? S_CLST : S_NEAR) : S_R2; end
+`else
         vx <= vx + dxr; vy <= vy + dyr; vz <= vz + dzr;
         st <= view_id ? (cl_xf ? S_CLST : S_NEAR) : S_R2;
+`endif
       end
       S_R2: begin                     // camera yaw, then camera pitch
         rph <= !rph;                  // beat one: the products only
@@ -2731,7 +2732,7 @@ module zseq (
         ci <= 0; rd_cart <= 1'b0;
         if (!cur_far) begin od <= od + 1'b1; obase <= obase + OL_STRIDE[13:0]; rd_addr <= obase + OL_STRIDE[13:0]; end
         if (fl_left != 0) begin         // a part is next: its own number, no place in the list
-          o <= 10'd384 + {1'b0, ofar}; ofar <= ofar + 1'b1; cur_far <= 1'b1; st <= S_FREC_W;
+          o <= 10'd384 + {3'd0, ofar}; ofar <= ofar + 1'b1; cur_far <= 1'b1; st <= S_FREC_W;
         end else begin
           o <= cur_far ? od : od + 1'b1; cur_far <= 1'b0;
           if (cur_far) rd_addr <= obase;   // (a part's pages moved the read address: back to the list)
