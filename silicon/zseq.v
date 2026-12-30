@@ -457,6 +457,40 @@ module zseq (
   reg signed [31:0] mb_s, ox, oy, oz;
   reg [9:0]  oyaw, opit, orol;
   reg [31:0] oflags;
+  // ---- F50_PARTS: A PART OF THE OBJECT BEFORE (flags bit 11, on an object that is neither textured nor a cart mesh).
+  // Its place and its three turns are in the frame of the last object listed WITHOUT the bit (the body): a corner is
+  // turned by the part's roll, pitch, yaw, moved to the part's place, then turned by the body's roll, pitch, yaw and
+  // moved to the body's place. Its pixels are the body's (one owner: one outline round the whole figure, one count).
+`ifdef F50_PARTS
+  wire       partf = oflags[11] && !oflags[2] && !oflags[14];
+  wire       part_now = rd_data[11] && !rd_data[2] && !rd_data[14];
+  reg signed [31:0] pox, poy, poz;
+  reg [9:0]  pyaw, ppit, prol, po;
+  reg signed [15:0] ps_o, pc_o, ps_p, pc_p, ps_r, pc_r;
+  reg        parts_seen;
+  // ---- F50_FARLIST: LIST RECORDS OUT OF THE FAR MEMORY. A record whose first word's top byte is 0xA9 draws nothing; the
+  // N (its low byte) list places after it take their six words from the far memory, from the address in its second word
+  // on, six words a place. What the data memory holds at those places is not read. A record read so is never a body.
+  // A FIGURE (flags bit 10, untextured, not a cart mesh): this object is a body that draws nothing itself. Its first word is a
+  // data-memory address m: the low byte of dmem[m] is how many parts it has, dmem[m + 1] the far address of their records.
+  // The parts take NO places in the list and do not count in its length: the object after the figure is the next record.
+  // (So a program that walks its own list meets nothing new. The pointer-record form above took places whose stale words
+  // the game's own list walk read as cart meshes.) Parts are numbered from 384 up, a frame's figures together: at most 127.
+  wire       fig_now = rd_data[10] && !rd_data[2] && !rd_data[14];
+  wire       figf = oflags[10] && !oflags[2] && !oflags[14];
+  reg [9:0]  od;            // the data memory's record now being read (o is the object's number: od, or 384 + a part's turn)
+  reg [6:0]  ofar;
+  reg        cur_far, pa_done;
+  reg [7:0]  fl_left;
+  reg [23:0] fl_addr;
+  wire       fl_part = vg_data[11] && !vg_data[2] && !vg_data[14];
+  // (ONE subtractor set for "place minus camera", shared by the list's records and the far memory's, body or part: the first
+  //  fit was one ALM over with four of them)
+  wire       dx_part = (st==S_FREC) ? fl_part : part_now;
+  wire signed [31:0] dx_w = (dx_part ? pox : ox) - cx, dy_w = (dx_part ? poy : oy) - cy, dz_w = (dx_part ? poz : oz) - cz;
+`else
+  wire       partf = 1'b0;
+`endif
 `ifdef Z32_WIDE
   reg [31:0] nv, nf;
 `else
@@ -524,7 +558,12 @@ module zseq (
   // asked" with "nothing here" and made spec.VIS_BASE impossible.
   reg  [1:0] osel;                  // the angles word's top two bits: which outline colour
   // (build 119, spec.MAT_SRC: and its MATERIAL above them -- the page's bits of an object that is not textured)
-  wire [13:0] oidv = {oflags[2] ? 2'd0 : oflags[9:8], oflags[7] ? osel : 2'd0, oflags[7], o[8:0] + 9'd1};
+  wire [13:0] oidv = {oflags[2] ? 2'd0 : oflags[9:8], oflags[7] ? osel : 2'd0, oflags[7],
+`ifdef F50_PARTS
+                      (partf ? po[8:0] : o[8:0]) + 9'd1};
+`else
+                      o[8:0] + 9'd1};
+`endif
   wire       otintf = oflags[6];
   wire [14:0] otintv = oflags[31:17];   // 5:5:5, R 31:27 G 26:22 B 21:17
   wire       tintf = oflags[3] && !cartf;  // OBJ_TINT: ...and the face's colour
@@ -753,7 +792,9 @@ module zseq (
   wire signed [17:0] view_y0 = view_on ? {4'd0, view_cy, 4'd0} : 18'sd2304;
   reg signed [15:0] sx16;
   reg [15:0] vz16;
-  wire signed [17:0] qsgn = sgn ? -{1'd0, q[16:0]} : {1'd0, q[16:0]};
+  // F54: consume the final binary digit in the screen offset state.
+  wire [16:0] screen_mag = shift_xy ? q[16:0] : {q[15:0], ~rsub[37]};
+  wire signed [17:0] qsgn = sgn ? -{1'd0, screen_mag} : {1'd0, screen_mag};
 
   // ---- face test: a and b from pa/pb, c straight off the cache port -------
   // cache word: [48]=vld [47:32]=sx [31:16]=sy [15:0]=z
@@ -1166,7 +1207,13 @@ module zseq (
     // ...and the states that serialise the polygon reads through cl_ri
     S_CLE0 = 94,  S_CLE1 = 95,  S_CLE2 = 96,  S_CLPR0 = 97,
     // vertex c registered (build 101): 98 and 99, the highest so far
-    S_FT2 = 98,   S_CLFT2 = 99;
+    S_FT2 = 98,   S_CLFT2 = 99,
+    // F50_PARTS: 110..119 (100..102 are the light table's, and S_PAGE = 103 is declared apart, further down:
+    // 103 here sent every part into the page state, drawing nothing)
+    S_PT1 = 110,  S_PT2 = 111,  S_PT3 = 112,  S_PT4 = 113,  S_PT5 = 114,
+    S_PT6 = 115,  S_PA = 116,   S_PRR = 117,  S_PRP = 118,  S_PR1 = 119,
+    S_FREC_W = 120, S_FREC = 121,   // F50_FARLIST
+    S_FG1 = 122, S_FG2 = 123, S_FG3 = 124, S_FG4 = 125;   // a figure's count and its records' address
   reg [6:0] st;
   // 04. Entire integer DL box misses this band. The item still
   // consumes its PICK number, but never enters the triangle FIFO.
@@ -1176,9 +1223,13 @@ module zseq (
                            ((ty0 > dl_end) && (ty1 > dl_end) && (ty2 > dl_end)));
   // 06. Exact identity in the machine's Q14 rotation units.
   wire model_id = opt6 && s_r==0 && s_p==0 && s_o==0 &&
-                   c_r==16'sd16384 && c_p==16'sd16384 && c_o==16'sd16384;
+                   c_r==16'sd16384 && c_p==16'sd16384 && c_o==16'sd16384 && !partf;
   wire view_id = opt6 && s_c==0 && s_cp==0 && s_cr==0 &&
                   c_c==16'sd16384 && c_cp==16'sd16384 && c_cr==16'sd16384;
+  // F53. Exact Q14 identities only. Every retained multiply still truncates separately.
+  wire f53_yaw_only = s_r==0 && c_r==16'sd16384 && s_p==0 && c_p==16'sd16384;
+  wire f53_nobank = s_cr==0 && c_cr==16'sd16384;
+  wire f53_nopan = s_c==0 && c_c==16'sd16384;
   // The prototype is valid only this frame. Every projected vertex
   // must be exactly divisible, share one dyadic divisor, be valid,
   // and fall in [0,512) pixels. Restrict translation to [-512,512)
@@ -1213,7 +1264,7 @@ module zseq (
   // A page header supplies mask, nf, nv. Plates have priority.
   // Page payload excludes the two local count words, which are synthesized.
   localparam S_PAGE=103;
-  localparam P_OFF=0,P_HEADER=1,P_META=2,P_READ=3,P_BODY=4,P_READY=5;
+  localparam P_OFF=0,P_HEADER=1,P_META=2,P_READ=3,P_BODY=4,P_READY=5,P_REC=6,P_RECB=7;
   reg [2:0] loader;
   reg [13:0] slot;
   reg [7:0] remaining;
@@ -1293,16 +1344,30 @@ module zseq (
 `endif
   // 512 x 20 fits one M10K. The upper twelve bits encode either
   // a valid base (<3832) or all ones. Never trust a masked entry.
+`ifdef F51_SUFFIX
+  // One additional high bit per occurrence. Keep all old field offsets.
+  reg f51_clip;
+  always @(posedge clk)
+    if (!rst_n || (st==S_PAGE && loader==P_READY)) f51_clip<=0;
+    else if (streaming && st==S_FT2 && f_clip) f51_clip<=1;
+  (* ramstyle = "M10K, no_rw_check" *) reg [SPW:0] spans [0:511];
+`else
   (* ramstyle = "M10K, no_rw_check" *) reg [SPW-1:0] spans [0:511];
+`endif
   // ONE COUNTER. While page k is drawn, ordinal is k + 1 and stays so: page k's
   // entry is written at k + 1, and page k is asked about, before it is consumed,
   // at ordinal + 1 -- the same cell. It stops at 513, a value no page of the
   // table has: stopped at 512 with the drawing index held at 511, page 513
   // wrote its rows over page 512's (experiments/frontier31/overflow512.py).
+  wire f57_drop;
   reg [9:0] ordinal;
   wire [9:0] ordinal1 = ordinal + 10'd1;
   wire       past = ordinal[9] && ordinal[0];
+`ifdef F51_SUFFIX
+  reg [SPW:0] span_q;
+`else
   reg [SPW-1:0] span_q;
+`endif
 `ifdef F46_FBINS
   wire [FAW-1:0] span_fbase = span_q[VAW+8+FAW-1:VAW+8];
   wire           span_fok   = span_q[VAW+8+FAW];
@@ -1310,14 +1375,38 @@ module zseq (
 `endif
   wire [VAW-1:0] span_base = span_q[VAW+7:8];
   wire publish_v = vb_ok && o_hi >= TH[8:0];
+`ifdef F52_MASK
+  // Replace the two span nibbles. Bit k-1 covers late band k.
+  reg [7:0] f52_hits;
+  wire f52_take = (st==S_FT2 && !f_clip && !f_reject) ||
+                 (st==S_CLFT2 && !cull_box && !(oflags[0] && (area[36] || area==0)));
+  genvar f52_k;
+  generate for (f52_k=0; f52_k<8; f52_k=f52_k+1) begin : g_f52
+    always @(posedge clk)
+      if (!rst_n || (st==S_PAGE && loader==P_READY)) f52_hits[f52_k]<=0;
+      else if (first_pass && streaming && f52_take &&
+               fy_lo < (f52_k+2)*32 && fy_hi >= (f52_k+1)*32)
+        f52_hits[f52_k]<=1;
+  end endgenerate
+  wire [7:0] f52_rows = f52_hits;
+  wire [2:0] f52_index = tile_y0[7:5]-3'd1;
+  wire [7:0] f52_read = span_q[7:0];
+`else
+  wire [7:0] f52_rows = {o_lo[8:5],o_hi[8:5]};
+`endif
   always @(posedge clk) begin
     if (!rst_n || (st==S_IDLE && start)) ordinal<=0;
+    else if (st==S_FREC && f57_drop) ordinal<=ordinal1;
     else if (st==S_PAGE && loader==P_READY && !past) ordinal<=ordinal1;
     // The next header always has a request cycle before P_META.
     span_q<=spans[ordinal1[8:0]];
     if (first_pass && streaming && st==S_ONXT && !past)
 `ifdef F46_FBINS
-      spans[ordinal[8:0]]<={publish_f, fb_base, publish_v ? vb_base : {VAW{1'b1}},o_lo[8:5],o_hi[8:5]};
+      spans[ordinal[8:0]]<={
+`ifdef F51_SUFFIX
+        f51_clip,
+`endif
+        publish_f, fb_base, publish_v ? vb_base : {VAW{1'b1}},f52_rows};
 `else
       spans[ordinal[8:0]]<={publish_v ? vb_base : {VAW{1'b1}},o_lo[8:5],o_hi[8:5]};
 `endif
@@ -1325,7 +1414,11 @@ module zseq (
   // Invalid headers never use the entry. A masked stream keeps its
   // established masks on every pass. Remaining pages walk on overflow.
   wire measured_miss = !first_pass && !ordinal[9] && !mask_ok &&
+`ifdef F52_MASK
+      (tile_y0[8:5]>=1 && tile_y0[8:5]<=8 && !f52_read[f52_index]);
+`else
       (tile_y0[8:5]<span_q[7:4] || tile_y0[8:5]>span_q[3:0]);
+`endif
 `endif
 `ifdef Z31_NO_SPAN
   wire [VAW-1:0] span_base = {VAW{1'b1}};
@@ -1337,10 +1430,76 @@ module zseq (
 `else
   wire keep_pages = 1'b1;
 `endif
-  assign vg_req = loader==P_HEADER || loader==P_READ;
+`ifdef F51_TRACE
+  // synthesis translate_off
+  integer f51_frame;
+  always @(posedge clk) begin
+    if (!rst_n) f51_frame <= 0;
+    else if (start && first_pass) f51_frame <= f51_frame+1;
+    if (rst_n && loader==P_READ)
+      $display("F51,%0d,%0d,%0d,%0d,%0d,%0d,%0d",f51_frame,tile_y0[8:5],ordinal,slot,pn,pos,words);
+  end
+  // synthesis translate_on
+`endif
+`ifdef F52_TRACE
+  // synthesis translate_off
+  integer f52_frame, f52_visit;
+  reg f52_pending, f52_short;
+  reg [10:0] f52_len;
+  reg [9:0] f52_offset;
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      f52_frame<=0; f52_visit<=0; f52_pending<=0; f52_short<=0;
+    end else begin
+      if (start) begin
+        f52_visit<=0;
+        if (first_pass) f52_frame<=f52_frame+1;
+      end
+      if (loader==P_READ) begin
+        f52_pending<=pos!=0; f52_len<=words; f52_offset<=pos;
+        if (pos!=0 && (first_pass || ordinal[9] || mask_ok || pos!=3*pn))
+          $fatal(1,"F52 bad short burst");
+      end
+      if (st==S_PAGE && loader==P_READY) begin
+        $display("Z52,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d,%0d",f52_frame,tile_y0[8:5],f52_visit,slot,pn,pf,omit,mask_ok,ordinal);
+        if (!omit) $display("Z52B,%0d,%0d,%0d,%0d,%0d",f52_frame,tile_y0[8:5],f52_visit,f52_offset,f52_len);
+        f52_visit<=f52_visit+1;
+        f52_short<=!omit && f52_pending;
+      end
+      if (streaming && f52_short && (st==S_VW || (st==S_FT2 && f_clip)))
+        $fatal(1,"F52 XYZ needed after shortened burst");
+      if (streaming && first_pass && st==S_FT2 && f_clip)
+        $display("Z52C,%0d,%0d",f52_frame,f52_visit-1);
+      if (streaming && first_pass && ((st==S_FT2 && !f_clip && !f_reject) ||
+          (st==S_CLFT2 && !cull_box && !(oflags[0] && (area[36] || area==0)))))
+        $display("Z52R,%0d,%0d,%0d,%0d",f52_frame,f52_visit-1,fy_lo,fy_hi);
+      if (streaming && st==S_ONXT && first_pass)
+        $display("Z52A,%0d,%0d,%0d,%0d,%0d",f52_frame,f52_visit-1,publish_v,publish_f,f52_rows);
+    end
+  end
+  // synthesis translate_on
+`endif
+  // F57. A one-page far part can retire before its record request.
+  // Row 510 is outside the 288-row display. q_onf holds its face count.
+  reg f57_single;
+  wire f57_tag = ob_lo==9'd510 && ob_hi==0;
+  assign f57_drop = !first_pass && f57_tag && !ordinal[9] && !f52_read[f52_index];
+  wire rec_skip = !first_pass && (f57_tag ? f57_drop : !band_hit);
+  wire rec_start = st==S_FREC && loader==P_OFF && vg_allow && vg_turn && !rec_skip;
+  wire rec_done = st==S_FREC && loader==P_RECB && vg_ack && ci==3'd5;
+  assign vg_req = loader==P_HEADER || loader==P_READ || loader==P_REC;
   wire [9:0] header_offset = 10'd0 - {5'd0,sector};
-  assign vg_addr = {slot,loader==P_READ ? 10'd1 : header_offset};
-  assign vg_len = loader==P_HEADER ? 13'd1 : {2'd0,words};
+`ifdef F51_SUFFIX
+  // Only for the F49-all configuration (F46_FBINS, spans and keep enabled).
+  wire f51_ok = !first_pass && !ordinal[9] && !mask_ok && keep_pages &&
+                !(&span_base) && !span_q[SPW];
+  wire [9:0] f51_xyz = f51_ok ? ({hn,1'b0}+{1'b0,hn}) : 10'd0;
+  // pos is the logical payload offset. Preserve the original bank rotation.
+  assign vg_addr = loader==P_REC ? fl_addr : {slot,loader==P_READ ? pos+10'd1 : header_offset};
+`else
+  assign vg_addr = loader==P_REC ? fl_addr : {slot,loader==P_READ ? 10'd1 : header_offset};
+`endif
+  assign vg_len = loader==P_REC ? 13'd6 : loader==P_HEADER ? 13'd1 : {2'd0,words};
   always @(posedge clk)
     if (!rst_n) loader<=P_OFF;
     else if (launch) begin
@@ -1355,9 +1514,16 @@ module zseq (
                && dzr==32'sd262144;
       slot<=mb_s[13:0]; remaining<=page_count; wrbank<=0; loader<=P_HEADER;
     end else case(loader)
+      P_OFF: if (rec_start) loader<=P_REC;
+      P_REC: loader<=P_RECB;
+      P_RECB: if (rec_done) loader<=P_OFF;
       P_HEADER: loader<=P_META;
       P_META: if (vg_ack) begin
+`ifdef F51_SUFFIX
+        pn<=hn; pf<=hf; words<=payload[10:0]-{1'b0,f51_xyz}; pos<=f51_xyz;
+`else
         pn<=hn; pf<=hf; words<=payload[10:0]; pos<=0;
+`endif
         if (hn==0 || hn>256 || hf==0 || payload>(atlas ? 992 : 1023) || measured_miss || (mask_ok && !bands[tile_y0[8:5]])) begin
           omit<=1; loader<=P_READY;
         end else begin omit<=0; loader<=P_READ; end
@@ -1365,7 +1531,12 @@ module zseq (
       P_READ: loader<=P_BODY;
       P_BODY: if (vg_ack) begin
         pos<=pos+1'b1;
+`ifdef F51_SUFFIX
+        words<=words-11'd1;
+        if (words==11'd1) loader<=P_READY;
+`else
         if ({1'b0,pos}+11'd1==words) loader<=P_READY;
+`endif
       end
       P_READY: if (st==S_PAGE) begin
         if (!omit) begin rdbank<=wrbank; wrbank<=!wrbank; active_n<=pn; active_f<=pf; end
@@ -1482,6 +1653,10 @@ module zseq (
         n_ol <= ol_long ? ((rd_data > OLX_MAX) ? OLX_MAX[9:0] : rd_data[9:0])
                         : ((rd_data > OL_MAX)  ? OL_MAX[9:0]  : rd_data[9:0]);
         o <= 0; ci <= 0; vb_base <= 12'd0; vb_ok <= 1'b0;
+`ifdef F50_PARTS
+        if (first_pass) parts_seen <= 1'b0;
+        fl_left <= 8'd0; od <= 10'd0; ofar <= 7'd0; cur_far <= 1'b0; pa_done <= 1'b0;
+`endif
         fb_base <= 12'd0; fb_ok <= 1'b0;
         obase <= ol_base + 1'b1;
         rd_addr <= ol_base + 1'b1;
@@ -1496,7 +1671,14 @@ module zseq (
       // S_OBJ_W clocked orec. Later bands can retire a miss now.
       S_OBJ:
 `ifndef Z128_NO_EARLY
+`ifdef F50_PARTS
+        // (a frame with parts reads every record whole in every band: a part needs its body's place and turns even
+        // where the body itself is passed over. The same skip, five reads later.)
+        if (!first_pass && !band_hit && (parts_seen ? ci==5 : ci==0) && !(ci==5 && fig_now)) begin
+          if (ci==5 && !part_now) begin pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
+`else
         if (!first_pass && ci==0 && !band_hit) begin
+`endif
           vb_ok<=0; fb_ok<=0;
           seq_skip<=1; seq_skip_n<=q_onf;
           st<=S_ONXT;
@@ -1515,19 +1697,66 @@ module zseq (
           default: oflags <= rd_data;
         endcase
         if (ci == 5) begin
+`ifdef F50_DEBUG
+          if (o<5) $fdisplay(32'h80000002, "OBJ o=%0d fp=%0d part=%0d hit=%0d seen=%0d rd=%0h", o, first_pass, part_now, band_hit, parts_seen, rd_data);
+`endif
+`ifdef F50_PARTS
+          dxr <= dx_w; dyr <= dy_w; dzr <= dz_w;
+          if (part_now) parts_seen <= 1'b1;
+          else begin pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
+`else
           dxr <= ox - cx; dyr <= oy - cy; dzr <= oz - cz;
+`endif
           o_lo <= 9'd511; o_hi <= 9'd0;   // empty: lo > hi, so a object
           st <= S_OT1;                    // that draws nothing is skipped
+`ifdef F50_PARTS
+          if (part_now) begin areg <= pyaw; st <= S_PT1; end   // the body's six trig values first
+          if (fig_now) begin rd_addr <= mb_s[13:0]; st <= S_FG1; end
+`endif
         end else begin
           ci <= ci + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_OBJ : S_OBJ_W;
         end
       end
+`ifdef F50_PARTS
+      S_FG1: st <= S_FG2;
+      S_FG2: begin fl_left <= rd_data[7:0]; rd_addr <= mb_s[13:0] + 1'b1; st <= S_FG3; end
+      S_FG3: st <= S_FG4;
+      S_FG4: begin                      // (it draws nothing and claims nothing, as an object the machine refuses)
+        fl_addr <= rd_data[23:0]; vb_ok <= 1'b0; fb_ok <= 1'b0;
+        if (first_pass) onf_c <= 11'd0;
+        st <= S_ONXT;
+      end
+      S_FREC_W: st <= S_FREC;
+      S_FREC:
+        if (rec_skip) begin         // a later band it cannot reach: passed over, not fetched
+          vb_ok<=0; fb_ok<=0; seq_skip<=1; seq_skip_n<=q_onf;
+          fl_left <= fl_left - 1'b1; fl_addr <= fl_addr + 24'd6; st<=S_ONXT;
+        end else if (loader==P_RECB && vg_ack) begin
+          case (ci)
+            3'd0: mb_s <= vg_data;  3'd1: ox <= vg_data;
+            3'd2: oy <= vg_data;    3'd3: oz <= vg_data;
+            3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= vg_data[31:30]; end
+            default: oflags <= vg_data;
+          endcase
+          if (ci == 5) begin
+            fl_left <= fl_left - 1'b1; fl_addr <= fl_addr + 24'd6;
+            o_lo <= 9'd511; o_hi <= 9'd0;
+            dxr <= dx_w; dyr <= dy_w; dzr <= dz_w;
+            if (fl_part) begin parts_seen <= 1'b1; areg <= pyaw; st <= S_PT1; end
+            else st <= S_OT1;
+          end else ci <= ci + 1'b1;
+        end
+`endif
       S_OT1: begin
         areg <= oyaw;
+`ifdef F50_DEBUG
+        if (first_pass && o>=1 && o<4) $fdisplay(32'h80000002, "OT1 o=%0d mb=%0h want=%0d launch=%0d fl=%0h", o, mb_s, want_page, launch, oflags);
+`endif
         // THE SKIP: a later band that this object's measured span cannot
         // reach costs one state instead of a full mesh walk.
         if (want_page && !vg_turn) st<=S_OT1;
         else if (launch) begin
+          f57_single <= cur_far && partf && page_count==1 && !ordinal[9];
           streaming<=1; mb_s<=0; vb_ok<=0; fb_ok<=0; inst<=0; st<=S_PAGE;
         end else if (mb_s[31] || mb_s >= DMEM_WORDS - 2 || (cartf && !cm_ok)) begin
           vb_ok <= 1'b0;                          // (a cart mesh the loader
@@ -1560,9 +1789,17 @@ module zseq (
           // an object-list visit in every later band, reusing no bins.
           mapped<=0; streaming<=0; vb_ok<=0; fb_ok<=0;
           o_lo<=0; o_hi<=ZH[8:0]-9'd1; onf_c<=0; oab_c<=0;
+`ifndef F57_NO_DROP
+          if (f57_single && !mask_ok && !omit) begin
+            o_lo<=9'd510; o_hi<=0; onf_c<={2'b0,active_f};
+          end
+`endif
           st<=S_ONXT;
         end
         else if (loader==P_READY) begin
+`ifdef F50_DEBUG
+          if (first_pass && o>=1 && o<4) $fdisplay(32'h80000002, "PAGE o=%0d omit=%0d pn=%0d pf=%0d", o, omit, pn, pf);
+`endif
           if (omit) begin seq_skip<=1; seq_skip_n<={2'd0,pf}; end
           else begin
             mapped<=1; areg<=oyaw; st<=S_OT2;
@@ -1582,7 +1819,28 @@ module zseq (
       S_OT3: begin s_p <= aval; areg <= opit + 10'd256; st <= S_OT4; end
       S_OT4: begin c_p <= aval; areg <= orol; st <= S_OT5; end
       S_OT5: begin s_r <= aval; areg <= orol + 10'd256; st <= S_OT6; end
+`ifdef F50_PARTS
+      S_OT6: begin
+        c_r <= aval;
+        rd_addr <= mb_s[13:0]; st <= S_HD_W;
+      end
+      S_PT1: begin
+`ifdef F50_DEBUG
+        if (first_pass && o<4) $fdisplay(32'h80000002, "PT1 o=%0d", o);
+`endif
+        ps_o <= aval; areg <= pyaw + 10'd256; st <= S_PT2; end
+      S_PT2: begin pc_o <= aval; areg <= ppit; st <= S_PT3; end
+      S_PT3: begin ps_p <= aval; areg <= ppit + 10'd256; st <= S_PT4; end
+      S_PT4: begin pc_p <= aval; areg <= prol; st <= S_PT5; end
+      S_PT5: begin ps_r <= aval; areg <= prol + 10'd256; st <= S_PT6; end
+      S_PT6: begin
+`ifdef F50_DEBUG
+        if (first_pass && o<4) $fdisplay(32'h80000002, "PT6 o=%0d ps=%0d %0d %0d %0d %0d", o, ps_o, pc_o, ps_p, pc_p, ps_r);
+`endif
+        pc_r <= aval; st <= S_OT1; end   // (before the page loader is asked: its timing from S_OT1 on is untouched)
+`else
       S_OT6: begin c_r <= aval; rd_addr <= mb_s[13:0]; st <= S_HD_W; end
+`endif
       S_HD_W: st <= S_HD0;
       S_HD0: begin
 `ifdef Z32_WIDE
@@ -1720,8 +1978,10 @@ module zseq (
         else if (vi3 == 3 && lt_on) st <= S_LN1;   // the table, not the dot
         else if (vi3 == 2 || vi3 == 3) begin
           if (!litf) nlev <= 6'd0;
-          rs <= model_id ? s_c : s_r; rc <= model_id ? c_c : c_r;
-          rpair <= model_id ? 2'd2 : 2'd0; st <= model_id ? S_ADD : S_RR;
+          rs <= model_id ? s_c : (f53_yaw_only ? s_o : s_r);
+          rc <= model_id ? c_c : (f53_yaw_only ? c_o : c_r);
+          rpair <= f53_yaw_only ? 2'd2 : 2'd0;
+          st <= model_id ? S_ADD : (f53_yaw_only ? S_R1 : S_RR);
         end
         else begin
           vi3 <= vi3 + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_VC : S_VW;
@@ -1736,14 +1996,16 @@ module zseq (
       S_LN2: st <= S_LN3;             // registered-read wait
       S_LN3: begin
         nlev <= (ln_byte > 8'd32) ? 6'd32 : ln_byte[5:0];
-        rs <= model_id ? s_c : s_r; rc <= model_id ? c_c : c_r;
-          rpair <= model_id ? 2'd2 : 2'd0; st <= model_id ? S_ADD : S_RR;
+        rs <= model_id ? s_c : (f53_yaw_only ? s_o : s_r);
+          rc <= model_id ? c_c : (f53_yaw_only ? c_o : c_r);
+          rpair <= f53_yaw_only ? 2'd2 : 2'd0;
+          st <= model_id ? S_ADD : (f53_yaw_only ? S_R1 : S_RR);
       end
       S_RR: begin                     // roll: (x,y)
         rph <= !rph;                  // beat one: the products only
         if (rph) begin
           vx <= rot_a[45:14]; vy <= rot_b[45:14];
-          rs <= s_p; rc <= c_p; rpair <= 2'd1;
+          rs <= pa_done ? ps_p : s_p; rc <= pa_done ? pc_p : c_p; rpair <= 2'd1;
           st <= S_RP;
         end
       end
@@ -1751,7 +2013,7 @@ module zseq (
         rph <= !rph;                  // beat one: the products only
         if (rph) begin
           vy <= rot_a[45:14]; vz <= rot_b[45:14];
-          rs <= s_o; rc <= c_o; rpair <= 2'd2;
+          rs <= pa_done ? ps_o : s_o; rc <= pa_done ? pc_o : c_o; rpair <= 2'd2;
           st <= S_R1;
         end
       end
@@ -1764,8 +2026,20 @@ module zseq (
         end
       end
       S_ADD: begin
+        if (partf && !pa_done) begin
+          vx<=vx+ox; vy<=vy+oy; vz<=vz+oz; pa_done<=1;
+          if (prol==0 && ppit==0) begin
+            if (pyaw==0) begin rs<=s_c; rc<=c_c; st<=S_ADD; end
+            else begin rs<=ps_o; rc<=pc_o; rpair<=2'd2; st<=S_R1; end
+          end else begin rs<=ps_r; rc<=pc_r; rpair<=0; st<=S_RR; end
+        end else begin
+        pa_done<=0;
         vx <= vx + dxr; vy <= vy + dyr; vz <= vz + dzr;
-        st <= view_id ? (cl_xf ? S_CLST : S_NEAR) : S_R2;
+        if (view_id) st <= cl_xf ? S_CLST : S_NEAR;
+        else if (f53_nopan) begin
+          rs<=s_cp; rc<=c_cp; rpair<=2'd1; st<=S_R2B;
+        end else st<=S_R2;
+        end
       end
       S_R2: begin                     // camera yaw, then camera pitch
         rph <= !rph;                  // beat one: the products only
@@ -1782,7 +2056,7 @@ module zseq (
           vz <= rot_b[45:14];           // it a bank: rolling any earlier
           rs <= s_cr; rc <= c_cr;       // would tilt the axis the pitch then
           rpair <= 2'd0;                // turns about
-          st <= S_R2C;
+          st <= f53_nobank ? (cl_xf ? S_CLST : S_NEAR) : S_R2C;
         end
       end
       S_R2C: begin
@@ -1834,18 +2108,19 @@ module zseq (
         wv <= (q == 26'd0) ? 17'd1 : q[16:0];   // ...and w lands here
         if (rem >= {1'b0, dvs}) begin vinv_near <= 1'b0; st <= S_VINV; end
         else if (shift_xy) begin q <= project_shift(nabx,dvs); st <= S_SX; end
+        // F54: skip eight leading zero bits if the remaining quotient fits nine.
+        else if ({1'b0,nabx,3'b0} < dvs) begin
+          rem <= {2'b0,nabx,3'b0}; low <= 0;
+          q <= 0; k <= 2; st <= S_DX;
+        end
         else if ({5'd0,nabx [31:1]} < dvs) begin
           rem <= {6'd0,nabx [31:1]}; low <= {nabx[0],24'd0};
           q <= 0; k <= 3; st <= S_DX;
         end
         else begin q <= 0; k <= 5'd4; st <= S_DX; end
       end
-      S_DX: if (k == 0) begin           // the final RADIX-2 beat
-        rem <= rsub[37] ? rsh : rsub[36:0];
-        q <= {q[24:0], ~rsub[37]};
-        low <= {low[23:0], 1'b0};
-        st <= S_SX;
-      end else begin
+      S_DX: begin
+        if (k == 1) st <= S_SX;
         rem <= remB[36:0];
         q   <= {q[21:0], dig, digB};
         low <= {low[20:0], 4'b0};
@@ -1871,17 +2146,18 @@ module zseq (
       S_PCY:
         if (rem >= {1'b0, dvs}) begin vinv_near <= 1'b0; st <= S_VINV; end
         else if (shift_xy) begin q <= project_shift(naby,dvs); st <= S_SY; end
+        // F54: skip eight leading zero bits if the remaining quotient fits nine.
+        else if ({1'b0,naby,3'b0} < dvs) begin
+          rem <= {2'b0,naby,3'b0}; low <= 0;
+          q <= 0; k <= 2; st <= S_DY;
+        end
         else if ({5'd0,naby [31:1]} < dvs) begin
           rem <= {6'd0,naby [31:1]}; low <= {naby[0],24'd0};
           q <= 0; k <= 3; st <= S_DY;
         end
         else begin q <= 0; k <= 5'd4; st <= S_DY; end
-      S_DY: if (k == 0) begin
-        rem <= rsub[37] ? rsh : rsub[36:0];
-        q <= {q[24:0], ~rsub[37]};
-        low <= {low[23:0], 1'b0};
-        st <= S_SY;
-      end else begin
+      S_DY: begin
+        if (k == 1) st <= S_SY;
         rem <= remB[36:0];
         q   <= {q[21:0], dig, digB};
         low <= {low[20:0], 4'b0};
@@ -2552,11 +2828,23 @@ module zseq (
           if (vb_ok) vb_base <= vb_base + {1'd0, nv[10:0]};
           if (fb_ok) fb_base <= fb_base + {1'd0, nf[10:0]};
         end
+`ifdef F50_PARTS
+        ci <= 0; rd_cart <= 1'b0;
+        if (!cur_far) begin od <= od + 1'b1; obase <= obase + OL_STRIDE[13:0]; rd_addr <= obase + OL_STRIDE[13:0]; end
+        if (fl_left != 0) begin         // a part is next: its own number, no place in the list
+          o <= 10'd384 + {3'd0, ofar}; ofar <= ofar + 1'b1; cur_far <= 1'b1; st <= S_FREC_W;
+        end else begin
+          o <= cur_far ? od : od + 1'b1; cur_far <= 1'b0;
+          if (cur_far) rd_addr <= obase;   // (a part's pages moved the read address: back to the list)
+          st <= ((cur_far ? od : od + 1'b1) == n_ol) ? S_FIN : S_OBJ_W;
+        end
+`else
         o <= o + 1'b1; ci <= 0;
         rd_cart <= 1'b0;                  // the next object's six words are DMEM's
         obase <= obase + OL_STRIDE[13:0];
         rd_addr <= obase + OL_STRIDE[13:0];
         st <= (o + 1'b1 == n_ol) ? S_FIN : S_OBJ_W;
+`endif
       end
       S_FIN: begin done <= 1'b1; st <= S_IDLE; end
       default: st <= S_IDLE;
