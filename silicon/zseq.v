@@ -490,8 +490,13 @@ module zseq (
   //   a record of a figure that is no part draws nothing
   reg        body_ok;
   reg [7:0]  pcount;
-  reg signed [15:0] pl_s, pl_c;
   wire       part_full = pcount >= 8'd127;
+`ifdef LAW57_HEAD
+  // (the heading the light turns by, kept in registers of its own for EVERY object -- copied from the object's own sine and
+  //  cosine as they are looked up, replaced for a lit part by those of the two headings added. Registers, so that no selector
+  //  stands in front of the multipliers: the first form, with one, did not fit on any of five seeds.)
+  reg signed [15:0] pl_s, pl_c;
+`endif
 `endif
   reg [7:0]  fl_left;
   reg [23:0] fl_addr;
@@ -1884,8 +1889,13 @@ module zseq (
           end
         end
       end
+`ifdef LAW57_HEAD
+      S_OT2: begin s_o <= aval; if (!(partf && litf)) pl_s <= aval; areg <= oyaw + 10'd256; st <= S_OT2B; end
+      S_OT2B: begin c_o <= aval; if (!(partf && litf)) pl_c <= aval; areg <= opit; st <= S_OT3; end
+`else
       S_OT2: begin s_o <= aval; areg <= oyaw + 10'd256; st <= S_OT2B; end
       S_OT2B: begin c_o <= aval; areg <= opit; st <= S_OT3; end
+`endif
       S_OT3: begin s_p <= aval; areg <= opit + 10'd256; st <= S_OT4; end
       S_OT4: begin c_p <= aval; areg <= orol; st <= S_OT5; end
       S_OT5: begin s_r <= aval; areg <= orol + 10'd256; st <= S_OT6; end
@@ -1908,11 +1918,11 @@ module zseq (
         if (first_pass && o<4) $fdisplay(32'h80000002, "PT6 o=%0d ps=%0d %0d %0d %0d %0d", o, ps_o, pc_o, ps_p, pc_p, ps_r);
 `endif
         pc_r <= aval; st <= S_OT1;       // (before the page loader is asked: its timing from S_OT1 on is untouched)
-`ifdef LAW57
+`ifdef LAW57_HEAD
         if (litf) begin areg <= oyaw + pyaw; st <= S_PT7; end   // a lit part: its heading is its own yaw and its body's
 `endif
       end
-`ifdef LAW57
+`ifdef LAW57_HEAD
       S_PT7: begin pl_s <= aval; areg <= oyaw + pyaw + 10'd256; st <= S_PT8; end
       S_PT8: begin pl_c <= aval; st <= S_OT1; end
 `endif
@@ -2044,9 +2054,9 @@ module zseq (
           // and out of the path that was 4.5 ns over.
           default: begin
             nlev <= nlvl;
-`ifdef LAW57
-            ln_x <= nn_x * (partf ? pl_c : c_o) - nn_z * (partf ? pl_s : s_o);
-            ln_z <= nn_x * (partf ? pl_s : s_o) + nn_z * (partf ? pl_c : c_o);
+`ifdef LAW57_HEAD
+            ln_x <= nn_x * pl_c - nn_z * pl_s;
+            ln_z <= nn_x * pl_s + nn_z * pl_c;
 `else
             ln_x <= nn_x * c_o - nn_z * s_o;
             ln_z <= nn_x * s_o + nn_z * c_o;
