@@ -66,9 +66,14 @@ Closed on 2026-12-30 by the chip's switch LAW57, each with its case in `carts/wi
 parts. Writing that witness also found that NO LIT PAGE had ever been drawn right: the light table was read through the
 wire that a paged mesh switches to its own words. LAW57 reads it from the data memory.
 
+Closed the same day from the chip's side by LAW57_PLAIN: the chip no longer acts on a page's nine header bits as a mask, and
+it refuses a run whose slot field has bit 14 or 15 set and the 0xA8 form, as the law does. Their logic is out of the chip, and
+that is what made room for LAW57: with all three switches the source fits (seed 3: 18,335 ALMs, hold +0.121 ns; seeds 5 and
+7 do not fit). OWED: no witness cart yet sends a refused form through the cross; `tests/test_pages.py` holds the law's side
+only.
+
 Still open, with no witness yet:
 
 | The law says | The chip does |
 |---|---|
-| a page's nine header bits (26:18) are not read; bits 15:14 of the slot field and the 0xA8 form draw nothing | acts on them (band masks under conditions, yaw headers, trusted tracks) |
 | a list with figures has no stated length limit beyond the list's own | parts are numbered from 384: a list of 384 objects or more with figures collides |
