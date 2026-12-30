@@ -25,3 +25,5 @@ F48_BOOT
 F48_FIFO
 # F49_SPAN  bin entry = first later band (1..8) and a length up to four bands
 F49_SPAN
+# pricing control for frontier 58: stereo on, nothing else
+F38_STEREO
