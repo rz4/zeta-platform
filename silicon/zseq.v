@@ -1,4 +1,13 @@
 `define ZETA_VIRTUAL
+// LAW57's four pieces, each of which a pricing fit can leave out (LAW57_NOTAB, _NOREC, _NOBODY, _NOCOUNT)
+`ifdef LAW57
+`ifndef LAW57_NOTAB
+`define LAW57_TAB
+`endif
+`ifndef LAW57_NOREC
+`define LAW57_REC
+`endif
+`endif
 // zseq.v -- the frame sequencer: walks the display list, then transforms
 // and projects every object in the object list, feeding the rasterizer one
 // screen triangle at a time. This is the silicon half of spec.py's GEOM
@@ -490,7 +499,16 @@ module zseq (
   //   a record of a figure that is no part draws nothing
   reg        body_ok;
   reg [7:0]  pcount;
+`ifdef LAW57_NOBODY
+  localparam LB = 1'b0;
+`else
+  localparam LB = 1'b1;
+`endif
+`ifdef LAW57_NOCOUNT
+  wire       part_full = 1'b0;
+`else
   wire       part_full = pcount >= 8'd127;
+`endif
 `ifdef LAW57_HEAD
   // (the heading the light turns by, kept in registers of its own for EVERY object -- copied from the object's own sine and
   //  cosine as they are looked up, replaced for a lit part by those of the two headings added. Registers, so that no selector
@@ -672,7 +690,7 @@ module zseq (
   reg  signed [7:0]  ln_y;
   wire [7:0]  ln_idx = {ln_x[21:19], ln_y[7:5], ln_z[21:20]};
   reg  [1:0]  ln_b;
-`ifdef LAW57
+`ifdef LAW57_TAB
   // (the light table is the DATA MEMORY's, whatever the mesh is read from: for a page, rd_dmem is the page's own word, and a lit
   //  page read its level out of itself -- black. Found by the figure rule's witness, 2026-12-30.)
   wire [7:0]  ln_byte = (ln_b == 2'd0) ? base_dmem[7:0]   :
@@ -1732,7 +1750,7 @@ module zseq (
             pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
 `ifdef LAW57
           if (ci==5 && !part_now) body_ok <= 1'b1;
-          if (ci==5 && part_now && body_ok && !part_full) pcount <= pcount + 1'b1;
+          if (ci==5 && part_now && (body_ok || !LB) && !part_full) pcount <= pcount + 1'b1;
 `endif
 `else
         if (!first_pass && ci==0 && !band_hit) begin
@@ -1776,7 +1794,7 @@ module zseq (
 `ifdef LAW57
           if (!part_now) body_ok <= 1'b1;
           if (part_now) begin
-            if (!body_ok || part_full) begin     // no body before it, or no place left: nothing, as an object the machine refuses
+            if ((LB && !body_ok) || part_full) begin     // no body before it, or no place left: nothing, as an object the machine refuses
               vb_ok <= 1'b0; fb_ok <= 1'b0; if (first_pass) onf_c <= 11'd0; st <= S_ONXT;
             end else pcount <= pcount + 1'b1;
           end
@@ -1814,7 +1832,7 @@ module zseq (
             dxr <= dx_w; dyr <= dy_w; dzr <= dz_w;
 `endif
             if (fl_part) begin parts_seen <= 1'b1; areg <= pyaw; st <= S_PT1; end
-`ifdef LAW57
+`ifdef LAW57_REC
             else begin vb_ok <= 1'b0; fb_ok <= 1'b0; if (first_pass) onf_c <= 11'd0; st <= S_ONXT; end   // a figure's record that is no part
 `else
             else st <= S_OT1;
