@@ -178,6 +178,10 @@ class Observed:
         self.plate_n = 0                # spec.PLATE_BASE: plates drawn in one
         self.plate_px = 0               # frame, pixels they wrote, and pixels
         self.plate_moved = 0            # that move with the list unread
+        self.page_n = 0                 # spec.PAGE_TAG: pages drawn in one frame, and pixels that
+        self.page_moved = 0             # move with the rule off;
+        self.part_n = 0                 # spec.OBJ_PART: parts walked in one frame, and pixels that
+        self.figure_moved = 0           # move with the figure bits unread
         self.band_bands = 0             # spec.TEXB_PTR: bands aimed in one
         self.band_most = 0              # frame, aims loaded in one, and
         self.band_px = 0                # pixels that move with the list unread
@@ -321,7 +325,8 @@ class Observed:
             _keep = _clipmod.clip
             _clipmod.clip = lambda tri: []
             try:
-                unclipped = _gpu.render(d, m._cram, m._tex)
+                unclipped = (_gpu.render(list(d), m._cram, m._tex, far=m._far_words) if m.page_n
+                             else _gpu.render(d, m._cram, m._tex))    # (a paged frame: its pages are in the far memory)
             finally:
                 _clipmod.clip = _keep
             self.clip_px = max(self.clip_px,
@@ -597,6 +602,8 @@ class Observed:
             # (from the machine's own render: the renders above are the
             # suite's, without the far memory, and leave the tally at 0)
             self.plate_px = max(self.plate_px, m.plate_px)
+            self.page_n = max(self.page_n, m.page_n)
+            self.part_n = max(self.part_n, m.part_n)
             bands_ = spec.tex_band_aims(d)
             self.band_bands = max(self.band_bands, sum(bool(b_) for b_ in bands_))
             self.band_most = max(self.band_most, sum(len(b_) for b_ in bands_))
@@ -733,6 +740,18 @@ class Observed:
                                                 .any(axis=2).sum()))
             finally:
                 spec.ANCHOR_ON = True
+
+        for sw_, n_, tally_ in (("PAGES_ON", self.page_n, "page_moved"), ("FIGURES_ON", self.part_n, "figure_moved")):
+            if n_:                               # (the whole cart again with the rule off: its pictures must move)
+                setattr(spec, sw_, False)
+                try:
+                    m2 = cabinet.VirtualMachine(cart)
+                    m2.vm.frame_no = start
+                    for k in range(frames):
+                        m2.frame(pad)
+                        setattr(self, tally_, max(getattr(self, tally_), int((m2.framebuffer() != self.shots[k]).any(axis=2).sum())))
+                finally:
+                    setattr(spec, sw_, True)
 
         if self.plate_n:
             spec.PLATE_ON = False
@@ -1029,6 +1048,12 @@ CLAIMS: list[Claim] = [
           "one of the four pads can be struck dumb and the picture hardly "
           "notices: the cart is not driven by it, or the cell is not latched",
           frames=40, pads=4),
+    Claim("paged", "spec.PAGE_TAG, spec.OBJ_FIGURE, spec.OBJ_PART: meshes out of the far memory, and a body with its parts",
+          lambda o: o.page_n >= 7 and o.page_moved > 8000 and o.part_n >= 3
+          and o.figure_moved > 3000 and o.clip_px > 3000 and o.any_flag(spec.OBJ_EDGE),
+          "fewer than seven pages or three parts in a frame, or a machine that reads no page run / no figure bit draws "
+          "nearly the same, or no paged face is cut by the near plane",
+          frames=140),
     Claim("placed", "spec.PLATE_BASE: images with depth, placed and tested",
           lambda o: o.plate_n >= 4 and o.plate_px > 10000
           and o.plate_moved > 10000,
