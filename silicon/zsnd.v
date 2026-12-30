@@ -8,7 +8,13 @@
 // like the Python engine's state.
 `default_nettype none
 
+// F58 dedicated stereo build. Upper 8 tables are a 512-pair FIFO.
 module zsnd (
+    input wire [31:0] pcm_data,
+    input wire pcm_valid, pcm_play,
+    output wire pcm_ready,
+    (* noprune *) output reg [9:0] pcm_fill,
+    (* noprune *) output reg pcm_starved,
     input  wire        clk,
     input  wire        rst_n,
     input  wire        reg_we,
@@ -219,7 +225,26 @@ module zsnd (
   reg        wmode [0:AU_CHANNELS-1];   // ctrl bit 6 (channels 0..3 only:
                                         // 4..15 are voices unconditionally)
   (* ramstyle = "M10K" *) reg [31:0] wmem [0:AU_CHANNELS * WAV_WORDS - 1];
-  always @(posedge clk) if (wav_we) wmem[{wav_ch, wav_a}] <= wav_d;
+  reg [8:0] rp, wp;
+  reg pcm_have;
+  wire wave_write = wav_we && !wav_ch[3];
+  assign pcm_ready = rst_n && !wave_write && pcm_fill < 10'd512;
+  wire push = pcm_valid && pcm_ready;
+  wire want = tick && !ev_due && !frame_go && pcm_play;
+  wire pop = want && pcm_fill != 0;
+  wire [9:0] wa58 = push ? {1'b1,wp} : {wav_ch,wav_a};
+  always @(posedge clk) begin
+    if (push || wave_write) wmem[wa58] <= push ? pcm_data : wav_d;
+    if (!rst_n) begin
+      rp<=0; wp<=0; pcm_fill<=0; pcm_have<=0; pcm_starved<=0;
+    end else begin
+      pcm_have<=pop;
+      if (want && !pop) pcm_starved<=1;
+      if (pop) rp<=rp+1'b1;
+      if (push) wp<=wp+1'b1;
+      if (push != pop) pcm_fill<=push ? pcm_fill+1'b1 : pcm_fill-1'b1;
+    end
+  end
 
   function [2:0] duty_th(input [1:0] d);
     duty_th = (d == 2'd0) ? 3'd1 : (d == 2'd1) ? 3'd2 :
@@ -262,6 +287,9 @@ module zsnd (
   wire [23:0] base = adv ? pnm[va] : (coldv[va] ? 24'd0 : phm[va]);
   wire [24:0] pa = {1'b0, base} + {1'b0, incm[va]};
   wire        stepA = rounding && !ri[4];
+  // Tick starts the next voice round. Use the otherwise idle read first.
+  wire [9:0] ra58 = pop ? {1'b1,rp} : {va,pa[23:18]};
+  always @(posedge clk) if (pop || stepA) wq <= wmem[ra58];
   wire        trig = frame_go || reg_we || wav_we || phase_rst || ev_due;
   wire [7:0]  wbyte = (rb == 2'd0) ? wq[7:0]   : (rb == 2'd1) ? wq[15:8] :
                       (rb == 2'd2) ? wq[23:16] : wq[31:24];
@@ -273,7 +301,7 @@ module zsnd (
   wire signed [8:0] trc = {1'b0, trw} - 9'sd128;
   wire signed [15:0] bpos = {2'd0, bv, 10'd0};
   wire signed [15:0] bav =
-      wmode[rv] ? (bwm <<< 3) :
+      rv[3] ? 16'sd0 : wmode[rv] ? (bwm <<< 3) :
       (rv == 4'd0 || rv == 4'd1) ? ((pnr[23:21] < duty_th(duty[rv[0]])) ? bpos : -bpos) :
       (rv == 4'd2) ? (vmul($signed(trc[7:0]), bv) <<< 3) :
       (rv == 4'd3) ? (lnext[0] ? bpos : -bpos) :
@@ -281,7 +309,7 @@ module zsnd (
   always @(posedge clk) begin
     vb <= 1'b0;
     if (stepA) begin
-      wq  <= wmem[{va, pa[23:18]}];
+
       pnm[va] <= pa[23:0];
       if (adv) begin phm[va] <= base; end
       rv <= va; rb <= pa[17:16]; pnr <= pa[23:0]; vb <= 1'b1;
@@ -320,7 +348,10 @@ module zsnd (
         al<=nl; ar<=nr;
         if (rv==4'd15) begin tl<=nl; tr<=nr; end
       end
-      if (tick_d) begin left<=sat(tl); right<=sat(tr); end
+      if (tick_d) begin
+        left<=sat(tl + (pcm_have ? $signed({{4{wq[15]}},wq[15:0],2'b0}) : 22'sd0));
+        right<=sat(tr + (pcm_have ? $signed({{4{wq[31]}},wq[31:16],2'b0}) : 22'sd0));
+      end
     end
   end
 `endif

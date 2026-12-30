@@ -1406,7 +1406,9 @@ module zeta_top #(
     .c_req(sd_req), .c_slot(sd_slot), .c_off(sd_off), .c_len(sd_len),
     .c_we(sd_we), .c_data(sd_data), .c_done(sd_done));
 
+  // PRICING ONLY (frontier 58): the stream's inputs driven by live signals so synthesis keeps its logic. NOT a player.
   zsnd u_snd (
+    .pcm_data(f_rd), .pcm_valid(f_ack), .pcm_play(ev_d[0]), .pcm_ready(), .pcm_fill(), .pcm_starved(),
     .clk(clk), .rst_n(core_rst_n),
     .reg_we(st == I_AUC), .reg_idx(aui), .reg_data(dl_data),
 `ifdef F38_STEREO
