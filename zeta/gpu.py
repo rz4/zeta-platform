@@ -547,6 +547,9 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         # scalar arithmetic bit for bit
         pts, vws = _verts(V, nv, yaw, pit, rol, ox, oy, oz,
                           cx, cy, cz, cyaw, cpit, crol, zo, vw, part)
+        # THE HEADING THE LIGHT TURNS BY (spec.LIGHT_TAB): the object's; a
+        # part's is its own and its body's together -- one turn by the sum
+        lyaw = yaw if part is None else (yaw + part[0]) & 1023
         cbase = mb + 2 + nv * 3
         fbase = cbase + vcw
 
@@ -579,7 +582,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                 # the >>5 throws away. Converting first is the one that
                 # leaves the silicon with no new attribute class to
                 # carry.
-                lv = spec.light_of(mw[cbase + i], dmem, yaw)
+                lv = spec.light_of(mw[cbase + i], dmem, lyaw)
                 return tuple(min(255, (((rgb >> sh) & 0xFF) * lv) >> 5)
                              for sh in (16, 8, 0))
             if gour:

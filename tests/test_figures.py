@@ -138,3 +138,40 @@ def test_the_switch_off_moves_the_picture():
     finally:
         spec.FIGURES_ON = True
     assert (on != off).any()
+
+
+def _lit(d):
+    """a light table that tells directions apart: the level is the index's low five bits"""
+    tab = 2000
+    d[spec.LIGHT_TAB] = tab
+    for w in range(spec.LIGHT_TAB_WORDS):
+        d[tab + w] = sum(((4 * w + b) * 7 % (spec.LIGHT_FULL + 1)) << (8 * b) for b in range(4))
+    return d
+
+
+@pytest.mark.parametrize("own, body", [(0, 300), (300, 0), (0, 123 | 45 << 10 | 678 << 20)])
+def test_a_lit_part_is_lit_by_its_heading_and_its_bodys(own, body):
+    m1 = _mesh(1, attr=True)                         # (the corner word is the normal)
+    fl = spec.OBJ_LIT | spec.OBJ_GOURAUD
+    d, far = _figure([(PAGE(7), (0, 0, 0), own, spec.OBJ_PART | fl)], ((0.25, -0.25, 4.5), body), {7: m1})
+    a = gpu.render(_lit(d), far=far)
+    turn = (own & 1023) + (body & 1023) & 1023 | body & ~1023 | own & ~1023
+    d2, far2 = _plain([(PAGE(7), (0.25, -0.25, 4.5), turn, fl)], {7: m1})
+    b = gpu.render(_lit(d2), far=far2)
+    assert (b != b[0, 0]).any() and np.array_equal(a, b)
+    # and it is the heading that does it: the same part under a body turned otherwise is lit otherwise
+    # (only where one of the two has no turn: two turns in a row and one turn by the sum place a corner a hair apart)
+    if own == 0:
+        d3, far3 = _figure([(PAGE(7), (0, 0, 0), own, spec.OBJ_PART | fl)], ((0.25, -0.25, 4.5), body ^ 512), {7: m1})
+        d4, far4 = _plain([(PAGE(7), (0.25, -0.25, 4.5), turn ^ 512, fl)], {7: m1})
+        c = gpu.render(_lit(d3), far=far3)
+        assert np.array_equal(c, gpu.render(_lit(d4), far=far4)) and (c != a).any()
+
+
+def test_the_light_turns_by_the_sum_of_the_two_headings(monkeypatch):
+    m1 = _mesh(1, attr=True); seen = set(); real = spec.light_of
+    monkeypatch.setattr(spec, "light_of", lambda w, dm, yaw=0: (seen.add(yaw), real(w, dm, yaw))[1])
+    fl = spec.OBJ_LIT | spec.OBJ_GOURAUD
+    d, far = _figure([(PAGE(7), (0, 0, 0), 700 | 5 << 10, spec.OBJ_PART | fl)], ((0, 0, 4.5), 600 | 9 << 20), {7: m1})
+    gpu.render(_lit(d), far=far)
+    assert seen == {(700 + 600) & 1023}

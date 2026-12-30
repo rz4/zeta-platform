@@ -1645,6 +1645,13 @@ PAGES_ON = True                  # the suite's switch
 # for an outline, in which colour, and of what material is the part's own
 # word. A part with no body before it draws nothing.
 #
+# A LIT PART (spec.LIGHT_TAB turns a normal by the object's heading, and only
+# the heading). A part's heading is its own yaw and its body's, ADDED: one
+# turn by the sum. So a figure that stands on a floor and turns keeps its lit
+# side toward the lamp whichever part a corner is on, which is what the
+# heading rule is for. As for every object, pitch and roll -- the part's or
+# the body's -- do not turn the light.
+#
 # OBJ_FIGURE. The object draws nothing; it is a body, and it brings its parts
 # with it. Its first word is a data-memory address m: the low byte of dmem[m]
 # is how many parts, dmem[m + 1] the far-memory address of their records,
