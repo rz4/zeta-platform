@@ -2010,7 +2010,7 @@ module zseq (
           if (!litf) nlev <= 6'd0;
           rs <= model_id ? s_c : (f53_yaw_only ? s_o : s_r);
           rc <= model_id ? c_c : (f53_yaw_only ? c_o : c_r);
-          rpair <= f53_yaw_only ? 2'd2 : 2'd0;
+          rpair <= (model_id || f53_yaw_only) ? 2'd2 : 2'd0;   // (an unturned object goes straight to the camera's yaw, the (x,z) pair: with FIT_NO_MODEL this read 0 and the ground was turned in (x,y))
           st <= model_id ? S_ADD : (f53_yaw_only ? S_R1 : S_RR);
         end
         else begin
@@ -2028,7 +2028,7 @@ module zseq (
         nlev <= (ln_byte > 8'd32) ? 6'd32 : ln_byte[5:0];
         rs <= model_id ? s_c : (f53_yaw_only ? s_o : s_r);
           rc <= model_id ? c_c : (f53_yaw_only ? c_o : c_r);
-          rpair <= f53_yaw_only ? 2'd2 : 2'd0;
+          rpair <= (model_id || f53_yaw_only) ? 2'd2 : 2'd0;   // (an unturned object goes straight to the camera's yaw, the (x,z) pair: with FIT_NO_MODEL this read 0 and the ground was turned in (x,y))
           st <= model_id ? S_ADD : (f53_yaw_only ? S_R1 : S_RR);
       end
       S_RR: begin                     // roll: (x,y)
