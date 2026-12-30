@@ -756,6 +756,12 @@ def half_streams(V, S, h, sh=None):
     return _halves16(P.reshape(-1)), _halves16((c[:, 0] << 10) | (c[:, 1] << 5) | c[:, 2])
 
 
+# (TND_PARTS, built here so the two descriptors below can say how many parts each half has: see after UPPER, LOWER)
+PARTS = os.environ.get("TND_PARTS") == "1"
+if PARTS:
+    sys.path.insert(0, str(ROOT / "games" / "tnd"))
+    import parts as _parts
+    HIMPARTS = _parts.build(ROOT, d, SEQS, CLIP_OF, halves, to_zeta, int(os.environ.get("TND_PARTS_LEVEL", 1)))
 # ---- the body: two meshes, back to back, holding the first idle pose ----
 FSTR = [cart.cram(Table([a | b << 10 | c << 20 for a, b, c in h[2]]), f"body_faces{k}")
         for k, h in enumerate(halves)]
@@ -780,12 +786,27 @@ for s in SEQS:
             seen[k] = len(bank) // SPAN
             bank += w
         slot.append(seen[k])
+if os.environ.get("TND_PARTS") == "1":                # (TND_PARTS: the old bank is not carried; nobody may draw from it)
+    bank = bank[:SPAN]
 BANK = cart.cram(Table(bank), "poses")
 _o = [int(BANK), int(BANK) + CM_LEN[0], int(BANK) + sum(CM_LEN[:2]), int(BANK) + sum(CM_LEN[:3])]
-DESC = cart.data(Table([len(halves[0][1]) | len(halves[0][2]) << 16, _o[0], int(FSTR[0]), _o[1], CM_SHIFT,
-                        len(halves[1][1]) | len(halves[1][2]) << 16, _o[2], int(FSTR[1]), _o[3], CM_SHIFT]),
+DESC = cart.data(Table([HIMPARTS.n[0] if PARTS else len(halves[0][1]) | len(halves[0][2]) << 16, _o[0], int(FSTR[0]), _o[1], CM_SHIFT,
+                        HIMPARTS.n[1] if PARTS else len(halves[1][1]) | len(halves[1][2]) << 16, _o[2], int(FSTR[1]), _o[3], CM_SHIFT]),
                  "body_desc")
 UPPER, LOWER = int(DESC), int(DESC) + spec.CMESH_WORDS
+# ---- EXPERIMENT TND_PARTS (chip switch F50_PARTS; games/tnd/parts.py): the player as rigid parts. The pose cells UPPER + 1 and
+# LOWER + 1 keep their arithmetic (slot * SPAN + BANK, then + CM_LEN...) and now hold where each half's part records stand in the
+# far memory. The old bank stays for the double, who is drawn from it (OSPAN, OBANK, OCM_LEN).
+OSPAN, OBANK, OCM_LEN = SPAN, BANK, CM_LEN
+if PARTS:
+    assert HIMPARTS.poses == len(slot), (HIMPARTS.poses, len(slot))
+    SPAN, BANK, CM_LEN = HIMPARTS.stride, HIMPARTS.pose, [0, 6 * HIMPARTS.n[0], 0, 0]
+    PARTS_RUNS = -(-len(HIMPARTS.image) // spec.DMA_MAX)
+    PARTS_CRAM = cart.cram(Table(HIMPARTS.image + [0] * (PARTS_RUNS * spec.DMA_MAX - len(HIMPARTS.image))), "parts_far")
+    print("parts:", len(HIMPARTS.image), "words to the far memory at", hex(HIMPARTS.far0), "in", PARTS_RUNS, "runs at boot")
+    _fa = sorted(HIMPARTS.far)
+    np.savez(os.environ.get("TND_OUT", "parts") + ".far.npz", addr=np.array(_fa, np.int64), size=np.array([len(HIMPARTS.far[a_]) for a_ in _fa], np.int64),
+             words=np.array([w_ for a_ in _fa for w_ in HIMPARTS.far[a_]], np.int64))
 # THE RIVAL (the experiment's proof): a SECOND full fighter, drawn from
 # the same bank through his own two descriptors and the same two face
 # streams -- ten words of DMEM and four offsets a frame. He stands five

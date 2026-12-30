@@ -483,7 +483,8 @@ if ZNAME:
             M_ = {k_: Z["mp"] + i_ for i_, k_ in enumerate(("mp", "my", "mx", "cw", "bw", "cp", "bp", "pe", "a", "b", "bb",
                                                              "sc", "vc", "vn", "vw", "ve", "vs", "j", "pl"))}
             LIT_, FLD_ = Z["mlit"], Z["mfld"]
-            zn.load(M_["mp"]).push(81).emit("lt", "jz zn_mp_done")
+            _pr = PARTS_RUNS if PARTS else 0     # (TND_PARTS: after the map, his parts and poses out to the far memory, a run a frame)
+            zn.load(M_["mp"]).push(81 + _pr).emit("lt", "jz zn_mp_done")
             zn.load(M_["mp"]).emit("jz zn_mp_in")
             zn.load(M_["mp"]).push(65).emit("lt", "jz zn_mp_ov")
 
@@ -548,6 +549,8 @@ if ZNAME:
             zn.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
             zn.addi(M_["mp"], 1).emit("jmp zn_halt")
             zn.mark("zn_mp_ov")
+            if PARTS:
+                zn.load(M_["mp"]).push(81).emit("lt", "jz zn_mp_pt")
             # (the four-pixel city: four node rows a frame, 63 - 4k - j, k = mp - 65)
             zn.set(M_["j"], 0)
             zn.mark("zn_mpo_j")
@@ -559,6 +562,13 @@ if ZNAME:
             zn.load(M_["mp"]).push(65).emit("sub", "shl 12").push32(CZ_OVFAR).emit("add").store(spec.FAR_ADDR)
             zn.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
             zn.addi(M_["mp"], 1).emit("jmp zn_halt")
+            if PARTS:
+                zn.mark("zn_mp_pt")
+                zn.load(M_["mp"]).push(81).emit("sub", "shl 12", "dup").push32(int(PARTS_CRAM)).emit("add").store(spec.DMA_SRC)
+                zn.push32(HIMPARTS.far0).emit("add").store(spec.FAR_ADDR)
+                zn.set(spec.DMA_DST, OUT_).set(spec.DMA_LEN, spec.DMA_MAX).set(spec.DMA_GO, 1)
+                zn.set(spec.FAR_DMEM, OUT_).set(spec.FAR_LEN, spec.DMA_MAX).set(spec.FAR_GO, spec.FAR_STORE)
+                zn.addi(M_["mp"], 1).emit("jmp zn_halt")
             zn.mark("zn_mp_in")                      # (the streets in, from the cart)
             zn.set(spec.DMA_SRC, int(CZ_MAPC)).set(spec.DMA_DST, IN_).set(spec.DMA_LEN, 1024).set(spec.DMA_GO, 1)
             zn.set(M_["mp"], 1).emit("jmp zn_halt")

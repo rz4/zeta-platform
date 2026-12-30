@@ -337,6 +337,7 @@ if ROOM6:
     p.mark(f"{_p6}_e")
 for e_ in ([] if ROOM6 else ENEMY):      # each of the crowd: its own place in its size's idle
     en_ = p.label("enemy")
+    assert not (PARTS and e_.get("rival")), "TND_PARTS carries no old bank for a rival"
     if e_.get("rival"):                  # (P42: the clone: the player's own idle, through the rival's descriptors)
         p.load(e_["clk"]).emit("shr 1").push(base["idle"]).emit("add")
         yp_ = p.label("ydouble")
@@ -344,9 +345,9 @@ for e_ in ([] if ROOM6 else ENEMY):      # each of the crowd: its own place in i
         p.emit("drop").load(e_["ph"]).emit("shr 16").push(31).emit("and").push(base["walk"]).emit("add")
         p.mark(f"{yp_}_w")
         yard_pose(e_)
-        p.push(SPAN).emit("mul").push(int(BANK)).emit("add")
-        for cell_, step_ in ((int(RDESC) + 1, CM_LEN[0]), (int(RDESC) + 3, CM_LEN[1]),
-                             (int(RDESC) + 6, CM_LEN[2]), (int(RDESC) + 8, 0)):
+        p.push(OSPAN).emit("mul").push(int(OBANK)).emit("add")
+        for cell_, step_ in ((int(RDESC) + 1, OCM_LEN[0]), (int(RDESC) + 3, OCM_LEN[1]),
+                             (int(RDESC) + 6, OCM_LEN[2]), (int(RDESC) + 8, 0)):
             p.emit("dup").store(cell_)
             if step_:
                 p.push(step_).emit("add")

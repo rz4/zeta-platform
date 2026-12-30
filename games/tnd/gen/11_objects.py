@@ -1033,7 +1033,7 @@ for m in ((UPPER, LOWER) if "player" not in OMIT else ()):
               "push 1023", "and", "shl 10", "or",
               f"load {int(W['qy'])}", f"load {int(LEANR)}", "add", "push 1023", "and",
               "shl 20", "or"),
-             (f"load {int(PFLAGS)}",) + ((f"push {spec.OBJ_CART}", "or") if CARTMESH else ())
+             (f"load {int(PFLAGS)}",) + ((f"push {1 << 10 if PARTS else spec.OBJ_CART}", "or") if CARTMESH else ())   # (TND_PARTS: a FIGURE, flags bit 10 -- the same record, his parts out of the far memory)
              + ((f"load {int(ECLS)}", "push 0", "eq", f"push {spec.OBJ_EDGE}", "mul", "or") if EDGE_ONE
                 else (f"push {spec.OBJ_EDGE}", "or") if EDGE_ON else ()))
 if CITYLOOK:
