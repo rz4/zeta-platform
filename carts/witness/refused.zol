@@ -1,0 +1,74 @@
+; Same triangle throughout. Slot 0 has only band bit 0 set, slot 5
+; has all nine set, slot 16383 has none. All must draw at z=4.
+; Slots 1..4 have nv=0, nv=257, nf=0 and a 1025-word payload.
+.data 64 0x40203 -65536 0 0 65536 0 0 0 65536 0 0x200400 0xff8040
+.data 1088 512
+.data 2112 769
+.data 3136 3
+.data 4160 0x3f803 -65536 0 0 65536 0 0 0 65536 0 0x200400 0xff8040
+.data 5184 0x7fc0203 -65536 0 0 65536 0 0 0 65536 0 0x200400 0xff8040
+.data 6208 515 -65536 0 0 65536 0 0 0 65536 0 0x200400 0xff8040
+; Frames 0..2 load far memory. Frame 3 is the positive control.
+.data 32 0 0 0 0xa7010000
+; Zero count, bit 23, bits 14 and 15, end overflow, old track
+; (one track page), wrong tag as in test_pages, OBJ_CART.
+.data 36 0xa7000000 0xa7810000 0xa7014000 0xa7018000 0xa7023fff 0xa8080000 0xa8010000 0xa7010000
+; Each invalid header alone, then skip all four to reach slot 5,
+; then the last legal slot, then slot 0 again.
+.data 44 0xa7010001 0xa7010002 0xa7010003 0xa7010004 0xa7050001 0xa7013fff 0xa7010000
+.data 14084 0 0 0 0 262144 0 1
+load 16
+push 3
+lt
+jz draw
+load 16
+shl 12
+store 16229
+load 16
+shl 12
+push 64
+add
+store 16230
+push 4096
+store 16231
+load 16
+push 1
+eq
+jz last
+push 1036
+store 16231
+last:
+load 16
+push 2
+eq
+jz send
+push 16383
+shl 10
+store 16229
+push 6208
+store 16230
+push 12
+store 16231
+send:
+push 2
+store 16232
+jmp next
+draw:
+push 1
+store 14084
+load 16
+push 32
+add
+loadi
+store 14085
+load 16
+push 11
+eq
+shl 14
+store 14090
+next:
+load 16
+push 1
+add
+store 16
+halt

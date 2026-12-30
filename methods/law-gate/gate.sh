@@ -17,7 +17,7 @@ say "zseq.v $(sha256sum silicon/zseq.v | cut -c1-16)  spec.py $(sha256sum zeta/s
 say "-- 1. the law's own tests (no chip)"
 python3 -m pytest -q tests/test_pages.py tests/test_figures.py tests/test_cart_mesh.py tests/test_plates.py 2>&1 | tail -1 | sed 's/^/   /'; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
 
-CARTS="paged figrule plainpage cube nearclip gourclip litclip bigclip placed cartmesh view material crowd"; [ -n "${QUICK:-}" ] && CARTS="paged figrule plainpage nearclip cartmesh"
+CARTS="refused paged figrule plainpage cube nearclip gourclip litclip bigclip placed cartmesh view material crowd"; [ -n "${QUICK:-}" ] && CARTS="refused paged figrule plainpage nearclip cartmesh"
 say "-- 2. the witnesses, on the law (each must do what it claims, and fail with its rule switched off)"
 python3 - $CARTS <<'P' || fail=1
 import sys
@@ -31,10 +31,36 @@ for name in sys.argv[1:]:
 sys.exit(bad)
 P
 say "-- 3. the cross: the law and the chip, every frame, framebuffer and sound"
+# Each process owns its VM and simulator. Build once before starting workers.
+jobs=${GATE_JOBS:-1}
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || exit 2
+say "cross workers: $jobs"
+python3 -c 'from zeta import silicon; silicon.build()' || { say "LAW GATE: FAIL"; exit 1; }
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+cross_one() {
+  local c=$1 f r
+  f=${FRAMES:-$(python3 -c "from zeta import suite; print(next(c.frames for c in suite.CLAIMS if c.cart=='$c'))")} || return 1
+  python3 -m zeta.cli cross "$c" -f "$f" >"$tmp/$c" 2>&1 || return 1
+  grep -q "^CROSS PASS: $f frames," "$tmp/$c"
+}
+declare -A pid
+batch=()
+collect() {
+  local c r
+  for c in "${batch[@]}"; do
+    wait "${pid[$c]}" || fail=1
+    r=$(grep -E "^CROSS (PASS|FAIL)" "$tmp/$c" | tail -1)
+    printf '   %-10s %s\n' "$c" "${r:-DID NOT RUN}"
+  done
+  batch=()
+}
 for c in $CARTS; do
-  f=${FRAMES:-$(python3 -c "from zeta import suite; print(next(c.frames for c in suite.CLAIMS if c.cart=='$c'))")}
-  r=$(python3 -m zeta.cli cross "$c" -f "$f" 2>&1 | grep -E "CROSS (PASS|FAIL)" | tail -1); printf '   %-10s %s\n' "$c" "${r:-DID NOT RUN}"
-  case "$r" in *"CROSS PASS"*) ;; *) fail=1;; esac
+  cross_one "$c" &
+  pid[$c]=$!
+  batch+=("$c")
+  if (( ${#batch[@]} >= jobs )); then collect; fi
 done
+collect
 [ $fail = 0 ] && say "LAW GATE: PASS" || say "LAW GATE: FAIL"
 exit $fail

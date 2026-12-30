@@ -1029,15 +1029,15 @@ module zseq (
                                     // a measurement -- attrs keep the
                                     // source word's layout so the existing
                                     // setup path reads them unchanged
-`ifdef Z33_OLD_EDGE
-  reg signed [49:0] cld [0:7];      // this plane's distance per vertex
-`else
-  (* ramstyle = "M10K, no_rw_check" *) reg signed [49:0] cld [0:7];      // this plane's distance per vertex
-`endif
+  // F61. Retain the plane verdict, recompute distances only on mixed
+  // planes. The input bank remains intact while emitting the output.
+  reg cl_inner;
   reg [3:0]  cl_n, cl_m;            // input / output vertex counts
   reg        cl_bk;                 // which bank is the input
   reg [2:0]  cl_i, cl_di, cl_vi, cl_t;
+  reg cl_inside_seen, cl_outside_seen;
   reg [2:0]  cl_pl;                 // plane 0..4, the law's order
+  wire cl_near_only = (cl_pl == 0) && cl_inner;
   reg [2:0]  cl_k;                  // which coordinate is being lerped
   reg        cl_on;                 // this face is being clipped
   reg        vinv_near;             // why the last vertex was invalidated:
@@ -1071,10 +1071,12 @@ module zseq (
   wire signed [31:0] rd_y = cly[cl_ri];
   wire signed [31:0] rd_z = clz[cl_ri];
   wire        [23:0] rd_a = cla[cl_ri];
-  reg signed [31:0] ha_x, ha_y, ha_z;    // the edge's two ends, held so
-  reg        [23:0] ha_a;                // the lerp can read them without
-  reg signed [31:0] hb_x, hb_y, hb_z;    // indexing anything
-  reg        [23:0] hb_a;
+  reg signed [31:0] ha_x, ha_y, ha_z;
+  reg        [23:0] ha_a;
+  // The read address stays on B through the crossing. The output
+  // writes the other bank, so no second 120-bit copy is required.
+  wire signed [31:0] hb_x = rd_x, hb_y = rd_y, hb_z = rd_z;
+  wire [23:0] hb_a = rd_a;
   wire signed [31:0] dvx = rd_x, dvy = rd_y, dvz = rd_z;
   wire signed [31:0] dvxy = CLIP_ISY[cl_pl] ? dvy : dvx;
   wire signed [43:0] cl_xysh = {dvxy, 12'd0};        // v * (F = 1<<12)
@@ -1114,9 +1116,8 @@ module zseq (
   // product reaches 82 and the divisor 51. The quotient cannot exceed the
   // coordinate difference itself (|da| <= |da-db| at any crossing), which
   // is what lets the divide skip straight to the low 33 bits.
-  reg signed [49:0] cl_da;
-  reg [49:0] cl_dam;                // |da|
-  reg [50:0] cl_den;                // |da - db|
+  reg [49:0] cl_dam;
+  reg [50:0] cl_den;
   reg        cl_sgn;                // sign of the quotient
   reg signed [31:0] cl_va;          // the coordinate being interpolated
   // THE CROSSING'S MULTIPLY (frontier B3). It was one bit a beat -- 33
@@ -1136,36 +1137,24 @@ module zseq (
   // and 2,000 ALUTs depending on the run, on a device 98% placed. The
   // multiply is two thirds of the gain for none of the price.
   reg [81:0] cl_mac;
-  reg [32:0] cl_mul;
+  // F60. Signed 32-bit endpoints differ in magnitude by at most
+  // 2^32-1. Align small magnitudes before multiplying, so the same
+  // preload serves both lengths. No approximation or extra divider.
+  reg [31:0] cl_mul;
+  reg cl_short, cl_zero;
   reg        cl_dasg;               // sign(da) ^ sign(den), fixed per edge
   reg [51:0] cl_rem;
-  reg [32:0] cl_low, cl_q;
-  reg [5:0]  cl_ck;
-  wire [51:0] cl_rsh  = {cl_rem[50:0], cl_low[32]};
+  reg [31:0] cl_q;                // unread numerator above accumulated quotient
+  reg [4:0]  cl_ck;
+  wire [51:0] cl_rsh  = {cl_rem[50:0], cl_q[31]};
   wire [52:0] cl_rsub = {1'b0, cl_rsh} - {2'b0, cl_den};
-  wire signed [33:0] cl_qs = cl_sgn ? -{1'b0, cl_q} : {1'b0, cl_q};
+  wire signed [33:0] cl_qs = cl_sgn ? -{2'b0, cl_q} : {2'b0, cl_q};
   wire signed [31:0] cl_res = cl_va + cl_qs[31:0];
-  // da - db in full width; at a crossing the two have opposite signs, so
-  // this cannot cancel and |den| >= |da|
-`ifdef Z33_OLD_EDGE
-  wire signed [50:0] cl_dsub = {cld[cl_i][49], cld[cl_i]}
-                             - {cld[cl_nx][49], cld[cl_nx]};
-`else
-  // Read the two distances in the same order as the two vertices.
-  // Only a crossing reaches CLX0. Then |a-b|=|a|+|b| and sign(a-b)
-  // equals sign(a), including the zero endpoint on the inside.
+  // Reuse the distance datapath on A then B. At crossings the
+  // magnitudes add. Retain the register boundary before the sum.
   reg [49:0] edge_q, edge_mag;
-  reg edge_a_neg, edge_b_neg;
+  reg edge_a_neg;
   wire [49:0] edge_abs = edge_q[49] ? (~edge_q + 50'd1) : edge_q;
-  always @(posedge clk) begin
-    edge_q <= cld[st==S_CLE0 ? cl_i : cl_nx];
-    edge_mag <= edge_abs;
-    if (st==S_CLE1) edge_a_neg <= edge_q[49];
-    if (st==S_CLE2) edge_b_neg <= edge_q[49];
-  end
-`endif
-  // the coordinate this step is interpolating, off the HOLDERS -- a field
-  // select, not an indexed lookup
   wire [3:0] cl_ai = {1'b0, cl_i}  | {cl_bk, 3'd0};
   wire [3:0] cl_bi = {1'b0, cl_nx} | {cl_bk, 3'd0};
   wire signed [31:0] cl_ca =
@@ -1258,6 +1247,7 @@ module zseq (
     // ...and the states that serialise the polygon reads through cl_ri
     S_CLE0 = 94,  S_CLE1 = 95,  S_CLE2 = 96,  S_CLPR0 = 97,
     // vertex c registered (build 101): 98 and 99, the highest so far
+    S_EDGE_A = 104, S_CLFAST = 105,
     S_FT2 = 98,   S_CLFT2 = 99,
     // F50_PARTS: 110..119 (100..102 are the light table's, and S_PAGE = 103 is declared apart, further down:
     // 103 here sent every part into the page state, drawing nothing)
@@ -2484,7 +2474,7 @@ module zseq (
           // untouched to the bit. A clipped face's screen rows are not
           // known until its triangles come out, so its bin entry is
           // deferred to S_CLDN and accumulated in cl_lo/cl_hi.
-          cl_on <= 1'b1;                 // (cb_r was taken at S_FT)
+          cl_on <= 1'b1; cl_inner <= 1'b1;
           cl_lo <= 9'd511; cl_hi <= 9'd0;
           // VERTEX C'S LEVEL, for S_CLC's cc_r <= vword (spec.OBJ_LIT).
           // It was latched only in the fast path below, so a lit face
@@ -2718,6 +2708,11 @@ module zseq (
         st <= S_VW;                   // ...and S_R2C hands it to S_CLST
       end
       S_CLST: begin
+        // |x|,|y| <= 65536 for this signed 17-bit box. Near clipping
+        // preserves that bound. At z >= 16384 the tightest side plane
+        // has 30192*z >= 4096*65536, so all four side tests are identities.
+        if (vx[31:16] != {16{vx[16]}} || vy[31:16] != {16{vy[16]}})
+          cl_inner <= 0;
         clx[{1'b0, cl_vi}] <= vx;
         cly[{1'b0, cl_vi}] <= vy;
         clz[{1'b0, cl_vi}] <= vz;
@@ -2735,6 +2730,7 @@ module zseq (
       S_CLP:                          // the law tests this BEFORE each
         if (cl_n < 4'd3) st <= S_CLDN;          // plane, so an empty
         else begin                              // polygon short-circuits
+          cl_inside_seen <= 0; cl_outside_seen <= 0;
           cl_di <= 3'd0; cl_m <= 4'd0;
           cl_ri <= {cl_bk, 3'd0};               // vertex 0, ready next state
           st <= S_CLD1;
@@ -2745,7 +2741,8 @@ module zseq (
         st <= S_CLD2;
       end
       S_CLD2: begin
-        cld[cl_di] <= cl_dsum;
+        if (cl_dsum[49]) cl_outside_seen <= 1;
+        else cl_inside_seen <= 1;
         if ({1'b0, cl_di} + 1'b1 == cl_n) begin cl_i <= 3'd0; st <= S_CLE0; end
         else begin
           cl_di <= cl_di + 1'b1;
@@ -2754,80 +2751,92 @@ module zseq (
         end
       end
       // the edge's two ends, read one at a time into the holders
-      S_CLE0: begin cl_ri <= cl_ai; st <= S_CLE1; end
+      S_CLE0: begin
+        // F60. All negative emits nothing. All nonnegative emits
+        // the input in order, so retain its bank and count verbatim.
+        if (!cl_inside_seen) st <= S_CLDN;
+        else if (!cl_outside_seen) begin
+          if (cl_pl == 3'd4 || cl_near_only) begin cl_vi <= 0; st <= S_CLPR0; end
+          else begin cl_pl <= cl_pl + 1'b1; st <= S_CLP; end
+        end else begin cl_ri <= cl_ai; st <= S_CLE1; end
+      end
       S_CLE1: begin
         ha_x <= rd_x; ha_y <= rd_y; ha_z <= rd_z; ha_a <= rd_a;
+        cl_pz <= cl_pz_w; cl_pxy <= cl_xy_w;
         cl_ri <= cl_bi; st <= S_CLE2;
       end
       S_CLE2: begin
-`ifdef Z33_OLD_EDGE
-        hb_x <= rd_x; hb_y <= rd_y; hb_z <= rd_z; hb_a <= rd_a;
-`else
-        hb_x <= rd_x; hb_y <= rd_y; hb_z <= rd_z; hb_a <= rd_a;
-        cl_dam <= edge_mag;
-`endif
+        edge_q <= cl_dsum;                 // distance A
+        cl_pz <= cl_pz_w; cl_pxy <= cl_xy_w;
+        st <= S_EDGE_A;
+      end
+      S_EDGE_A: begin
+        cl_dam <= edge_abs; edge_a_neg <= edge_q[49];
+        edge_q <= cl_dsum;                 // distance B
         st <= S_CLE;
       end
-`ifdef Z33_OLD_EDGE
       S_CLE: begin
-`else
-      S_CLE: begin
-        cl_den <= {1'b0,cl_dam} + {1'b0,edge_mag};
-`endif
-        // the law emits vertex a when it is inside, THEN the crossing when
-        // the edge changes side -- both can happen on one edge, in that
-        // order, which is why cl_m may advance twice
-`ifdef Z33_OLD_EDGE
-        if (!cld[cl_i][49]) begin
-`else
+        edge_mag <= edge_abs;
         if (!edge_a_neg) begin
-`endif
           clx[cl_ob | {1'b0, cl_m[2:0]}] <= ha_x;
           cly[cl_ob | {1'b0, cl_m[2:0]}] <= ha_y;
           clz[cl_ob | {1'b0, cl_m[2:0]}] <= ha_z;
           cla[cl_ob | {1'b0, cl_m[2:0]}] <= ha_a;
           cl_m <= cl_m + 1'b1;
         end
-`ifdef Z33_OLD_EDGE
-        if (cld[cl_i][49] != cld[cl_nx][49]) st <= S_CLX0;
-`else
-        if (edge_a_neg != edge_b_neg) st <= S_CLX0;
-`endif
+        if (edge_a_neg != edge_q[49]) st <= S_CLX0;
         else st <= S_CLN;
       end
-      S_CLX0: begin                   // one crossing: |da|, |den|, signs
-`ifdef Z33_OLD_EDGE
-        cl_dam <= cld[cl_i][49] ? (~cld[cl_i][49:0] + 1'b1) : cld[cl_i][49:0];
-        cl_den <= cl_dsub[50] ? (~cl_dsub[50:0] + 1'b1) : cl_dsub[50:0];
-        cl_dasg <= cl_dsub[50] ^ cld[cl_i][49];
-`else
+      S_CLX0: begin
+        cl_den <= {1'b0,cl_dam} + {1'b0,edge_mag};
         cl_dasg <= 1'b0;
-`endif
+        // On the near plane the z denominator cancels exactly.
+        if (cl_pl == 0) clz[cl_ob | {1'b0, cl_m[2:0]}] <= ZNEAR;
         cl_k <= 3'd0;
         st <= S_CLM0;
       end
       S_CLM0: begin                   // coordinate cl_k: |vb-va| * |da|
         cl_va  <= cl_ca;
-        cl_mul <= cl_dmag;
+        cl_short <= ~|cl_dmag[31:20];
+        cl_mul <= (|cl_dmag[31:20]) ? cl_dmag[31:0] : {cl_dmag[19:0],12'b0};
         cl_sgn <= cl_dasg ^ cl_delta[32];
         st <= S_CLM;
       end
       S_CLM: begin                    // one beat: the product, mod 2^82
         cl_mac <= cl_mul * cl_dam;
+        cl_zero <= (cl_mul == 0);
         st <= S_CLV0;
       end
-      S_CLV0: begin                   // THE DIVIDE SKIPS 49 BEATS. |q| can
-        cl_rem <= {3'd0, cl_mac[81:33]};   // never exceed |vb-va| < 2^33,
-        cl_low <= cl_mac[32:0];            // so the top 49 quotient bits
-        cl_q   <= 33'd0;                   // are provably zero and the
-        cl_ck  <= 6'd32;                   // preload is exact, not a guess
-        st <= S_CLDV;
+      S_CLV0: begin
+        // At crossings |da| <= den. Thus the upper product is < den.
+        // For a short input the bottom 12 product bits are zero. After
+        // 20 shifts these zeros occupy the high 12 bits of the result.
+        cl_rem <= {2'd0, cl_mac[81:32]};
+        cl_q <= cl_mac[31:0];
+        cl_ck <= cl_short ? 5'd19 : 5'd31;
+        // Near crossings have D=|zb-za| < 2^32. For a short
+        // component its 20 dividend bits fit the otherwise idle
+        // projection engine. Five existing radix-16 steps suffice.
+        if (cl_zero) st <= S_CLXS;
+        else if (cl_pl == 0 && cl_short) begin
+          dvs <= {4'b0,cl_den[31:0]};
+          rem <= {5'b0,cl_mac[63:32]};
+          low <= {cl_mac[31:12],5'b0};
+          cl_ck <= 4;
+          st <= S_CLFAST;
+        end else st <= S_CLDV;
       end
-      S_CLDV: begin                   // restoring divide, truncating --
-        cl_q   <= {cl_q[31:0], ~cl_rsub[52]};       // spec.tdiv's magnitude
+      S_CLFAST: begin
+        rem <= remB[36:0];
+        low <= {low[20:0],4'b0};
+        cl_q <= {cl_q[27:0],dig,digB};
+        if (cl_ck == 0) st <= S_CLXS;
+        else cl_ck <= cl_ck - 1'b1;
+      end
+      S_CLDV: begin
+        cl_q <= {cl_q[30:0], ~cl_rsub[52]};
         cl_rem <= cl_rsub[52] ? cl_rsh : cl_rsub[51:0];
-        cl_low <= {cl_low[31:0], 1'b0};
-        if (cl_ck == 6'd0) st <= S_CLXS;
+        if (cl_ck == 0) st <= S_CLXS;
         else cl_ck <= cl_ck - 1'b1;
       end
       S_CLXS: begin                   // va + q, into the output vertex
@@ -2841,16 +2850,17 @@ module zseq (
                 else      cla[cl_ob | {1'b0, cl_m[2:0]}][15:8]  <= cl_res[7:0];
           default:        cla[cl_ob | {1'b0, cl_m[2:0]}][7:0]   <= cl_res[7:0];
         endcase
-        if ({1'b0, cl_k} + 1'b1 == {1'b0, cl_nk}) begin
+        if ((cl_pl == 0 && cl_k == 1 && cl_nk == 3) ||
+            ({1'b0, cl_k} + 1'b1 == {1'b0, cl_nk})) begin
           cl_m <= cl_m + 1'b1; st <= S_CLN;
         end else begin
-          cl_k <= cl_k + 1'b1; st <= S_CLM0;
+          cl_k <= (cl_pl == 0 && cl_k == 1) ? 3'd3 : cl_k + 1'b1; st <= S_CLM0;
         end
       end
       S_CLN:                          // next edge, or next plane
         if ({1'b0, cl_i} + 1'b1 == cl_n) begin
           cl_n <= cl_m; cl_bk <= ~cl_bk;
-          if (cl_pl == 3'd4) begin
+          if (cl_pl == 3'd4 || cl_near_only) begin
             cl_vi <= 3'd0;
             st <= (cl_m < 4'd3) ? S_CLDN : S_CLPR0;
           end else begin
@@ -2861,7 +2871,7 @@ module zseq (
           cl_i <= cl_i + 1'b1; st <= S_CLE0;
         end
       // ---- project the survivors through the ordinary chain ------------
-      S_CLPR0: begin                  // cl_bk was flipped by S_CLN, so the
+      S_CLPR0: begin                  // cl_bk always names the survivors
         cl_ri <= {cl_bk, 3'd0} | {1'b0, cl_vi};   // last plane's OUTPUT is
         st <= S_CLPR;                             // the input bank now
       end

@@ -1052,6 +1052,13 @@ CLAIMS: list[Claim] = [
           "one of the four pads can be struck dumb and the picture hardly "
           "notices: the cart is not driven by it, or the cell is not latched",
           frames=40, pads=4),
+    Claim("refused", "spec.PAGE_TAG: refused runs, invalid headers, ignored band bits and last legal slot",
+          lambda o: o.page_moved >= 4000 and len(o.shots) == 19
+          and all((shot == o.shots[3 if i in (3, 16, 17, 18) else 0]).all()
+                  for i, shot in enumerate(o.shots))
+          and (o.shots[3] != o.shots[0]).any(axis=2).sum() >= 4000,
+          "a refused form drew, a valid control vanished, or the three equivalent headers drew different pictures",
+          frames=19),
     Claim("paged", "spec.PAGE_TAG, spec.OBJ_FIGURE, spec.OBJ_PART: meshes out of the far memory, and a body with its parts",
           lambda o: o.page_n >= 7 and o.page_moved > 8000 and o.part_n >= 3
           and o.figure_moved > 3000 and o.clip_px > 3000 and o.any_flag(spec.OBJ_EDGE),
