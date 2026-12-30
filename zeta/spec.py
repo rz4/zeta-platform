@@ -1595,6 +1595,51 @@ OBJ_GOURAUD = 2                 # flags bit 1: the mesh carries per-vertex
                                 # the classic flat layout and behavior.
 CFP = 8
 MESH_NV_MAX = 256               # 10-bit face indices
+
+# ---- PAGED MESHES (spec.PAGE_TAG): a mesh drawn out of the far memory ------
+# An object record whose FIRST WORD is not a data-memory address but
+#
+#     0xA7 << 24 | count << 16 | slot
+#
+# draws `count` PAGES, one after another, each exactly as a mesh of the data
+# memory would be drawn in its place: the same six words place and turn it,
+# the same flags say what its corners carry, its faces take pick ids in the
+# walk's order and its pixels are the object's. A page is PAGE_WORDS words of
+# the far memory at slot * PAGE_WORDS. Its first word is a header
+#
+#     nv (bits 8:0) | nf (17:9) | nine more bits (26:18) the law does not read
+#
+# and the words after it are a mesh's own, the two counts left out: nv
+# corners of three words, a word a corner more if the object's flags give its
+# corners a colour, a normal or a texture coordinate, then nf faces of two.
+#
+# WHAT IS REFUSED. The record is a page run only if bit 23 is clear (count
+# 1..127), bits 15:14 of the slot field are clear, slot + count does not pass
+# PAGE_SLOTS, and the object is not a cart mesh; otherwise it draws nothing,
+# as any first word that is no data-memory address always has. A page whose
+# nv is 0 or over MESH_NV_MAX, whose nf is 0, or whose words would pass the
+# page's end draws nothing; the pages after it are still drawn.
+#
+# WHAT THE LAW DOES NOT SAY. When a page is fetched, how far ahead, and what
+# is skipped in a band it does not reach are the machine's own business: they
+# cost clocks and must never move a pixel.
+PAGE_TAG = 0xA7
+PAGE_WORDS = 1024
+PAGE_SLOTS = 16384
+PAGE_MAX = 127
+PAGES_ON = True                  # the suite's switch
+
+
+def page_run(word: int, flags: int):
+    """The record's first word and flags -> (slot, count) if it names a run
+    of pages, else None. The one definition."""
+    w = word & 0xFFFFFFFF
+    if not PAGES_ON or (w >> 24) != PAGE_TAG or (w >> 23) & 1 or (w >> 14) & 3 or flags & OBJ_CART:
+        return None
+    slot, count = w & 0x3FFF, (w >> 16) & 0x7F
+    if count == 0 or slot + count > PAGE_SLOTS:
+        return None
+    return slot, count
 MESH_NF_MAX = 512
 FOCAL = 256                     # projection: sx = W/2 + tdiv(x*FOCAL, z)
 ZNEAR = 1 << 14                 # 0.25 units; a face touching closer is out
