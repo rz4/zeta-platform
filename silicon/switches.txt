@@ -25,3 +25,9 @@ F48_BOOT
 F48_FIFO
 # F49_SPAN  bin entry = first later band (1..8) and a length up to four bands
 F49_SPAN
+
+F50_PARTS
+FIT_SHARE
+FIT_HOLD
+F52_MASK
+F51_SUFFIX
