@@ -122,6 +122,26 @@ if not rbf.exists() or rbf.stat().st_mtime < started:
     print(tail)
     sys.exit("FIT FAIL: the flow 'passed' but the bitstream did not move")
 
+# THE FABRIC'S PLACES (2026-12-30): where the fitter put every cell, for the map of the chip (x, y) by owner. Back-annotation
+# writes a location for every node into the project's settings; they are copied out to output_files/ap_core.places.txt and the
+# settings file is put back as it was. Never fails the fit: a map is not a gate.
+try:
+    qsf = template / "ap_core.qsf"
+    keep = qsf.read_text()
+    got = ""
+    for kind in ("lc", "lab"):
+        b_ = subprocess.run(["quartus_cdb", "ap_core", f"--back_annotate={kind}"], cwd=template, capture_output=True, text=True)
+        places = [l for l in qsf.read_text().splitlines() if l.startswith("set_location_assignment") and "_X" in l and l not in keep]
+        if b_.returncode == 0 and len(places) > 1000:
+            (template / "output_files/ap_core.places.txt").write_text("\n".join(places) + "\n")
+            got = f"{len(places)} places ({kind})"
+            break
+        got = f"quartus_cdb --back_annotate={kind} gave {len(places)} places, exit {b_.returncode}: {(b_.stdout + b_.stderr).strip()[-300:]}"
+    qsf.write_text(keep)
+    print("---- the fabric's places:", got)
+except Exception as e_:                                  # (a map is not a gate)
+    print("---- the fabric's places: not written --", e_)
+
 # the ledger
 fitsum = (template / "output_files/ap_core.fit.summary").read_text()
 
