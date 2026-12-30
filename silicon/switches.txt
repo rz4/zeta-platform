@@ -26,6 +26,5 @@ F48_FIFO
 # F49_SPAN  bin entry = first later band (1..8) and a length up to four bands
 F49_SPAN
 # frontier 57 (Astra figure57.patch): F51 suffix reads, F52 band masks, F53 identity shortcuts, F54 projection, the figure rule (bits 10, 11) and the far record skip
-F51_SUFFIX
 F52_MASK
 F50_PARTS
