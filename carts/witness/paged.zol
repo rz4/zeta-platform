@@ -356,30 +356,115 @@
 .data 4146 0 0 0 0 0 0 0 0 0 0 0 0
 .data 4158 0 0 0 0
 
-; parts: 18 words at 4162
-.data 4162 -1493106648 58982 0 0 100 2177 -1493106647 -58982 13107 0 61440 2177
-.data 4174 -1493106645 0 72089 19660 41943240 2177
+; ground_and_parts: 1042 words at 4162
+.data 4162 133963785 -1310720 0 -1310720 0 0 -1310720 1310720 0 -1310720 -1310720 0
+.data 4174 0 0 0 0 1310720 0 0 -1310720 0 1310720 0 0
+.data 4186 1310720 1310720 0 1310720 4197376 9077876 1052672 9077876 3149824 9077876 4195328 9077876
+.data 4198 7346179 5656646 4201475 5656646 6298627 5656646 7344131 5656646 5246977 5656646 2102273 5656646
+.data 4210 4199425 5656646 5244929 5656646 8395780 9077876 5251076 9077876 7348228 9077876 8393732 9077876
+.data 4222 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4234 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4246 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4258 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4270 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4282 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4294 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4306 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4318 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4330 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4342 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4354 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4366 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4378 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4390 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4402 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4414 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4426 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4438 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4450 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4462 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4474 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4486 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4498 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4510 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4522 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4534 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4546 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4558 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4570 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4582 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4594 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4606 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4618 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4630 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4642 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4654 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4666 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4678 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4690 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4702 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4714 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4726 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4738 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4750 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4762 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4774 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4786 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4798 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4810 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4822 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4834 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4846 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4858 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4870 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4882 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4894 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4906 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4918 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4930 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4942 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4954 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4966 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4978 0 0 0 0 0 0 0 0 0 0 0 0
+.data 4990 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5002 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5014 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5026 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5038 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5050 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5062 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5074 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5086 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5098 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5110 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5122 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5134 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5146 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5158 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5170 0 0 0 0 0 0 0 0 0 0 0 0
+.data 5182 0 0 0 0 -1493106648 58982 0 0 100 2177 -1493106647 -58982
+.data 5194 13107 0 61440 2177 -1493106645 0 72089 19660 41943240 2177
 
-; figure: 2 words at 4180
-.data 4180 3 45056
+; figure: 2 words at 5204
+.data 5204 3 46080
 
-; t: 1 words at 4182
-.data 4182 0
+; t: 1 words at 5206
+.data 5206 0
 
-; boot: 1 words at 4183
-.data 4183 0
+; boot: 1 words at 5207
+.data 5207 0
 
-; n: 1 words at 4184
-.data 4184 0
+; n: 1 words at 5208
+.data 5208 0
 
-; obj_base: 1 words at 4185
-.data 4185 0
+; obj_base: 1 words at 5209
+.data 5209 0
 
-load 4182
+load 5206
 push 1
 add
-store 4182
-load 4183
+store 5206
+load 5207
 push 0
 eq
 jz ne_1
@@ -392,7 +477,7 @@ store 16231
 push 2
 store 16232
 ne_1:
-load 4183
+load 5207
 push 1
 eq
 jz ne_2
@@ -400,19 +485,19 @@ push 45056
 store 16229
 push 4162
 store 16230
-push 18
+push 1042
 store 16231
 push 2
 store 16232
 ne_2:
-load 4183
+load 5207
 push 2
 lt
 jz go_3
-load 4183
+load 5207
 push 1
 add
-store 4183
+store 5207
 push 0
 store 14084
 jmp done_4
@@ -422,13 +507,13 @@ store 2
 push 150
 store 3
 push 0
-store 4184
-load 4184
+store 5208
+load 5208
 push 6
 mul
 push 14085
 add
-store 4185
+store 5209
 push 167
 shl 8
 push 2
@@ -439,21 +524,21 @@ or
 shl 8
 push 40
 or
-load 4185
+load 5209
 push 0
 add
 storei
 push -22937
-load 4185
+load 5209
 push 1
 add
 storei
 push -39321
-load 4185
+load 5209
 push 2
 add
 storei
-load 4182
+load 5206
 push 127
 and
 push 64
@@ -464,41 +549,41 @@ push 100
 mul
 push 26000
 add
-load 4185
+load 5209
 push 3
 add
 storei
-load 4182
+load 5206
 push 5
 mul
 push 1023
 and
 shl 10
-load 4182
+load 5206
 push 3
 mul
 push 1023
 and
 or
-load 4185
+load 5209
 push 4
 add
 storei
 push 129
-load 4185
+load 5209
 push 5
 add
 storei
-load 4184
+load 5208
 push 1
 add
-store 4184
-load 4184
+store 5208
+load 5208
 push 6
 mul
 push 14085
 add
-store 4185
+store 5209
 push 167
 shl 8
 push 3
@@ -509,55 +594,55 @@ or
 shl 8
 push 41
 or
-load 4185
+load 5209
 push 0
 add
 storei
 push -170393
-load 4185
+load 5209
 push 1
 add
 storei
 push 39321
-load 4185
+load 5209
 push 2
 add
 storei
 push 458752
-load 4185
+load 5209
 push 3
 add
 storei
-load 4182
+load 5206
 push 4
 mul
 push 1023
 and
-load 4185
+load 5209
 push 4
 add
 storei
 push 1
-load 4185
+load 5209
 push 5
 add
 storei
-load 4184
+load 5208
 push 1
 add
-store 4184
-load 4184
+store 5208
+load 5208
 push 6
 mul
 push 14085
 add
-store 4185
-push 4180
-load 4185
+store 5209
+push 5204
+load 5209
 push 0
 add
 storei
-load 4182
+load 5206
 push 63
 and
 push 32
@@ -566,26 +651,26 @@ push 900
 mul
 push 80000
 add
-load 4185
+load 5209
 push 1
 add
 storei
 push -32768
-load 4185
+load 5209
 push 2
 add
 storei
 push 327680
-load 4185
+load 5209
 push 3
 add
 storei
-load 4182
+load 5206
 push 6
 mul
 push 1023
 and
-load 4182
+load 5206
 push 2
 mul
 push 127
@@ -596,7 +681,7 @@ push 1023
 and
 shl 10
 or
-load 4182
+load 5206
 push 3
 mul
 push 63
@@ -607,71 +692,71 @@ push 1023
 and
 shl 20
 or
-load 4185
+load 5209
 push 4
 add
 storei
 push 1152
-load 4185
+load 5209
 push 5
 add
 storei
-load 4184
+load 5208
 push 1
 add
-store 4184
-load 4184
+store 5208
+load 5208
 push 6
 mul
 push 14085
 add
-store 4185
+store 5209
 push 16
-load 4185
+load 5209
 push 0
 add
 storei
 push 176947
-load 4185
+load 5209
 push 1
 add
 storei
 push 58982
-load 4185
+load 5209
 push 2
 add
 storei
 push 458752
-load 4185
+load 5209
 push 3
 add
 storei
-load 4182
+load 5206
 push 7
 mul
 push 1023
 and
-load 4185
+load 5209
 push 4
 add
 storei
 push 129
-load 4185
+load 5209
 push 5
 add
 storei
-load 4184
+load 5208
 push 1
 add
-store 4184
-load 4184
+store 5208
+load 5208
 push 6
 mul
 push 14085
 add
-store 4185
+store 5209
 push 16
-load 4185
+load 5209
 push 0
 add
 storei
@@ -682,7 +767,7 @@ push 3
 mul
 push 150000
 sub
-load 4185
+load 5209
 push 1
 add
 storei
@@ -693,30 +778,95 @@ push 4000
 mul
 push 150000
 sub
-load 4185
+load 5209
 push 2
 add
 storei
 push 524288
-load 4185
+load 5209
 push 3
 add
 storei
 push 0
-load 4185
+load 5209
 push 4
 add
 storei
 push 1
-load 4185
+load 5209
 push 5
 add
 storei
-load 4184
+load 5208
 push 1
 add
-store 4184
-load 4184
+store 5208
+load 5208
+push 6
+mul
+push 14085
+add
+store 5209
+push 167
+shl 8
+push 1
+or
+shl 8
+push 0
+or
+shl 8
+push 44
+or
+load 5209
+push 0
+add
+storei
+push 0
+load 5209
+push 1
+add
+storei
+push -91750
+load 5209
+push 2
+add
+storei
+push 393216
+load 5209
+push 3
+add
+storei
+push 0
+load 5209
+push 4
+add
+storei
+push 1
+load 5209
+push 5
+add
+storei
+load 5208
+push 1
+add
+store 5208
+load 5208
 store 14084
+load 5206
+push 3
+mul
+push 127
+and
+push 64
+sub
+push 1023
+and
+store 11
+load 5206
+push 31
+and
+push 12
+add
+store 6
 done_4:
 halt

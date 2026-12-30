@@ -11,6 +11,10 @@ nothing is moved, and every frame draws
         of the far memory, each with a turn and a place of its own. Their pixels are the body's: one outline round the figure
     D   an ordinary box, listed AFTER the figure: it is still the list's place 3, because parts take none
     E   a second small box that stands where the PICK's answers put it (the pick watches a pixel the figure crosses)
+    F   THE GROUND: one page of large faces, forty units across, WITH NO TURN AT ALL, under everything. An object that is not
+        turned takes the short way to the camera's turn; a chip that got that way wrong (frontier 57's first fitted source,
+        2026-12-30: the camera's yaw applied in the wrong pair of axes) drew every tumbling thing right and lost the ground.
+        The camera turns and nods a little every frame so that the ground's path is exercised.
 
 Not here, on purpose: a lit part (the law says its heading is its own and its body's; the silicon does not do that yet).
 
@@ -31,7 +35,7 @@ from zeta.forge import ONE, Cart, Mesh, Table            # noqa: E402
 from gen_cube import cube_mesh                           # noqa: E402
 
 SLOT = 40                        # the four pages: far slots 40..43
-RECS = 44 * spec.PAGE_WORDS      # the part records, straight after them
+RECS = 45 * spec.PAGE_WORDS      # the part records, straight after the fifth page (the ground, slot 44)
 
 
 def page(mesh=None):
@@ -51,6 +55,18 @@ def slab(sx, sy, sz, tint):
     return Mesh(v, [(a, b, c, (rgb >> 1 & 0x7F7F7F) + tint) for a, b, c, rgb in cf])
 
 
+def ground():
+    """a chequer of four big squares, forty units across, lying at y = 0 of its own frame"""
+    S = 20 * ONE
+    v = [x * S for p_ in ((-1, 0, -1), (0, 0, -1), (1, 0, -1), (-1, 0, 0), (0, 0, 0), (1, 0, 0), (-1, 0, 1), (0, 0, 1), (1, 0, 1)) for x in p_]
+    f = []
+    for qx in (0, 1):
+        for qz in (0, 1):
+            a = qz * 3 + qx; rgb = 0x565046 if (qx + qz) & 1 else 0x8A8474
+            f += [(a, a + 3, a + 4, rgb), (a, a + 4, a + 1, rgb), (a, a + 4, a + 3, rgb), (a, a + 1, a + 4, rgb)]   # (both ways round: seen from above whatever the winding)
+    return Mesh(v, f)
+
+
 def run(slot, count):
     return spec.PAGE_TAG << 24 | count << 16 | slot
 
@@ -62,9 +78,9 @@ def main():
     m_box = cart.data(box, "box")
     pages = cart.data(Table(page(box) + page(slab(0.5, 1.6, 0.5, 0x004060)) + page() + page(slab(1.4, 0.3, 0.9, 0x305010))), "pages")
     PART = spec.OBJ_PART | spec.OBJ_CULL | spec.OBJ_EDGE
-    recs = cart.data(Table([run(SLOT, 1), int(0.9 * ONE), 0, 0, 100, PART,
+    tail = cart.data(Table(page(ground()) + [run(SLOT, 1), int(0.9 * ONE), 0, 0, 100, PART,
                             run(SLOT + 1, 1), int(-0.9 * ONE), int(0.2 * ONE), 0, 60 << 10, PART,
-                            run(SLOT + 3, 1), 0, int(1.1 * ONE), int(0.3 * ONE), 200 | 40 << 20, PART]), "parts")
+                            run(SLOT + 3, 1), 0, int(1.1 * ONE), int(0.3 * ONE), 200 | 40 << 20, PART]), "ground_and_parts")
     fig = cart.data(Table([3, RECS]), "figure")
     t, boot, nobj = cart.var("t"), cart.var("boot"), cart.var("n")
 
@@ -77,7 +93,7 @@ def main():
         q.set(spec.FAR_LEN, n)
         q.set(spec.FAR_GO, spec.FAR_STORE)
     p.if_eq(boot, 0, lambda q: send(q, SLOT * spec.PAGE_WORDS, int(pages), 4 * spec.PAGE_WORDS))
-    p.if_eq(boot, 1, lambda q: send(q, RECS, int(recs), 18))
+    p.if_eq(boot, 1, lambda q: send(q, (SLOT + 4) * spec.PAGE_WORDS, int(tail), spec.PAGE_WORDS + 18))
     go, done = p.label("go"), p.label("done")
     p.load(boot).push(2).emit("lt", f"jz {go}")
     p.addi(boot, 1)
@@ -114,7 +130,12 @@ def main():
              [f"load {spec.PICK_Z}", "push 65535", "and", "push 3", "mul", "push 150000", "sub"],
              [f"load {spec.PICK_ID}", "push 1", "add", "push 4000", "mul", "push 150000", "sub"],
              int(8 * ONE), 0, box.flags)
+    # F: the ground, unturned
+    p.object(nobj, lambda q: q.push32(run(SLOT + 4, 1)), 0, int(-1.4 * ONE), int(6 * ONE), 0, spec.OBJ_CULL)
     p.load(nobj).store(spec.OL_BASE)
+    # the camera: a slow yaw to and fro and a nod, so the unturned ground meets a turned view
+    p.emit(T, "push 3", "mul", "push 127", "and", "push 64", "sub", "push 1023", "and").store(spec.CAM_YAW)
+    p.emit(T, "push 31", "and", "push 12", "add").store(spec.CAM_PITCH)
     p.mark(done)
     p.emit("halt")
 
