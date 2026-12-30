@@ -1064,6 +1064,12 @@ CLAIMS: list[Claim] = [
           "fewer than 127 parts walked, or fewer than five refused (a part with no body, a record that is no part, the "
           "parts past the 127th), or a lit part that looks the same lit by its own heading alone",
           frames=40),
+    Claim("plainpage", "spec.page_run: the forms it refuses draw nothing, and a page's header bits are not read",
+          lambda o: o.page_n == 2 and o.page_moved > 4000,
+          "not exactly two pages walked in a frame (six refused forms stand in the list beside the two runs), or a "
+          "machine that reads no page run draws nearly the same. (What a refused form would draw is for the cross to "
+          "catch: the law has no switch that turns a refusal off.)",
+          frames=40),
     Claim("placed", "spec.PLATE_BASE: images with depth, placed and tested",
           lambda o: o.plate_n >= 4 and o.plate_px > 10000
           and o.plate_moved > 10000,

@@ -72,7 +72,7 @@ that is what made room for LAW57: with all three switches the source fits (seed 
 7 do not fit). Its witness is `carts/witness/plainpage.zol` (in the gate's cross list): six refused forms that must draw nothing, and a page
 whose band bits are all clear under the one pose where a mask-reading machine would leave it out. With LAW57_PLAIN the
 cross passes; with the switch taken out it fails at frame 1 by 12,939 pixels (three boxes the law does not draw, one it
-does). The cart is a cross witness only: the law has no switch that turns a refusal off, so the suite holds no Claim for it.
+does). Its suite Claim holds that exactly two pages are walked a frame and that they are drawn; what a refused form would draw is the cross's to catch, since the law has no switch that turns a refusal off.
 
 Still open, with no witness yet:
 
