@@ -17,7 +17,7 @@ say "zseq.v $(sha256sum silicon/zseq.v | cut -c1-16)  spec.py $(sha256sum zeta/s
 say "-- 1. the law's own tests (no chip)"
 python3 -m pytest -q tests/test_pages.py tests/test_figures.py tests/test_cart_mesh.py tests/test_plates.py 2>&1 | tail -1 | sed 's/^/   /'; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
 
-CARTS="paged figrule cube nearclip gourclip litclip bigclip placed cartmesh view material crowd"; [ -n "${QUICK:-}" ] && CARTS="paged figrule nearclip cartmesh"
+CARTS="paged figrule plainpage cube nearclip gourclip litclip bigclip placed cartmesh view material crowd"; [ -n "${QUICK:-}" ] && CARTS="paged figrule plainpage nearclip cartmesh"
 say "-- 2. the witnesses, on the law (each must do what it claims, and fail with its rule switched off)"
 python3 - $CARTS <<'P' || fail=1
 import sys
