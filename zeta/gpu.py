@@ -435,8 +435,26 @@ LAST = {"ortho_dropped": 0, "span_hidden_level": 0, "plate_px": 0,
         "cm_faces": 0, "cm_refused": 0, "view_clipped": 0}
 
 
+def _pages(far, slot, count, flags):
+    """spec.PAGE_TAG: the run's pages, each as the words a mesh of the data
+    memory would be -- [nv, nf, corners, corner words, faces] -- or None for a
+    page the law refuses."""
+    out = []
+    for p in range(slot, slot + count):
+        w = far(np.arange(p * spec.PAGE_WORDS, (p + 1) * spec.PAGE_WORDS, dtype=np.int64))
+        h = int(w[0]) & 0xFFFFFFFF
+        nv, nf = h & 511, (h >> 9) & 511
+        vcw = nv if flags & (spec.OBJ_GOURAUD | spec.OBJ_LIT | spec.OBJ_TEX) else 0
+        n = nv * 3 + vcw + nf * 2
+        if nv == 0 or nv > spec.MESH_NV_MAX or nf == 0 or n > spec.PAGE_WORDS - 1:
+            out.append(None)
+        else:
+            out.append([nv, nf] + [int(x) & 0xFFFFFFFF for x in w[1:1 + n]])
+    return out
+
+
 def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
-          lod_flat=0, idbuf=None, cram=None) -> None:
+          lod_flat=0, idbuf=None, cram=None, far=None) -> None:
     ol, n = spec.object_list(dmem)
     zo = spec.ortho_depth(dmem)
     vw = spec.view(dmem)                       # spec.VIEW: its centre, its shrink
@@ -445,12 +463,22 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
     cpit = dmem[spec.CAM_PITCH] & 1023
     crol = dmem[spec.CAM_ROLL] & 1023
     cm_used = [0, 0]                           # spec.OBJ_CART's store, this frame
+    # THE WALK: an object of the list, or -- spec.PAGE_TAG -- each page of one,
+    # in turn. `mw` is where the mesh's words are (the data memory, or a
+    # page's own) and `mb` where in it they start.
+    walk = []
     for o in range(n):
         base = ol + 1 + o * spec.OL_STRIDE
-        mb, ox, oy, oz, ang, flags = (s32(v) for v in
-                                      dmem[base:base + spec.OL_STRIDE])
+        rec = tuple(s32(v) for v in dmem[base:base + spec.OL_STRIDE])
+        run = spec.page_run(rec[0], rec[5]) if far is not None else None
+        if run is None:
+            walk.append((o, rec, dmem, rec[0]))
+        else:
+            walk.extend((o, rec, mw, 0) for mw in _pages(far, run[0], run[1], rec[5]) if mw is not None)
+    LAST["page_n"] = sum(1 for w_ in walk if w_[2] is not dmem)
+    for o, (_mb, ox, oy, oz, ang, flags), mw, mb in walk:
         yaw, pit, rol = ang & 1023, (ang >> 10) & 1023, (ang >> 20) & 1023
-        if not 0 <= mb < spec.DMEM_WORDS - 2:
+        if mw is dmem and not 0 <= mb < spec.DMEM_WORDS - 2:
             continue
         cart = bool(flags & spec.OBJ_CART)
         if cart:                           # spec.OBJ_CART: the mesh is in the cart
@@ -463,7 +491,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             nv, nf = len(V), len(fidx)
             flags &= ~(spec.OBJ_GOURAUD | spec.OBJ_LIT | spec.OBJ_TEX | spec.OBJ_TINT | spec.OBJ_BLEND)
         else:
-            nv, nf = dmem[mb], dmem[mb + 1]
+            nv, nf = mw[mb], mw[mb + 1]
         gour = bool(flags & spec.OBJ_GOURAUD)
         lit = bool(flags & spec.OBJ_LIT)
         texd = bool(flags & spec.OBJ_TEX) and tex is not None
@@ -471,10 +499,10 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         wrapd = joind or (texd and spec.WRAP_ON and bool(flags & spec.OBJ_WRAP))
         vcw = nv if (gour or lit or (flags & spec.OBJ_TEX)) else 0
         if not cart:
-            if nv > spec.MESH_NV_MAX or nf > spec.MESH_NF_MAX or \
-               mb + 2 + nv * 3 + vcw + nf * 2 > spec.DMEM_WORDS:
+            if mw is dmem and (nv > spec.MESH_NV_MAX or nf > spec.MESH_NF_MAX or
+                               mb + 2 + nv * 3 + vcw + nf * 2 > spec.DMEM_WORDS):
                 continue                   # a mesh outside DMEM is skipped
-            V = np.array(dmem[mb + 2:mb + 2 + nv * 3], np.int64).reshape(nv, 3)
+            V = np.array([s32(v) for v in mw[mb + 2:mb + 2 + nv * 3]], np.int64).reshape(nv, 3)
         # the vertex walk, whole-mesh at once (see _verts): the same
         # rotations in the same order -- roll, pitch, yaw, place, camera,
         # then the BANK last and about the view axis, which is what makes
@@ -494,7 +522,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             is long-standing behaviour and is preserved here rather than
             tidied."""
             if texd:
-                uw = dmem[cbase + i]
+                uw = mw[cbase + i]
                 um = spec.WRAP_UV_MASK if wrapd else 31
                 return (uw & um, (uw >> 8) & um)
             if lit:
@@ -514,11 +542,11 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                 # the >>5 throws away. Converting first is the one that
                 # leaves the silicon with no new attribute class to
                 # carry.
-                lv = spec.light_of(dmem[cbase + i], dmem, yaw)
+                lv = spec.light_of(mw[cbase + i], dmem, yaw)
                 return tuple(min(255, (((rgb >> sh) & 0xFF) * lv) >> 5)
                              for sh in (16, 8, 0))
             if gour:
-                cw = dmem[cbase + i]
+                cw = mw[cbase + i]
                 return ((cw >> 16) & 0xFF, (cw >> 8) & 0xFF, cw & 0xFF)
             return ()
         for f in range(nf):
@@ -531,8 +559,8 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
             if cart:
                 idx, rgb = fidx[f], frgb[f]
             else:
-                idx = dmem[fbase + f * 2]
-                rgb = s32(dmem[fbase + f * 2 + 1])
+                idx = mw[fbase + f * 2]
+                rgb = s32(mw[fbase + f * 2 + 1])
             # THE LIGHT ON THIS FACE. OBJ_OTINT takes it from the object
             # (one word, so an actor can be re-lit per frame); OBJ_TINT
             # takes it from the face (baked in the mesh). The object wins
@@ -879,7 +907,7 @@ def render(dmem: list[int], cram: np.ndarray | None = None,
     lodf = s32(dmem[spec.LOD_FLAT])
     idbuf = np.zeros((spec.H, spec.W), np.int64)
     _geom(fb, zbuf, dmem, watch, pick, tex, fog,
-          lodf if lodf > 0 else 0, idbuf, cram)
+          lodf if lodf > 0 else 0, idbuf, cram, far)
     # ---- THE OUTLINE PASS (spec.OBJ_EDGE) --------------------------------
     # A pixel is an edge when its owner differs from the owner of the
     # pixel to its LEFT or the one ABOVE. Nothing else: two outlined
