@@ -61,13 +61,14 @@ Pocket" are stated separately from "crossed"; none stands in for another.
 
 ## 8. Known gaps between this law and this chip (2026-12-30)
 
-The gate passes with these open because no witness yet exercises them. Each is a chip change owed, and each needs its
-case added to a witness before it is closed:
+Closed on 2026-12-30 by the chip's switch LAW57, each with its case in `carts/witness/figrule.zol`: a lit part's heading
+(its own yaw and its body's, added); a part with no body; a figure's record that is no part; the frame's 127 places for
+parts. Writing that witness also found that NO LIT PAGE had ever been drawn right: the light table was read through the
+wire that a paged mesh switches to its own words. LAW57 reads it from the data memory.
+
+Still open, with no witness yet:
 
 | The law says | The chip does |
 |---|---|
-| a lit part is lit by its own heading and its body's, added | by its own heading alone |
-| a part with no body before it in the frame draws nothing | uses the body the last frame left |
-| a record of a figure that is not a part draws nothing | with FIT_HOLD, draws it at the body's place |
-| a frame draws at most 127 parts | the part counter wraps |
 | a page's nine header bits (26:18) are not read; bits 15:14 of the slot field and the 0xA8 form draw nothing | acts on them (band masks under conditions, yaw headers, trusted tracks) |
+| a list with figures has no stated length limit beyond the list's own | parts are numbered from 384: a list of 384 objects or more with figures collides |

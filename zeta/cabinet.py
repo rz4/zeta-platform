@@ -150,6 +150,7 @@ class VirtualMachine:
         self.plate_px = gpu.LAST["plate_px"]   # (the suite's: pixels plates wrote)
         self.page_n = gpu.LAST.get("page_n", 0)    # (...pages drawn, spec.PAGE_TAG,
         self.part_n = gpu.LAST.get("part_n", 0)    # and parts of bodies, spec.OBJ_PART)
+        self.part_dropped = gpu.LAST.get("part_dropped", 0)   # (...and what of figures the rule refused)
         self.anchor_px = gpu.LAST["anchor_px"]  # (...and pixels under anchors)
         self.anchor_n = gpu.LAST["anchor_n"]
         self.cm_faces = gpu.LAST["cm_faces"]    # (...cart faces admitted, and

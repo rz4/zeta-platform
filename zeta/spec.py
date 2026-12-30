@@ -1657,12 +1657,17 @@ PAGES_ON = True                  # the suite's switch
 # is how many parts, dmem[m + 1] the far-memory address of their records,
 # six words each, in a list record's own form. The parts are walked straight
 # after the figure and take NO places in the list. A record there that is not
-# a part draws nothing. A frame draws at most FIGURE_PARTS of them; the rest
-# draw nothing.
+# a part draws nothing.
+#
+# FIGURE_PARTS A FRAME. The frame has FIGURE_PARTS places for parts, taken in
+# the walk's order: one by each part listed in the data memory that has a
+# body, and one by each record of a figure, part or not. What comes after the
+# last place is taken draws nothing.
 OBJ_FIGURE = 1 << 10
 OBJ_PART = 1 << 11
 FIGURE_PARTS = 127
 FIGURES_ON = True                # the suite's switch
+FIGURE_HEADING = True            # (the suite's switch: a lit part's heading takes its body's too)
 
 
 def figure_bits(flags: int) -> int:

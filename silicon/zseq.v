@@ -481,6 +481,18 @@ module zseq (
   reg [9:0]  od;            // the data memory's record now being read (o is the object's number: od, or 384 + a part's turn)
   reg [6:0]  ofar;
   reg        cur_far, pa_done;
+`ifdef LAW57
+  // ---- LAW57: what zeta/spec.py's figure rule says and the chip did not do (2026-12-30).
+  //   body_ok   a body has been read in THIS pass: a part with none before it draws nothing
+  //   pcount    the frame's places for parts taken so far (spec.FIGURE_PARTS = 127): one by each data-memory part with a body,
+  //             one by each record of a figure; what comes after the last draws nothing
+  //   pl_s/c    sine and cosine of a lit part's heading: its own yaw and its body's, added (spec.LIGHT_TAB turns by the heading)
+  //   a record of a figure that is no part draws nothing
+  reg        body_ok;
+  reg [7:0]  pcount;
+  reg signed [15:0] pl_s, pl_c;
+  wire       part_full = pcount >= 8'd127;
+`endif
   reg [7:0]  fl_left;
   reg [23:0] fl_addr;
   wire       fl_part = vg_data[11] && !vg_data[2] && !vg_data[14];
@@ -655,9 +667,17 @@ module zseq (
   reg  signed [7:0]  ln_y;
   wire [7:0]  ln_idx = {ln_x[21:19], ln_y[7:5], ln_z[21:20]};
   reg  [1:0]  ln_b;
+`ifdef LAW57
+  // (the light table is the DATA MEMORY's, whatever the mesh is read from: for a page, rd_dmem is the page's own word, and a lit
+  //  page read its level out of itself -- black. Found by the figure rule's witness, 2026-12-30.)
+  wire [7:0]  ln_byte = (ln_b == 2'd0) ? base_dmem[7:0]   :
+                        (ln_b == 2'd1) ? base_dmem[15:8]  :
+                        (ln_b == 2'd2) ? base_dmem[23:16] : base_dmem[31:24];
+`else
   wire [7:0]  ln_byte = (ln_b == 2'd0) ? rd_dmem[7:0]   :
                         (ln_b == 2'd1) ? rd_dmem[15:8]  :
                         (ln_b == 2'd2) ? rd_dmem[23:16] : rd_dmem[31:24];
+`endif
   reg  [5:0]  lc_r;                 // vertex c's level, beside cw_r
   // ONE dim3, NOT THREE. Written as vw_a/vw_b/vw_c it read well and
   // instantiated NINE multipliers -- three a wire, all live at once,
@@ -1221,7 +1241,8 @@ module zseq (
     S_PT1 = 110,  S_PT2 = 111,  S_PT3 = 112,  S_PT4 = 113,  S_PT5 = 114,
     S_PT6 = 115,  S_PA = 116,   S_PRR = 117,  S_PRP = 118,  S_PR1 = 119,
     S_FREC_W = 120, S_FREC = 121,   // F50_FARLIST
-    S_FG1 = 122, S_FG2 = 123, S_FG3 = 124, S_FG4 = 125;   // a figure's count and its records' address
+    S_FG1 = 122, S_FG2 = 123, S_FG3 = 124, S_FG4 = 125,   // a figure's count and its records' address
+    S_PT7 = 126, S_PT8 = 127;   // LAW57: a lit part's heading (st is 7 bits: the list is now full)
   reg [6:0] st;
   // 04. Entire integer DL box misses this band. The item still
   // consumes its PICK number, but never enters the triangle FIFO.
@@ -1676,6 +1697,9 @@ module zseq (
         o <= 0; ci <= 0; vb_base <= 12'd0; vb_ok <= 1'b0;
 `ifdef F50_PARTS
         if (first_pass) parts_seen <= 1'b0;
+`ifdef LAW57
+        body_ok <= 1'b0; pcount <= 8'd0;
+`endif
         fl_left <= 8'd0; od <= 10'd0; ofar <= 7'd0; cur_far <= 1'b0; pa_done <= 1'b0;
 `endif
         fb_base <= 12'd0; fb_ok <= 1'b0;
@@ -1701,6 +1725,10 @@ module zseq (
             dxr<=dx_w; dyr<=dy_w; dzr<=dz_w;
 `endif
             pox<=ox; poy<=oy; poz<=oz; pyaw<=oyaw; ppit<=opit; prol<=orol; po<=o; end
+`ifdef LAW57
+          if (ci==5 && !part_now) body_ok <= 1'b1;
+          if (ci==5 && part_now && body_ok && !part_full) pcount <= pcount + 1'b1;
+`endif
 `else
         if (!first_pass && ci==0 && !band_hit) begin
 `endif
@@ -1740,6 +1768,14 @@ module zseq (
 `ifdef F50_PARTS
           if (part_now) begin areg <= pyaw; st <= S_PT1; end   // the body's six trig values first
           if (fig_now) begin rd_addr <= mb_s[13:0]; st <= S_FG1; end
+`ifdef LAW57
+          if (!part_now) body_ok <= 1'b1;
+          if (part_now) begin
+            if (!body_ok || part_full) begin     // no body before it, or no place left: nothing, as an object the machine refuses
+              vb_ok <= 1'b0; fb_ok <= 1'b0; if (first_pass) onf_c <= 11'd0; st <= S_ONXT;
+            end else pcount <= pcount + 1'b1;
+          end
+`endif
 `endif
         end else begin
           ci <= ci + 1'b1; rd_addr <= rd_addr + 1'b1; st <= opt5 ? S_OBJ : S_OBJ_W;
@@ -1773,7 +1809,11 @@ module zseq (
             dxr <= dx_w; dyr <= dy_w; dzr <= dz_w;
 `endif
             if (fl_part) begin parts_seen <= 1'b1; areg <= pyaw; st <= S_PT1; end
+`ifdef LAW57
+            else begin vb_ok <= 1'b0; fb_ok <= 1'b0; if (first_pass) onf_c <= 11'd0; st <= S_ONXT; end   // a figure's record that is no part
+`else
             else st <= S_OT1;
+`endif
           end else ci <= ci + 1'b1;
         end
 `endif
@@ -1867,7 +1907,15 @@ module zseq (
 `ifdef F50_DEBUG
         if (first_pass && o<4) $fdisplay(32'h80000002, "PT6 o=%0d ps=%0d %0d %0d %0d %0d", o, ps_o, pc_o, ps_p, pc_p, ps_r);
 `endif
-        pc_r <= aval; st <= S_OT1; end   // (before the page loader is asked: its timing from S_OT1 on is untouched)
+        pc_r <= aval; st <= S_OT1;       // (before the page loader is asked: its timing from S_OT1 on is untouched)
+`ifdef LAW57
+        if (litf) begin areg <= oyaw + pyaw; st <= S_PT7; end   // a lit part: its heading is its own yaw and its body's
+`endif
+      end
+`ifdef LAW57
+      S_PT7: begin pl_s <= aval; areg <= oyaw + pyaw + 10'd256; st <= S_PT8; end
+      S_PT8: begin pl_c <= aval; st <= S_OT1; end
+`endif
 `else
       S_OT6: begin c_r <= aval; rd_addr <= mb_s[13:0]; st <= S_HD_W; end
 `endif
@@ -1996,8 +2044,13 @@ module zseq (
           // and out of the path that was 4.5 ns over.
           default: begin
             nlev <= nlvl;
+`ifdef LAW57
+            ln_x <= nn_x * (partf ? pl_c : c_o) - nn_z * (partf ? pl_s : s_o);
+            ln_z <= nn_x * (partf ? pl_s : s_o) + nn_z * (partf ? pl_c : c_o);
+`else
             ln_x <= nn_x * c_o - nn_z * s_o;
             ln_z <= nn_x * s_o + nn_z * c_o;
+`endif
             ln_y <= nn_y;
           end
         endcase
@@ -2897,9 +2950,16 @@ module zseq (
 `ifdef F50_PARTS
         ci <= 0; rd_cart <= 1'b0;
         if (!cur_far) begin od <= od + 1'b1; obase <= obase + OL_STRIDE[13:0]; rd_addr <= obase + OL_STRIDE[13:0]; end
+`ifdef LAW57
+        if (fl_left != 0 && !part_full) begin   // a record of the figure is next: its own number, one of the frame's places
+          o <= 10'd384 + {3'd0, ofar}; ofar <= ofar + 1'b1; cur_far <= 1'b1; st <= S_FREC_W; pcount <= pcount + 1'b1;
+        end else begin
+          fl_left <= 8'd0;                      // (no place left: the figure's remaining records draw nothing)
+`else
         if (fl_left != 0) begin         // a part is next: its own number, no place in the list
           o <= 10'd384 + {3'd0, ofar}; ofar <= ofar + 1'b1; cur_far <= 1'b1; st <= S_FREC_W;
         end else begin
+`endif
           o <= cur_far ? od : od + 1'b1; cur_far <= 1'b0;
           if (cur_far) rd_addr <= obase;   // (a part's pages moved the read address: back to the list)
           st <= ((cur_far ? od : od + 1'b1) == n_ol) ? S_FIN : S_OBJ_W;

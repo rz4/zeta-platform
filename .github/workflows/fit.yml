@@ -60,6 +60,7 @@ jobs:
             pocket/template/output_files/ap_core.fit.summary
             pocket/template/output_files/ap_core.sta.rpt
             pocket/template/output_files/ap_core.fit.rpt
+            pocket/template/output_files/ap_core.places.txt
           retention-days: 30
       - name: a release tag -- its card as a DRAFT release (published by a person)
         if: success() && startsWith(github.ref, 'refs/tags/v')
@@ -84,4 +85,5 @@ jobs:
           path: |
             pocket/template/output_files/*.rpt
             pocket/template/output_files/*.summary
+            pocket/template/output_files/ap_core.places.txt
           retention-days: 30

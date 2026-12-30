@@ -182,6 +182,8 @@ class Observed:
         self.page_moved = 0             # move with the rule off;
         self.part_n = 0                 # spec.OBJ_PART: parts walked in one frame, and pixels that
         self.figure_moved = 0           # move with the figure bits unread
+        self.part_dropped = 0           # parts and figure records the rule refused, in one frame
+        self.heading_moved = 0          # pixels that move if a lit part is lit by its own heading alone
         self.band_bands = 0             # spec.TEXB_PTR: bands aimed in one
         self.band_most = 0              # frame, aims loaded in one, and
         self.band_px = 0                # pixels that move with the list unread
@@ -604,6 +606,7 @@ class Observed:
             self.plate_px = max(self.plate_px, m.plate_px)
             self.page_n = max(self.page_n, m.page_n)
             self.part_n = max(self.part_n, m.part_n)
+            self.part_dropped = max(self.part_dropped, m.part_dropped)
             bands_ = spec.tex_band_aims(d)
             self.band_bands = max(self.band_bands, sum(bool(b_) for b_ in bands_))
             self.band_most = max(self.band_most, sum(len(b_) for b_ in bands_))
@@ -741,7 +744,8 @@ class Observed:
             finally:
                 spec.ANCHOR_ON = True
 
-        for sw_, n_, tally_ in (("PAGES_ON", self.page_n, "page_moved"), ("FIGURES_ON", self.part_n, "figure_moved")):
+        for sw_, n_, tally_ in (("PAGES_ON", self.page_n, "page_moved"), ("FIGURES_ON", self.part_n, "figure_moved"),
+                                ("FIGURE_HEADING", self.part_n, "heading_moved")):
             if n_:                               # (the whole cart again with the rule off: its pictures must move)
                 setattr(spec, sw_, False)
                 try:
@@ -1054,6 +1058,12 @@ CLAIMS: list[Claim] = [
           "fewer than seven pages or three parts in a frame, or a machine that reads no page run / no figure bit draws "
           "nearly the same, or no paged face is cut by the near plane",
           frames=140),
+    Claim("figrule", "spec.OBJ_FIGURE, spec.OBJ_PART: what the rule refuses, the 127 parts a frame, and a lit part's heading",
+          lambda o: o.part_n >= spec.FIGURE_PARTS - 7 and o.part_dropped >= 5 and o.figure_moved > 3000
+          and o.heading_moved > 300,
+          "fewer than 127 parts walked, or fewer than five refused (a part with no body, a record that is no part, the "
+          "parts past the 127th), or a lit part that looks the same lit by its own heading alone",
+          frames=40),
     Claim("placed", "spec.PLATE_BASE: images with depth, placed and tested",
           lambda o: o.plate_n >= 4 and o.plate_px > 10000
           and o.plate_moved > 10000,

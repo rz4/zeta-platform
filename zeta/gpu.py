@@ -483,11 +483,18 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         else:
             walk.extend((o_, rec, mw, 0, part) for mw in _pages(far, run[0], run[1], rec[5]) if mw is not None)
 
+    dropped = 0                                # (parts and figure records the rule refuses: the suite's tally)
+
     def part_of(rec):
-        nonlocal parts
+        nonlocal parts, dropped
+        if body is None:                       # no body before it: nothing, and it is not one of the frame's parts
+            dropped += 1
+            return
         parts += 1
-        if body is not None and parts <= spec.FIGURE_PARTS:
+        if parts <= spec.FIGURE_PARTS:
             one(body[0], rec, body[1])
+        else:
+            dropped += 1
 
     for o in range(n):
         base = ol + 1 + o * spec.OL_STRIDE
@@ -511,8 +518,12 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                 prec = tuple(s32(int(v) & 0xFFFFFFFF) for v in w[k * spec.OL_STRIDE:(k + 1) * spec.OL_STRIDE])
                 if spec.figure_bits(prec[5]) & spec.OBJ_PART:
                     part_of(prec)
+                else:                          # no part: nothing drawn, and it has still taken one of the frame's places
+                    parts += 1
+                    dropped += 1
     LAST["page_n"] = sum(1 for w_ in walk if w_[2] is not dmem)
     LAST["part_n"] = sum(1 for w_ in walk if w_[4] is not None)
+    LAST["part_dropped"] = dropped
     for o, (_mb, ox, oy, oz, ang, flags), mw, mb, part in walk:
         yaw, pit, rol = ang & 1023, (ang >> 10) & 1023, (ang >> 20) & 1023
         if mw is dmem and not 0 <= mb < spec.DMEM_WORDS - 2:
@@ -549,7 +560,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
                           cx, cy, cz, cyaw, cpit, crol, zo, vw, part)
         # THE HEADING THE LIGHT TURNS BY (spec.LIGHT_TAB): the object's; a
         # part's is its own and its body's together -- one turn by the sum
-        lyaw = yaw if part is None else (yaw + part[0]) & 1023
+        lyaw = yaw if part is None or not spec.FIGURE_HEADING else (yaw + part[0]) & 1023
         cbase = mb + 2 + nv * 3
         fbase = cbase + vcw
 
