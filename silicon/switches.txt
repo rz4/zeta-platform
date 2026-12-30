@@ -31,4 +31,4 @@ F51_SUFFIX
 # LAW57  the figure rule as zeta/spec.py states it: a part with no body draws nothing, a figure's record that is no part draws nothing, 127 places a frame, a lit part's heading takes its body's
 LAW57
 # LAW57_HEAD  a lit part's heading takes its body's too (registers of its own in front of the light's multipliers)
-LAW57_HEAD
+LAW57_NOREC
