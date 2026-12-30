@@ -1630,6 +1630,42 @@ PAGE_MAX = 127
 PAGES_ON = True                  # the suite's switch
 
 
+# ---- FIGURES (spec.OBJ_FIGURE, spec.OBJ_PART): a body and its parts --------
+# Two flag bits, read only on an object that is neither textured nor a cart
+# mesh (with OBJ_TEX they are the texture's page, as they always were).
+#
+# OBJ_PART. The object is a part of a BODY: the last object of this frame's
+# walk that was not itself a part. A corner of a part is turned by the part's
+# own roll, pitch and yaw and moved to the part's place -- which is a place
+# IN THE BODY -- and then turned by the body's roll, pitch and yaw and moved
+# to the body's place; then the camera, as every corner. Its pixels are the
+# BODY's: they carry the body's place in the list as their owner, so an
+# outline runs round the whole figure and not between its parts, and what
+# of it reaches the glass is counted as the body's. Whether its pixels ask
+# for an outline, in which colour, and of what material is the part's own
+# word. A part with no body before it draws nothing.
+#
+# OBJ_FIGURE. The object draws nothing; it is a body, and it brings its parts
+# with it. Its first word is a data-memory address m: the low byte of dmem[m]
+# is how many parts, dmem[m + 1] the far-memory address of their records,
+# six words each, in a list record's own form. The parts are walked straight
+# after the figure and take NO places in the list. A record there that is not
+# a part draws nothing. A frame draws at most FIGURE_PARTS of them; the rest
+# draw nothing.
+OBJ_FIGURE = 1 << 10
+OBJ_PART = 1 << 11
+FIGURE_PARTS = 127
+FIGURES_ON = True                # the suite's switch
+
+
+def figure_bits(flags: int) -> int:
+    """The figure and part bits an object's flags really carry (none on a
+    textured object or a cart mesh, none with the switch off)."""
+    if not FIGURES_ON or flags & (OBJ_TEX | OBJ_CART):
+        return 0
+    return flags & (OBJ_FIGURE | OBJ_PART)
+
+
 def page_run(word: int, flags: int):
     """The record's first word and flags -> (slot, count) if it names a run
     of pages, else None. The one definition."""

@@ -370,7 +370,7 @@ def _cart_mesh(dmem, cram, mb, used):
 
 
 def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
-           cx, cy, cz, cyaw, cpit, crol, zo=0, vw=None):
+           cx, cy, cz, cyaw, cpit, crol, zo=0, vw=None, body=None):
     """The per-vertex transform chain for one object: model rotations,
     placement, the camera, projection and the guard band -- exactly the
     walk the scalar loop performed, returned as (pts, vws)."""
@@ -379,6 +379,12 @@ def _verts(V, nv, yaw, pit, rol, ox, oy, oz,
     vy, vz = _rotv(vy, vz, pit)                # pitch (y,z),
     vx, vz = _rotv(vx, vz, yaw)                # then yaw (x,z)
     vx, vy, vz = _w32(vx + ox), _w32(vy + oy), _w32(vz + oz)
+    if body is not None:                       # spec.OBJ_PART: that place was in
+        byaw, bpit, brol, bx, by, bz = body    # the body; now the body's own
+        vx, vy = _rotv(vx, vy, brol)           # three turns, in the same order,
+        vy, vz = _rotv(vy, vz, bpit)
+        vx, vz = _rotv(vx, vz, byaw)
+        vx, vy, vz = _w32(vx + bx), _w32(vy + by), _w32(vz + bz)   # and its place
     vx, vy, vz = _w32(vx - cx), _w32(vy - cy), _w32(vz - cz)
     vx, vz = _rotv(vx, vz, (1024 - cyaw) & 1023)   # world -> camera
     vy, vz = _rotv(vy, vz, (1024 - cpit) & 1023)   # then the pitch
@@ -467,16 +473,47 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
     # in turn. `mw` is where the mesh's words are (the data memory, or a
     # page's own) and `mb` where in it they start.
     walk = []
+    body = None                                # (its place in the list, its turns, its place)
+    parts = 0
+
+    def one(o_, rec, part):
+        run = spec.page_run(rec[0], rec[5]) if far is not None else None
+        if run is None:
+            walk.append((o_, rec, dmem, rec[0], part))
+        else:
+            walk.extend((o_, rec, mw, 0, part) for mw in _pages(far, run[0], run[1], rec[5]) if mw is not None)
+
+    def part_of(rec):
+        nonlocal parts
+        parts += 1
+        if body is not None and parts <= spec.FIGURE_PARTS:
+            one(body[0], rec, body[1])
+
     for o in range(n):
         base = ol + 1 + o * spec.OL_STRIDE
         rec = tuple(s32(v) for v in dmem[base:base + spec.OL_STRIDE])
-        run = spec.page_run(rec[0], rec[5]) if far is not None else None
-        if run is None:
-            walk.append((o, rec, dmem, rec[0]))
-        else:
-            walk.extend((o, rec, mw, 0) for mw in _pages(far, run[0], run[1], rec[5]) if mw is not None)
+        fg = spec.figure_bits(rec[5])
+        if fg & spec.OBJ_PART:                 # a part listed in the data memory
+            part_of(rec)
+            continue
+        a_ = rec[4]
+        body = (o, (a_ & 1023, (a_ >> 10) & 1023, (a_ >> 20) & 1023, rec[1], rec[2], rec[3]))
+        if not fg & spec.OBJ_FIGURE:
+            one(o, rec, None)
+            continue
+        m = rec[0]                             # spec.OBJ_FIGURE: nothing of its own; its parts, out of the far memory
+        if far is None or not 0 <= m < spec.DMEM_WORDS - 1:
+            continue
+        cnt, at = dmem[m] & 0xFF, dmem[m + 1] & (spec.FAR_WORDS - 1)
+        if cnt:
+            w = far((at + np.arange(cnt * spec.OL_STRIDE, dtype=np.int64)) & (spec.FAR_WORDS - 1))
+            for k in range(cnt):
+                prec = tuple(s32(int(v) & 0xFFFFFFFF) for v in w[k * spec.OL_STRIDE:(k + 1) * spec.OL_STRIDE])
+                if spec.figure_bits(prec[5]) & spec.OBJ_PART:
+                    part_of(prec)
     LAST["page_n"] = sum(1 for w_ in walk if w_[2] is not dmem)
-    for o, (_mb, ox, oy, oz, ang, flags), mw, mb in walk:
+    LAST["part_n"] = sum(1 for w_ in walk if w_[4] is not None)
+    for o, (_mb, ox, oy, oz, ang, flags), mw, mb, part in walk:
         yaw, pit, rol = ang & 1023, (ang >> 10) & 1023, (ang >> 20) & 1023
         if mw is dmem and not 0 <= mb < spec.DMEM_WORDS - 2:
             continue
@@ -509,7 +546,7 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         # it a bank and not a yaw -- with the gates holding it to the
         # scalar arithmetic bit for bit
         pts, vws = _verts(V, nv, yaw, pit, rol, ox, oy, oz,
-                          cx, cy, cz, cyaw, cpit, crol, zo, vw)
+                          cx, cy, cz, cyaw, cpit, crol, zo, vw, part)
         cbase = mb + 2 + nv * 3
         fbase = cbase + vcw
 
