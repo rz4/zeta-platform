@@ -1373,10 +1373,20 @@ module zseq (
   wire [11:0] payload = {1'b0,hn,2'b0} - ((gour||texf) ? 12'd0 : {3'd0,hn}) + {2'd0,hf,1'b0};
   wire [8:0] bands = vg_data[26:18];
   // A8 trusted track: count[23:19], pose[18:14], slot[13:0].
+// LAW57_PLAIN: A PAGE RUN IS ONLY WHAT zeta/spec.py SAYS IT IS (PAGE_TAG). The 0xA8 trusted track, the yaw headers (bit 14),
+// the every-height masks (bit 15) and the header's band bits read as a mask under a certified pose were experiments the law
+// never took: it refuses the first three and does not read the fourth. With the switch the chip refuses and ignores them
+// too, and the logic that served them is gone. (The measured masks of F52 are the machine's own and stay.)
+`ifdef LAW57_PLAIN
+  wire track = 1'b0;
+  wire plain_ok = mb_s[15:14]==2'b00;
+`else
+  wire plain_ok = 1'b1;
 `ifdef Z30_NO_TRACK
   wire track = 1'b0;
 `else
   wire track = mb_s[31:24]==8'hA8;
+`endif
 `endif
   wire [7:0] page_count = track ? {3'd0,mb_s[23:19]} : mb_s[23:16];
   wire [14:0] slot_end = {1'b0,mb_s[13:0]} + {7'd0,page_count};
@@ -1389,7 +1399,7 @@ module zseq (
 `ifdef Z128_NO_WINDOW
                    !mb_s[15] &&
 `endif
-                   ((mb_s[31:24]==8'hA7 && !mb_s[23]) || track) &&
+                   ((mb_s[31:24]==8'hA7 && !mb_s[23] && plain_ok) || track) &&
                    page_count!=0 && slot_end<=16384;
   wire launch = want_page && vg_turn;
 `else
@@ -1571,12 +1581,16 @@ module zseq (
       // A7: the fast mask is certified for the asset at Y=0, Z=4 in the
       // default camera. Bit 15 requires masks covering every relative Y
       // from -8192 through 8191. Other poses fetch all valid pages.
+`ifdef LAW57_PLAIN
+      atlas<=1'b0; sector<=5'd0; mask_ok<=1'b0;
+`else
       atlas<=track || mb_s[14];
       sector<=track ? mb_s[18:14] : (mb_s[14] ? oyaw[9:5] : 5'd0);
       mask_ok<=track ? (mb_s[18:14]!=0 && !view_on && !ortho) :
                view_id && !view_on && !ortho && (mb_s[14] || oyaw==0) && opit==0 &&
                orol==0 && (mb_s[15] ? (dyr[31:13]=={19{dyr[13]}}) : oy==cy)
                && dzr==32'sd262144;
+`endif
       slot<=mb_s[13:0]; remaining<=page_count; wrbank<=0; loader<=P_HEADER;
     end else case(loader)
       P_OFF: if (rec_start) loader<=P_REC;
