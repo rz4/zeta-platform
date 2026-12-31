@@ -252,3 +252,21 @@ def test_the_look_switched_off_moves_the_picture():
     finally:
         spec.FIGURE_LOOK = True
     assert (on != off).any()
+
+
+@pytest.mark.parametrize("mat", [1, 2, 3])
+def test_a_figures_material_is_its_parts(mat):
+    pg = {7: _mesh(1), 8: _mesh(2)}
+    T = 9000
+
+    def mats(d):
+        d[spec.MAT_SRC] = T
+        d[T:T + spec.MAT_WORDS] = [((i * 7 + m * 5) % 32) << 10 | ((31 - i) % 32) << 5 | (i * 3 + m) % 32 for m in range(3) for i in range(32)]
+        return d
+    d, far = _figure(_look_parts(1 << spec.OBJ_MAT_SHIFT), ((0, 0, 4), 70), pg, flags=mat << spec.OBJ_MAT_SHIFT)
+    a = gpu.render(mats(d), far=far)
+    d2, far2 = _figure(_look_parts(mat << spec.OBJ_MAT_SHIFT), ((0, 0, 4), 70), pg)
+    assert np.array_equal(a, gpu.render(mats(d2), far=far2))
+    d3, far3 = _figure(_look_parts(1 << spec.OBJ_MAT_SHIFT), ((0, 0, 4), 70), pg)          # (the figure names none: the parts' own)
+    c = gpu.render(mats(d3), far=far3)
+    assert (a != c).any() == (mat != 1)

@@ -503,6 +503,7 @@ module zseq (
   reg        flk_t, flk_e;
   reg [14:0] flk_tint;
   reg  [1:0] flk_sel;
+  reg  [1:0] flk_mat;
 `endif
   reg [7:0]  pcount;
 `ifdef LAW57_NOBODY
@@ -1812,7 +1813,7 @@ module zseq (
           if (part_now) begin areg <= pyaw; st <= S_PT1; end   // the body's six trig values first
           if (fig_now) begin rd_addr <= mb_s[13:0]; st <= S_FG1; end
 `ifdef LAW58
-          if (fig_now) begin flk_t <= rd_data[6]; flk_tint <= rd_data[31:17]; flk_e <= rd_data[7]; flk_sel <= osel; end
+          if (fig_now) begin flk_t <= rd_data[6]; flk_tint <= rd_data[31:17]; flk_e <= rd_data[7]; flk_sel <= osel; flk_mat <= rd_data[9:8]; end
 `endif
 `ifdef LAW57
           if (!part_now) body_ok <= 1'b1;
@@ -1847,7 +1848,7 @@ module zseq (
             3'd2: oy <= vg_data;    3'd3: oz <= vg_data;
 `ifdef LAW58
             3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= flk_e ? flk_sel : vg_data[31:30]; end
-            default: oflags <= {flk_t ? flk_tint : vg_data[31:17], vg_data[16:8], vg_data[7] | flk_e, vg_data[6] | flk_t, vg_data[5:0]};
+            default: oflags <= {flk_t ? flk_tint : vg_data[31:17], vg_data[16:10], (flk_mat != 2'd0) ? flk_mat : vg_data[9:8], vg_data[7] | flk_e, vg_data[6] | flk_t, vg_data[5:0]};
 `else
             3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= vg_data[31:30]; end
             default: oflags <= vg_data;

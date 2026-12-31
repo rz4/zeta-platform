@@ -1065,8 +1065,8 @@ CLAIMS: list[Claim] = [
           "fewer than 127 parts walked, or fewer than five refused (a part with no body, a record that is no part, the "
           "parts past the 127th), or a lit part that looks the same lit by its own heading alone",
           frames=40),
-    Claim("figlook", "spec.figure_look: a figure's light and its outline, with the colour, read into the parts it brings",
-          lambda o: o.part_n >= 15 and o.look_moved > 6000 and o.clip_px > 2000,
+    Claim("figlook", "spec.figure_look: a figure's light, its outline with the colour, and its material, read into the parts it brings",
+          lambda o: o.part_n >= 18 and o.look_moved > 6000 and o.clip_px > 2000,
           "fewer than fifteen parts in a frame, or a machine that leaves every part its own words draws nearly the same, "
           "or no face with the figure's look on it is cut by the near plane",
           frames=70),

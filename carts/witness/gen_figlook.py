@@ -3,7 +3,7 @@
 
 A figure draws nothing itself. Its own light (spec.OBJ_OTINT) and its own outline (spec.OBJ_EDGE, and the colour its
 angles word names) are read into every record it brings. Two pages and the part records go to the far memory in the
-first frame. Then every frame lists five figures of the SAME three parts (a plain box, a lit box, a gouraud box):
+first frame. Then every frame lists six figures of the SAME three parts (a plain box, a lit box, a gouraud box):
 
     A   says neither: its parts are drawn by their own words (the middle one outlined in colour 1, by its own).
     B   says a LIGHT, a different one every frame: all three parts take it, the lit and the gouraud ones too.
@@ -11,8 +11,9 @@ first frame. Then every frame lists five figures of the SAME three parts (a plai
         the middle part's own colour 1 is not read.
     D   says both, and walks through the camera: its faces are cut by the near plane with the look on them.
     E   says both; a part listed in the data memory after it is no record of it, and keeps its own plain words.
+    F   says a MATERIAL (spec.MAT_SRC), which steps through none and the three: its parts' pixels take that curve.
 
-With the rule switched off (spec.FIGURE_LOOK) B to E are drawn as A is.
+With the rule switched off (spec.FIGURE_LOOK) B to F are drawn as A is.
 
 Run me after changing anything: python3 carts/witness/gen_figlook.py
 """
@@ -46,6 +47,7 @@ def main():
     fig = cart.data(Table([3, RECS]), "fig")
     lamp = cart.data(Table([sum((((4 * w + b) * 5) % (spec.LIGHT_FULL + 1)) << (8 * b) for b in range(4)) for w in range(spec.LIGHT_TAB_WORDS)]), "lamp")
     m_box = cart.data(box, "box")
+    mats = cart.data(Table([((i * 7 + m * 11) % 32) << 10 | (31 - i) << 5 | (i * 3 + m * 9) % 32 for m in range(3) for i in range(32)]), "mats")
     t, boot, nobj = cart.var("t"), cart.var("boot"), cart.var("n")
 
     p = cart.program()
@@ -59,6 +61,7 @@ def main():
     p.emit(f"jmp {done}")
     p.mark(go)
     p.set(spec.LIGHT_TAB, int(lamp))
+    p.set(spec.MAT_SRC, int(mats))
     p.set(nobj, 0)
     T = f"load {int(t)}"
     FIG = spec.OBJ_FIGURE
@@ -79,6 +82,8 @@ def main():
     # E: both, and a part listed after it with plain words
     p.object(nobj, int(fig), int(2.4 * ONE), int(-1.6 * ONE), int(7 * ONE), colour(11), lambda q: (light(q), q.push(spec.OBJ_EDGE).emit("or")))
     p.object(nobj, lambda q: q.push32(run(SLOT)), 0, int(1.2 * ONE), 0, 300, PART)
+    # F: a material, stepping 0..3
+    p.object(nobj, int(fig), 0, int(2.6 * ONE), int(8 * ONE), turn(6), [T, "shr 3", "push 3", "and", f"shl {spec.OBJ_MAT_SHIFT}", f"push {FIG}", "or"])
     # an ordinary box last
     p.object(nobj, int(m_box), 0, int(-2.8 * ONE), int(8 * ONE), turn(4), box.flags)
     p.load(nobj).store(spec.OL_BASE)

@@ -200,23 +200,33 @@
 .data 2184 3152900 10098712 5249025 10098712 6293505 10098712 2103299 15220800 6298627 15220800 5243908 5246992
 .data 2196 1048580 5246992
 
-; t: 1 words at 2198
-.data 2198 0
+; mats: 96 words at 2198
+.data 2198 992 8131 15270 22409 29548 3919 11058 18197 25336 32475 6846 13953
+.data 2210 21092 28231 2602 9741 16880 24019 31158 5529 12668 19807 26914 1285
+.data 2222 8424 15563 22702 29841 4212 11351 18490 25629 12265 19404 26543 914
+.data 2234 8053 15192 22331 29470 3809 10948 18087 25226 32365 6736 13875 21014
+.data 2246 28153 2524 9663 16770 23909 31048 5419 12558 19697 26836 1207 8346
+.data 2258 15485 22592 29731 4102 23538 30677 5048 12187 19326 26433 804 7943
+.data 2270 15082 22221 29360 3731 10870 18009 25148 32287 6626 13765 20904 28043
+.data 2282 2414 9553 16692 23831 30970 5341 12448 19587 26726 1097 8236 15375
 
-; boot: 1 words at 2199
-.data 2199 0
+; t: 1 words at 2294
+.data 2294 0
 
-; n: 1 words at 2200
-.data 2200 0
+; boot: 1 words at 2295
+.data 2295 0
 
-; obj_base: 1 words at 2201
-.data 2201 0
+; n: 1 words at 2296
+.data 2296 0
 
-load 2198
+; obj_base: 1 words at 2297
+.data 2297 0
+
+load 2294
 push 1
 add
-store 2198
-load 2199
+store 2294
+load 2295
 jz go_1_send
 jmp go_1
 go_1_send:
@@ -229,108 +239,110 @@ store 16231
 push 2
 store 16232
 push 1
-store 2199
+store 2295
 push 0
 store 14084
 jmp done_2
 go_1:
 push 2084
 store 14739
+push 2198
+store 16282
 push 0
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
+store 2297
 push 2082
-load 2201
+load 2297
 push 0
 add
 storei
 push -157286
-load 2201
+load 2297
 push 1
 add
 storei
 push 85196
-load 2201
+load 2297
 push 2
 add
 storei
 push 458752
-load 2201
+load 2297
 push 3
 add
 storei
-load 2198
+load 2294
 push 5
 mul
 push 1023
 and
-load 2201
+load 2297
 push 4
 add
 storei
 push 1024
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
+store 2297
 push 2082
-load 2201
+load 2297
 push 0
 add
 storei
 push 157286
-load 2201
+load 2297
 push 1
 add
 storei
 push 85196
-load 2201
+load 2297
 push 2
 add
 storei
 push 458752
-load 2201
+load 2297
 push 3
 add
 storei
-load 2198
+load 2294
 push 9
 mul
 push 1023
 and
-load 2201
+load 2297
 push 4
 add
 storei
-load 2198
+load 2294
 push 7
 mul
 push 31
 and
 shl 27
-load 2198
+load 2294
 push 3
 mul
 push 31
 and
 shl 22
 or
-load 2198
+load 2294
 push 31
 and
 push 31
@@ -339,86 +351,86 @@ shl 17
 or
 push 1088
 or
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
+store 2297
 push 2082
-load 2201
+load 2297
 push 0
 add
 storei
 push -157286
-load 2201
+load 2297
 push 1
 add
 storei
 push -104857
-load 2201
+load 2297
 push 2
 add
 storei
 push 458752
-load 2201
+load 2297
 push 3
 add
 storei
-load 2198
+load 2294
 push 7
 mul
 push 1023
 and
-load 2198
+load 2294
 shr 3
 push 3
 and
 shl 30
 or
-load 2201
+load 2297
 push 4
 add
 storei
 push 1152
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
+store 2297
 push 2082
-load 2201
+load 2297
 push 0
 add
 storei
 push 13107
-load 2201
+load 2297
 push 1
 add
 storei
 push -32768
-load 2201
+load 2297
 push 2
 add
 storei
-load 2198
+load 2294
 push 63
 and
 push 32
@@ -429,39 +441,39 @@ push 384
 mul
 push 16384
 add
-load 2201
+load 2297
 push 3
 add
 storei
-load 2198
+load 2294
 push 3
 mul
 push 1023
 and
-load 2198
+load 2294
 shr 3
 push 3
 and
 shl 30
 or
-load 2201
+load 2297
 push 4
 add
 storei
-load 2198
+load 2294
 push 7
 mul
 push 31
 and
 shl 27
-load 2198
+load 2294
 push 3
 mul
 push 31
 and
 shl 22
 or
-load 2198
+load 2294
 push 31
 and
 push 31
@@ -472,69 +484,69 @@ push 1088
 or
 push 128
 or
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
+store 2297
 push 2082
-load 2201
+load 2297
 push 0
 add
 storei
 push 157286
-load 2201
+load 2297
 push 1
 add
 storei
 push -104857
-load 2201
+load 2297
 push 2
 add
 storei
 push 458752
-load 2201
+load 2297
 push 3
 add
 storei
-load 2198
+load 2294
 push 11
 mul
 push 1023
 and
-load 2198
+load 2294
 shr 3
 push 3
 and
 shl 30
 or
-load 2201
+load 2297
 push 4
 add
 storei
-load 2198
+load 2294
 push 7
 mul
 push 31
 and
 shl 27
-load 2198
+load 2294
 push 3
 mul
 push 31
 and
 shl 22
 or
-load 2198
+load 2294
 push 31
 and
 push 31
@@ -545,20 +557,20 @@ push 1088
 or
 push 128
 or
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
+store 2297
 push 167
 shl 8
 push 1
@@ -569,84 +581,134 @@ or
 shl 8
 push 60
 or
-load 2201
+load 2297
 push 0
 add
 storei
 push 0
-load 2201
+load 2297
 push 1
 add
 storei
 push 78643
-load 2201
+load 2297
 push 2
 add
 storei
 push 0
-load 2201
+load 2297
 push 3
 add
 storei
 push 300
-load 2201
+load 2297
 push 4
 add
 storei
 push 2049
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 push 6
 mul
 push 14085
 add
-store 2201
-push 2148
-load 2201
+store 2297
+push 2082
+load 2297
 push 0
 add
 storei
 push 0
-load 2201
+load 2297
 push 1
 add
 storei
-push -183500
-load 2201
+push 170393
+load 2297
 push 2
 add
 storei
 push 524288
-load 2201
+load 2297
 push 3
 add
 storei
-load 2198
+load 2294
+push 6
+mul
+push 1023
+and
+load 2297
+push 4
+add
+storei
+load 2294
+shr 3
+push 3
+and
+shl 8
+push 1024
+or
+load 2297
+push 5
+add
+storei
+load 2296
+push 1
+add
+store 2296
+load 2296
+push 6
+mul
+push 14085
+add
+store 2297
+push 2148
+load 2297
+push 0
+add
+storei
+push 0
+load 2297
+push 1
+add
+storei
+push -183500
+load 2297
+push 2
+add
+storei
+push 524288
+load 2297
+push 3
+add
+storei
+load 2294
 push 4
 mul
 push 1023
 and
-load 2201
+load 2297
 push 4
 add
 storei
 push 1
-load 2201
+load 2297
 push 5
 add
 storei
-load 2200
+load 2296
 push 1
 add
-store 2200
-load 2200
+store 2296
+load 2296
 store 14084
 done_2:
 halt
