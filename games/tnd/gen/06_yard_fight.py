@@ -2971,6 +2971,16 @@ p.mark(lk3)
 # Down, it lies DOWN_FOR frames and gets up where it lies. And WHO
 # stands there is the knob's: turned, they are put back on their marks.
 
+CHESS_MIND = CHESS and os.environ.get("TND_CHESS_MIND") == "1"
+if CHESS_MIND:
+    assert CHESS_LEAN and PERC_ON and GLASS_ON
+    CHS, CHO = cart.var("chess_line"), cart.var("chess_on")
+    CH_TOL = int(os.environ.get("TND_CH_TOL", 40))             # (how far off its line is on it: of 1,024 a turn)
+    CH_STRIKE = float(os.environ.get("TND_CH_STRIKE", 1.35))   # (where it strikes from: the old side's distance)
+    CH_HOLD = float(os.environ.get("TND_CH_HOLD", 3.4))        # (where the thorn holds off)
+    CH_CLEAR = int(os.environ.get("TND_CH_CLEAR", 1000000))    # (the thorn's pixels x depth squared, depth in 64ths: clear at and over this)
+
+
 def yard_ai_emit():
     """P71: one body's part in the fight (see the tables) -- awake or not; free, telling, in a blow, dodging.
             ONE routine: YK is which body, YAB its record, YTB its size's row. (Written out a body each it was 2,900
@@ -3220,6 +3230,58 @@ def yard_ai_emit():
     # closes, tells and throws its string, and the string done (or it struck, or two and a half seconds without
     # a blow begun) it gives the side up. The others WAIT in an arc before him, three units out -- as many as
     # the frame's store can draw; past that, out wide, behind the shot, until there is room.
+    if CHESS_MIND:
+        # TND_CHESS_MIND (the player, 2026-12-30: "placement in the world but minds relative to the player"; asked what a
+        # piece's lines are measured against: "whats on the screen perception engine"). THE BOARD IS THE GLASS. A kind has
+        # no side and waits in no arc. Its LINES are the camera's: T, where it stands about him as the picture lies (0 beyond
+        # him up the glass, 512 between him and the lens, 256 either side). The husk and the thorn keep his DIAGONALS (an
+        # eighth of a turn off those four), the sealed his FILE (beyond him or before him). A kind goes to the nearest place
+        # on its line, in reach; there, SEEN by the last paint, it tells. The thorn holds off, CH_HOLD out on its diagonal,
+        # until the paint shows it CLEAR (CH_CLEAR of what it shows alone: nobody stands before it on the glass); then it
+        # comes down the line. Turn the lens and every line turns with it. (The double: as it was, below.)
+        p.load(YK).push(len(ENEMY) - 1).emit("lt", f"jz {ya}_chd")
+        p.emit(f"call {ya}_chl", f"jmp {ya}_chg")
+        p.mark(f"{ya}_chl")                                # ( -- ) its line: YBR and YRAD its place, CHO on it and seen (the thorn: and clear)
+        p.emit(f"call {L_YAW}")
+        p.load(F["brg"]).push(512).emit("add").load(spec.CAM_YAW).emit("sub").push(1023).emit("and").store(YST)
+        _f256 = lambda: p.load(YK).push(1).emit("eq", "shl 8")
+        p.load(YST)
+        _f256()
+        p.emit("add").push(768)
+        _f256()
+        p.emit("sub", "and").push(128).emit("add")
+        _f256()
+        p.emit("shr 1", "sub", "dup").store(CHS)
+        p.load(spec.CAM_YAW).emit("add").store(YBR)
+        p.load(YST).load(CHS).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "abs").push(CH_TOL).emit("lt")
+        seen()
+        p.emit("and").store(CHO)                           # (on its line, and seen)
+        p.push(int(CH_STRIKE * ONE))
+        p.load(YK).emit(f"jz {ya}_chth", f"jmp {ya}_chr")
+        p.mark(f"{ya}_chth")                               # the thorn: CLEAR = its pixels x its depth squared, against what it shows alone
+        p.push(int(PIDX)).load(YK).emit("add", "loadi", "dup", f"jz {ya}_chc")
+        p.emit("dup").push(spec.OL_MAX).emit("swap", "lt").push(spec.VISX_BASE - spec.OL_MAX - spec.VIS_BASE).emit("mul", "add").push(spec.VIS_BASE - 1).emit("add", "loadi")
+        ef(0)
+        p.load(spec.CAM_X).emit("sub")
+        sin_of(p, cell=spec.CAM_YAW)
+        p.emit("mulq", "neg")
+        ef(1)
+        p.load(spec.CAM_Z).emit("sub")
+        sin_of(p, 256, cell=spec.CAM_YAW)
+        p.emit("mulq", "add", "maxi 0", "shr 10", "dup", "mul", "mul")
+        p.push32(CH_CLEAR).emit("swap", "lt", "push 0", "eq")
+        p.mark(f"{ya}_chc")                                # ( strike clear )
+        p.load(CHO).emit("and", "dup").store(CHO)
+        p.push(0).emit("eq").push(int((CH_HOLD - CH_STRIKE) * ONE)).emit("mul", "add")
+        p.mark(f"{ya}_chr")
+        p.store(YRAD)
+        p.emit("ret")
+        p.mark(f"{ya}_chg")
+        p.load(CHO).load(YD2).push32(Y_REACH2).emit("lt", "and")
+        af(YCD)
+        p.push(0).emit("eq", "and")
+        frame_of(p).emit("shr 2").load(YK).emit("add").push(7).emit("and", "push 0", "eq", "and", f"jz {ya}_nodo", f"jmp {ya}_cht")
+        p.mark(f"{ya}_chd")
     af(YENG)
     p.emit(f"jz {ya}_try")
     af(YTM)
@@ -3240,6 +3302,8 @@ def yard_ai_emit():
     p.push(512).emit("sub", "abs").push(63).emit("swap", "lt", f"jz {ya}_nodo")
     if TYRANT:
         p.mark(f"{ya}_tys")
+    if CHESS_MIND:
+        p.mark(f"{ya}_cht")
     frame_of(p).push(13).emit("mul").load(YK).push(5).emit("mul", "add")
     if TYRANT:      # (K6: the Tyrant's cadence fell in step with the frame and the pursuer threw one string, 7 of 7 --
         # for him only, where the player stands stirs it: a sixteenth of a unit is a new choice)
@@ -3342,6 +3406,10 @@ def yard_ai_emit():
     # ITS PLACE, about the way he faces (the lens is behind him): engaged, its side, in reach; waiting, its own
     # bearing in the arc; no room in the frame's store for it, out wide
     p.mark(f"{ya}_close")
+    if CHESS_MIND:                                         # (a kind: to its place on its line -- YBR and YRAD are set)
+        p.load(YK).push(len(ENEMY) - 1).emit("lt", f"jz {ya}_chw")
+        p.emit(f"call {ya}_chl", f"jmp {ya}_at2")
+        p.mark(f"{ya}_chw")
     af(YENG)
     p.emit("dup", f"jz {ya}_wait")
     p.push(200).emit("mul").push(300).emit("sub", "neg").push(int(Y_SIDE * ONE)).store(YRAD).emit(f"jmp {ya}_at")   # (1: +100, 2: -100)
@@ -3372,6 +3440,8 @@ def yard_ai_emit():
     p.push(int(YOF) + len(ENEMY)).load(YK).emit("add", "loadi").push(int(Y_WIDE * ONE)).store(YRAD)
     p.mark(f"{ya}_at")
     p.load(HEAD).emit("add").store(YBR)
+    if CHESS_MIND:
+        p.mark(f"{ya}_at2")
     sin_of(p, cell=YBR)
     p.load(YRAD).emit("mulq").load(PX).emit("swap", "sub")
     ef(0)

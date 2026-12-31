@@ -1176,7 +1176,10 @@ if BODY_ROWS:
         p.emit(f"jmp {L_CHF}_over")
         p.mark(L_CHF)
         p.load(ER_K).push(len(ENEMY) - 1).emit("lt", f"jz {L_CHF}_d")
-        p.emit("drop").push(spec.OBJ_FIGURE)
+        if os.environ.get("TND_CHESS_LOOK") == "0":   # (before LAW58: a figure's own word reached no part)
+            p.emit("drop").push(spec.OBJ_FIGURE)
+        else:                                  # (LAW58, spec.figure_look: its tell, its flash, its outline and its material are read into its parts)
+            p.push32(~spec.OBJ_CART & 0xFFFFFFFF).emit("and").push(spec.OBJ_FIGURE).emit("or")
         p.mark(f"{L_CHF}_d")
         p.emit("ret")
         p.mark(f"{L_CHF}_over")
@@ -1241,7 +1244,8 @@ if BODY_ROWS:
             p.push(0)
             p.mark(sk_)
             p.store(SINKO)
-        dld(p, 1).emit(f"jz {de_}_nf", f"jmp {de_}_hf")
+        if not CHESS_LEAN:
+            dld(p, 1).emit(f"jz {de_}_nf", f"jmp {de_}_hf")
         p.mark(f"{de_}_nf")
         if PERC_ON:
             p.load(NOBJ).push(1).emit("add").push(int(PIDX)).load(ER_K).emit("add", "storei")
@@ -1250,6 +1254,8 @@ if BODY_ROWS:
         dld(p, 2).emit("add").store(YCF)
         seen_one()
         p.emit(f"jmp {de_}_n")
+        if CHESS_LEAN:
+            return
         p.mark(f"{de_}_hf")
         seen_one()
         p.push(int(YFAR)).load(ER_K).emit("add", "loadi", f"jz {de_}_ln")
@@ -1313,22 +1319,23 @@ if BODY_ROWS:
     for o_, cam_ in ((0, spec.CAM_X), (1, spec.CAM_Z)):
         r_ld(p, "pos", o_).load(cam_).emit("sub", "dup", "mulq")
     p.emit("add").push(int(1.3 ** 2 * ONE)).emit("swap", "lt", f"jz {de_}_n")
-    dld(p, 1).emit(f"jz {de_}_c1")
-    for o_, cam_ in ((0, PX), (1, PZ)):
-        r_ld(p, "pos", o_).load(cam_).emit("sub", "dup", "mulq")
-    p.emit("add").store(YD2)
-    p.push(int(YFAR)).load(ER_K).emit("add", "loadi", f"jz {de_}_c1")
-    p.load(YCF).push(_CF)
-    dld(p, 3).emit("sub", "lt", f"jz {de_}_n", f"jmp {de_}_v")
-    p.mark(f"{de_}_c1")
-    p.load(YCF).push(_CF)
-    dld(p, 2).emit("sub", "lt", f"jz {de_}_n")
-    p.mark(f"{de_}_v")
+    if not CHESS_LEAN:
+        dld(p, 1).emit(f"jz {de_}_c1")
+        for o_, cam_ in ((0, PX), (1, PZ)):
+            r_ld(p, "pos", o_).load(cam_).emit("sub", "dup", "mulq")
+        p.emit("add").store(YD2)
+        p.push(int(YFAR)).load(ER_K).emit("add", "loadi", f"jz {de_}_c1")
+        p.load(YCF).push(_CF)
+        dld(p, 3).emit("sub", "lt", f"jz {de_}_n", f"jmp {de_}_v")
+        p.mark(f"{de_}_c1")
+        p.load(YCF).push(_CF)
+        dld(p, 2).emit("sub", "lt", f"jz {de_}_n")
+        p.mark(f"{de_}_v")
     if_visible(_X, 1.0, _Z, 1.3, listed_r)
     p.mark(f"{de_}_n")
     p.addi(ER_I, 1).load(ER_I).push(len(ENEMY)).emit("lt", f"jz {de_}_e", f"jmp {de_}_l")
     p.mark(f"{de_}_e")
-    if PERC_ON:
+    if PERC_ON and not CHESS_LEAN:
         # (V1: AFTER the bodies are listed, by the rules as they were -- what is seen, the faces counted, near or
         # far -- a body listed far that the glass showed by his silhouette has its whole mesh put in its place, while
         # the frame's store has room for the difference. Nothing of the game's reads it: only what is drawn changes,

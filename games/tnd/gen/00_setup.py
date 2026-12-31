@@ -764,6 +764,7 @@ if PARTS:
     HIMPARTS = _parts.build(ROOT, d, SEQS, CLIP_OF, halves, to_zeta, int(os.environ.get("TND_PARTS_LEVEL", 1)))
 # (TND_CHESS, experiment: the Forge's rows as the fairy-chess kinds, figures as he is -- games/tnd/chess.py; their image stands after his)
 CHESS = PARTS and os.environ.get("TND_CHESS") == "1"
+CHESS_LEAN = CHESS and os.environ.get("TND_CHESS_LEAN") != "0"     # (a kind has no far body and takes nothing of the cart-mesh store: that code is not laid down)
 if CHESS:
     import chess as _chess
     CHESSK = _chess.build(ROOT / "build" / "chess" / "kinds.npz", (HIMPARTS.pose + HIMPARTS.poses * HIMPARTS.stride + 1023) >> 10)
@@ -971,7 +972,7 @@ for name_, count_ in CROWD:
             assert all(_cr.frames(c_, True) == len(tb_["V_" + c_]) for c_ in _fk), name_
             TIER[name_]["form"] = dict(n=len(_fkit and [f_ for c_ in _fkit for f_ in tb_["V_" + c_]]), turn=len(tb_["V_turn"]) if "turn" in _fk else 0, bank=CHESSK.bank(name_, _fk, True))
         TIER[name_]["cb"] = {c_: sum(len(t_["V_" + c2_]) for c2_ in clips_[:i_]) for i_, c_ in enumerate(clips_)}
-        if YARD and name_ != "horde":                # (far off it is itself: one bank, and the far descriptor says the same)
+        if YARD and name_ != "horde" and not CHESS_LEAN:                # (far off it is itself: one bank, and the far descriptor says the same)
             TIER[name_]["far"] = dict({k_: v_ for k_, v_ in TIER[name_].items() if k_ in ("nv", "nf", "lv", "span", "faces", "bank", "sh")},
                                       **({"form": TIER[name_]["form"]} if _fm else {}))
         print(f"chess: {name_}: {_cr.n} parts, {_cr.faces} faces; {sum(len(t_['V_' + c_]) for c_ in clips_)} poses x {_cr.stride} words at far {_cb:#x}")
