@@ -36,3 +36,5 @@ LAW57_HEAD
 LAW57_PLAIN
 # LAW58  a figure's look (spec.figure_look): its OBJ_OTINT light, its OBJ_EDGE outline with the colour, and its material are read into every record it brings
 LAW58
+LAW58_NOEDGE
+LAW58_NOMAT
