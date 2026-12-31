@@ -1668,6 +1668,29 @@ OBJ_PART = 1 << 11
 FIGURE_PARTS = 127
 FIGURES_ON = True                # the suite's switch
 FIGURE_HEADING = True            # (the suite's switch: a lit part's heading takes its body's too)
+# A FIGURE'S LOOK (LAW58). A figure draws nothing, so two things its own record says were said to no one: its light
+# (OBJ_OTINT, flags 31:17) and its outline (OBJ_EDGE, and the EDGE_SEL of its angles word). They are now said to the
+# parts it brings. Each record of a figure, as it is read out of the far memory, is read
+#   - with OBJ_OTINT set and the figure's fifteen bits of light in place of its own flags 31:17, if the figure's
+#     flags carry OBJ_OTINT;
+#   - with OBJ_EDGE set and the figure's EDGE_SEL in place of its own, if the figure's flags carry OBJ_EDGE.
+# So a body made of parts is re-lit, and outlined in a colour, by ONE word a frame, as a body of one mesh is. A
+# figure that carries neither bit changes nothing: its parts' words are their own, as before. A part listed in the
+# data memory after a figure is not a record of it and keeps its own words. The record is changed before anything
+# else reads it; nothing after can tell it from a record written so.
+FIGURE_LOOK = True               # the suite's switch
+
+
+def figure_look(fig_ang: int, fig_flags: int, ang: int, flags: int):
+    """A figure's record's angles and flags as the figure's own look has them read."""
+    if not FIGURE_LOOK:
+        return ang, flags
+    if fig_flags & OBJ_OTINT:
+        flags = (flags & 0x1FFFF) | (fig_flags & ~0x1FFFF & 0xFFFFFFFF) | OBJ_OTINT
+    if fig_flags & OBJ_EDGE:
+        flags |= OBJ_EDGE
+        ang = (ang & ~(3 << EDGE_SEL_SHIFT)) | (fig_ang & (3 << EDGE_SEL_SHIFT))
+    return ang & 0xFFFFFFFF, flags & 0xFFFFFFFF
 
 
 def figure_bits(flags: int) -> int:

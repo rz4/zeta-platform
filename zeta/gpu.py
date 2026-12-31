@@ -515,7 +515,9 @@ def _geom(fb, zbuf, dmem, watch, pick, tex=None, fog=None,
         if cnt:
             w = far((at + np.arange(cnt * spec.OL_STRIDE, dtype=np.int64)) & (spec.FAR_WORDS - 1))
             for k in range(cnt):
-                prec = tuple(s32(int(v) & 0xFFFFFFFF) for v in w[k * spec.OL_STRIDE:(k + 1) * spec.OL_STRIDE])
+                prec = [int(v) & 0xFFFFFFFF for v in w[k * spec.OL_STRIDE:(k + 1) * spec.OL_STRIDE]]
+                prec[4], prec[5] = spec.figure_look(rec[4] & 0xFFFFFFFF, rec[5] & 0xFFFFFFFF, prec[4], prec[5])   # (LAW58)
+                prec = tuple(s32(v) for v in prec)
                 if spec.figure_bits(prec[5]) & spec.OBJ_PART:
                     part_of(prec)
                 else:                          # no part: nothing drawn, and it has still taken one of the frame's places

@@ -175,3 +175,80 @@ def test_the_light_turns_by_the_sum_of_the_two_headings(monkeypatch):
     d, far = _figure([(PAGE(7), (0, 0, 0), 700 | 5 << 10, spec.OBJ_PART | fl)], ((0, 0, 4.5), 600 | 9 << 20), {7: m1})
     gpu.render(_lit(d), far=far)
     assert seen == {(700 + 600) & 1023}
+
+
+# ---- A FIGURE'S LOOK (spec.figure_look, LAW58) ----
+TINT = spec.OBJ_OTINT | 31 << 27 | 9 << 22 | 4 << 17
+SEL = lambda k: k << spec.EDGE_SEL_SHIFT
+
+
+def _look_parts(extra=0, ang=0):
+    return [(PAGE(7), (0, 0, 0), 100 | ang, spec.OBJ_PART | extra), (PAGE(8), (0.3, 0.1, 0), 40 | ang, spec.OBJ_PART | spec.OBJ_CULL | extra)]
+
+
+def _pal(d):
+    d[spec.EDGE_RGB] = 0x20FF40; d[spec.EDGE_PAL] = 31 << 10 | (31 << 5) << 16; d[spec.EDGE_PAL + 1] = 31
+    return d
+
+
+def test_a_figures_light_is_its_parts_light():
+    pg = {7: _mesh(1), 8: _mesh(2)}
+    d, far = _figure(_look_parts(), ((0, 0, 4), 70), pg, flags=TINT)
+    a = gpu.render(d, far=far)
+    d2, far2 = _figure(_look_parts(TINT), ((0, 0, 4), 70), pg)
+    b = gpu.render(d2, far=far2)
+    d3, far3 = _figure(_look_parts(), ((0, 0, 4), 70), pg)
+    bare = gpu.render(d3, far=far3)
+    assert np.array_equal(a, b) and (a != bare).any()
+    # the figure's light stands in place of a part's own
+    d4, far4 = _figure(_look_parts(spec.OBJ_OTINT | 3 << 27 | 30 << 22), ((0, 0, 4), 70), pg, flags=TINT)
+    assert np.array_equal(gpu.render(d4, far=far4), a)
+
+
+@pytest.mark.parametrize("sel", [0, 1, 2, 3])
+def test_a_figures_outline_and_its_colour_are_its_parts(sel):
+    pg = {7: _mesh(1), 8: _mesh(2)}
+    d, far = _figure(_look_parts(ang=SEL(1)), ((0, 0, 4), 70 | SEL(sel)), pg, flags=spec.OBJ_EDGE)
+    a = gpu.render(_pal(d), far=far)
+    d2, far2 = _figure(_look_parts(spec.OBJ_EDGE, SEL(sel)), ((0, 0, 4), 70), pg)
+    b = gpu.render(_pal(d2), far=far2)
+    d3, far3 = _figure(_look_parts(ang=SEL(1)), ((0, 0, 4), 70 | SEL(sel)), pg)
+    bare = gpu.render(_pal(d3), far=far3)
+    assert np.array_equal(a, b) and (a != bare).any()
+
+
+def test_a_figure_with_neither_bit_leaves_its_parts_their_own_words():
+    pg = {7: _mesh(1), 8: _mesh(2)}
+    own = _look_parts(spec.OBJ_EDGE | TINT, SEL(2))
+    d, far = _figure(own, ((0, 0, 4), 70 | SEL(3)), pg, flags=31 << 27)       # (light bits with no OBJ_OTINT, a colour with no OBJ_EDGE: unsaid)
+    a = gpu.render(_pal(d), far=far)
+    spec.FIGURE_LOOK = False
+    try:
+        b = gpu.render(_pal(list(d)), far=far)
+    finally:
+        spec.FIGURE_LOOK = True
+    assert np.array_equal(a, b)
+
+
+def test_a_part_listed_after_a_figure_keeps_its_own_words():
+    pg = {7: _mesh(1), 8: _mesh(2)}
+    listed = [[PAGE(8)] + _place((0.5, 0, 0), 0, spec.OBJ_PART)]
+    d, far = _figure(_look_parts()[:1], ((0, 0, 4), 70 | SEL(2)), pg, flags=TINT | spec.OBJ_EDGE, extra=listed)
+    a = gpu.render(_pal(d), far=far)
+    d2, far2 = _figure(_look_parts(TINT | spec.OBJ_EDGE, SEL(2))[:1], ((0, 0, 4), 70), pg, extra=listed)
+    assert np.array_equal(a, gpu.render(_pal(d2), far=far2))
+    d3, far3 = _figure(_look_parts()[:1], ((0, 0, 4), 70 | SEL(2)), pg, flags=TINT | spec.OBJ_EDGE,
+                       extra=[[PAGE(8)] + _place((0.5, 0, 0), SEL(2), spec.OBJ_PART | TINT | spec.OBJ_EDGE)])
+    assert (a != gpu.render(_pal(d3), far=far3)).any()
+
+
+def test_the_look_switched_off_moves_the_picture():
+    pg = {7: _mesh(1), 8: _mesh(2)}
+    d, far = _figure(_look_parts(), ((0, 0, 4), 70 | SEL(2)), pg, flags=TINT | spec.OBJ_EDGE)
+    on = gpu.render(_pal(list(d)), far=far)
+    spec.FIGURE_LOOK = False
+    try:
+        off = gpu.render(_pal(list(d)), far=far)
+    finally:
+        spec.FIGURE_LOOK = True
+    assert (on != off).any()

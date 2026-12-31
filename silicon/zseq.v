@@ -498,6 +498,12 @@ module zseq (
   //   pl_s/c    sine and cosine of a lit part's heading: its own yaw and its body's, added (spec.LIGHT_TAB turns by the heading)
   //   a record of a figure that is no part draws nothing
   reg        body_ok;
+`ifdef LAW58
+  // (spec.figure_look: the figure's light and outline, said to the records it brings)
+  reg        flk_t, flk_e;
+  reg [14:0] flk_tint;
+  reg  [1:0] flk_sel;
+`endif
   reg [7:0]  pcount;
 `ifdef LAW57_NOBODY
   localparam LB = 1'b0;
@@ -1805,6 +1811,9 @@ module zseq (
 `ifdef F50_PARTS
           if (part_now) begin areg <= pyaw; st <= S_PT1; end   // the body's six trig values first
           if (fig_now) begin rd_addr <= mb_s[13:0]; st <= S_FG1; end
+`ifdef LAW58
+          if (fig_now) begin flk_t <= rd_data[6]; flk_tint <= rd_data[31:17]; flk_e <= rd_data[7]; flk_sel <= osel; end
+`endif
 `ifdef LAW57
           if (!part_now) body_ok <= 1'b1;
           if (part_now) begin
@@ -1836,8 +1845,13 @@ module zseq (
           case (ci)
             3'd0: mb_s <= vg_data;  3'd1: ox <= vg_data;
             3'd2: oy <= vg_data;    3'd3: oz <= vg_data;
+`ifdef LAW58
+            3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= flk_e ? flk_sel : vg_data[31:30]; end
+            default: oflags <= {flk_t ? flk_tint : vg_data[31:17], vg_data[16:8], vg_data[7] | flk_e, vg_data[6] | flk_t, vg_data[5:0]};
+`else
             3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= vg_data[31:30]; end
             default: oflags <= vg_data;
+`endif
           endcase
           if (ci == 5) begin
             fl_left <= fl_left - 1'b1; fl_addr <= fl_addr + 24'd6;

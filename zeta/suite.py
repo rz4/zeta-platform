@@ -184,6 +184,7 @@ class Observed:
         self.figure_moved = 0           # move with the figure bits unread
         self.part_dropped = 0           # parts and figure records the rule refused, in one frame
         self.heading_moved = 0          # pixels that move if a lit part is lit by its own heading alone
+        self.look_moved = 0             # pixels that move if a figure's light and outline are not read into its parts
         self.band_bands = 0             # spec.TEXB_PTR: bands aimed in one
         self.band_most = 0              # frame, aims loaded in one, and
         self.band_px = 0                # pixels that move with the list unread
@@ -745,7 +746,7 @@ class Observed:
                 spec.ANCHOR_ON = True
 
         for sw_, n_, tally_ in (("PAGES_ON", self.page_n, "page_moved"), ("FIGURES_ON", self.part_n, "figure_moved"),
-                                ("FIGURE_HEADING", self.part_n, "heading_moved")):
+                                ("FIGURE_HEADING", self.part_n, "heading_moved"), ("FIGURE_LOOK", self.part_n, "look_moved")):
             if n_:                               # (the whole cart again with the rule off: its pictures must move)
                 setattr(spec, sw_, False)
                 try:
@@ -1064,6 +1065,11 @@ CLAIMS: list[Claim] = [
           "fewer than 127 parts walked, or fewer than five refused (a part with no body, a record that is no part, the "
           "parts past the 127th), or a lit part that looks the same lit by its own heading alone",
           frames=40),
+    Claim("figlook", "spec.figure_look: a figure's light and its outline, with the colour, read into the parts it brings",
+          lambda o: o.part_n >= 15 and o.look_moved > 6000 and o.clip_px > 2000,
+          "fewer than fifteen parts in a frame, or a machine that leaves every part its own words draws nearly the same, "
+          "or no face with the figure's look on it is cut by the near plane",
+          frames=70),
     Claim("plainpage", "spec.page_run: the forms it refuses draw nothing, and a page's header bits are not read",
           lambda o: o.page_n == 2 and o.page_moved > 4000,
           "not exactly two pages walked in a frame (six refused forms stand in the list beside the two runs), or a "
