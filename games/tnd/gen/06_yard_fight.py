@@ -2978,7 +2978,8 @@ if CHESS_MIND:
     CH_TOL = int(os.environ.get("TND_CH_TOL", 40))             # (how far off its line is on it: of 1,024 a turn)
     CH_STRIKE = float(os.environ.get("TND_CH_STRIKE", 1.35))   # (where it strikes from: the old side's distance)
     CH_HOLD = float(os.environ.get("TND_CH_HOLD", 3.4))        # (where the thorn holds off)
-    CH_CLEAR = int(os.environ.get("TND_CH_CLEAR", 200000000))    # (the thorn's pixels x depth squared, depth in 64ths: clear at and over this)
+    CH_CLEAR = int(os.environ.get("TND_CH_CLEAR", 220000000))    # (the thorn's pixels x depth squared, depth in 64ths: clear at and over this.
+    #  In a six-kind fight it read 2.6e8 to 2.9e8 at its most and 1.9e8 at the median -- tndforge/out/mind4: four fifths of whole)
 
 
 def yard_ai_emit():
