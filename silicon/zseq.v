@@ -1847,12 +1847,33 @@ module zseq (
             3'd0: mb_s <= vg_data;  3'd1: ox <= vg_data;
             3'd2: oy <= vg_data;    3'd3: oz <= vg_data;
 `ifdef LAW58
-            3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; if (!flk_e) osel <= vg_data[31:30]; end
+            // (LAW58's three pieces, each of which a pricing fit can leave out: LAW58_NOTINT, _NOEDGE, _NOMAT)
+            3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20];
+`ifdef LAW58_NOEDGE
+              osel <= vg_data[31:30];
+`else
+              if (!flk_e) osel <= vg_data[31:30];
+`endif
+            end
             default: begin
+`ifdef LAW58_NOTINT
+              oflags[31:17] <= vg_data[31:17]; oflags[6] <= vg_data[6];
+`else
               if (!flk_t) oflags[31:17] <= vg_data[31:17];
+              oflags[6] <= vg_data[6] | flk_t;
+`endif
               oflags[16:10] <= vg_data[16:10];
+`ifdef LAW58_NOMAT
+              oflags[9:8] <= vg_data[9:8];
+`else
               if (!flk_m) oflags[9:8] <= vg_data[9:8];
-              oflags[7] <= vg_data[7] | flk_e; oflags[6] <= vg_data[6] | flk_t; oflags[5:0] <= vg_data[5:0];
+`endif
+`ifdef LAW58_NOEDGE
+              oflags[7] <= vg_data[7];
+`else
+              oflags[7] <= vg_data[7] | flk_e;
+`endif
+              oflags[5:0] <= vg_data[5:0];
             end
 `else
             3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= vg_data[31:30]; end
