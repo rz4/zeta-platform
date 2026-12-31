@@ -1103,6 +1103,10 @@ if BODY_ROWS:
     _ord = [e_["k"] for e_ in sorted(ENEMY, key=lambda e2_: e2_["k"] != len(ENEMY) - 1)]
     _tint = [spec.OBJ_CART | spec.OBJ_CULL | ((spec.OBJ_OTINT | 13 << 27 | 13 << 22 | 17 << 17) if e_["k"] == len(ENEMY) - 1 else
                                              PAWN_TINT if e_["k"] >= 2 else UNDER_TINT) for e_ in ENEMY]
+    if CHESS:                                  # (TND_CHESS: a kind's record is a FIGURE and never a cart mesh, whatever its tell or its flash says)
+        _chk = [e_["T"]["faces"] == 0 for e_ in ENEMY]
+        _tint = [spec.OBJ_FIGURE if c_ else t_ for c_, t_ in zip(_chk, _tint)]
+        assert _chk == [True] * (len(ENEMY) - 1) + [False], "the kinds are every row but the double's (the data memory has no room for a table of which)"
     ROW_DRAW = cart.data(Table([w_ for e_ in ENEMY for w_ in (e_["desc"], e_.get("far", 0), e_["T"]["nf"],
                                                               e_["T"]["far"]["nf"] if "far" in e_ else 0, _tint[e_["k"]])]), "row_draw_rows")
     ROW_ORD = cart.data(Table(_ord), "row_draw_order")
@@ -1167,6 +1171,16 @@ if BODY_ROWS:
             h.mark(ep_)
             h.emit(f"shl {spec.EDGE_SEL_SHIFT}", "or")
 
+    if CHESS:                                  # ( flags -- flags ) a kind's record says FIGURE and nothing else (its parts carry their own words)
+        L_CHF = p.label("chessfig")
+        p.emit(f"jmp {L_CHF}_over")
+        p.mark(L_CHF)
+        p.load(ER_K).push(len(ENEMY) - 1).emit("lt", f"jz {L_CHF}_d")
+        p.emit("drop").push(spec.OBJ_FIGURE)
+        p.mark(f"{L_CHF}_d")
+        p.emit("ret")
+        p.mark(f"{L_CHF}_over")
+
     def flags_r(h):
         tf = h.label("eflr")
         dld(h, 4)
@@ -1204,6 +1218,8 @@ if BODY_ROWS:
             h.load(ECLS).push(0).emit("eq").push(spec.OBJ_EDGE).emit("mul", "or")
         elif EDGE_ON:                                      # (E1: every body outlined)
             h.push(spec.OBJ_EDGE).emit("or")
+        if CHESS:
+            h.emit(f"call {L_CHF}")
 
     def seen_one():
         p.push(1).push(int(YSEEN)).load(ER_K).emit("add", "storei")

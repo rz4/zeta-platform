@@ -762,6 +762,11 @@ if PARTS:
     sys.path.insert(0, str(ROOT / "games" / "tnd"))
     import parts as _parts
     HIMPARTS = _parts.build(ROOT, d, SEQS, CLIP_OF, halves, to_zeta, int(os.environ.get("TND_PARTS_LEVEL", 1)))
+# (TND_CHESS, experiment: the Forge's rows as the fairy-chess kinds, figures as he is -- games/tnd/chess.py; their image stands after his)
+CHESS = PARTS and os.environ.get("TND_CHESS") == "1"
+if CHESS:
+    import chess as _chess
+    CHESSK = _chess.build(ROOT / "build" / "chess" / "kinds.npz", (HIMPARTS.pose + HIMPARTS.poses * HIMPARTS.stride + 1023) >> 10)
 # ---- the body: two meshes, back to back, holding the first idle pose ----
 FSTR = [cart.cram(Table([a | b << 10 | c << 20 for a, b, c in h[2]]), f"body_faces{k}")
         for k, h in enumerate(halves)]
@@ -801,12 +806,13 @@ OSPAN, OBANK, OCM_LEN = SPAN, BANK, CM_LEN
 if PARTS:
     assert HIMPARTS.poses == len(slot), (HIMPARTS.poses, len(slot))
     SPAN, BANK, CM_LEN = HIMPARTS.stride, HIMPARTS.pose, [0, 6 * HIMPARTS.n[0], 0, 0]
-    PARTS_RUNS = -(-len(HIMPARTS.image) // spec.DMA_MAX)
-    PARTS_CRAM = cart.cram(Table(HIMPARTS.image + [0] * (PARTS_RUNS * spec.DMA_MAX - len(HIMPARTS.image))), "parts_far")
-    print("parts:", len(HIMPARTS.image), "words to the far memory at", hex(HIMPARTS.far0), "in", PARTS_RUNS, "runs at boot")
-    _fa = sorted(HIMPARTS.far)
-    np.savez(os.environ.get("TND_OUT", "parts") + ".far.npz", addr=np.array(_fa, np.int64), size=np.array([len(HIMPARTS.far[a_]) for a_ in _fa], np.int64),
-             words=np.array([w_ for a_ in _fa for w_ in HIMPARTS.far[a_]], np.int64))
+    if not CHESS:
+        PARTS_RUNS = -(-len(HIMPARTS.image) // spec.DMA_MAX)
+        PARTS_CRAM = cart.cram(Table(HIMPARTS.image + [0] * (PARTS_RUNS * spec.DMA_MAX - len(HIMPARTS.image))), "parts_far")
+        print("parts:", len(HIMPARTS.image), "words to the far memory at", hex(HIMPARTS.far0), "in", PARTS_RUNS, "runs at boot")
+        _fa = sorted(HIMPARTS.far)
+        np.savez(os.environ.get("TND_OUT", "parts") + ".far.npz", addr=np.array(_fa, np.int64), size=np.array([len(HIMPARTS.far[a_]) for a_ in _fa], np.int64),
+                 words=np.array([w_ for a_ in _fa for w_ in HIMPARTS.far[a_]], np.int64))
 # THE RIVAL (the experiment's proof): a SECOND full fighter, drawn from
 # the same bank through his own two descriptors and the same two face
 # streams -- ten words of DMEM and four offsets a frame. He stands five
@@ -954,6 +960,22 @@ for name_, count_ in CROWD:
         # after the kit's in the form's bank, and the cart draws them once, as the body seals.
         _fk = _fkit + (("turn",) if os.environ.get("TND_TURN") == "1" and "V_turn" in tb_ else ())
         sh_ = max(sh_, _shift_of(tb_, _fk))
+    if CHESS and name_ in CHESSK.rows:               # (TND_CHESS: the row is a kind of parts; its banks are records in the far memory, clip for clip)
+        _cr = CHESSK.rows[name_]
+        assert all(_cr.frames(c_) == len(t_["V_" + c_]) for c_ in clips_), (name_, [(c_, _cr.frames(c_), len(t_["V_" + c_])) for c_ in clips_])
+        _cb = CHESSK.bank(name_, clips_)
+        TIER[name_] = dict(nv=_cr.n, nf=0, faces=0, lv=0, span=_cr.stride, bank=_cb, n=len(t_["V_" + clips_[0]]), walk=len(t_["V_" + clips_[0]]),
+                           atk=sum(len(t_["V_" + c_]) for c_ in clips_[:2]), natk=len(t_["V_" + clips_[-1]]),
+                           pace=int(TIER_IS[name_][0] * ONE), stand=TIER_IS[name_][1], hp=TIER_IS[name_][2], sh=sh_)
+        if _fm:
+            assert all(_cr.frames(c_, True) == len(tb_["V_" + c_]) for c_ in _fk), name_
+            TIER[name_]["form"] = dict(n=len(_fkit and [f_ for c_ in _fkit for f_ in tb_["V_" + c_]]), turn=len(tb_["V_turn"]) if "turn" in _fk else 0, bank=CHESSK.bank(name_, _fk, True))
+        TIER[name_]["cb"] = {c_: sum(len(t_["V_" + c2_]) for c2_ in clips_[:i_]) for i_, c_ in enumerate(clips_)}
+        if YARD and name_ != "horde":                # (far off it is itself: one bank, and the far descriptor says the same)
+            TIER[name_]["far"] = dict({k_: v_ for k_, v_ in TIER[name_].items() if k_ in ("nv", "nf", "lv", "span", "faces", "bank", "sh")},
+                                      **({"form": TIER[name_]["form"]} if _fm else {}))
+        print(f"chess: {name_}: {_cr.n} parts, {_cr.faces} faces; {sum(len(t_['V_' + c_]) for c_ in clips_)} poses x {_cr.stride} words at far {_cb:#x}")
+        continue
     ps_ = [half_streams(V_, S_, h_, sh_) for c_ in clips_ for V_, S_ in zip(t_["V_" + c_], t_["S_" + c_])]
     TIER[name_] = dict(nv=len(h_[1]), nf=len(tri_), faces=int(fs_), lv=len(ps_[0][0]), span=len(ps_[0][0]) + len(ps_[0][1]),
                        bank=int(cart.cram(Table([x for st in ps_ for part in st for x in part]), f"{name_}_poses")),
@@ -1006,6 +1028,13 @@ for name_, count_ in CROWD:
                 _PD[name_ + "_far_form"] = dict(bank=0, span=len(pfb_[0][0]) + len(pfb_[0][1]), V=np.concatenate([np.asarray(fb_["V_" + c_], np.float32) for c_ in _ffk]),
                                                 clip=np.array([c_ for c_ in _ffk for _ in fb_["V_" + c_]]), F=np.asarray(f_["F"]))
             TIER[name_]["far"]["form"] = dict(n=len(pfb_) - TIER[name_]["form"]["turn"], turn=TIER[name_]["form"]["turn"], bank=int(cart.cram(Table([x for st in pfb_ for part in st for x in part]), f"{name_}_far_form_poses")))
+if CHESS:                                            # (his image and the kinds', one run of the far memory, loaded as his was)
+    _ci = CHESSK.image(); _im = HIMPARTS.image + [0] * (CHESSK.far0 - HIMPARTS.far0 - len(HIMPARTS.image)) + _ci
+    assert CHESSK.far0 + len(_ci) <= 0x100000, "the kinds' image runs into the HUD's far memory"
+    PARTS_RUNS = -(-len(_im) // spec.DMA_MAX)
+    PARTS_CRAM = cart.cram(Table(_im + [0] * (PARTS_RUNS * spec.DMA_MAX - len(_im))), "parts_far")
+    print("parts and chess:", len(_im), "words to the far memory at", hex(HIMPARTS.far0), "in", PARTS_RUNS, "runs at boot;", CHESSK.pages, "pages of the kinds from", hex(CHESSK.far0))
+    np.savez(os.environ.get("TND_OUT", "parts") + ".far.npz", addr=np.array([HIMPARTS.far0], np.int64), size=np.array([len(_im)], np.int64), words=np.array(_im, np.int64))
 _slot = 0
 for name_, count_ in CROWD:
     for _ in range(0 if name_ == "rival" else count_):
