@@ -2978,7 +2978,7 @@ if CHESS_MIND:
     CH_TOL = int(os.environ.get("TND_CH_TOL", 40))             # (how far off its line is on it: of 1,024 a turn)
     CH_STRIKE = float(os.environ.get("TND_CH_STRIKE", 1.35))   # (where it strikes from: the old side's distance)
     CH_HOLD = float(os.environ.get("TND_CH_HOLD", 3.4))        # (where the thorn holds off)
-    CH_CLEAR = int(os.environ.get("TND_CH_CLEAR", 1000000))    # (the thorn's pixels x depth squared, depth in 64ths: clear at and over this)
+    CH_CLEAR = int(os.environ.get("TND_CH_CLEAR", 200000000))    # (the thorn's pixels x depth squared, depth in 64ths: clear at and over this)
 
 
 def yard_ai_emit():
@@ -3244,14 +3244,11 @@ def yard_ai_emit():
         p.mark(f"{ya}_chl")                                # ( -- ) its line: YBR and YRAD its place, CHO on it and seen (the thorn: and clear)
         p.emit(f"call {L_YAW}")
         p.load(F["brg"]).push(512).emit("add").load(spec.CAM_YAW).emit("sub").push(1023).emit("and").store(YST)
-        _f256 = lambda: p.load(YK).push(1).emit("eq", "shl 8")
-        p.load(YST)
-        _f256()
-        p.emit("add").push(768)
-        _f256()
-        p.emit("sub", "and").push(128).emit("add")
-        _f256()
-        p.emit("shr 1", "sub", "dup").store(CHS)
+        # (its place is BEYOND him, where the lens has it: the diagonal on its own side of his file, 128 or 896; the sealed, 0.
+        #  The first cut let a kind take the nearest of all four diagonals: the two between him and the lens are out of the
+        #  picture, and a body there was seen 4 to 14 frames in a hundred and never told -- tndforge/out/mind3b)
+        p.push(511).load(YST).emit("lt").push(768).emit("mul").push(128).emit("add")
+        p.load(YK).push(1).emit("eq", "push 0", "eq", "mul", "dup").store(CHS)
         p.load(spec.CAM_YAW).emit("add").store(YBR)
         p.load(YST).load(CHS).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "abs").push(CH_TOL).emit("lt")
         seen()

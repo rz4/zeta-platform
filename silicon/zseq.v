@@ -500,10 +500,10 @@ module zseq (
   reg        body_ok;
 `ifdef LAW58
   // (spec.figure_look: the figure's light and outline, said to the records it brings)
-  reg        flk_t, flk_e;
-  reg [14:0] flk_tint;
-  reg  [1:0] flk_sel;
-  reg  [1:0] flk_mat;
+  // Three bits. The figure's own words are still in oflags and osel when its first record arrives, and nothing else
+  // writes them until its last: a field the figure speaks for is simply NOT loaded from the record. (The first cut kept
+  // 19 bits of the figure aside and chose between them and the record's: nine seeds, none fitted, 15 LABs over.)
+  reg        flk_t, flk_e, flk_m;
 `endif
   reg [7:0]  pcount;
 `ifdef LAW57_NOBODY
@@ -1813,7 +1813,7 @@ module zseq (
           if (part_now) begin areg <= pyaw; st <= S_PT1; end   // the body's six trig values first
           if (fig_now) begin rd_addr <= mb_s[13:0]; st <= S_FG1; end
 `ifdef LAW58
-          if (fig_now) begin flk_t <= rd_data[6]; flk_tint <= rd_data[31:17]; flk_e <= rd_data[7]; flk_sel <= osel; flk_mat <= rd_data[9:8]; end
+          if (fig_now) begin flk_t <= rd_data[6]; flk_e <= rd_data[7]; flk_m <= (rd_data[9:8] != 2'd0); end
 `endif
 `ifdef LAW57
           if (!part_now) body_ok <= 1'b1;
@@ -1847,8 +1847,13 @@ module zseq (
             3'd0: mb_s <= vg_data;  3'd1: ox <= vg_data;
             3'd2: oy <= vg_data;    3'd3: oz <= vg_data;
 `ifdef LAW58
-            3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= flk_e ? flk_sel : vg_data[31:30]; end
-            default: oflags <= {flk_t ? flk_tint : vg_data[31:17], vg_data[16:10], (flk_mat != 2'd0) ? flk_mat : vg_data[9:8], vg_data[7] | flk_e, vg_data[6] | flk_t, vg_data[5:0]};
+            3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; if (!flk_e) osel <= vg_data[31:30]; end
+            default: begin
+              if (!flk_t) oflags[31:17] <= vg_data[31:17];
+              oflags[16:10] <= vg_data[16:10];
+              if (!flk_m) oflags[9:8] <= vg_data[9:8];
+              oflags[7] <= vg_data[7] | flk_e; oflags[6] <= vg_data[6] | flk_t; oflags[5:0] <= vg_data[5:0];
+            end
 `else
             3'd4: begin oyaw <= vg_data[9:0]; opit <= vg_data[19:10]; orol <= vg_data[29:20]; osel <= vg_data[31:30]; end
             default: oflags <= vg_data;
