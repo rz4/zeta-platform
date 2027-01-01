@@ -293,7 +293,7 @@ if ROOM6:
     ROW_POSE = cart.data(Table([w_ for e_ in ENEMY for w_ in (
         int(e_["pos"]), e_["T"]["walk"], int(YCB) + YCBW * Y_TIERS.index(_ytier(e_)),
         *((1, e_["T"]["far"]["span"], e_["T"]["far"]["bank"], e_["T"]["far"]["lv"], e_["far"]) if "far" in e_ else (0, 0, 0, 0, 0)),
-        e_["T"]["span"], e_["T"]["bank"], e_["T"]["lv"], e_["desc"])]), "row_pose_rows")
+        e_["cspan"], e_["cbank"], e_["T"]["lv"], e_["desc"])]), "row_pose_rows")
     assert all(int(e_[c_]) == int(e_["pos"]) + REC_OFF[c_] for e_ in ENEMY for c_ in ("ph", "clk", "walk"))
     _p6 = p.label("rowpose")
 
@@ -377,7 +377,7 @@ for e_ in ([] if ROOM6 else ENEMY):      # each of the crowd: its own place in i
             p.emit(f"jmp {en_}_fr")
         p.mark(f"{en_}_nr")
     _form_off(e_, e_["T"])
-    p.push(e_["T"]["span"]).emit("mul").push(e_["T"]["bank"]).emit("add")
+    p.push(e_["cspan"]).emit("mul").push(e_["cbank"]).emit("add")
     if "form" in e_["T"] and DEVIL:
         p.emit("add")
     p.emit("dup").store(e_["desc"] + 1).push(e_["T"]["lv"]).emit("add").store(e_["desc"] + 3)

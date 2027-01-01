@@ -764,6 +764,11 @@ if PARTS:
     HIMPARTS = _parts.build(ROOT, d, SEQS, CLIP_OF, halves, to_zeta, int(os.environ.get("TND_PARTS_LEVEL", 1)))
 # (TND_CHESS, experiment: the Forge's rows as the fairy-chess kinds, figures as he is -- games/tnd/chess.py; their image stands after his)
 CHESS = PARTS and os.environ.get("TND_CHESS") == "1"
+# (TND_CHESS_SET: the rest of the set. The Forge has three rows and seven bodies; the four of the horde are drawn as a husk, a
+#  stilt, the White Queen and the Red King -- each a kind of its own out of the far memory, in the horde's clips -- with a
+#  life of its own. My mapping of his ranks; the names and the creatures are his.)
+CHESS_SET = CHESS and os.environ.get("TND_CHESS_SET") == "1"
+CHESS_ALT = [None, ("hordeB", 4), ("hordeC", 8), ("hordeD", 7)]      # (which kind the horde's n-th body is, and its life)
 CHESS_LEAN = CHESS and os.environ.get("TND_CHESS_LEAN") != "0"     # (a kind has no far body and takes nothing of the cart-mesh store: that code is not laid down)
 if CHESS:
     import chess as _chess
@@ -972,6 +977,10 @@ for name_, count_ in CROWD:
             assert all(_cr.frames(c_, True) == len(tb_["V_" + c_]) for c_ in _fk), name_
             TIER[name_]["form"] = dict(n=len(_fkit and [f_ for c_ in _fkit for f_ in tb_["V_" + c_]]), turn=len(tb_["V_turn"]) if "turn" in _fk else 0, bank=CHESSK.bank(name_, _fk, True))
         TIER[name_]["cb"] = {c_: sum(len(t_["V_" + c2_]) for c2_ in clips_[:i_]) for i_, c_ in enumerate(clips_)}
+        TIER[name_]["cclips"] = clips_
+        if CHESS_SET and name_ == "horde":           # (the other kinds' banks stand in the image too: asked for before it is laid out)
+            for _ca in CHESS_ALT[1:]:
+                CHESSK.bank(_ca[0], clips_)
         if YARD and name_ != "horde" and not CHESS_LEAN:                # (far off it is itself: one bank, and the far descriptor says the same)
             TIER[name_]["far"] = dict({k_: v_ for k_, v_ in TIER[name_].items() if k_ in ("nv", "nf", "lv", "span", "faces", "bank", "sh")},
                                       **({"form": TIER[name_]["form"]} if _fm else {}))
@@ -1040,10 +1049,15 @@ _slot = 0
 for name_, count_ in CROWD:
     for _ in range(0 if name_ == "rival" else count_):
         T_ = TIER[name_]
-        e_ = dict(T=T_, phase=(_slot * 13) % T_["n"], k=_slot,
+        _cnv, _cspan, _cbank, _chp = T_["nv"], T_["span"], T_["bank"], T_["hp"]
+        if CHESS_SET and name_ == "horde" and CHESS_ALT[_ % 4]:
+            _ca, _chp = CHESS_ALT[_ % 4]; _car = CHESSK.rows[_ca]
+            _cnv, _cspan, _cbank = _car.n, _car.stride, CHESSK.bank(_ca, T_["cclips"])
+            print(f"chess set: body {_slot} is {_ca}: {_car.n} parts, {_car.faces} faces, life {_chp}, poses at far {_cbank:#x}")
+        e_ = dict(T=T_, phase=(_slot * 13) % T_["n"], k=_slot, cspan=_cspan, cbank=_cbank, chp=_chp,
                   dx=int(((_slot % 4) - 1.5) * 1.5 * ONE), dz=-int((4.5 + 1.6 * (_slot // 4)) * ONE),
-                  desc=int(cart.data(Table([T_["nv"] | T_["nf"] << 16, T_["bank"], T_["faces"],
-                                            T_["bank"] + T_["lv"], T_["sh"]]), f"enemy{_slot}")))
+                  desc=int(cart.data(Table([_cnv | T_["nf"] << 16, _cbank, T_["faces"],
+                                            _cbank + T_["lv"], T_["sh"]]), f"enemy{_slot}")))
         if "far" in T_:
             F_ = T_["far"]
             e_["far"] = int(cart.data(Table([F_["nv"] | F_["nf"] << 16, F_["bank"], F_["faces"], F_["bank"] + F_["lv"], F_["sh"]]),

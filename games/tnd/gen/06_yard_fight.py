@@ -296,7 +296,7 @@ YBEST, YBRK = cart.var("palace_best"), cart.var("palace_best_rank")
 STR_FLR = cart.data(Table([5] + [FONT_CH.index(c_) for c_ in "FLOOR"]), "str_floor")
 STR_NUM = cart.data(Table([2, 0, 0]), "str_palace_num")
 S_RGBD = cart.data(Table([0xB0A898, 0xB0A898, 0x30D060, 0x30D060, 0xF0D030, 0xE03030, 0xE03030]), "s_rgb_death")
-YHPF = cart.data(Table([e_["T"]["hp"] for e_ in ENEMY]), "yard_whole")
+YHPF = cart.data(Table([e_["chp"] for e_ in ENEMY]), "yard_whole")
 OUT_TINT = spec.OBJ_OTINT | 9 << 27 | 6 << 22 | 6 << 17       # (OUT_FOR is DOWN_FOR less the 24 frames of a rising: below)
 # P98: A BODY THROWN INTO ANOTHER (below): frames a body is not bowled again
 YBMP = cart.var("yard_bowled", len(ENEMY))
@@ -2060,7 +2060,7 @@ for c_ in (DRAW, SHOTS, RLD, KHIT, AIMT, AIMED, ATURN, BUL[0]["rem"], BUL[1]["re
 p.set(TSEL, -1).set(SPOT, 1).set(TOK, 0).set(RPREV, 0).set(PLANT, 0)
 for e_ in ENEMY:
     p.set(int(e_["pos"]), START_X + e_["dx"]).set(int(e_["pos"]) + 1, START_Z + e_["dz"])
-    p.set(e_["yaw"], 0).set(e_["st"], 1).set(e_["hp"], e_["T"]["hp"])
+    p.set(e_["yaw"], 0).set(e_["st"], 1).set(e_["hp"], e_["chp"])
     for k_ in ("stun", "fl", "ph", "walk", "t"):
         p.set(e_[k_], 0)
     p.set(e_["clk"], e_["phase"])
@@ -2975,6 +2975,7 @@ CHESS_MIND = CHESS and os.environ.get("TND_CHESS_MIND") == "1"
 if CHESS_MIND:
     assert CHESS_LEAN and PERC_ON and GLASS_ON
     CHS, CHO = cart.var("chess_line"), cart.var("chess_on")
+    CH_MOVE = os.environ.get("TND_CH_MOVE", "1" if CHESS_SET else "0") == "1"
     CH_TOL = int(os.environ.get("TND_CH_TOL", 40))             # (how far off its line is on it: of 1,024 a turn)
     CH_STRIKE = float(os.environ.get("TND_CH_STRIKE", 1.35))   # (where it strikes from: the old side's distance)
     CH_HOLD = float(os.environ.get("TND_CH_HOLD", 3.4))        # (where the thorn holds off)
@@ -3249,12 +3250,41 @@ def yard_ai_emit():
         #  The first cut let a kind take the nearest of all four diagonals: the two between him and the lens are out of the
         #  picture, and a body there was seen 4 to 14 frames in a hundred and never told -- tndforge/out/mind3b)
         p.push(511).load(YST).emit("lt").push(768).emit("mul").push(128).emit("add")
-        p.load(YK).push(1).emit("eq", "push 0", "eq", "mul", "dup").store(CHS)
+        p.load(YK).push(1).emit("eq", "push 0", "eq", "mul")
+        if CHESS_SET:
+            # (the rest of the set, the horde's bodies 3, 4, 5 -- TND_CHESS_SET:
+            #  THE STILT keeps the KNIGHT's lines: between his file and his diagonal, 75 of 1,024 off the file, its own side;
+            #  THE WHITE QUEEN any of his three lines beyond him: his file if she is within a sixteenth of a turn of it, else
+            #    the diagonal on her side;
+            #  THE RED KING no line: where it stands about him is its place, and it comes on only while the paint does NOT show it
+            #    -- watched, it stands (below, at its walk). To hunt it, keep it in the picture.)
+            p.load(YK).push(3).emit("eq", f"jz {ya}_chq")
+            p.emit("dup").push(511).emit("swap", "lt", "shl 1").push(1).emit("sub").push(53).emit("mul", "add")
+            p.mark(f"{ya}_chq")
+            p.load(YK).push(4).emit("eq", f"jz {ya}_chk")
+            p.load(YST).push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "abs").push(64).emit("lt", f"jz {ya}_chk")
+            p.emit("drop").push(0)
+            p.mark(f"{ya}_chk")
+            p.load(YK).push(5).emit("eq", f"jz {ya}_chs")
+            p.emit("drop").load(YST)
+            p.mark(f"{ya}_chs")
+        p.emit("dup").store(CHS)
         p.load(spec.CAM_YAW).emit("add").store(YBR)
         p.load(YST).load(CHS).emit("sub").push(512).emit("add").push(1023).emit("and").push(512).emit("sub", "abs").push(CH_TOL).emit("lt")
         seen()
-        p.emit("and").store(CHO)                           # (on its line, and seen)
+        p.emit("and")                                      # (on its line, and seen)
+        if CH_MOVE:
+            # THE MOVE (TND_CH_MOVE). The whole set at striking distance round a low lens cost 864k to 1.09M clocks of the
+            # frame's 864k (tndforge/out/chess6) and was six bodies telling at once. So the kinds take the move in turn:
+            # every 256 frames it passes to the next of four pairs (a body's number and the fight's clock, two bits each:
+            # thorn and Queen, sealed and King, the husk, the stilt). With the move a kind comes to its place and may tell;
+            # without it, it holds off on its line, CH_HOLD out.
+            frame_of(p).emit("shr 8").load(YK).emit("xor").push(3).emit("and", "push 0", "eq", "dup").store(CHS)
+            p.emit("and")
+        p.store(CHO)
         p.push(int(CH_STRIKE * ONE))
+        if CH_MOVE:
+            p.load(CHS).push(0).emit("eq").load(YK).push(0).emit("eq", "push 0", "eq", "and").push(int((CH_HOLD - CH_STRIKE) * ONE)).emit("mul", "add")
         p.load(YK).emit(f"jz {ya}_chth", f"jmp {ya}_chr")
         p.mark(f"{ya}_chth")                               # the thorn: CLEAR = its pixels x its depth squared, against what it shows alone
         p.push(int(PIDX)).load(YK).emit("add", "loadi", "dup", f"jz {ya}_chc")
@@ -3406,7 +3436,14 @@ def yard_ai_emit():
     p.mark(f"{ya}_close")
     if CHESS_MIND:                                         # (a kind: to its place on its line -- YBR and YRAD are set)
         p.load(YK).push(len(ENEMY) - 1).emit("lt", f"jz {ya}_chw")
-        p.emit(f"call {ya}_chl", f"jmp {ya}_at2")
+        p.emit(f"call {ya}_chl")
+        if CHESS_SET:                                      # (the King, seen: it stands)
+            p.load(YK).push(5).emit("eq")
+            seen()
+            p.emit("and", f"jz {ya}_at2")
+            p.set(W["qx"], 0).set(W["qz"], 0).emit(f"jmp {ya}_walk")
+        else:
+            p.emit(f"jmp {ya}_at2")
         p.mark(f"{ya}_chw")
     af(YENG)
     p.emit("dup", f"jz {ya}_wait")
@@ -4425,7 +4462,7 @@ for e_ in ENEMY:
     p.load(LS0).emit(f"shr {k_}").push(1).emit("and").store(e_["st"])
     for c_, v_ in zip((int(e_["pos"]), int(e_["pos"]) + 1, int(e_["old"]), int(e_["old"]) + 1), LAB_MARK[k_] * 2):
         p.push32(v_).store(c_)
-    p.set(e_["yaw"], LAB_FACE).set(e_["hp"], e_["T"]["hp"]).set(e_["stun"], 0).set(e_["t"], 0)
+    p.set(e_["yaw"], LAB_FACE).set(e_["hp"], e_["chp"]).set(e_["stun"], 0).set(e_["t"], 0)
     for a_ in (EVX, EVZ, EY, EVY, ETL) + ((YACT, YTM, YCD, YAWK, YHIT, YDZ, YHB) if YARD else ()):
         p.set(int(a_) + k_, 0)
 p.load(LS0).emit("shr 7").push(1).emit("and").store(YFIGHT)
@@ -4870,7 +4907,7 @@ if BODY_ROWS:
     # three tables)
     assert YARD and STYLE and not REACTOR
     ROW_N2 = cart.data(Table([2 * e_["T"]["n"] for e_ in ENEMY]), "row_clk_wrap")
-    ROW_HP = cart.data(Table([e_["T"]["hp"] for e_ in ENEMY]), "row_full_hp")
+    ROW_HP = cart.data(Table([e_["chp"] for e_ in ENEMY]), "row_full_hp")
     ROW_TB = cart.data(Table([int(YTP) + YTPW * Y_TIERS.index(_ytier(e_)) for e_ in ENEMY]), "row_size_row")
     if GANG6_TRUE:
         # (GANG6=2: the cells of the elite's and the common's slots that make them a size -- each as built, and as the
@@ -4879,7 +4916,7 @@ if BODY_ROWS:
         _inv_ = (1.0, 1.25, 1.6, 1.6, 1.6, 1.6, 1.0)
         _G6_SWAP = [(int(t_) + k_, (vf_(k_), vf_(_pk_))) for k_ in (0, 1) for t_, vf_ in (
             (ROW_TB, lambda i_: int(YTP) + YTPW * Y_TIERS.index(_ytier(ENEMY[i_]))),
-            (ROW_HP, lambda i_: ENEMY[i_]["T"]["hp"]), (YHPF, lambda i_: ENEMY[i_]["T"]["hp"]),
+            (ROW_HP, lambda i_: ENEMY[i_]["chp"]), (YHPF, lambda i_: ENEMY[i_]["chp"]),
             (INVM_T, lambda i_: int(_inv_[i_] * ONE)))]
         assert _G6_SWAP[0][1][0] != _G6_SWAP[0][1][1]
         _l6_ = "gang6back"
@@ -5233,7 +5270,7 @@ for e_ in ([] if BODY_ROWS else ENEMY):
     p.push(DOWN_FOR).load(e_["t"]).emit("lt", f"jz {ea}")
     p.set(e_["st"], 1).set(e_["stun"], 0)                          # (P46: tripped, it gets up with what it had)
     p.load(e_["hp"]).push(1).emit("lt", f"jz {ea}")
-    p.set(e_["hp"], e_["T"]["hp"]).emit(f"jmp {ea}")
+    p.set(e_["hp"], e_["chp"]).emit(f"jmp {ea}")
     p.mark(f"{ea}_up")
     p.load(e_["stun"]).emit(f"jz {ea}_free")
     p.addi(e_["stun"], -1).emit(f"jmp {ea}")

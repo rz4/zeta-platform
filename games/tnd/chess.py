@@ -35,6 +35,7 @@ def build(path, slot0):
         """the far address of a bank: these clips' frames, one after another (stood once: asked again, the same place)"""
         r = o.rows[row]; key = (tuple(clips), form)
         if key not in r.at:
+            assert not o.sealed, "a bank asked for after the image was laid out would stand outside it"
             r.at[key] = o.pose0 + len(o.words)
             for c in clips:
                 for fr in (r.forms if form else r.clips)[c]:
@@ -42,7 +43,8 @@ def build(path, slot0):
                         x, y, z_, ya, pi, ro = fr[i]; o.words += [r.desc[i]] + [int(round(v * 65536)) & 0xffffffff for v in (x, y, z_)] + [(int(ya) & 1023) | (int(pi) & 1023) << 10 | (int(ro) & 1023) << 20, r.flags[i]]
         return r.at[key]
     o.bank = bank
+    o.sealed = False
     def image():
-        im = [w for a in sorted(far) for w in far[a]]; assert len(im) == o.pose0 - o.far0; return im + o.words
+        im = [w for a in sorted(far) for w in far[a]]; assert len(im) == o.pose0 - o.far0; o.sealed = True; return im + o.words
     o.image = image; o.far = far; o.pages = slot - slot0
     return o
