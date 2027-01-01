@@ -226,7 +226,7 @@ if ROOMLIGHT:
             if STREETMAP:                    # (the city's pause is its map: on black -- the pause's own colour dulled every region)
                 p.load(CITYF).emit(f"jz {rl_}_pc").emit("drop").push(1)
             p.mark(f"{rl_}_pc")
-        if os.environ.get("TND_GROUND") == "1":
+        if os.environ.get("TND_GROUND") == "1" and os.environ.get("TND_SKY", "1") != "0":
             # (his "stronger red square on the bottom corners": a floor face with a corner so near the lens that it
             #  falls past the guard band is not drawn -- the machine's rule -- and behind it is the clear, which SKYCLEAR
             #  made the fog's. The sky's corners want the fog's colour only when the lens tips up or the picture is a
@@ -783,8 +783,14 @@ p.object(NOBJ, GROUND_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),   
          _RLF(spec.OBJ_CULL) if ROOMLIGHT else spec.OBJ_CULL | (spec.OBJ_LIT if BASE else 0))   # foot, by him)
 if _GND_IN:
     p.mark(f"{gn_}_n")
-p.object(NOBJ, SKY_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),
-         (f"load {spec.CAM_YAW}",), spec.OBJ_CULL | _RLM)        # (the sky is the room's: its material too)
+# TND_SKY (an experiment in the frame's cost, 2027-01-01): "0" the sky's triangle is not listed -- the clear, which SKYCLEAR
+# lays in the fog's colour, is the sky (and stays that colour whatever the lens's pitch, so TND_GROUND's dark foot is given up).
+_SKYX = os.environ.get("TND_SKY", "1")
+def _sky_obj():
+    p.object(NOBJ, SKY_M, (f"load {spec.CAM_X}",), 0, (f"load {spec.CAM_Z}",),
+             (f"load {spec.CAM_YAW}",), spec.OBJ_CULL | _RLM)        # (the sky is the room's: its material too)
+if _SKYX == "1":
+    _sky_obj()
 def if_visible(cx, cy, cz, r, body):
     """body() only when the sphere can be on screen. cx/cz may be cells
     (tuples of ops) or constants; cy and r are constants."""
