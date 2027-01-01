@@ -1795,6 +1795,8 @@ if FILM:
                 p.push32(int(PAL_MID[o_]))
                 _R(r_ + o_).emit("storei")
         p.emit("dup", "shr 23").push(1).emit("and").push(1).emit("add")
+        if NOFOES:
+            p.emit("drop").push(0)
         _R(REC_OFF["st"]).emit("storei")
         for a_ in (EVX, EVZ, EY, EVY, YACT):                                                    # (...at rest: not flung, not held, free)
             p.push(0)
@@ -1842,7 +1844,7 @@ if FILM:
             for r_ in (REC_OFF["pos"], REC_OFF["old"]):
                 p.push(int(YMK) + o_).load(W["k"]).emit("shl 1", "add", "loadi")
                 _rec(r_ + o_).emit("storei")
-        for r_, v_ in (("st", 1), ("hp", 99), ("yaw", LAB_FACE), ("stun", 0), ("t", 0)):
+        for r_, v_ in (("st", 0 if NOFOES else 1), ("hp", 99), ("yaw", LAB_FACE), ("stun", 0), ("t", 0)):
             p.push(v_)
             _rec(REC_OFF[r_]).emit("storei")
         p.emit(f"jmp {cv_}_n")
@@ -2060,7 +2062,7 @@ for c_ in (DRAW, SHOTS, RLD, KHIT, AIMT, AIMED, ATURN, BUL[0]["rem"], BUL[1]["re
 p.set(TSEL, -1).set(SPOT, 1).set(TOK, 0).set(RPREV, 0).set(PLANT, 0)
 for e_ in ENEMY:
     p.set(int(e_["pos"]), START_X + e_["dx"]).set(int(e_["pos"]) + 1, START_Z + e_["dz"])
-    p.set(e_["yaw"], 0).set(e_["st"], 1).set(e_["hp"], e_["chp"])
+    p.set(e_["yaw"], 0).set(e_["st"], 0 if NOFOES else 1).set(e_["hp"], e_["chp"])
     for k_ in ("stun", "fl", "ph", "walk", "t"):
         p.set(e_[k_], 0)
     p.set(e_["clk"], e_["phase"])
@@ -4486,6 +4488,8 @@ p.load(YCRU).emit(f"jz {pf_}_nc")                                # (C1: in the C
 p.set(PHP, 140)
 p.mark(f"{pf_}_nc")
 p.load(YFLR).emit(f"jz {pf_}_go")                                # (the start: the first floor)
+if NOFOES:
+    p.emit(f"jmp {pf_}")                                         # (nobody: nothing to clear, no floor turns)
 if FILM:                                                         # (the start screen: P100's rule, as he played it)
     p.load(OLDF).emit(f"jz {pf_}_ty")
     p.set(YBJ, 0)
@@ -4729,6 +4733,8 @@ p.addi(YBR, YTPW).load(YBR).push(int(YTP) + len(YTP_WORDS)).emit("lt", f"jz {pf_
 p.mark(f"{pf_}_hx")
 p.emit("ret")
 p.mark(f"{pf_}_nh")
+if NOFOES:
+    p.emit(f"jmp {pf_}")                                         # (nobody is stood)
 # (P114: in the order the pieces come, one standing is passed over; the Tyrant is stood again; of the rest,
 #  as many as the floor's number, to six -- the places the left-over hold are not anybody's new)
 # (P126, the player: "The game can progress a bit more evenly in difficulty": one more body every SECOND

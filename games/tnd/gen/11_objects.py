@@ -520,6 +520,8 @@ if ARENAS:                                       # (ARENAS: where each tile stan
             # him, awake. Then the streets wait fifteen seconds.
             pq_ = g_.label("patrol")
             g_.load(PAGEC).emit(f"jz {pq_}")
+            if NOFOES:
+                g_.emit(f"jmp {pq_}")
             g_.load(OLDF).emit(f"jz {pq_}_t", f"jmp {pq_}")                                         # (not under the title)
             g_.mark(f"{pq_}_t")
             g_.push(CY_BASE - 1).load(AR_IDX).emit("lt", f"jz {pq_}")

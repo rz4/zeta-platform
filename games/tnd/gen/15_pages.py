@@ -260,6 +260,7 @@ if FILM:
     _boot[int(TT) - FILM_LO] = 0
     _off, _val, _bt = _film["offsets"], _film["values"], _film["boot"]
     for i_, n_ in enumerate(_film["names"]):                          # (only what play changed: a word at its boot
+        if NOFOES and __import__("re").fullmatch(r"e\d+_st", str(n_)): continue   # (nobody in his film either)
         if str(n_) in _mine:                                           #  value may be an address in HIS build's layout)
             a_, ln_ = _mine[str(n_)]
             for j_ in range(min(ln_, int(_off[i_ + 1] - _off[i_]))):

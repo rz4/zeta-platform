@@ -763,6 +763,10 @@ if PARTS:
     import parts as _parts
     HIMPARTS = _parts.build(ROOT, d, SEQS, CLIP_OF, halves, to_zeta, int(os.environ.get("TND_PARTS_LEVEL", 1)))
 # (TND_CHESS, experiment: the Forge's rows as the fairy-chess kinds, figures as he is -- games/tnd/chess.py; their image stands after his)
+# TND_NOFOES (his 2027-01-01: "a version of TND without any enemies. that means none in the tutorials, the forge or the city"):
+# nobody is ever stood -- the Forge's first floor begins and no floor turns after it, the lessons' body is not placed, the
+# streets send no one, the title's film is his alone. Every routine of theirs is still in the cart, asleep.
+NOFOES = os.environ.get("TND_NOFOES") == "1"
 CHESS = PARTS and os.environ.get("TND_CHESS") == "1"
 # (TND_CHESS_SET: the rest of the set. The Forge has three rows and seven bodies; the four of the horde are drawn as a husk, a
 #  stilt, the White Queen and the Red King -- each a kind of its own out of the far memory, in the horde's clips -- with a
