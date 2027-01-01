@@ -34,5 +34,7 @@ LAW57
 LAW57_HEAD
 # LAW57_PLAIN  a page run is only what the law says: the 0xA8 track, the yaw headers, the every-height masks and the header's band bits as a mask are refused or unread, and their logic is gone
 LAW57_PLAIN
-# LAW58  a figure's look (spec.figure_look): its OBJ_OTINT light, its OBJ_EDGE outline with the colour, and its material are read into every record it brings
+# LAW58  a figure's look (spec.figure_look): its OBJ_OTINT light and its OBJ_EDGE outline, with the colour, are read into every record it brings
 LAW58
+# LAW58_NOMAT  the law's form: a figure's material is not read into its parts (with it the device was over on twelve seeds)
+LAW58_NOMAT

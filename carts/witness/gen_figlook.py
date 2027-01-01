@@ -11,9 +11,10 @@ first frame. Then every frame lists six figures of the SAME three parts (a plain
         the middle part's own colour 1 is not read.
     D   says both, and walks through the camera: its faces are cut by the near plane with the look on them.
     E   says both; a part listed in the data memory after it is no record of it, and keeps its own plain words.
-    F   says a MATERIAL (spec.MAT_SRC), which steps through none and the three: its parts' pixels take that curve.
+    F   names a MATERIAL (spec.MAT_SRC), stepping through none and the three: NOT read into its parts, which are drawn
+        as A's are (a part's material is its own word).
 
-With the rule switched off (spec.FIGURE_LOOK) B to F are drawn as A is.
+With the rule switched off (spec.FIGURE_LOOK) B to E are drawn as A is.
 
 Run me after changing anything: python3 carts/witness/gen_figlook.py
 """

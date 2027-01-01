@@ -1673,10 +1673,12 @@ FIGURE_HEADING = True            # (the suite's switch: a lit part's heading tak
 # parts it brings. Each record of a figure, as it is read out of the far memory, is read
 #   - with OBJ_OTINT set and the figure's fifteen bits of light in place of its own flags 31:17, if the figure's
 #     flags carry OBJ_OTINT;
-#   - with OBJ_EDGE set and the figure's EDGE_SEL in place of its own, if the figure's flags carry OBJ_EDGE;
-#   - with the figure's MATERIAL (flags 9:8, spec.MAT_SRC) in place of its own, if the figure names one (not 0).
-# So a body made of parts is re-lit, outlined in a colour and given a material by ONE word a frame, as a body of
-# one mesh is. A figure that says none of the three changes nothing: its parts' words are their own, as before. A part listed in the
+#   - with OBJ_EDGE set and the figure's EDGE_SEL in place of its own, if the figure's flags carry OBJ_EDGE.
+# So a body made of parts is re-lit, and outlined in a colour, by ONE word a frame, as a body of one mesh is. A
+# figure that carries neither bit changes nothing: its parts' words are their own, as before.
+#   NOT ITS MATERIAL (flags 9:8, spec.MAT_SRC): a part's material is the part's own word still, whatever its figure
+# names. It was written, crossed and priced: with it the device was 3 to 14 LABs over on twelve seeds; without it one
+# seed of twenty-six met every corner (2026-12-31). The rule is what the device holds. A part listed in the
 # data memory after a figure is not a record of it and keeps its own words. The record is changed before anything
 # else reads it; nothing after can tell it from a record written so.
 FIGURE_LOOK = True               # the suite's switch
@@ -1691,8 +1693,6 @@ def figure_look(fig_ang: int, fig_flags: int, ang: int, flags: int):
     if fig_flags & OBJ_EDGE:
         flags |= OBJ_EDGE
         ang = (ang & ~(3 << EDGE_SEL_SHIFT)) | (fig_ang & (3 << EDGE_SEL_SHIFT))
-    if fig_flags >> OBJ_MAT_SHIFT & OBJ_MAT_MASK:
-        flags = (flags & ~(OBJ_MAT_MASK << OBJ_MAT_SHIFT)) | (fig_flags & OBJ_MAT_MASK << OBJ_MAT_SHIFT)
     return ang & 0xFFFFFFFF, flags & 0xFFFFFFFF
 
 

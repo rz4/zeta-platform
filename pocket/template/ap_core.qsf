@@ -806,7 +806,7 @@ set_global_assignment -name VERILOG_FILE ../../silicon/cram_fb.v
 #  seeds 3 and 5 met every corner, 3 with the wider margins -- FRONTIER 46)
 #  (build 127, the lease: seed 23 missed slow 0C setup by 0.058 ns; 3, 5, 19 met every corner, 3 widest --
 #   setup +0.920, hold +0.101, 17,853 ALMs)
-set_global_assignment -name SEED 3
+set_global_assignment -name SEED 25
 set_global_assignment -name NUM_PARALLEL_PROCESSORS 4
 
 set_global_assignment -name VERILOG_FILE ../card_apf.v
