@@ -263,7 +263,16 @@ p.mark(pf_)
 p.load(YBJ).emit("loadi").store(VIS["cx"]).load(YBJ).push(1).emit("add", "loadi").store(VIS["cz"])
 p.push(int(round((PIECE_CY - 2.15) * ONE))).store(VIS["cy"]).push(int(round(PIECE_R * ONE))).store(VIS["r"])
 p.emit(f"call {L_VIS}", f"jz {pf_}_n")
-p.object(NOBJ, PAL_FM, (f"load {int(VIS['cx'])}",), 0, (f"load {int(VIS['cz'])}",), 0, _RLF(spec.OBJ_CULL))
+# TND_FLOORFIX (2027-01-01): THE PLAZA'S FLOOR STOOD WHERE THE LENS WAS NOT. L_VIS leaves vis_cx, vis_cz as the sphere's
+# place LESS THE LENS'S (its first two stores), and the tile was listed at those cells after the call: each tile drawn at
+# its place minus the lens's, so the floor slid away under a lens off the plaza's middle and its edge crossed the glass's
+# foot -- the hole the clear showed through (his "black on the bottom border", P103; his "stronger red square on the
+# bottom corners", 2026-12-11; the sky experiment's red foot). Read on the law's machine, his Forge at frame 1700: lens
+# at x 13.43, the seven tiles listed at -29.43, -13.43, 2.57. "1": a tile is listed at its own place, from its table.
+if os.environ.get("TND_FLOORFIX") == "1":
+    p.object(NOBJ, PAL_FM, (f"load {int(YBJ)}", "loadi"), 0, (f"load {int(YBJ)}", "push 1", "add", "loadi"), 0, _RLF(spec.OBJ_CULL))
+else:
+    p.object(NOBJ, PAL_FM, (f"load {int(VIS['cx'])}",), 0, (f"load {int(VIS['cz'])}",), 0, _RLF(spec.OBJ_CULL))
 p.mark(f"{pf_}_n")
 p.load(YBJ).push(2).emit("add", "dup").store(YBJ).push(int(PAL_FT) + 18).emit("lt", f"jz {pf_}_e", f"jmp {pf_}")
 p.mark(f"{pf_}_e")
